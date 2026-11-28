@@ -299,30 +299,54 @@ for (const r of Object.values(RETOLD)) gear(r.id, r.name, r.slot, r.type, r.ilvl
 // boss (the Wickwright the head, the Captain of the Stair the legs, the Sentinel the chest). Rarity 'set'. The bonus at 2
 // and 3 pieces leans on one Builds 2 track (`track`; the tooltip names it). src/sim/data.js adds the bonus mods to the
 // hero's talent mods while the pieces are worn (CONTRACTS, Dungeons and caves).
+// Sets lane (cap 40 stage 2, PLAN_cap50 6.5 and BUILDS_2 6.5): each set gains hands and feet (ilvl 38) and a 5-piece
+// bonus that changes how the track's own skill plays. The hands and feet drop in the Sealed Stacks (the Shelver the
+// hands, the Blotter the feet) and now and then from the Pruner on Keepers' Terrace; the Underreader drops the head,
+// legs or chest again at ilvl 40 (src/data/dungeons.js sealed_stacks `setSlot`), so a hero at 40 can wear all five at
+// level. A set piece rolled above its own item level carries stats for that level (src/sim/loot.js resolveItem).
 export const SETS = {
-  set_watch_captain: { id: 'set_watch_captain', name: "Watch-Captain's Plate", cls: 'warden', track: 'oathblade', armor: 'plate',
-    pieces: { head: ['watchcaptain_helm', "Watch-Captain's Helm"], legs: ['watchcaptain_greaves', "Watch-Captain's Greaves"], chest: ['watchcaptain_breastplate', "Watch-Captain's Breastplate"] },
+  set_watch_captain: { id: 'set_watch_captain', name: "Watch-Captain's Plate", cls: 'warden', track: 'oathblade', armor: 'plate', tier: 'watchtower',
+    pieces: { head: ['watchcaptain_helm', "Watch-Captain's Helm"], legs: ['watchcaptain_greaves', "Watch-Captain's Greaves"], chest: ['watchcaptain_breastplate', "Watch-Captain's Breastplate"],
+      hands: ['watchcaptain_gauntlets', "Watch-Captain's Gauntlets"], feet: ['watchcaptain_sabatons', "Watch-Captain's Sabatons"] },
     bonus: { 2: { text: 'Damage +5%.', mods: [{ stat: 'damageDone', mul: 1.05 }] },
-      3: { text: 'Strike and Shield Bash deal 15% more damage.', mods: [{ stat: 'damageDone', mul: 1.15, ability: ['warden_strike', 'warden_shield_bash'] }] } } },
-  set_lamp_keeper: { id: 'set_lamp_keeper', name: "Lamp-Keeper's Vestments", cls: 'mender', track: 'tide', armor: 'cloth',
-    pieces: { head: ['lampkeeper_hood', "Lamp-Keeper's Hood"], legs: ['lampkeeper_trousers', "Lamp-Keeper's Trousers"], chest: ['lampkeeper_robe', "Lamp-Keeper's Robe"] },
+      3: { text: 'Strike and Shield Bash deal 15% more damage.', mods: [{ stat: 'damageDone', mul: 1.15, ability: ['warden_strike', 'warden_shield_bash'] }] },
+      5: { text: 'A critical Strike gives back 10 Resolve.',
+        procs: [{ on: 'crit', ability: 'warden_strike', direct: true, effects: [{ type: 'resource', to: 'self', kind: 'resolve', amount: 10 }] }] } } },
+  set_lamp_keeper: { id: 'set_lamp_keeper', name: "Lamp-Keeper's Vestments", cls: 'mender', track: 'tide', armor: 'cloth', tier: 'watchtower',
+    pieces: { head: ['lampkeeper_hood', "Lamp-Keeper's Hood"], legs: ['lampkeeper_trousers', "Lamp-Keeper's Trousers"], chest: ['lampkeeper_robe', "Lamp-Keeper's Robe"],
+      hands: ['lampkeeper_gloves', "Lamp-Keeper's Gloves"], feet: ['lampkeeper_slippers', "Lamp-Keeper's Slippers"] },
     bonus: { 2: { text: 'Healing +6%.', mods: [{ stat: 'healingDone', mul: 1.06 }] },
-      3: { text: 'Mend heals 15% more and Kindle deals 10% more damage.', mods: [{ stat: 'healingDone', mul: 1.15, ability: 'mender_mend' }, { stat: 'damageDone', mul: 1.1, ability: 'mender_kindle' }] } } },
-  set_night_clerk: { id: 'set_night_clerk', name: "Night Clerk's Garb", cls: 'scribe', track: 'quill', armor: 'cloth',
-    pieces: { head: ['nightclerk_hood', "Night Clerk's Hood"], legs: ['nightclerk_wraps', "Night Clerk's Wraps"], chest: ['nightclerk_robe', "Night Clerk's Robe"] },
+      3: { text: 'Mend heals 15% more and Kindle deals 10% more damage.', mods: [{ stat: 'healingDone', mul: 1.15, ability: 'mender_mend' }, { stat: 'damageDone', mul: 1.1, ability: 'mender_kindle' }] },
+      5: { text: 'Each Kindle that hits heals your most hurt friend, or you, for 25% of the damage.',
+        procs: [{ on: 'hit', ability: 'mender_kindle', direct: true, effects: [{ type: 'heal', to: 'lowest_ally', pctOfDamage: 0.25, canCrit: false, noThreat: true, ability: 'set_lamp_keeper_glow' }] }] } } },
+  set_night_clerk: { id: 'set_night_clerk', name: "Night Clerk's Garb", cls: 'scribe', track: 'quill', armor: 'cloth', tier: 'watchtower',
+    pieces: { head: ['nightclerk_hood', "Night Clerk's Hood"], legs: ['nightclerk_wraps', "Night Clerk's Wraps"], chest: ['nightclerk_robe', "Night Clerk's Robe"],
+      hands: ['nightclerk_gloves', "Night Clerk's Gloves"], feet: ['nightclerk_slippers', "Night Clerk's Slippers"] },
     bonus: { 2: { text: 'Damage +5%.', mods: [{ stat: 'damageDone', mul: 1.05 }] },
-      3: { text: 'Inkbolt deals 15% more damage.', mods: [{ stat: 'damageDone', mul: 1.15, ability: 'scribe_inkbolt' }] } } },
-  set_ridgewatch: { id: 'set_ridgewatch', name: 'Ridgewatch Mail', cls: 'wayfinder', track: 'longshot', armor: 'mail',
-    pieces: { head: ['ridgewatch_coif', 'Ridgewatch Coif'], legs: ['ridgewatch_chausses', 'Ridgewatch Chausses'], chest: ['ridgewatch_hauberk', 'Ridgewatch Hauberk'] },
+      3: { text: 'Inkbolt deals 15% more damage.', mods: [{ stat: 'damageDone', mul: 1.15, ability: 'scribe_inkbolt' }] },
+      5: { text: 'A critical Inkbolt gives back half its mana cost.',
+        procs: [{ on: 'crit', ability: 'scribe_inkbolt', direct: true, effects: [{ type: 'resource', to: 'self', kind: 'mana', pctOfCost: 0.5 }] }] } } },
+  set_ridgewatch: { id: 'set_ridgewatch', name: 'Ridgewatch Mail', cls: 'wayfinder', track: 'longshot', armor: 'mail', tier: 'watchtower',
+    pieces: { head: ['ridgewatch_coif', 'Ridgewatch Coif'], legs: ['ridgewatch_chausses', 'Ridgewatch Chausses'], chest: ['ridgewatch_hauberk', 'Ridgewatch Hauberk'],
+      hands: ['ridgewatch_gauntlets', 'Ridgewatch Gauntlets'], feet: ['ridgewatch_boots', 'Ridgewatch Boots'] },
     bonus: { 2: { text: 'Damage +5%.', mods: [{ stat: 'damageDone', mul: 1.05 }] },
-      3: { text: 'Aimed Shot and Quick Shot deal 15% more damage.', mods: [{ stat: 'damageDone', mul: 1.15, ability: ['wayfinder_aimed_shot', 'wayfinder_quick_shot'] }] } } },
-  set_lampblack: { id: 'set_lampblack', name: 'Lampblack Leathers', cls: 'inkblade', track: 'edge', armor: 'leather',
-    pieces: { head: ['lampblack_cap', 'Lampblack Cap'], legs: ['lampblack_breeches', 'Lampblack Breeches'], chest: ['lampblack_jerkin', 'Lampblack Jerkin'] },
+      3: { text: 'Aimed Shot and Quick Shot deal 15% more damage.', mods: [{ stat: 'damageDone', mul: 1.15, ability: ['wayfinder_aimed_shot', 'wayfinder_quick_shot'] }] },
+      5: { text: "A critical Quick Shot takes 2 s off Aimed Shot's cooldown.",
+        procs: [{ on: 'crit', ability: 'wayfinder_quick_shot', direct: true, effects: [{ type: 'cooldown', to: 'self', ability: 'wayfinder_aimed_shot', reduce: 2 }] }] } } },
+  set_lampblack: { id: 'set_lampblack', name: 'Lampblack Leathers', cls: 'inkblade', track: 'edge', armor: 'leather', tier: 'watchtower',
+    pieces: { head: ['lampblack_cap', 'Lampblack Cap'], legs: ['lampblack_breeches', 'Lampblack Breeches'], chest: ['lampblack_jerkin', 'Lampblack Jerkin'],
+      hands: ['lampblack_gloves', 'Lampblack Gloves'], feet: ['lampblack_boots', 'Lampblack Boots'] },
     bonus: { 2: { text: 'Damage +5%.', mods: [{ stat: 'damageDone', mul: 1.05 }] },
-      3: { text: 'Nick and Spill deal 15% more damage.', mods: [{ stat: 'damageDone', mul: 1.15, ability: ['inkblade_nick', 'inkblade_spill'] }] } } },
+      3: { text: 'Nick and Spill deal 15% more damage.', mods: [{ stat: 'damageDone', mul: 1.15, ability: ['inkblade_nick', 'inkblade_spill'] }] },
+      5: { text: 'A critical Nick adds a second Ink Mark.',
+        procs: [{ on: 'crit', ability: 'inkblade_nick', direct: true, effects: [{ type: 'combo', to: 'target', add: 1 }] }] } } },
 };
+// the stage 2 hands and feet: ilvl 38, from the Sealed Stacks (the feet a little quicker, like the boots of this band)
+export const SET_LATE_SLOTS = Object.freeze({ hands: { ilvl: 38, stats: { main: 7, sta: 7 } }, feet: { ilvl: 38, stats: { main: 6, sta: 7, speed: 2 } } });
 for (const s of Object.values(SETS)) {
   for (const [slot, [id, name]] of Object.entries(s.pieces)) {
+    const late = SET_LATE_SLOTS[slot];
+    if (late) { gear(id, name, slot, s.armor, late.ilvl, 'set', { ...late.stats }, { dungeon: 'sealed_stacks', set: s.id, classes: [s.cls], forTrack: s.track }); continue; }
     const chest = slot === 'chest';
     gear(id, name, slot, s.armor, chest ? 20 : 19, 'set', { main: chest ? 4 : 3, sta: chest ? 5 : 4 }, { dungeon: 'watchtower', set: s.id, classes: [s.cls], forTrack: s.track });
   }

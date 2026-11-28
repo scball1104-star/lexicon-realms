@@ -73,6 +73,7 @@ import { applyWeirWorks } from '../weir_works.js';         // cap 35 stage 1: th
 import { KT_NPCS } from '../terrace.js';               // cap 40 stage 2: Keepers' Terrace's people
 import { applyTerrace } from '../terrace_quests.js';    // cap 40 stage 2: the Terrace's foes (on import), quests, board, named drops
 import { applySealedStacks } from '../sealed_stacks.js';   // cap 40 stage 2: the Sealed Stacks' bosses (on import), fights, drops, quests
+import { applyCrossSets } from '../sets_cross.js';   // sets lane: the two cross-class sets (Wanderer's Road, Lanternbearer's) and their drops
 import { placeMoorBand, applyMoorBand } from '../moor_band.js';   // quests20: 25 more quests for levels 13 to 20 on the moor
 
 // The four areas as generated (their own local tiles): tools, tests and the quest data's authoring helpers read these.
@@ -209,5 +210,5 @@ export function buildContent() {
   out.rift = { rules: RIFT_RULES, text: RIFT_TEXT, stone: { zone: WORLD_ID, ...RIFT_STONE }, weekWord, book: riftBook, place: riftPlace, parse: parseRiftId };   // wave 10 drift
   // cap 35 stage 1: the Millrace's foes, quests, mill board and named drops (src/data/millrace_quests.js)
   // cap 40 stage 2: Keepers' Terrace (src/data/terrace_quests.js) and the Sealed Stacks under it (src/data/sealed_stacks.js)
-  return applyDepths(applyRaid(applyBossFights(applyMoorBand(applySealedStacks(applyTerrace(applyWeirWorks(applyMillrace(applyBand(out))))), worldQuests))));   // wave 10 dtiers: Depths (content.depths)   // wave 10 dbosses (boss fights that need the party), then draid (the Endmarket raid)
+  return applyCrossSets(applyDepths(applyRaid(applyBossFights(applyMoorBand(applySealedStacks(applyTerrace(applyWeirWorks(applyMillrace(applyBand(out))))), worldQuests)))));   // sets lane: the cross-class sets last   // wave 10 dtiers: Depths (content.depths)   // wave 10 dbosses (boss fights that need the party), then draid (the Endmarket raid)
 }

@@ -92,6 +92,17 @@ export function createDloot(content) {
     if (illum) inst.illum = true;
     return inst;
   }
+  /** One slot of `slots` for a set drop: a slot the hero does not wear this set's piece in (at `at` or better) first. */
+  function setSlotFor(rng, slots, hero, set, at) {
+    if (slots.length === 1) return slots[0];
+    const need = slots.filter((s) => {
+      const e = (hero.equip || {})[s];
+      const id = e && (typeof e === 'string' ? e : e.item);
+      return !(id === set.pieces[s][0] && wornLevel(hero, s) >= (at || 0));
+    });
+    const pool = need.length ? need : slots;
+    return pool[rng.int(0, pool.length - 1)];
+  }
   function tallyChance(misses) {
     const T = rules.tally;
     if ((misses | 0) + 1 >= T.sure) return 1;
@@ -110,8 +121,24 @@ export function createDloot(content) {
       if (inst) out.items.push({ item: id, qty: 1, inst });
     };
     add(pickSmart(rng, (P.drops || {})[tpl], hero));
-    const slot = (P.setSlot || {})[tpl];
-    if (slot) { const set = Object.values(content.sets || {}).find((s) => s.cls === hero.cls); if (set && set.pieces[slot]) add(set.pieces[slot][0]); }
+    // the class set piece (`setSlot`: boss -> slot, or a list the drop picks from; `setTier` names the set tier, `setIlvl`
+    // the level it drops at, one number or boss -> number). Sets lane, cap 40: from a list, a slot the hero does not yet
+    // wear this set in at that level comes first.
+    const want = (P.setSlot || {})[tpl];
+    if (want) {
+      const set = Object.values(content.sets || {}).find((s) => s.cls === hero.cls && (!P.setTier || s.tier === P.setTier));
+      const at = P.setIlvl && typeof P.setIlvl === 'object' ? P.setIlvl[tpl] || null : P.setIlvl || null;
+      const slots = (Array.isArray(want) ? want : [want]).filter((s) => set && set.pieces[s]);
+      if (slots.length) add(set.pieces[setSlotFor(rng, slots, hero, set, at)][0], at);
+    }
+    // a cross-class set piece now and then (`crossDrops`: boss -> { items, chance }; src/data/sets_cross.js), a piece the
+    // hero does not have yet first
+    const cross = (P.crossDrops || {})[tpl];
+    if (cross && rng.chance(cross.chance)) {
+      const fresh = cross.items.filter((id) => items[id] && !owns(hero, id));
+      const pool = fresh.length ? fresh : cross.items.filter((id) => items[id]);
+      if (pool.length) add(pool[rng.int(0, pool.length - 1)]);
+    }
     if (tpl !== P.last) return out;
     if (P.rare) add(pickSmart(rng, P.rare, hero));
     if (P.legendary && P.legend) {

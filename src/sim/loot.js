@@ -218,6 +218,21 @@ export function rollKill(ctx, mob, player) {
   // BUILDS_2 6.8 drop pacing (src/data/items.js DROP_RULES.bands): the dropper's level picks the band; else the flat rule
   const rule = bandRule(C.dropRules, source, L) || C.dropRules[source];
   if (ctx.rng.chance(rule.gearChance)) out.items.push(rollGear(ctx, { ilvl: L, source, cls: player ? player.cls : null, rarity: weighted(ctx.rng, rule.weights) }));
+  // sets lane (cap 40): a foe with `loot.setPiece` (the Pruner) now and then drops a piece of the killer's class set
+  const sp = t.loot.setPiece;
+  if (sp && player && player.cls && ctx.rng.chance(sp.chance)) {
+    const set = Object.values(C.sets || {}).find((s) => s.cls === player.cls && (!sp.tier || s.tier === sp.tier));
+    const slots = set ? sp.slots.filter((s) => set.pieces[s] && C.items[set.pieces[s][0]]) : [];
+    if (slots.length) {
+      const id = set.pieces[slots[ctx.rng.int(0, slots.length - 1)]][0];
+      const d = C.items[id];
+      const ilvl = Math.max(d.level, sp.ilvl || 0);
+      // one rolled line and a quality, as a boss's named set piece gets (src/sim/dloot.js rollNamed, namedAffixes.set)
+      const R = { ...(C.rarity || {}), _setDrop: { affixes: [1, 1], prefixMax: 2, suffixMax: 2 } };
+      const affixes = rollAffixes({ ...ctx, content: { ...C, rarity: R } }, d.slot, ilvl, '_setDrop');
+      out.items.push({ item: id, qty: 1, inst: { ilvl, rarity: 'set', affixes, q: Math.round(ctx.rng.next() * 100) / 100 } });
+    }
+  }
   // cap 30 gear tier (src/data/gear_tier3.js): a named piece of the dropper's level band, now and then
   for (const nb of C.dropRules.named || []) {
     if (L < nb.from || L > nb.to || !nb.items.length) continue;
@@ -237,6 +252,12 @@ export function resolveItem(content, entry, cls) {
   const cg = (content.classGear || {})[cls] || null;
   const ilvl = inst && inst.ilvl ? inst.ilvl : def.level;
   const out = { ...def, stats: { ...(def.stats || {}) }, level: ilvl, reqLevel: Math.max(1, ilvl - 2), rarity: inst && inst.rarity ? inst.rarity : def.rarity };
+  // sets lane (cap 40): a set piece dropped above its own item level (the Underreader's Watchtower pieces at 40) carries
+  // stats for that level, its fixed stats x ilvl / its own level (speed stays). Pieces at their own level are unchanged.
+  if (def.set && def.level > 0 && ilvl > def.level) {
+    const k = ilvl / def.level;
+    for (const s of Object.keys(out.stats)) if (s !== 'speed') out.stats[s] = Math.round(out.stats[s] * k);
+  }
   // wave 10 dloot (src/sim/dloot.js): a dropped named piece's quality scales its fixed stats; a power with `q` paths rolls in
   // its band. No `q` (every piece saved before the build): the old numbers exactly.
   const q = inst && inst.q != null ? inst.q : null;

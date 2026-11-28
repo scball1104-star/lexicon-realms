@@ -64,7 +64,9 @@ export const KT_MOBS = {
     deathLine: 'The shears close one last time, on nothing. In the yard, a root stops growing.',
     abilities: [{ id: 'mob_pruning_cut' }],
     fight: { phases: [{ at: 0.5, yell: 'THE LIST IS TOO LONG. CUT IT BACK.' }] },
-    loot: { junk: 'pruners_rivet', table: [{ item: 'kt_master_slate', chance: 1.0, quest: 'kt_whose_list' }], gear: 'elite' } }),
+    // sets lane: 1 in 5 kills, the hands or feet of the killer's Watchtower class set at ilvl 39 (src/sim/loot.js rollKill)
+    loot: { junk: 'pruners_rivet', table: [{ item: 'kt_master_slate', chance: 1.0, quest: 'kt_whose_list' }], gear: 'elite',
+      setPiece: { tier: 'watchtower', slots: ['hands', 'feet'], chance: 0.2, ilvl: 39 } } }),
   // ---- the board's named foes (one each, a fixed spot, the `tough` trait, like the other boards')
   kt_old_burr: T({ name: 'Old Burr', level: [37, 37], family: 'beast', kind: 'normal', traits: ['fast', 'tough'], behavior: 'aggressive', aggroRadius: 80, speed: 78, wander: 2, flee: null,
     abilities: [{ id: 'mob_knot_lunge', chance: 1, cooldown: 7 }], loot: { junk: 'knotted_burr', table: [] } }),
