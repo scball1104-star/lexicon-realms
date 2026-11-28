@@ -5,7 +5,7 @@
 //   K.play('scribe_inkbolt', { from: () => handPos, to: () => foeChest, ground: 0, school: 'ink', dir: yaw, mats: foeMats });
 //   K.update(dt, now)   once a frame (no allocation inside)
 //   K.lights            [{ pos, color, k }] light requests (the same shape the game's fx3d gives its capped light pool)
-//   K.screen            { shake, flash, flashColor, hitstop } for the camera and a screen flash (the page decides)
+//   K.screen            { shake, flash, flashColor, hitstop, punch } for the camera and a screen flash (the page decides)
 //   K.stats             { add, ink, ribbons, shields, effects } live counts
 //
 // What draws: two instanced quad systems (additive glow and normal-blend "ink"), each ONE draw call however many sparks,
@@ -421,7 +421,7 @@ export function createFxKit(THREE, scene, { maxAdd = 2048, maxInk = 1024, ribbon
   const LMAX = 8;
   const lightPool = Array.from({ length: LMAX }, () => ({ pos: new THREE.Vector3(), color: new THREE.Color(), k: 0 }));
   const lights = [];
-  const screen = { shake: 0, flash: 0, flashColor: new THREE.Color('#ffffff'), hitstop: 0 };
+  const screen = { shake: 0, flash: 0, flashColor: new THREE.Color('#ffffff'), hitstop: 0, punch: 0 };   // punch: feel2, a short camera push (m)
 
   // ----- effect instances -----
   const IMAX = 64;
@@ -741,7 +741,7 @@ export function createFxKit(THREE, scene, { maxAdd = 2048, maxInk = 1024, ribbon
   return {
     layer, play, stop, lights, screen, atlas,
     /** a camera kick from outside a recipe (the game decides when: the player's own big hits and crits) */
-    kick(shake = 0, hitstop = 0) { screen.shake = Math.max(screen.shake, shake); screen.hitstop = Math.max(screen.hitstop, hitstop); },
+    kick(shake = 0, hitstop = 0, punch = 0) { screen.shake = Math.max(screen.shake, shake); screen.hitstop = Math.max(screen.hitstop, hitstop); screen.punch = Math.max(screen.punch, punch); },
     get stats() { return { add: ADD.live, ink: INK.live, ribbons: [...RIB.add.slots, ...RIB.ink.slots].filter((s) => s.used).length, shields: shieldPool.filter((s) => s.used).length, effects: pool.filter((p) => p.used).length }; },
     /** advance and upload; camera is used for ribbon facing */
     update(dt, now, camera) {
@@ -759,7 +759,7 @@ export function createFxKit(THREE, scene, { maxAdd = 2048, maxInk = 1024, ribbon
         h.mat.emissive.copy(h.base).multiplyScalar(h.baseI); h.mat.emissive.r += h.color.r * a; h.mat.emissive.g += h.color.g * a; h.mat.emissive.b += h.color.b * a;
         h.mat.emissiveIntensity = 1;
       }
-      screen.shake *= Math.exp(-dt * 9); screen.flash *= Math.exp(-dt * 14); screen.hitstop = Math.max(0, screen.hitstop - dt);
+      screen.shake *= Math.exp(-dt * 9); screen.flash *= Math.exp(-dt * 14); screen.punch *= Math.exp(-dt * 16); screen.hitstop = Math.max(0, screen.hitstop - dt);
     },
   };
 }

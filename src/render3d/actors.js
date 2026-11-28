@@ -25,7 +25,7 @@ import { tollingHammersLook, wearsLegend } from './legend_kit.js';   // the skil
 
 const PX = 16;
 const CORPSE_SECS = 4, CORPSE_FADE = 1.5;
-const GLINT = { geo: null, mat: null };   // the shared wind-up glint mesh parts (one geometry and material for every foe)
+const GLINT = { geo: null, mat: null, heavy: null };   // the shared wind-up glint mesh parts (one geometry and material for every foe; heavy: feel2's warning orange)
 const SHADOW_R = 9;          // m from the camera focus inside which bodies cast shadows
 // speed lane: eyes and the few-triangle trims inside a body add a shadow draw each and no shadow anyone can see
 const tinyCaster = (m) => {
@@ -400,7 +400,11 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         if (wu || a.glint) {
           if (!a.glint) { a.glint = new THREE.Mesh(GLINT.geo || (GLINT.geo = new THREE.OctahedronGeometry(0.12)), GLINT.mat || (GLINT.mat = new THREE.MeshBasicMaterial({ color: '#ffe48a', transparent: true, opacity: 0.9, depthWrite: false }))); a.root.add(a.glint); }
           a.glint.visible = !!wu;
-          if (wu) { const k = (e.windup.kind === 'heavy' ? 1.6 : 1) * (1 + 0.35 * Math.sin(now * 30)); a.glint.position.set(0, (a.height || 1.2) + 0.25, 0); a.glint.scale.setScalar(k); a.glint.rotation.y = now * 6; }
+          // feel2: a heavy blow's glint turns warning orange and swells to the hit (fx3d.js tell_heavy adds the ring under it)
+          const heavy = wu && e.windup.kind === 'heavy';
+          if (heavy && !GLINT.heavy) GLINT.heavy = new THREE.MeshBasicMaterial({ color: '#ff6a2a', transparent: true, opacity: 0.95, depthWrite: false });
+          if (wu) a.glint.material = heavy ? GLINT.heavy : GLINT.mat;
+          if (wu) { const k = (heavy ? 1.9 : 1) * (1 + 0.35 * Math.sin(now * 30)); a.glint.position.set(0, (a.height || 1.2) + 0.25, 0); a.glint.scale.setScalar(k); a.glint.rotation.y = now * (heavy ? 10 : 6); }
         }
         if (e.dead) {
           const age = now - (corpses.get(e.id) ?? now);

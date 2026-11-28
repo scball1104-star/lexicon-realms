@@ -33,6 +33,8 @@ export function synthSoundsFor(ev, ctx = {}) {
       if (heroOf(ev.top)) voice(ev.mob, 'aggro', { key: `ag${ev.mob}`, gap: 9000 });
       break;
     case 'damage': {      // a foe you or a friend hit: a hurt sound now and then
+      // feel2: your own crit gets a low punch under the table's crit sound
+      if (ev.src === me && ev.crit && !ev.periodic && ev.amount > 0) add('feel:crit', { volume: 0.8, key: 'fcrit', gap: 140 });
       const d = ent(ev.dst);
       if (!d || d.kind !== 'mob' || !heroOf(ev.src) || ev.periodic || !(ev.amount > 0) || ev.result === 'immune') break;
       voice(ev.dst, 'hurt', { volume: 0.6, key: `hu${ev.dst}`, gap: 2600 });
@@ -40,7 +42,26 @@ export function synthSoundsFor(ev, ctx = {}) {
     }
     case 'death':
       if (ev.kind === 'mob' && (heroOf(ev.killer) || heroOf(ev.tagger))) voice(ev.id, 'death');
+      // feel2: your killing blow on an elite, a rare or a boss (a plain foe keeps just its death voice)
+      if (ev.kind === 'mob' && ev.killer === me) { const e = ent(ev.id); const r = e && e.rank; if (r === 'boss') add('feel:kill_big', { at: ev.id }); else if (r === 'elite' || (e && e.rare)) add('feel:kill', { at: ev.id }); }
       break;
+    case 'windup':        // feel2: a heavy blow winding up at you (the swing glint stays quiet)
+      if (ev.target === me && ev.kind === 'heavy') add('feel:tell', { at: ev.id, volume: 0.8, key: `tl${ev.id}`, gap: 900 });
+      break;
+    case 'cast_start': {  // feel2: an elite or a boss starts a cast (it may be at you or your group)
+      const e = ent(ev.src);
+      if (!e || e.kind !== 'mob' || !(ev.castTicks > 0) || ev.channel) break;
+      if (e.rank === 'boss') add('feel:tell_big', { at: ev.src, key: `tc${ev.src}`, gap: 1200 });
+      else if (e.rank === 'elite') add('feel:tell', { at: ev.src, volume: 0.8, key: `tc${ev.src}`, gap: 1200 });
+      break;
+    }
+    case 'loot': {        // feel2: a good drop from a fallen foe (the table's jingle plays too)
+      if (ev.id !== me || ev.from == null) break;
+      const rs = (ev.items || []).map((it) => (it && it.inst && it.inst.rarity) || 'common');
+      if (rs.some((r) => r === 'legendary' || r === 'set' || r === 'epic')) add('feel:loot_best', { at: ev.from, volume: 0.9 });
+      else if (rs.some((r) => r === 'rare' || r === 'magic')) add('feel:loot', { at: ev.from, volume: 0.8 });
+      break;
+    }
     case 'flee': case 'mob_emote':     // mob_emote with an id is the flee line
       if (ev.id != null) voice(ev.id, 'flee', { key: `fl${ev.id}`, gap: 4000 });
       break;
