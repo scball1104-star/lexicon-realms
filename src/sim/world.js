@@ -1046,7 +1046,10 @@ function wrap(state, content0, rng, systems) {
   function moveEntity(e) {
     const zone = zoneOf(e);
     let opts = e.kind === 'mob' ? { noJoins: true } : null;
-    const shut = WD ? WD.shutCells(e.zone) : null; if (shut) opts = { ...(opts || {}), shut };   // a shut word door
+    let shut = WD ? WD.shutCells(e.zone) : null;   // a shut word door
+    const roots = RM ? RM.rootShut(e.zone) : null;   // cap 40: the root clock's shut knots (Keepers' Terrace)
+    if (roots) shut = shut ? new Set([...shut, ...roots]) : roots;
+    if (shut) opts = { ...(opts || {}), shut };
     let vx = 0, vy = 0, dx = 0, dy = 0;
     if (e.forced) {
       vx = e.forced.vx; vy = e.forced.vy;

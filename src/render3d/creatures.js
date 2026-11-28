@@ -59,6 +59,13 @@ export function familyOf(template = '', sprite = '') {
   if (/^name_washer/.test(template)) return { f: 'wraith', tint: '#4a5a5a', glow: '#b8f0e0' };
   if (/^weir_count/.test(template)) return { f: 'shade', tint: '#3e4842', glow: '#ffd27a' };
   if (/^wheel_keeper/.test(template)) return { f: 'golem', tint: '#4a3a2a', glow: '#9fe0d0' };   // the Weir Works' boss
+  // Keepers' Terrace and the Sealed Stacks (cap 40 stage 2): fallbacks if the creature-kit recipe is off
+  if (/^kt_tender|^kt_pruner|^kt_the_weeder/.test(template)) return { f: 'golem', tint: '#8a8e7e', glow: '#9ad0ff' };
+  if (/^kt_knotwolf|^kt_old_burr/.test(template)) return { f: 'wolf', tint: '#5a4a34', eyes: '#d8ff9a' };
+  if (/^kt_crossed_off|^ss_unread/.test(template)) return { f: 'wraith', tint: '#6a6a7a', glow: '#d8e0ff' };
+  if (/^ss_shelver/.test(template)) return { f: 'golem', tint: '#4a3424', glow: '#ffb35c' };
+  if (/^ss_blotter/.test(template)) return { f: 'wraith', tint: '#1a1630', glow: '#7a6aff' };
+  if (/^ss_underreader/.test(template)) return { f: 'shade', tint: '#3a3448', glow: '#ffd8a0' };
   // wave 3 realms2: Saffron Haven (sand scorpions, dust devils, dune hyenas, the Scorch Riders, Sahra the dune lion, Ravi)
   if (/sh_scorpion|glasstail/.test(k)) return { f: 'scarab', tint: /glasstail/.test(k) ? '#bcd8d0' : '#b07a3a' };
   if (/sh_dust_devil/.test(k)) return { f: 'wraith', tint: '#d8b47a', glow: '#ffe0a0' };

@@ -52,7 +52,7 @@ export function createDungeons(D) {
   // wave 10 dtiers: Depths (src/sim/depths.js, content.depths)
   const DP = content.depths && content.depths.rules && D.stats ? createDepths({ state, content, emit, get: D.get, combat: D.combat, stats: D.stats, spawnMob: D.spawnMob,
     summon: (m, s, b) => summon(m, s, b), addChest: (...a) => addChest(...a), destroy: (z, r) => destroy(z, r), copies: () => copies(), DL, rollGear: D.rollGear, bagAdd: D.bagAdd, onBag: D.onBag }) : null;
-  const BM = content.bossFights && content.bossRules && D.combat ? createBossMech({ state, content, emit, get: D.get, combat: D.combat, summon: (m, s, b) => summon(m, s, b), dun: (p) => dun(p) }) : null;
+  const BM = content.bossFights && content.bossRules && D.combat ? createBossMech({ state, content, emit, get: D.get, combat: D.combat, summon: (m, s, b) => summon(m, s, b), dun: (p) => dun(p), recalc: (a) => { if (D.stats) D.stats().recalc(a); } }) : null;
 
   const placeOf = (zid) => PL[zoneBase(zid)] || null;
   function isPlace(zid) { const z = zid != null ? zones[zid] : null; return !!(z && (z.kind === 'dungeon' || z.kind === 'cave')); }

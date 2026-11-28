@@ -61,6 +61,8 @@ export function dungeonPlan(zone) {
     if (!solid(x - 1, y) && !solid(x + 1, y) && !solid(x, y - 1) && !solid(x, y + 1)) columns.push([x, y]);
   }
   const skip = new Set([...posts, ...columns.map(([x, y]) => key(x, y))]);
+  // cap 40 (the Sealed Stacks): in a `library` place the shelves (x1_blank_slab) are solid but drawn as bookcases, not walls
+  if (zone.style === 'library') for (const d of zone.decor || []) if (d.t === 'x1_blank_slab') skip.add(key(d.x, d.y));
   const authored = (zone.decor || []).filter((d) => /^dg_/.test(d.t));
   let props;
   if (authored.length) {

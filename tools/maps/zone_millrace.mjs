@@ -29,6 +29,8 @@ export const GATE = { x: 91, y: 87, w: 3, h: 1, arrive: [92, 84] };
 export const WORLD_GATE = { arrive: [100, 190] };
 // the Weir Works door spot (the cave lane adds the cave and its door entry in src/data/dungeons.js, door.zone
 // 'millrace'): the cells in the mill's undercroft on the race side, and the walkable cell outside it
+// cap 40 stage 2: the Millrace Stile to Keepers' Terrace (the east edge), its level and the quest it waits for
+export const STILE = { x: 127, y: 43, w: 1, h: 3, arrive: [122, 44], minLevel: 35, needs: 'mr_pages_to_the_east' };
 export const WEIR_WORKS_DOOR = { x: 77, y: 35, w: 1, h: 2, out: [77, 38], dir: 'left' };
 // the hub's named spots (tiles)
 export const HUB = {
@@ -160,6 +162,10 @@ export function build(db) {
   road([[91, 66], [82, 65], [72, 64]]);
   road([[91, 77], [80, 77], [68, 76]]);
   road([[40, 25], [46, 19], [54, 16]]);
+  // cap 40 stage 2: the Millrace Stile, east of the plaza: the spur out to the roots (they part for a level 35 hero who has
+  // carried the pages east; zone_keepers_terrace.mjs STILE_MILL)
+  road([[108, 48], [116, 45], [123, 44]]);
+  for (let y = STILE.y - 1; y <= STILE.y + STILE.h; y++) for (let x = 120; x < W; x++) dry(x, y, x >= 124 ? 'w' : '=');
 
   // ---- crossings: plank catwalks (walkable deck over water) and the two lower fords (shallows across the race)
   const deck = (x0, y0, x1, y1) => {
@@ -202,6 +208,9 @@ export function build(db) {
   put('x1_trough', 95, 52); put('x1_haystack_a', 99, 51); put('x1_haybale', 102, 52); put('x1_sack_stack', 85, 46); put('x1_sack_stack', 86, 47);
   put('barrel', 96, 42); put('barrel', 97, 42); put('crate', 104, 44); put('crates_barrels', 81, 52); put('bench', 88, 50);
   put('signpost_arrow', 97, 58);
+  // the Millrace Stile: the roots drawn back to its two posts, a sign
+  put('root_column', 124, STILE.y - 2, {}, true); put('root_column', 124, STILE.y + STILE.h, {}, true);
+  put('signboard', 119, 47);
   // the bounty board (code-built, a solid cell) and the mill's race-side props
   k.wall(HUB.board[0], HUB.board[1], HUB.board[0], HUB.board[1]);
   // the Chain Road: the slack chain's posts either side of the road, the board, the lantern
@@ -290,6 +299,7 @@ export function build(db) {
   const nodes = ledgers.map(([x, y], i) => ({ id: `mr_ledger_${i + 1}`, item: 'mr_washed_ledger', x, y, respawn: 30, name: 'Washed Ledger', sprite: 'mr_ledger' }));
   const signs = [
     { id: 'mr_chain_board', x: 97, y: 80, text: "THE CHAIN ROAD. FERRICK'S MILL: NORTH. MIND THE WATER: THE SHALLOWS WILL HOLD YOU, THE DEEP WILL NOT." },
+    { id: 'mr_stile_sign', x: 119, y: 47, text: "EAST: THE MILLRACE STILE, AND KEEPERS' TERRACE PAST IT. THE ROOTS HAVE DRAWN BACK. THEY LET THROUGH WHOEVER CARRIED THE PAGES EAST." },
     { id: 'mr_mill_sign', x: 97, y: 58, text: "FERRICK'S MILL. WEST: THE FLOOD LANES, BY THE CATWALKS. NORTH: THE UPPER WEIR. SOUTH: THE CHAIN ROAD." },
   ];
   return k.zone({
@@ -304,6 +314,8 @@ export function build(db) {
     camps: CAMPS.map((c) => ({ ...c })),
     spots: { weirWorksDoor: { ...WEIR_WORKS_DOOR, out: [...WEIR_WORKS_DOOR.out] }, bountyBoard: [...HUB.board], plaza: { ...HUB.plaza }, fords: [[60, 63, 74, 65], [54, 75, 70, 77]] },
     millProps,
-    joins: [{ x: GATE.x, y: GATE.y, w: GATE.w, h: GATE.h, to: 'world', tx: WORLD_GATE.arrive[0], ty: WORLD_GATE.arrive[1], dir: 'up' }],
+    joins: [{ x: GATE.x, y: GATE.y, w: GATE.w, h: GATE.h, to: 'world', tx: WORLD_GATE.arrive[0], ty: WORLD_GATE.arrive[1], dir: 'up' },
+      { x: STILE.x, y: STILE.y, w: STILE.w, h: STILE.h, to: 'keepers_terrace', tx: 74, ty: 92, dir: 'up', minLevel: STILE.minLevel, needs: STILE.needs,
+        notYet: 'The roots across the stile do not move. Clement says they part for whoever carries the wet pages east.' }],
   });
 }

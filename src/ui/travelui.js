@@ -38,6 +38,8 @@ export function createTravelUi({ font, content }) {
       case 'door_locked': return ev.reason === 'call' ? `Your party is at ${ev.place || 'a door'}, but the way there is shut to you until level ${ev.need}.`   // cap 35: a call past a gate (DRAFT)
         : ev.door === 'weir_works' ? `The undercroft door is barred from inside. It opens for a hero of level ${ev.need}.`   // cap 35: the Weir Works (DRAFT)
         : ev.door === 'millrace' ? `Ferrick's chain stays across the road. It comes down for a hero of level ${ev.need}.`   // cap 35: the Millrace's gate
+        : ev.door === 'keepers_terrace' ? `The roots across the stile stay put. They draw back for a hero of level ${ev.need}.`   // cap 40: the stiles (DRAFT)
+        : ev.door === 'sealed_stacks' ? `The door in the terrace wall will not give. It opens for a hero of level ${ev.need}.`   // cap 40: the Sealed Stacks (DRAFT)
         : `The stair will not open for you. It waits for a hero of level ${ev.need}.`;   // cap 30: a level-gated door
       default: return null;
     }

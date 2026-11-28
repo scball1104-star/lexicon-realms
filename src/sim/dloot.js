@@ -71,11 +71,12 @@ export function createDloot(content) {
     const t = Math.max(1, (tops.findIndex((x) => ilvl <= x) + 1) || tops.length);
     return A.values[Math.min(t, A.values.length) - 1][1];
   }
-  function rollNamed(rng, id, cls, { illum = false } = {}) {
+  function rollNamed(rng, id, cls, { illum = false, ilvl = null } = {}) {
     const d = items[id];
     if (!d || (d.kind !== 'weapon' && d.kind !== 'armor')) return null;
     const cg = cgOf(cls);
-    const inst = { ilvl: d.level, rarity: d.rarity, affixes: [] };
+    const L = ilvl && ilvl > d.level ? ilvl : d.level;     // cap 40: a place may roll an older piece at its own item level (affix tier and all)
+    const inst = { ilvl: L, rarity: d.rarity, affixes: [] };
     if (d.armorType === 'class') inst.armorType = cg ? cg.armor : 'cloth';
     else if (Array.isArray(d.armorType)) inst.armorType = cg && d.armorType.includes(cg.armor) ? cg.armor : d.armorType[0];
     if (Array.isArray(d.weaponType)) inst.weaponType = cg ? (d.weaponType.find((w) => cg.weapons.includes(w)) || d.weaponType[0]) : d.weaponType[0];
@@ -84,8 +85,8 @@ export function createDloot(content) {
     if (want > 0) {
       const half = Math.ceil(want / 2) + 1;
       const R = { ...(content.rarity || {}), _named: { affixes: [want, want], prefixMax: half, suffixMax: half } };
-      inst.affixes = rollAffixes({ content: { ...content, rarity: R }, rng }, d.slot, d.level, '_named');
-      if (illum) inst.affixes = inst.affixes.map((a) => ({ id: a.id, value: topOf(a.id, d.level) }));
+      inst.affixes = rollAffixes({ content: { ...content, rarity: R }, rng }, d.slot, L, '_named');
+      if (illum) inst.affixes = inst.affixes.map((a) => ({ id: a.id, value: topOf(a.id, L) }));
     }
     inst.q = illum ? 1 : Math.round(rng.next() * 100) / 100;
     if (illum) inst.illum = true;
@@ -102,10 +103,10 @@ export function createDloot(content) {
     const out = { items: [], tally, legend: null };
     const P = (content.dungeons || {})[place];
     if (!P || !(P.bosses || []).includes(tpl)) return out;
-    const add = (id) => {
+    const add = (id, ilvl = null) => {
       if (!id || !items[id]) return;
       const illum = rules.illuminated.rarities.includes(items[id].rarity) && rng.chance(rules.illuminated.chance);
-      const inst = rollNamed(rng, id, hero.cls, { illum });
+      const inst = rollNamed(rng, id, hero.cls, { illum, ilvl });
       if (inst) out.items.push({ item: id, qty: 1, inst });
     };
     add(pickSmart(rng, (P.drops || {})[tpl], hero));
@@ -119,7 +120,7 @@ export function createDloot(content) {
       if (rng.next() < chance) {
         const pool = [].concat(P.legendary, P.retold || []);
         const id = pickSmart(rng, pool, hero);
-        add(id);
+        add(id, P.legendIlvl || null);   // cap 40: the Sealed Stacks roll the existing pool at ilvl 40
         out.legend.got = true; out.legend.item = id; out.tally = 0;
       } else out.tally = (tally | 0) + 1;
     }

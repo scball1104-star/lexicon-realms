@@ -40,8 +40,9 @@ function makeHero(w, build, level) {
 }
 
 /** One clear: { place, cls, build, level, cleared, minutes, deaths, xpKills, bosses: { id: s } }. */
-export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 75, trace = false, depth = 0 } = {}) {   // wave 10 dtiers: depth
-  const C0 = content();
+export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 75, trace = false, depth = 0, withContent = null } = {}) {   // wave 10 dtiers: depth
+  // withContent: a test's own copy of the content (cap 40: qa/world/sealed_stacks.test.mjs plays the Stacks at 40 on a copy)
+  const C0 = withContent || content();
   const w = createWorld({ seed: 7000 + seed, content: C0, day: 1 });
   const b = build || NAMED_ALL[cls][0];
   const pid = makeHero(w, { ...b, cls }, level);
@@ -86,9 +87,9 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
     // wave 10 dbosses: a boss's red slot (src/sim/boss_mech.js) is a ground warning of its own, read from the marks (px)
     const DG = w.internals.dungeons;
     for (const mk of DG && DG.bossMarks ? DG.bossMarks() : []) {
-      if (mk.zone !== zid || mk.kind !== 'red') continue;
+      if (mk.zone !== zid || (mk.kind !== 'red' && mk.kind !== 'ink')) continue;   // cap 40: the Blotter's ink pools are stepped out of too
       const ox = mk.x * SUB, oy = mk.y * SUB, dx = p.x - ox, dy = p.y - oy, d = Math.hypot(dx, dy) / SUB;
-      if (mk.shape === 'circle') { if (d < mk.r + 14) return { x: ox, y: oy }; continue; }
+      if (mk.shape === 'circle' || mk.kind === 'ink') { if (d < mk.r + 14) return { x: ox, y: oy }; continue; }
       const cs = Math.cos(mk.dir), sn = Math.sin(mk.dir), along = (dx * cs + dy * sn) / SUB, across = (-dx * sn + dy * cs) / SUB;
       if (mk.shape === 'line' && along > -14 && along < mk.r + 14 && Math.abs(across) < mk.w / 2 + 14) return { x: ox + cs * along * SUB, y: oy + sn * along * SUB };
       if (mk.shape === 'cone' && d < mk.r + 14) return { x: ox, y: oy };

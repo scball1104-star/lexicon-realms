@@ -161,7 +161,7 @@ export function createQuests(Q) {
     emit({ type: 'quest', id: p.id, quest: id, kind: 'accept' });
     q.objectives.forEach((o, i) => {
       if (o.kind === 'collect') setCount(p, id, i, bagCount(p, o.item));
-      if (o.kind === 'explore' && p.zone === o.zone && inArea(p, o.zone, o.area)) setCount(p, id, i, 1);
+      if (o.kind === 'explore' && o.after == null && p.zone === o.zone && inArea(p, o.zone, o.area)) setCount(p, id, i, 1);
       if (o.kind === 'escort') startEscort(p, id, i, o);
     });
     creditCopyKills(p, id);
@@ -367,7 +367,8 @@ export function createQuests(Q) {
     }
     for (const id of active(p)) {
       const q = QUESTS[id];
-      q.objectives.forEach((o, i) => { if (o.kind === 'explore' && p.quests[id].counts[i] < 1 && inArea(p, o.zone, o.area)) setCount(p, id, i, 1); });
+      // cap 40: an explore objective with `after` counts only once the objective it names is done (Hour by Hour's chimes, in order)
+      q.objectives.forEach((o, i) => { if (o.kind === 'explore' && p.quests[id].counts[i] < 1 && (o.after == null || p.quests[id].counts[o.after] >= 1) && inArea(p, o.zone, o.area)) setCount(p, id, i, 1); });
       checkReady(p, id);
     }
   }

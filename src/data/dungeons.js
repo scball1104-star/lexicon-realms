@@ -110,6 +110,29 @@ export const DUNGEONS = {
     chest: { gold: [80, 120], rarity: 'magic', ilvl: 35 },
     daily: { gold: [190, 260], glyphs: 4, rarity: 'rare', ilvl: 35, xpMinutes: 55 },   // no legendary in this stage (the brief)
   },
+  // cap 40 stage 2 (2026-11-28, D:/LQOnline/stage2/BRIEF_cap40_terrace_stacks.md section 4.1, Scott's defaults): a side
+  // undercroft of the Archive under Keepers' Terrace (tools/maps/zone_sealed_stacks.mjs; its foes, fights and words in
+  // src/data/sealed_stacks.js). The door is in the Terrace's middle retaining wall, under the Hour Garden; the Terrace draws
+  // its own door there (terrace3d.js kt_stacks_door), so `mouth: false`. Level 37 to open it. The legendary roll is the
+  // existing class-aware pool (decision 5) through the live per-place Tally, rolled at ilvl 40 (`legendIlvl`).
+  sealed_stacks: {
+    id: 'sealed_stacks', flavour: 'Unread shelves under the garden, and the water has been reading them.', name: 'The Sealed Stacks', kind: 'dungeon', levels: [37, 40],
+    adds: { hp: 0.45, dmg: 0.45 },
+    trash: { hp: 0.75, dmg: 0.55 },               // packs in a copy: lighter than the open world's (a solo hero, no second pull)
+    door: { zone: 'keepers_terrace', x: 75, y: 62, w: 1, h: 1, out: [75, 64], dir: 'up', mouth: false, minLevel: 37 },
+    bosses: ['ss_shelver', 'ss_blotter', 'ss_underreader'], last: 'ss_underreader',
+    drops: {
+      ss_shelver: ['shelvers_iron_maul', 'returned_knives', 'overdue_longbow', 'call_number_rod', 'shelvers_mantle', 'shelf_mark_charm'],   // rares, ilvl 39
+      ss_blotter: ['blotted_maul', 'inkwet_knives', 'soaked_longbow', 'blotting_rod', 'blotters_mantle', 'ink_drop_charm'],
+    },
+    rare: ['underreaders_crown', 'unread_page_charm', 'last_line_leggings', 'margin_reader_rod'],   // the last boss's rare, ilvl 40
+    legendary: ['reeves_tally_ring', 'bellwethers_last_toll', 'the_tolling_rod', 'errata_quill', 'unsleeping_eye', 'last_wick_mantle', 'second_fall_sabatons', 'far_tether_bow',
+      'hollowfangs_mistwalkers', 'unwritten_cowl', 'barrow_kings_due', 'drovers_horn'],
+    retold: ['hinge_of_oaths', 'second_name_bell', 'unfinished_sentence', 'long_margin', 'spreading_blot'],
+    legend: { chance: 0.1, step: 0.025 }, legendIlvl: 40,
+    chest: { gold: [110, 150], rarity: 'rare', ilvl: 39 },
+    daily: { gold: [230, 310], glyphs: 5, rarity: 'rare', ilvl: 40, xpMinutes: 55 },
+  },
 };
 // the 20 to 30 band's cave (src/data/band_dungeons.js: the Larch Mine, its door in Larchhill)
 Object.assign(DUNGEONS, BAND_DUNGEONS);

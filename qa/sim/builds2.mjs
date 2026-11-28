@@ -172,6 +172,7 @@ function view2(world, p, foes) {
     const a = ab(id);
     if (a.cost && p.res.kind === a.cost.kind && p.res.cur < cost(id)) return false;
     if (m && a.range) { const r = K.abRange(p, a); const d = dpx(m, p); if (d > r.max - 2 || d < r.min) return false; }
+    if (m && a.requires && a.requires.notElite && m.mob && m.mob.elite) return false;   // cap 40: Rewrite is never tried on an elite (the Blotter's other half)
     return true;
   };
   const near = (r, who = p) => alive.filter((m) => dpx(m, who) <= r);

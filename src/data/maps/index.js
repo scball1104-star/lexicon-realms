@@ -28,6 +28,8 @@ import emberpeak from './emberpeak.js';                 // wave 3 start realms (
 import valewyn from './valewyn.js';
 import millrace from './millrace.js';                 // cap 35 stage 1: the Millrace (tools/maps/zone_millrace.mjs)
 import weirWorks from './weir_works.js';              // cap 35 stage 1: the Weir Works, its cave (tools/maps/zone_weir_works.mjs)
+import keepersTerrace from './keepers_terrace.js';    // cap 40 stage 2: Keepers' Terrace (tools/maps/zone_keepers_terrace.mjs)
+import sealedStacks from './sealed_stacks.js';        // cap 40 stage 2: the Sealed Stacks, its dungeon (tools/maps/zone_sealed_stacks.mjs)
 import { composeWorld } from './compose.js';
 import { withDoors } from './doors.js';
 import { withCopies, zoneBase, addZoneMaker } from './copies.js';   // wave 10 drift: + addZoneMaker
@@ -68,13 +70,16 @@ import { R2, R2_OUTDOOR } from '../realms2.js';     // wave 3 realms2: Saffron H
 import { MR_NPCS } from '../millrace.js';             // cap 35 stage 1: the Millrace's townsfolk
 import { applyMillrace } from '../millrace_quests.js';   // cap 35 stage 1: the Millrace's foes (on import), quests, board, named drops
 import { applyWeirWorks } from '../weir_works.js';         // cap 35 stage 1: the Weir Works' boss (on import), drops, quests, Ferrick
+import { KT_NPCS } from '../terrace.js';               // cap 40 stage 2: Keepers' Terrace's people
+import { applyTerrace } from '../terrace_quests.js';    // cap 40 stage 2: the Terrace's foes (on import), quests, board, named drops
+import { applySealedStacks } from '../sealed_stacks.js';   // cap 40 stage 2: the Sealed Stacks' bosses (on import), fights, drops, quests
 import { placeMoorBand, applyMoorBand } from '../moor_band.js';   // quests20: 25 more quests for levels 13 to 20 on the moor
 
 // The four areas as generated (their own local tiles): tools, tests and the quest data's authoring helpers read these.
 export const REGIONS = { willowmere, valley, downs, moor };
 // Dungeons and caves (2026-11-22, src/data/dungeons.js): each its own zone (kind 'dungeon' | 'cave'), entered by a door on
 // the world. A party's copy is the zone under the id `<place>#<key>` (copies.js): ZONES resolves it to the place's data.
-export const PLACES = { barrow, watchtower, rootcellar, smugglers_cut: smugglersCut, tarn_hollow: tarnHollow, larch_mine: larchMine, barrow_deep: barrowDeep, endmarket_gate: endmarketGate, endmarket_streets: endmarketStreets, weir_works: weirWorks };   // wave 10 draid: + the Endmarket's two wings
+export const PLACES = { barrow, watchtower, rootcellar, smugglers_cut: smugglersCut, tarn_hollow: tarnHollow, larch_mine: larchMine, barrow_deep: barrowDeep, endmarket_gate: endmarketGate, endmarket_streets: endmarketStreets, weir_works: weirWorks, sealed_stacks: sealedStacks };   // wave 10 draid: + the Endmarket's two wings
 // the loading card's one line of flavour (src/ui/loading.js reads zone.flavour)
 for (const [id, z] of Object.entries(PLACES)) if (DUNGEONS[id] && DUNGEONS[id].flavour) PLACES[id] = { ...z, flavour: DUNGEONS[id].flavour };
 // patrols you must time (src/data/patrols.js): a place's patrol pairs spawn with its other foes
@@ -95,6 +100,8 @@ OUTDOOR.emberpeak = { ...emberpeak, flavour: 'A forge town under a black mountai
 OUTDOOR.valewyn = { ...valewyn, flavour: 'A lake town half under water. The tide is coming in.' };
 // cap 35 stage 1: the Millrace, past Ferrick's chain on the Downs road (a level 30 gate); the Weir Works' door in its mill
 OUTDOOR.millrace = { ...withDoors(millrace, DUNGEONS, PLACES), flavour: 'A mill hamlet in flood, and a wheel that is still counting.' };
+// cap 40 stage 2: Keepers' Terrace, past the Keepers' Stile on the moor and the Millrace Stile (level 35); the Stacks' door in its wall
+OUTDOOR.keepers_terrace = { ...withDoors(keepersTerrace, DUNGEONS, PLACES), flavour: 'The Keepers kept a garden. The roots kept the list.' };
 Object.assign(OUTDOOR, R2_OUTDOOR);                   // wave 3 realms2: Saffron Haven, the Nameless Hollow
 export const ZONES = withCopies({ [WORLD_ID]: WORLD, ...OUTDOOR, ...PLACES });
 // wave 10 drift: a word rift's zone is made on first use (content.zones['rift_ember_22']); its door out is in front of the
@@ -171,7 +178,7 @@ export function buildContent() {
     // Builds 2 data (off for players: progression.builds2.enabled is false)
     builds2: { rules: BUILDS2_RULES, classes: BUILDS2, skillPicks: SKILL_PICKS, abilities: B2_ABILITIES },
     mobAbilities: { ...MOB_ABILITIES, ...WORLD_MOB_ABILITIES, ...R2.mobAbilities, ...DH_MOB_ABILITIES },
-    mobs, mobSprites: MOB_SPRITES, npcs: { ...NPCS, ...TRAVEL_NPCS, ...RB_NPCS, ...MOUNT_NPCS, ...R2.npcs, ...MR_NPCS },
+    mobs, mobSprites: MOB_SPRITES, npcs: { ...NPCS, ...TRAVEL_NPCS, ...RB_NPCS, ...MOUNT_NPCS, ...R2.npcs, ...MR_NPCS, ...KT_NPCS },
     items: { ...ITEMS, ...TRAVEL_ITEMS, ...RB_ITEMS, ...MOUNT_ITEMS, ...R2.items }, rarity: RARITY, affixes: AFFIXES, dropRules: DROP_RULES, weaponTypes: WEAPON_TYPES, armorTypes: ARMOR_TYPES, classGear: CLASS_GEAR,
     hitTable: HIT_CONTENT, resist: RESIST_CONTENT,        // the hit table and resistances (src/data/hittable.js, resist.js)
     // the chain (questOrder) plus the bounty boards' quests (BUILDS_2 5.6); boards: which npc posts which pools
@@ -201,5 +208,6 @@ export function buildContent() {
   // the 20 to 30 band: Larchhill, the Larch Mine, Drovers' Reach (src/data/band_content.js); then the Moor band (moor_band.js)
   out.rift = { rules: RIFT_RULES, text: RIFT_TEXT, stone: { zone: WORLD_ID, ...RIFT_STONE }, weekWord, book: riftBook, place: riftPlace, parse: parseRiftId };   // wave 10 drift
   // cap 35 stage 1: the Millrace's foes, quests, mill board and named drops (src/data/millrace_quests.js)
-  return applyDepths(applyRaid(applyBossFights(applyMoorBand(applyWeirWorks(applyMillrace(applyBand(out))), worldQuests))));   // wave 10 dtiers: Depths (content.depths)   // wave 10 dbosses (boss fights that need the party), then draid (the Endmarket raid)
+  // cap 40 stage 2: Keepers' Terrace (src/data/terrace_quests.js) and the Sealed Stacks under it (src/data/sealed_stacks.js)
+  return applyDepths(applyRaid(applyBossFights(applyMoorBand(applySealedStacks(applyTerrace(applyWeirWorks(applyMillrace(applyBand(out))))), worldQuests))));   // wave 10 dtiers: Depths (content.depths)   // wave 10 dbosses (boss fights that need the party), then draid (the Endmarket raid)
 }

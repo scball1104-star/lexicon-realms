@@ -336,6 +336,37 @@ Object.assign(R, {
   mr_long_drover: V(R.fair_drover, { seed: 333, size: 1.3, aura: 1.0, ghost: 0.82, proportions: { height: 1.95 }, parts: ['ghost', 'cloak:ragged', 'scarf', 'weeds', 'wisps'],
     palette: { base: '#323e38', robe: '#2a3630', cloak: '#202a24', hat: '#1a201c', weed: '#2e5e3a', glow: '#ffd8a0', eyes: '#fff0c8' } }),
 });
+// ======== Keepers' Terrace and the Sealed Stacks (35 to 40, cap 40 stage 2; src/data/terrace_foes.js, sealed_stacks.js): live
+// recipes retinted to the garden's grey-green stone, moss and cold blue lamp glass, and the Stacks' wet paper and ink.
+// No new art. Every name a draft.
+Object.assign(R, {
+  // Tenders: the sentinel's frame in mossy garden stone, shears for hands (a halberd reads as the long blade), blue eyes
+  kt_tender: V(SENTINEL, { seed: 401, size: 1.05, weapon: 'halberd', parts: ['core', 'runes'], proportions: { girth: 0.36 },
+    palette: { base: '#8a8e7e', belly: '#6e7264', accent: '#4a6a30', metal: '#5a5a50', eyes: '#bfe4ff', glow: '#9ad0ff', dark: '#1a1c16' } }),
+  // watch-lamps: the Watchtower's lamp on its chain, cold blue glass
+  kt_watch_lamp: V(R.watch_lamp, { seed: 403, palette: { base: '#4a4e48', glow: '#9ad0ff', eyes: '#e8f6ff', metal: '#2e302c' } }),
+  // knotwolves: the briar wolf with root grown along its back
+  kt_knotwolf: V(R.briar_wolf, { seed: 405, size: 1.05, proportions: { spineN: 10, spineLen: 0.16 },
+    palette: { base: '#5a4a34', belly: '#7a6a50', accent: '#3a2a1c', eyes: '#d8ff9a', dark: '#140e08' } }),
+  // the Crossed-off: the page wraith, its pages struck through, a little light where a name was
+  kt_crossed_off: V(R.page_wraith, { seed: 407, ghost: 0.8, palette: { base: '#6a6a7a', robe: '#4e4e5e', hood: '#3a3a4a', glow: '#d8e0ff', eyes: '#ffffff' } }),
+  // the Pruner: a great Tender, taller, the long shears, moss on its shoulders
+  kt_pruner: V(SENTINEL, { seed: 409, size: 1.8, aura: 1.3, weapon: 'halberd', parts: ['core', 'runes', 'chains', 'crystals'], proportions: { girth: 0.44, shoulders: 0.62, weaponLen: 1.2 },
+    palette: { base: '#7a7e6e', belly: '#5e6256', accent: '#3e5a28', metal: '#4a4a44', eyes: '#cfeaff', glow: '#9ad0ff', crystal: '#4a6a30', dark: '#14160e' } }),
+  kt_old_burr: V(R.briar_wolf, { seed: 411, size: 1.35, aura: 0.8, proportions: { spineN: 12, spineLen: 0.2 },
+    palette: { base: '#4a3a26', belly: '#6a5a40', accent: '#2e2014', eyes: '#ffe07a', dark: '#0e0a06' } }),
+  kt_the_weeder: V(SENTINEL, { seed: 413, size: 1.3, aura: 0.8, weapon: 'halberd', parts: ['core', 'runes'],
+    palette: { base: '#9a9a86', belly: '#7a7a68', accent: '#5a7a3a', metal: '#6a6a5a', eyes: '#d8ffe0', glow: '#a8e0c0', dark: '#1a1c16' } }),
+  // the Stacks: the Unread (page spirits), the Shelver (a shelving construct), the Blotter (ink and soaked paper), the
+  // Underreader (a Keeper's shade with a book)
+  ss_unread: V(R.page_wraith, { seed: 421, size: 0.85, ghost: 0.85, palette: { base: '#c8bea0', robe: '#a89e80', hood: '#8a8068', glow: '#ffe8b0', eyes: '#fff6d8' } }),
+  ss_shelver: V(SENTINEL, { seed: 423, size: 1.9, aura: 1.3, weapon: 'hammer', parts: ['core', 'runes', 'chains'], proportions: { girth: 0.5, shoulders: 0.66 },
+    palette: { base: '#4a3424', belly: '#5a4430', accent: '#2a1c12', metal: '#6a5a40', eyes: '#ffd27a', glow: '#ffb35c', dark: '#100a06' } }),
+  ss_blotter: V(R.ink_wraith, { seed: 425, size: 1.8, aura: 1.4, palette: { base: '#1a1630', robe: '#141028', hood: '#100c22', glow: '#7a6aff', eyes: '#d0c8ff' } }),
+  ss_blotter_half: V(R.ink_wraith, { seed: 427, size: 1.3, aura: 1.0, palette: { base: '#1e1a34', robe: '#16122a', hood: '#120e26', glow: '#8a7aff', eyes: '#d8d0ff' } }),
+  ss_underreader: V(R.page_binder, { seed: 429, size: 1.7, aura: 1.5, ghost: 0.8, proportions: { height: 1.9 },
+    palette: { base: '#3a3448', robe: '#2a2438', hood: '#1e1a2c', glow: '#ffd8a0', eyes: '#fff0d0' } }),
+});
 for (const [id, r] of Object.entries(R)) r.id = id;
 export const RECIPES = R;
 
@@ -355,6 +386,8 @@ export const ZONES = {
   larchhill: ['lh_hornet', 'lh_lynx', 'lh_grub', 'lh_courier', 'lh_cudgel', 'lh_bear', 'lh_courier_captain', 'rare_queen_bramblesting', 'rare_old_greybark', 'lm_damp_miner', 'lm_gaffer'],
   drovers: ['dr_ox', 'dr_kite', 'dr_hound', 'dr_ganger', 'dr_tallyman', 'dr_warder', 'dr_shade', 'dr_chainmaster', 'rare_old_ironhorn', 'rare_tallow_mag'],
   deep: ['deep_wether', 'drove_shade', 'cairn_ward', 'the_long_uncounted', 'deep_drove_herd', 'deep_cairn_counter', 'deep_barrow_king'],
+  terrace: ['kt_tender', 'kt_watch_lamp', 'kt_knotwolf', 'kt_crossed_off', 'kt_pruner', 'kt_old_burr', 'kt_the_weeder'],   // cap 40 stage 2
+  stacks: ['ss_unread', 'ss_shelver', 'ss_blotter', 'ss_blotter_half', 'ss_underreader'],   // cap 40 stage 2: the Sealed Stacks
   millrace: ['weir_rat', 'drowned_drover', 'silt_hound', 'name_washer', 'weir_count', 'mr_old_gnaw', 'mr_long_drover', 'wheel_keeper'],   // cap 35 stage 1 (+ the Weir Works' boss)
   endmarket: ['fair_drover', 'fair_stallholder', 'fair_dog', 'em_hurdle', 'em_turnpike', 'em_old_shep', 'fair_lot_buyer', 'em_chain_ring', 'em_weighmaster', 'em_crier', 'em_catchpole'],   // wave 10 draid
 };
