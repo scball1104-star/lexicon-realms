@@ -12,7 +12,8 @@
 // Headless drivers (qa/shot.py, qa/ui/ui_shots.py, qa/integrate/) use window.__realms: press/release keys, inject
 // intents, step ticks, read snapshots; window.__realms.ui is the UI controller.
 import { bagAdd } from './sim/loot.js';
-import { createWorld, TICK_HZ } from './sim/index.js';
+import { createWorld, restoreWorld, TICK_HZ } from './sim/index.js';
+import { swappableWorld } from './net/resilience.js';   // netfix: the next host adopts the old host's world (docs/NET.md)
 import { buildContent } from './data/maps/index.js';
 import { placeAt } from './data/maps/compose.js';
 import { loadAssets, MANIFEST } from './core/assets.js';
@@ -80,7 +81,7 @@ async function boot() {
   const seed = Number(q.get('seed')) || 20261119;
   // the bounty boards' day (BUILDS_2 5.6): this PC's local calendar day, so the boards repost at local midnight; ?day=n pins it
   const bountyDay = () => (q.has('day') ? Number(q.get('day')) | 0 : easternDay(Date.now()));   // wave 10 dflow: the Eastern day, the same on every device
-  const world = createWorld({ seed, content, day: bountyDay() });
+  const world = swappableWorld(createWorld({ seed, content, day: bountyDay() }));   // netfix: world.$swap(next) on a host hand-off
   let playerId = null;                 // created by the title screen (or at once in dev mode, below)
   const joins = [];                    // [tick, spec]: addPlayer calls, replayable with commandLog (CONTRACTS 2.3)
 
@@ -169,7 +170,18 @@ async function boot() {
   const coop = createCoop({ world, ui, content, specFor, saveState: (id) => saveState(id), heroId: () => playerId, q,
     // the phone HUD has its menu buttons along the top: the co-op bar goes under the party frames (HUD px -> css px)
     barSpot: () => { const L = ui.layout(); if (!L.touch) return null; const r = L.party(3), l = renderer.layout, d = window.devicePixelRatio || 1; return { left: (l.ox + r.x * l.base) / d, top: (l.oy + (r.y + 2) * l.base) / d }; },
-    second: { setHero: (id) => { playerId = id; if (id != null) renderer.setPlayer(id); }, quiet: () => audio.setVolumes({ master: 0, music: 0, sfx: 0 }) } });   // wave 9 second: the phone screen
+    second: { setHero: (id) => { playerId = id; if (id != null) renderer.setPlayer(id); }, quiet: () => audio.setVolumes({ master: 0, music: 0, sfx: 0 }) },   // wave 9 second: the phone screen
+    // netfix: this tab hosts next. The old host's world (its JSON) replaces this tab's; the old host's hero goes home with
+    // it; the Shared chest tab and the bounty day are this device's own. True when adopted.
+    adoptWorld: (json, oldHostId) => {
+      const next = restoreWorld(json, content);
+      if (oldHostId != null && next.get(oldHostId)) next.removePlayer(oldHostId);
+      world.$swap(next);
+      world.setShared(loadShared(storage));
+      world.setDay(bountyDay());
+      prev = snap = world.snapshot();
+      return true;
+    } });
   const notes = createLanternNotes({ notesUi: ui.notes, content, storage, bus, hero: () => heroEnt(), heroId: () => playerId,   // wave 9 notes
     toHud: (x, y) => renderer.worldToHud(x, y), is3d: () => !!(renderer.is3d && renderer.stageOk !== false), notify: (s) => ui.notify(s, 4) });   // wave 9 notes
   coop.useNotes(notes);   // wave 9 notes: the swap when friends play together (src/net/session.js { t:'notes' })

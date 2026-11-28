@@ -12,7 +12,7 @@
 //   coop.setPump({ loop, tick })   a host in a background tab keeps ticking (Web Worker timer)
 //   coop.invite()                  Options: start hosting (solo) or show the host panel with its invite link
 //   coop.watchId                   a drop-in watcher: the host hero the camera follows (null otherwise)
-import { ICE_DEFAULT, signalFor, hostRoom, joinRoom, makeOffer, makeAnswer, encodeCode, decodeCode, newRoomCode, cleanRoomCode, validRoomCode } from './transport.js';
+import { iceServersFor, signalKinds, signalFor, hostRoom, joinRoom, makeOffer, makeAnswer, encodeCode, decodeCode, newRoomCode, cleanRoomCode, validRoomCode } from './transport.js';
 import { createHostSession, createGuestSession, MAX_PLAYERS } from './session.js';
 import { createNetUI } from './netui.js';
 import { gateSafeSpot } from '../sim/gates.js';   // cap 35: a guest never arrives past a level gate
@@ -20,6 +20,7 @@ import { emoteFromChat } from '../sim/emotes.js';   // wave 7 anim: /wave /cheer
 import { readInvite, createDropFlow } from './dropin.js';   // wave 8: drop-in with one link (invite links, watching)
 import { createTalk } from './talk_coop.js';   // wave 8 talk: whispers, mute, remove, lock, watchers read only (docs/NET.md "Talk")
 import { createSecondFlow } from './second_coop.js';   // wave 9 second: the phone as a second screen (docs/NET.md)
+import { GUEST_RETRY_MS, RETRY_EVERY_MS, NO_HOST_TRIES, isDrop, successorOf, handoffCode, packWorld, unpackWorld } from './resilience.js';   // netfix (docs/NET.md "Drops, hand-off and desync")
 
 const SUB_TILE = 256;     // sim units per tile (src/sim/constants.js TILE), for placing a guest beside the host
 
@@ -44,10 +45,10 @@ const ENDED = {
   kicked: ['The host removed you from the game.', 'Your hero is saved.'],
 };
 
-export function createCoop({ world, ui, content, specFor, saveState, heroId, barSpot = null, q = new URLSearchParams(), second: secondHooks = {} }) {
+export function createCoop({ world, ui, content, specFor, saveState, heroId, barSpot = null, q = new URLSearchParams(), second: secondHooks = {}, adoptWorld = null }) {
   // the room-code service: free public MQTT brokers (src/net/transport.js mqttSignal); ?net=local|relay for dev and tests
-  const kind = ['local', 'relay', 'mqtt'].includes(q.get('net')) ? q.get('net') : 'mqtt';
-  const iceServers = q.get('stun') === '0' ? [] : ICE_DEFAULT;
+  const kind = signalKinds().includes(q.get('net')) ? q.get('net') : 'mqtt';   // netfix: a registered signal (cloud.js) too
+  const iceServers = q.get('stun') === '0' ? [] : iceServersFor();             // netfix: plus any extra (TURN) servers
   const nui = createNetUI();
   nui.setBarSpot(barSpot);
   const compact = () => !!(ui.layout && ui.layout().touch);   // a phone: short labels on the bar
@@ -57,6 +58,18 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
   // guest
   let guestSess = null, pendingId = null, guestCharId = null, endedGuestId = null, guestHost = '';
   let guestPid = null, guestLast = null;  // the hero id the host gave us and its latest save (kept until logout is done)
+  // netfix: the room code chain of this game (host n of it opens handoffCode(base, n)), the code this guest is in, and a
+  // guest reconnecting after a drop (rc: { id, key, until, noHost, ... }; role stays 'guest', the view holds its last frame)
+  let gameRoom = { base: null, epoch: 0 }, guestCode = null, rc = null, rcGen = 0;
+  const netLog = [];                    // what the dev panel shows (and drivers read): { at, kind, text, data }
+  const devOn = q.get('dev') === '1';
+  const devNet = { offlineUntil: 0 };   // drivers: a guest whose network is gone (every try fails as unreachable)
+  function netNote(kind, text, data = null) {
+    netLog.push({ at: Date.now(), kind, text, data });
+    if (netLog.length > 80) netLog.shift();
+    (kind === 'desync' ? console.warn : console.info)(`[net] ${text}`, data ? JSON.stringify(data) : '');
+    if (devOn) nui.devLine(`${kind}: ${text}`, kind === 'desync');
+  }
   const sysLog = [];                    // system actions besides joins: { tick, sys: 'party', id, party }
   // drop-in (src/net/dropin.js): invite links, and watchers (no hero; the camera follows the host's)
   let invited = typeof window !== 'undefined' ? readInvite(window.location) : null;
@@ -94,15 +107,21 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
     if (h) { const at = gateSafeSpot(content.zones, spec.zone, spec.x, spec.y, spec.level || 1); if (at.zone !== spec.zone) Object.assign(spec, at); }
     return spec;
   }
-  function hostGame(c) {
+  /** opts (netfix, the next host): { party, expect: [{ id, key, name, order }], base, epoch, quiet } */
+  function hostGame(c, opts = {}) {
     if (role) return;
     hostId = heroId();
     if (hostId == null) return;
-    role = 'host'; hostName = c.name; party = hostId;
+    role = 'host'; hostName = c.name; party = opts.party != null ? opts.party : hostId;
     world.setParty(hostId, party);
     sysLog.push({ tick: world.tick, sys: 'party', id: hostId, party });
-    hostSess = createHostSession({ world, hostId, hostName, party, room: null, build, spawnGuest, saveOf: (id) => saveState(id), on: {
-      join: (g) => { say(`${g.name} joined the party.`); ui.notify(`${g.name} joined.`, 3); hostBar(); },
+    gameRoom = { base: opts.base || null, epoch: opts.epoch | 0 };
+    hostSess = createHostSession({ world, hostId, hostName, party, room: null, build, spawnGuest, saveOf: (id) => saveState(id), packWorld,
+      roomInfo: () => ({ base: gameRoom.base, epoch: gameRoom.epoch }), on: {
+      join: (g) => { say(`${g.name} joined the party.`); ui.notify(`${g.name} joined.`, 3); hostBar(); netNote('join', `${g.name} joined (hero ${g.pid}, order ${g.order})`); },
+      drop: (g, why) => { say(`${g.name} lost the connection. Their hero waits here for them.`); hostBar(); netNote('drop', `${g.name} dropped (${why}); hero ${g.pid} held`); },   // netfix (draft)
+      resume: (g) => { say(`${g.name} is back.`); ui.notify(`${g.name} is back.`, 3); hostBar(); netNote('resume', `${g.name} reconnected (hero ${g.pid})`); },   // netfix (draft)
+      resync: (g, m) => netNote('resync', `${g.name} asked for a full frame (desync at tick ${m.k}: ${(m.fields || []).join(',')})`, m),   // netfix
       notesMet: (name) => { if (notesNet) notesNet.met(name); },   // wave 9 notes: a friend in this game (Friends words, For...)
       leave: (g, why) => { if (why !== 'kicked') say(`${g.name} ${why === 'left' ? 'left' : 'dropped out'}.`); hostBar(); },   // kicked: talk_coop says it
       watch: () => { ui.notify('A friend is watching your game.', 3); hostBar(); }, unwatch: () => hostBar(),   // drop-in (draft)
@@ -113,18 +132,22 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
       commandLogged: (id, cmd) => { if (onCommand) onCommand(id, cmd); },
       joinLogged: (tick, spec) => { if (onJoin) onJoin(tick, spec); },
     } });
+    if (opts.expect) hostSess.expect(opts.expect);   // netfix: the friends from the old host's game, held for their resume
     talk.start(true);
-    openRoom();                         // sets 'opening' at once, so the panel never flashes the failure text
+    openRoom(gameRoom.base ? handoffCode(gameRoom.base, gameRoom.epoch) : null);   // sets 'opening' at once, so the panel never flashes the failure text
     hostBar();
-    hostPanel();
+    if (!opts.quiet) hostPanel();
   }
-  async function openRoom() {
+  async function openRoom(fixed = null) {
     roomState = 'opening'; refreshHostPanel();
-    const code = newRoomCode();
+    const code = fixed || (gameRoom.epoch > 0 && gameRoom.base ? handoffCode(gameRoom.base, gameRoom.epoch) : newRoomCode());
     try {
       room = await hostRoom({ signal: signalFor(kind, code), code, iceServers, onLink: (l) => { if (hostSess) hostSess.addLink(l); else l.close(); } });
       if (role !== 'host') { room.close(); room = null; return; }
       roomCode = code; roomState = 'open';
+      if (!gameRoom.base) gameRoom = { base: code, epoch: 0 };   // netfix: the first room of this game
+      if (hostSess) hostSess.announce();
+      netNote('room', `room ${code} open (hand-off ${gameRoom.epoch})`);
     } catch (e) {
       roomState = 'failed';
     }
@@ -201,17 +224,20 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
     const t = typeof performance !== 'undefined' ? performance.now() : 0;
     if (t - endArmed < 4000) return true;
     endArmed = t;
-    ui.notify(`Press End game again to send ${n === 1 ? 'your friend' : `all ${n} friends`} home (they keep what they earned).`, 4);
+    ui.notify(`Press End game again to leave. ${n === 1 ? 'Your friend plays' : `Your ${n} friends play`} on, and the game moves to ${n === 1 ? 'them' : 'one of them'}.`, 4);   // netfix (draft)
     return false;
   }
   function endHosting(reason, quiet = false) {
     if (role !== 'host') return;
-    if (hostSess) hostSess.close(reason);
+    const next = hostSess ? successorOf(hostSess.roster) : null;
+    if (hostSess) hostSess.close(reason, { handoff: reason === 'host_left', fresh: !quiet });   // netfix: the friends play on with the next host (quiet: the tab is closing)
+    if (next) netNote('handoff', `left; the game moves to ${next.name} (hero ${next.id})`);
     if (room) room.close();
     if (hostId != null && world.get(hostId)) { world.setParty(hostId, null); sysLog.push({ tick: world.tick, sys: 'party', id: hostId, party: null }); }
     role = null; hostSess = null; room = null; roomCode = null; roomState = 'off'; talk.stop();
+    gameRoom = { base: null, epoch: 0 };
     nui.setBar(null); nui.close(); stopPump();
-    if (!quiet) say('You ended the game. Your friends kept everything they earned.');
+    if (!quiet) say(next ? `You left the game. ${next.name} hosts it now.` : 'You ended the game. Your friends kept everything they earned.');   // netfix (draft)
   }
 
   // ---------------------------------------------------------------- guest
@@ -228,7 +254,7 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
         go.disabled = true;
         api.status('Looking for the game...');
         joinRoom({ signal: signalFor(kind, code), code, iceServers })
-          .then((link) => startGuest(link, c, api), (e) => { go.disabled = false; api.status(WHY[e && e.message] || WHY.no_room, 'err'); if (e && /broker/.test(e.message)) det.open = true; });
+          .then((link) => startGuest(link, c, api, false, code), (e) => { go.disabled = false; api.status(WHY[e && e.message] || WHY.no_room, 'err'); if (e && /broker/.test(e.message)) det.open = true; });
       } });
       inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') go.click(); });
       body.append(el('p', { text: 'Type the room code your friend sees on their screen.' }), inp,
@@ -265,25 +291,36 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
       setTimeout(() => inp.focus(), 0);
     } });
   }
-  function startGuest(link, c, api, watch = false) {
+  function guestBar() {
+    nui.setBar([
+      compact() ? null : { label: `In ${guestHost}'s game`, id: 'net-bar-room' },
+      { label: 'Chat', id: 'net-bar-chat', on: () => talk.openTalk() },
+      { label: 'Leave', id: 'net-bar-leave', cls: 'net-quiet', on: () => ui.act.logout() },
+    ]);
+  }
+  /** code: the room code this link came by (null: copy-paste codes, no reconnect). resume: { id, key } after a drop (netfix). */
+  function startGuest(link, c, api, watch = false, code = null, resume = null) {
     api.status(watch ? 'Connected. Watching while you choose.' : 'Connected. Joining...', 'ok');
     let sess = null;
-    sess = createGuestSession({ link, hero: c ? heroBlob(c) : null, build, watch, on: {
+    sess = createGuestSession({ link, hero: c ? heroBlob(c) : null, build, watch, resume, on: {
       welcome: (w) => {
         if (w.watch) { drop.startWatching(sess, w); talk.start(false); return; }      // drop-in: a watcher first (no hero)
+        if (rc && resume) { reconnected(sess, w, code); return; }   // netfix: back in after a drop (same game, or the next host's)
         c = drop.playerWelcome() || c;                             // a watcher picked a hero: now a player
         guestSess = sess; role = 'guest'; pendingId = w.id; guestPid = w.id; guestLast = sess.lastSave; guestCharId = c.id; guestHost = w.host || 'your friend';
+        guestCode = code;
         api.close();
         ui.act.enter(c.id);
         say(`You joined ${guestHost}'s game.`);
         talk.start(false); talk.setMyName(c && c.name);
         if (notesNet) { notesNet.met(guestHost, c && c.name); sess.notes(notesNet.offer(c && c.name)); }   // wave 9 notes: this hero's own notes to the friends here
-        nui.setBar([
-          compact() ? null : { label: `In ${guestHost}'s game`, id: 'net-bar-room' },
-          { label: 'Chat', id: 'net-bar-chat', on: () => talk.openTalk() },
-          { label: 'Leave', id: 'net-bar-leave', cls: 'net-quiet', on: () => ui.act.logout() },
-        ]);
+        guestBar();
       },
+      check: (ok, info) => {             // netfix: the desync detector (src/net/frames.js viewChecksum)
+        if (!ok) { netNote('desync', `desync at tick ${info.tick}: fields ${info.fields.join(',') || '-'}; ids ${info.ids.join(',') || '-'}${info.hud ? '; hud' : ''}${info.proj ? '; projectiles' : ''}; asked for a full frame`, info); sess.lastBad = true; }
+        else if (sess.lastBad) { sess.lastBad = false; netNote('check', 'resynced: the next check matches the host'); }
+      },
+      roster: (r) => { if (r.base) gameRoom = { base: r.base, epoch: r.epoch | 0 }; },   // netfix
       save: (hero) => { if (guestPid === sess.id) guestLast = hero; if (c) ui.saveHero(c.id, hero); },
       nope: (why) => drop.refused(why),
       chat: (from, text, meta) => talk.heard(from, text, meta),
@@ -292,9 +329,11 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
       sys: (text) => { say(text); ui.notify(text, 3); },
       end: (reason) => guestEnded(sess, reason, api),
     } });
+    return sess;
   }
   function guestEnded(sess, reason, api) {
     if (guestSess !== sess) {
+      if (rc && rc.trying === sess) { rc.trying = null; reconnectFailed(reason); return; }   // netfix: a reconnect try that did not get in
       // never got in: say why in the join panel
       if (api && api.open) api.status(WHY[reason] || WHY.connect_timeout, 'err');
       return;
@@ -302,13 +341,127 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
     const wasPlaying = role === 'guest';
     guestSess = null;
     if (!wasPlaying) return;        // left on purpose (onLogout already went back to the select screen)
+    if (!drop.watching && (reason === 'handoff' || isDrop(reason)) && startReconnect(sess, reason)) return;   // netfix
+    sentHome(reason);
+  }
+  /** The game is over for this guest: back to the hero list with the reason (and, netfix, Play on solo). */
+  function sentHome(reason) {
     role = null;
-    nui.setBar(null);
+    nui.setBar(null); nui.banner(null);
     if (drop.ended((ENDED[reason] || ENDED.closed).slice(0, 1))) return;   // a watcher: no hero to log out
     endedGuestId = ui.playerId;
+    const cid = guestCharId;
     ui.act.logout();
     const m = ENDED[reason] || ENDED.closed;
-    nui.message('The game ended', m);
+    nui.message('The game ended', m, cid != null && ui.store.get(cid) ? { label: 'Play on solo', id: 'net-msg-solo', on: () => ui.act.enter(cid) } : null);   // netfix (draft)
+  }
+
+  // ---------------------------------------------------------------- netfix: a guest's reconnect, and the hand-off
+  // A dropped guest keeps its hero on screen (the last frame) with a "Reconnecting..." banner and tries the same room code
+  // with its resume key every RETRY_EVERY_MS for GUEST_RETRY_MS. The host holds the hero (RECONNECT_HOLD_MS). When the
+  // host itself is gone (it said so: a handoff goodbye; or NO_HOST_TRIES "no game found" in a row while the room-code
+  // service works), every friend works out the same next host (successorOf: the lowest join order still connected). That
+  // friend adopts the world the old host sent it (hs, every 10 s and at a planned leave) and opens handoffCode(base,
+  // epoch + 1); the others try that code with the same key. No world for the next host: it plays on in its own world
+  // from its saved hero, and the others join it as new arrivals (their saved heroes).
+  function startReconnect(sess, reason) {
+    const key = sess.resumeKey, id = guestPid;
+    const r = sess.roster || { host: null, list: [], base: null, epoch: 0 };
+    if (!key || id == null) return false;
+    if (!guestCode && !r.base && reason !== 'handoff') return false;   // copy-paste codes: nothing to dial again
+    rc = { id, key, reason, gen: ++rcGen, t0: performance.now(), until: performance.now() + GUEST_RETRY_MS, tries: 0,
+      noHost: reason === 'handoff' ? NO_HOST_TRIES : 0, roster: r.list, oldHost: r.host, hs: sess.handoff, trying: null,
+      base: r.base || guestCode, epoch: r.epoch | 0, host: guestHost };
+    netNote('drop', `lost the host (${reason}); reconnecting as hero ${id}`);
+    nui.banner(reason === 'handoff' ? `${guestHost} left. Moving the game...` : 'Reconnecting...');   // drafts
+    nui.setBar([{ label: 'Reconnecting', id: 'net-bar-room' }, { label: 'Leave', id: 'net-bar-leave', cls: 'net-quiet', on: () => ui.act.logout() }]);
+    setTimeout(() => reconnectTry(rc && rc.gen), reason === 'handoff' ? 0 : 400);
+    return true;
+  }
+  function reconnectFailed(why) {
+    if (!rc) return;
+    if (['full', 'locked', 'removed', 'version', 'bad_hero', 'kicked', 'host_left'].includes(why)) { giveUp(why); return; }
+    const g = rc.gen;
+    setTimeout(() => reconnectTry(g), RETRY_EVERY_MS);
+  }
+  function giveUp(why) {
+    if (!rc) return;
+    const r = rc;
+    rc = null;
+    netNote('drop', `gave up reconnecting after ${Math.round((performance.now() - r.t0) / 1000)} s (${why})`);
+    sentHome(why === 'timeout' || isDrop(why) ? 'timeout' : why);
+  }
+  function reconnectTry(gen) {
+    if (!rc || rc.gen !== gen || role !== 'guest' || guestSess) return;
+    const t = performance.now();
+    if (t > rc.until) { giveUp('timeout'); return; }
+    const hostGone = rc.noHost >= NO_HOST_TRIES;
+    if (hostGone) {
+      const next = successorOf(rc.roster, [rc.oldHost]);
+      if (!next || next.id === rc.id) { becomeHost(); return; }
+      rc.nextName = next.name;
+      nui.banner(`Moving the game to ${next.name}...`);   // draft
+    }
+    const code = hostGone ? (rc.base ? handoffCode(rc.base, rc.epoch + 1) : null) : (guestCode || (rc.base ? (rc.epoch ? handoffCode(rc.base, rc.epoch) : rc.base) : null));
+    if (!code) { giveUp('timeout'); return; }
+    rc.tries++;
+    const c = guestCharId != null ? ui.store.get(guestCharId) : null;
+    const again = (why) => { if (rc && rc.gen === gen) { if (why === 'no_room') rc.noHost++; netNote('retry', `try ${rc.tries} to ${code}: ${why}`); reconnectFailed(why); } };
+    if (devNet.offlineUntil > t) { setTimeout(() => again('broker_unreachable'), 600); return; }
+    const api = { status: () => {}, close: () => {}, get open() { return false; } };
+    joinRoom({ signal: signalFor(kind, code), code, iceServers, timeoutMs: 6000 }).then((link) => {
+      if (!rc || rc.gen !== gen || guestSess) { link.close('left'); return; }
+      rc.trying = startGuest(link, c, api, false, code, { id: rc.id, key: rc.key });
+    }, (e) => again((e && e.message) || 'no_room'));
+  }
+  /** A reconnect try got in: the same hero (resume) or, with a next host that had no world, a new one. */
+  function reconnected(sess, w, code) {
+    const r = rc;
+    rc = null;
+    guestSess = sess; role = 'guest'; guestPid = w.id; guestLast = sess.lastSave; guestHost = w.host || guestHost; guestCode = code;
+    if (w.id !== r.id) { ui.attach(w.id); if (secondHooks.setHero) secondHooks.setHero(w.id); }
+    nui.banner(null); guestBar();
+    const secs = Math.round((performance.now() - r.t0) / 1000);
+    netNote('resume', `${w.resume ? 'reconnected' : 'rejoined as new'} to ${code} after ${secs} s (hero ${w.id}${w.id !== r.id ? `, was ${r.id}` : ''})`);
+    say(r.noHost >= NO_HOST_TRIES ? `You are in ${guestHost}'s game now.` : 'Reconnected.');   // drafts
+  }
+  /** This tab is the next host: adopt the old host's world (or play on in this tab's own world), then host the next room. */
+  async function becomeHost() {
+    const r = rc;
+    if (!r) return;
+    r.gen = ++rcGen;                     // no more tries
+    const c = guestCharId != null ? ui.store.get(guestCharId) : null;
+    if (!c) { rc = null; giveUp('timeout'); return; }
+    let adopted = false;
+    const hs = r.hs;
+    if (hs && adoptWorld) {
+      try {
+        const json = await unpackWorld(hs.w);
+        adopted = !!(json && adoptWorld(json, hs.host));
+      } catch (e) { console.warn('[net] adopt failed', e); adopted = false; }
+    }
+    rc = null;
+    nui.banner(null);
+    if (guestSess) { const s = guestSess; guestSess = null; s.close('left'); }
+    role = null;
+    talk.stop();
+    const expect = [];
+    if (adopted) for (const [id, key] of Object.entries(hs.keys || {})) {
+      const pid = Number(id);
+      if (pid === r.id || pid === hs.host) continue;
+      expect.push({ id: pid, key, name: (hs.names || {})[id], order: (hs.order || {})[id] });
+    }
+    if (!adopted) {
+      // no world from the old host: this tab's own world, the hero from its save (where it last stood)
+      endedGuestId = ui.playerId; guestPid = null; guestLast = null;
+      ui.act.logout();
+      ui.act.enter(c.id);
+    }
+    guestCode = null;
+    hostGame(c, { party: adopted ? hs.party : null, expect, base: r.base, epoch: (r.epoch | 0) + 1, quiet: true });
+    netNote('handoff', `now hosting (${adopted ? `adopted the world from tick ${hs.tick}` : 'no world from the old host: own world'}; ${expect.length} friends expected)`);
+    say(adopted ? `${r.host} left. You are hosting now; your friends are coming back in.` : `${r.host} left. You play on in your own world; your friends are coming back in.`);   // drafts
+    ui.notify('You are the host now.', 4);   // draft
   }
 
   // ---------------------------------------------------------------- chat (both sides)
@@ -385,7 +538,11 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
     second,                             // wave 9 second (drivers)
     onLogout(id) {
       // (ui.saveProgress ran just before this with the guest save; from here on that id means nothing on this tab)
-      if (role === 'guest') { const s = guestSess; role = null; guestPid = null; guestLast = null; nui.setBar(null); nui.close(); if (s) s.leave(); return true; }
+      if (role === 'guest') {
+        const s = guestSess; role = null; guestPid = null; guestLast = null; nui.setBar(null); nui.close(); nui.banner(null);
+        if (rc) { rc = null; rcGen++; }   // netfix: Leave while reconnecting
+        if (s) s.leave(); return true;
+      }
       if (endedGuestId != null && id === endedGuestId) { endedGuestId = null; guestPid = null; guestLast = null; return true; }
       if (role === 'host') endHosting('host_left');
       return false;
@@ -407,7 +564,23 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
         watching: drop.watching, watchId: drop.follow,
         watchers: hostSess ? hostSess.watching : 0,
         canTalk: guestSess ? guestSess.canTalk : null,   // wave 8 talk
+        // netfix
+        reconnecting: rc ? { id: rc.id, tries: rc.tries, secs: Math.round((performance.now() - rc.t0) / 1000), hostGone: rc.noHost >= NO_HOST_TRIES, next: rc.nextName || null } : null,
+        held: hostSess ? hostSess.held : [],
+        roster: hostSess ? hostSess.roster : guestSess && guestSess.roster ? guestSess.roster.list : null,
+        room: { ...gameRoom }, guestCode, myId: guestPid,
+        hasHandoff: !!(guestSess && guestSess.handoff),
+        banner: nui.bannerText,
       };
     },
+    netLog,
+    /** netfix, drivers only (?dev=1): drop this guest's link, freeze it silently, cut its network, corrupt its view. */
+    dev: devOn ? {
+      dropLink() { if (guestSess) { guestSess.close('disconnected'); return true; } return false; },
+      freeze() { if (guestSess) { guestSess.devFreeze(); return true; } return false; },
+      offline(ms) { devNet.offlineUntil = performance.now() + ms; },
+      corrupt() { return guestSess ? guestSess.devCorrupt() : null; },
+      handoffNow() { return hostSess ? hostSess.handoffNow() : false; },
+    } : null,
   };
 }
