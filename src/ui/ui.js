@@ -26,6 +26,7 @@ import { drawTitle, drawSelect } from './title.js';
 import { createLookUI } from './create_screen.js';   // wave 6: the new creation screen and the mirror (customization kit)
 import { createCharStore, loadOptions, saveOptions, validateName, snapDaily } from './save.js';
 import { createBackupUI } from './backup_ui.js';   // saves lane: Back up hero, Restore hero, automatic copies, the Home Screen notice
+import { createPlaytest } from './playtest.js';   // playtest lane: Scott's playtest card after 20 min of play, Options: Playtest notes
 import { routeKey, rebind, effectiveBinds, keyLabel } from './keymap.js';
 import { eventLines } from './eventlog.js';
 import { drawDialog, dialogFromInteract, dialogRectFor } from './dialog.js';
@@ -372,6 +373,10 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     onImported: (c) => { if (st.mode === 'title' || st.mode === 'select') { st.selId = c.id; st.rosterOff = 0; act.go('select'); } },
     reloadShared: () => { if (hooks.reloadShared) hooks.reloadShared(); } });
   let homeChecked = false;   // the Home Screen notice: looked for once, on the first welcome screen
+  // playtest lane (src/ui/playtest.js): the card's own key in localStorage, never the hero save; no network
+  const playtest = createPlaytest({ storage, metrics: () => ({ touch: !!st.metrics.touch, big: textSizeFrom(options, st.metrics.touch, skinQ) === 'large' }),
+    hero: () => { const m = lastModel; return m && m.player ? { level: m.player.level, cls: m.player.clsName, zone: m.zone && m.zone.name } : {}; } });
+  act.playtestNotes = () => { act.close('menu'); playtest.openNotes(); };
 
   // professions (src/ui/prof_ui.js): the window (K), the trainer page, the gather / craft bar, node card and tracking
   const prof = createProfUI({ st, act, send, toast, say, storage, hero: () => (lastSnap && playerId != null ? { snap: lastSnap, id: playerId } : null) });
@@ -507,6 +512,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       lastModel = m;
       setWornEquip(m.equip);
       st.openMenu = [...st.open].pop() || null;
+      playtest.frame(t * 1000, { playing: playerId != null && !!m.player, inCombat: !!(m.player && (m.player.inCombat || m.player.dead)), busy: st.open.size > 0 || !!st.dialog || !!backupUi.isOpen || photoUi.on });   // playtest lane
       if (photoUi.on && photoUi.draw(ctx, L, regions, m)) { st.regions = regions; return; }   // wave 8 photo: the HUD steps aside
       talkUi.frame(st, snap, playerId, act);   // quest scenes: a move, a hit or walking off ends the talk
       talkUi.drawUnder(ctx, L, t);
@@ -1344,6 +1350,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     saveProgress,
     saveHero,
     backup: backupUi,   // saves lane (src/ui/backup_ui.js): drivers and main.js
+    playtest,           // playtest lane (src/ui/playtest.js): drivers
     get playerId() { return playerId; },
     /** Dev start / drivers: play an already-added entity (no saved character). */
     riddles: riddleUI,   // wave 9 riddles: main.js passes links and the co-op hooks

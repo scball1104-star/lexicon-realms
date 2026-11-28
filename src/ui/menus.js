@@ -857,15 +857,17 @@ function titleButtons(ctx, env, r, regions, act) {
   if (act.replays) list.push({ text: 'Replays', short: 'Replays', skin: 'violet', on: () => act.replays(), label: 'replays' });
   if (act.chronicle) list.push({ text: 'Chronicle', short: 'Story', skin: 'ember', on: () => act.chronicle(), label: 'chronicle' });
   if (act.backupHero) list.push({ text: 'Back up hero', short: 'Back up', skin: 'slate', on: () => { act.close('menu'); act.backupHero(); }, label: 'backup_hero' });   // saves lane: a copy code and file of this hero
+  if (act.playtestNotes) list.push({ text: 'Playtest notes', short: 'Notes', skin: 'ember', on: () => act.playtestNotes(), label: 'playtest_notes' });   // playtest lane: rate now, copy my notes
   if (act.usePhone && act.canPhone && act.canPhone()) list.push({ text: 'Use my phone', short: 'Phone', skin: 'blue', on: () => act.usePhone(), label: 'use_phone', id: 'second-open' });
   if (!list.length) return;
   const s = Math.max(16, env.L.minHit || 0), h = Math.min(s, 22), y = r.y + 4, right = r.x + r.w - 10 - s;
   const titleEnd = r.x + 12 + g.textW('Options') + 8;
   const span = (key) => list.reduce((n, b) => n + g.textW(b[key]) + 18, 0);
   const key = right - span('text') + 4 < titleEnd ? 'short' : 'text';
+  const pad = right - span(key) + 4 < r.x + 17 + g.textW('Options', true) ? 10 : 14;   // playtest lane: six short words on a phone still reach the title (drawn large); tighter buttons
   let x1 = right;
   for (const b of list) {
-    const lab = b[key], w = g.textW(lab) + 14, x = x1 - w;
+    const lab = b[key], w = g.textW(lab) + pad, x = x1 - w;
     g.window(ctx, x, y, w, h, 'thin', b.skin, 0.95);
     g.text(ctx, lab, x + Math.floor(w / 2), y + Math.floor(h / 2) - g.mid(6), 'cream', { align: 'center' });
     regions.push({ rect: { x, y, w, h }, kind: 'button', ...(b.id ? { id: b.id } : {}), on: b.on, label: b.label });
