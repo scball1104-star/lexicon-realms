@@ -329,7 +329,7 @@ export function relaySignal(hub = globalThis) {
 }
 
 // ---------------------------------------------------------------- hooks for another backend (netfix)
-// src/net/cloud.js (the backend lane: a relay and lobby service) plugs in here without touching the flows above:
+// the backend lane's client module (a relay and lobby service) plugs in here without touching the flows above:
 //   setExtraIce([{ urls: 'turn:...', username, credential }])   added to every connection coop.js makes (a TURN relay)
 //   registerSignal('cloud', ({ code }) => signal)               a Signal (see the top of this file) for ?net=cloud
 // Register before createCoop runs (coop.js reads both once). Reconnect and the host hand-off only call
