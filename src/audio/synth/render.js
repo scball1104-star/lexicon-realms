@@ -115,6 +115,14 @@ Object.assign(RECIPES, {
   fizzle: { variants: 2, slot: 0.6, play: (S, t) => VOICES.fizzle(S, t) },
   whiff: { variants: 2, slot: 0.5, play: (S, t) => VOICES.whiff(S, t) },
   mobheal: { variants: 1, slot: 1.0, play: (S, t) => VOICES.mobHeal(S, t) },
+  // feel2 (combat feel pass 2): under a crit, a foe's tell, a big kill, a good drop
+  'feel:crit': { variants: 2, slot: 0.5, play: (S, t) => VOICES.critPunch(S, t) },
+  'feel:tell': { variants: 2, slot: 0.6, play: (S, t) => VOICES.tellRise(S, t) },
+  'feel:tell_big': { variants: 1, slot: 0.8, play: (S, t) => VOICES.tellRise(S, t, { big: true }) },
+  'feel:kill': { variants: 2, slot: 1.0, play: (S, t) => VOICES.killRelease(S, t) },
+  'feel:kill_big': { variants: 1, slot: 1.4, play: (S, t) => VOICES.killRelease(S, t, { big: true }) },
+  'feel:loot': { variants: 1, slot: 1.0, play: (S, t) => VOICES.lootGlint(S, t) },
+  'feel:loot_best': { variants: 1, slot: 1.6, play: (S, t) => VOICES.lootGlint(S, t, { best: true }) },
   'chime:area': { variants: 3, slot: 2.2, play: (S, t, i) => VOICES.chime(S, t, { notes: [[74, 78, 81], [76, 79, 83], [71, 74, 78]][i] }) },
   'chime:rest': { variants: 1, slot: 2.4, play: (S, t) => VOICES.chime(S, t, { notes: [69, 74, 78, 81] }) },
 });

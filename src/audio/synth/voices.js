@@ -12,6 +12,7 @@
 //                                                    mood: aggro hurt death flee
 //   npcBark(S, t, { voice: 0..1, shape, seed })      shape: hey hm huh aha oh mmhm
 //   locked(S, t), fizzle(S, t), whiff(S, t), chime(S, t, { notes }), mobHeal(S, t), workLoop(S, t, { kind, dur })
+//   feel2: critPunch(S, t), tellRise(S, t, { big }), killRelease(S, t, { big }), lootGlint(S, t, { best })
 import { midiToHz } from './core.js';
 import { bell } from './instruments.js';
 import { makeRng } from './rng.js';
@@ -350,4 +351,43 @@ export function workLoop(S, t, { kind = 'craft', dur = 2.4, dest = S.sfx.input }
   return dur;
 }
 
-export const VOICES = { voiceOf, npcBark, locked, fizzle, whiff, chime, mobHeal, workLoop };
+// ---------------------------------------------------------------- combat feel pass 2 (feel2, 2026-11-28)
+
+/** Under your own crit: a short low punch and a bright tick, so the crit lands as its own beat. */
+export function critPunch(S, t, { dest = S.sfx.input } = {}) {
+  thump(S, t, { f: 58, level: 0.55, dest });
+  const g = S.gain(0, dest); const hp = S.filter('highpass', 3800, 0.7, g); S.noise(t, 0.05, hp);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.22, t + 0.001); g.gain.setTargetAtTime(0, t + 0.004, 0.012);
+  S.track(t, 0.4, 4);
+  return 0.4;
+}
+/** A foe winding up a big blow or a big cast at you: a short rising scrape with a low swell under it. */
+export function tellRise(S, t, { dest = S.sfx.input, big = false } = {}) {
+  const len = big ? 0.6 : 0.42;
+  const g = S.gain(0, dest); const bp = S.filter('bandpass', 500, 3, g); S.noise(t, len + 0.05, bp);
+  bp.frequency.setValueAtTime(420, t); bp.frequency.exponentialRampToValueAtTime(big ? 2600 : 2000, t + len);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.26, t + len * 0.85); g.gain.linearRampToValueAtTime(0, t + len + 0.04);
+  const lg = S.gain(0, dest); const o = S.osc('triangle', big ? 62 : 82, t, len + 0.05, lg); o.frequency.exponentialRampToValueAtTime(big ? 98 : 124, t + len);
+  lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(big ? 0.2 : 0.12, t + len * 0.9); lg.gain.linearRampToValueAtTime(0, t + len + 0.04);
+  S.track(t, len + 0.1, 5);
+  return len + 0.1;
+}
+/** Your killing blow on an elite, a rare or a boss: a deep thump and a falling airy release. */
+export function killRelease(S, t, { dest = S.sfx.input, big = false } = {}) {
+  thump(S, t, { f: big ? 46 : 60, level: big ? 0.7 : 0.5, dest });
+  const len = big ? 1.1 : 0.7;
+  const g = S.gain(0, dest); const bp = S.filter('bandpass', 2400, 1.2, g); S.noise(t + 0.04, len, bp);
+  bp.frequency.setValueAtTime(2600, t + 0.04); bp.frequency.exponentialRampToValueAtTime(380, t + 0.04 + len);
+  g.gain.setValueAtTime(0, t + 0.04); g.gain.linearRampToValueAtTime(big ? 0.22 : 0.15, t + 0.1); g.gain.linearRampToValueAtTime(0, t + 0.04 + len);
+  S.track(t, len + 0.2, 5);
+  return len + 0.2;
+}
+/** A good drop at the fallen foe: a few quick high bell glints (higher and longer for the best pieces). */
+export function lootGlint(S, t, { dest = S.sfx.input, best = false } = {}) {
+  const g = S.gain(0.55, dest);
+  const notes = best ? [86, 90, 93, 98] : [86, 93];
+  notes.forEach((m, i) => bell(S, t + i * 0.06, m, 0.35, 0.45, g, { ratio: 3.5, index: 0.6, decay: best ? 1.2 : 0.7 }));
+  return 0.06 * notes.length + (best ? 1.2 : 0.8);
+}
+
+export const VOICES = { voiceOf, npcBark, locked, fizzle, whiff, chime, mobHeal, workLoop, critPunch, tellRise, killRelease, lootGlint };

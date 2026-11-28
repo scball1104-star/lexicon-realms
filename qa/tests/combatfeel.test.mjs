@@ -51,11 +51,11 @@ export const tests = [
     },
   },
   {
-    name: 'combat feel: hit stop on every hit, 30 to 75 ms by weight, 90 ms crits, a lower cap for autos',
+    name: 'combat feel: hit stop on every hit, 30 to 75 ms by weight, 110 ms crits (feel2), a lower cap for autos',
     fn() {
       eq(hitStopFor(0.6), STOP.min); eq(hitStopFor(2.2), STOP.max);
       assert(hitStopFor(1) > STOP.min && hitStopFor(1) < STOP.max, 'in between');
-      eq(STOP.min, 0.03); eq(STOP.max, 0.075); eq(hitStopFor(1, { crit: true }), 0.09);
+      eq(STOP.min, 0.03); eq(STOP.max, 0.075); eq(hitStopFor(1, { crit: true }), 0.11);
       for (const w of [0.6, 1, 1.6, 2.2]) assert(hitStopFor(w, { auto: true }) <= 0.045 + 1e-9, `auto at ${w} capped`);
       assert(hitStopFor(1, { crit: true, auto: true }) < hitStopFor(1, { crit: true }), 'an auto crit stops less than a spell crit');
       assert(STOP_RATE > 0 && STOP_RATE < 0.25, 'bodies slow (never stop dead) during a hit stop');
@@ -148,7 +148,7 @@ export const tests = [
       assert(/'Screen shake and hit stop', 'shake'/.test(menus), 'one Settings switch, renamed');
       const r3 = fs.readFileSync(path.join(ROOT, 'src', 'render3d', 'renderer3d.js'), 'utf8');
       assert(/hitstop > 0 && view\.shake !== false/.test(r3), 'Off turns the hit stop off');
-      assert(/view\.shake === false \? 0 : fx3\.screen\.shake/.test(r3), 'Off turns the kick off');
+      assert(/motionScale\(view\.shake === false,/.test(r3) && /mk \* fx3\.screen\.shake/.test(r3), 'Off turns the kick off (feel2: through motionScale)');
     },
   },
 ];

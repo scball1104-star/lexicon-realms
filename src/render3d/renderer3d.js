@@ -49,6 +49,7 @@ import { layoutFor } from '../render/camera.js';
 import { dayFraction, skyAt } from '../render/daycycle.js';
 import { createFx } from '../render/fx.js';
 import { numCeil } from '../render/feel_numbers.js';   // wave 6 combat feel: numbers stop under the toast line
+import { motionScale } from './feel_recipes.js';   // feel2: the camera kick for phones, reduce motion and the Settings switch
 import { isTouchDevice } from '../input/touch.js';
 import { BitmapFont } from '../core/font.js';
 import { createLoader, WINDOW_LIT } from './loader.js';
@@ -229,7 +230,10 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   const actors = createActors(scene, L, { items, quality, compile: (o) => precompile(o) });
   // effects: the FX kit (fx3d.js); who/mats let it pick a hero's blow and tint a struck body (body.mats)
   const feelOn = q.get('feel') !== '0';   // combat feel pass (wave 6): ?feel=0 keeps the look from before it
-  const fx3 = createFx3d(scene, { abilities, low, feel: feelOn, who: (id) => { const a = actors.get(id); return a && a.e ? { kind: a.kind, cls: a.e.cls, height: a.height } : null; }, mats: (id) => { const a = actors.get(id); return a ? a.mats : null; } });
+  // feel2: the system's reduce-motion setting (or ?motion=reduce) drops the camera kick; the hit stop stays (Settings owns it)
+  const motionQ = q.get('motion') === 'reduce';
+  const rmq = (() => { try { return typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null; } catch { return null; } })();
+  const fx3 = createFx3d(scene, { abilities, low, feel: feelOn, who: (id) => { const a = actors.get(id); return a && a.e ? { kind: a.kind, cls: a.e.cls, height: a.height, rank: a.e.rank || null, rare: !!a.e.rare } : null; }, mats: (id) => { const a = actors.get(id); return a ? a.mats : null; } });
   const legend3 = createLegend3d(scene, { low });   // Ember Leap rings and chains, the Far Tether's rope, Inkwalk's pool and "?", Errata's outline
   const font = assets.has && assets.has('font') ? new BitmapFont(assets.json('font'), assets.img('font'), { id: 'r3d' }) : null;
   const fontFrom = (j, im) => (j && im ? new BitmapFont(j, im, { id: 'num' }) : null);
@@ -852,7 +856,12 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     if (hpose) camera.position.y = Math.max(camera.position.y, groundY(camera.position.x, camera.position.z) + 0.35);   // never under a hill
     camera.lookAt(target);
     // the FX kit's gentle kick on the player's own big hits and crits (Options: Screen shake off turns it off)
-    { const sh = view.shake === false ? 0 : fx3.screen.shake; if (sh > 0.01) { camera.position.x += Math.sin(now * 83) * sh * 0.25; camera.position.y += Math.cos(now * 71) * sh * 0.2; } }
+    // feel2: plus a short push toward the view's target on a crit (screen.punch); none with reduce motion, half on a phone
+    { const mk = motionScale(view.shake === false, motionQ || !!(rmq && rmq.matches), touchDev);
+      dev.kick = mk;
+      const sh = mk * fx3.screen.shake; if (sh > 0.01) { camera.position.x += Math.sin(now * 83) * sh * 0.25; camera.position.y += Math.cos(now * 71) * sh * 0.2; }
+      const pu = mk * fx3.screen.punch;
+      if (pu > 0.005) { const dx = target.x - camera.position.x, dy = target.y - camera.position.y, dz = target.z - camera.position.z, d = Math.hypot(dx, dy, dz) || 1, k = Math.min(pu, d * 0.06) / d; camera.position.x += dx * k; camera.position.y += dy * k; camera.position.z += dz * k; } }
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     // distance culling (the one world is far bigger than any view): only the 48 m cells within reach of the focus stay
