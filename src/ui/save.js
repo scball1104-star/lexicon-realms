@@ -105,6 +105,8 @@ export function createCharStore(storage) {
     // keep the old blob once, then write the new one so the next load is a plain v2 load
     if (migrated && raw != null) {
       try { if (storage.getItem(CHAR_KEY + '.v1') == null) storage.setItem(CHAR_KEY + '.v1', String(raw)); } catch { /* full or blocked */ }
+      // every hero as it was before the format changed, in the automatic backups (Restore hero lists them by date)
+      try { const old = JSON.parse(String(raw)); for (const c of (old && Array.isArray(old.chars) ? old.chars : []).filter(validChar)) takeSnap(storage, c, 'update', { sv: old.v | 0 }); } catch { /* unreadable: the .v1 copy still has it */ }
       try { storage.setItem(CHAR_KEY, JSON.stringify(data)); } catch { /* the migrated list still loads from memory */ }
     }
     return data;
@@ -134,7 +136,89 @@ export function createCharStore(storage) {
     remove(id) { const n = data.chars.length; data.chars = data.chars.filter((c) => c.id !== id); write(); return data.chars.length < n; },
     update(id, patch) { const c = data.chars.find((o) => o.id === id); if (!c) return null; Object.assign(c, patch); write(); return c; },
     touch(id) { return this.update(id, { lastPlayedSeq: ++data.seq }); },
+    /** Bring a hero from a backup (src/ui/backup.js decodeHero gives a v2 hero). Never overwrites unasked:
+     *  { as: 'new', name? } adds it with a new id on this device (name defaults to the hero's own; it must be free);
+     *  { as: 'replace', id } puts it in place of hero `id` (same id; the caller snapshots the old one first). */
+    importChar(hero, { as = 'new', id = null, name = null } = {}) {
+      if (!validChar(hero)) return { ok: false, reason: 'That is not a hero.' };
+      const c = JSON.parse(JSON.stringify(hero));
+      if (as === 'replace') {
+        const old = data.chars.find((o) => o.id === id);
+        if (!old) return { ok: false, reason: 'That hero is not on this device.' };
+        const v = validateName(name || c.name, data.chars.filter((o) => o.id !== id));
+        if (!v.ok) return v;
+        Object.assign(c, { id, name: v.name, createdSeq: old.createdSeq, lastPlayedSeq: ++data.seq });
+        if (isObj(c.state)) c.state.name = v.name;
+        data.chars[data.chars.indexOf(old)] = c;
+        write();
+        return { ok: true, char: c };
+      }
+      if (data.chars.length >= MAX_CHARS) return { ok: false, reason: `You can keep ${MAX_CHARS} heroes on this device. Delete one or replace one.` };
+      const v = validateName(name || c.name, data.chars);
+      if (!v.ok) return v;
+      Object.assign(c, { id: data.nextId++, name: v.name, createdSeq: ++data.seq, lastPlayedSeq: data.seq });
+      if (isObj(c.state)) c.state.name = v.name;
+      data.chars.push(c);
+      write();
+      return { ok: true, char: c };
+    },
   };
+}
+
+// ---------------------------------------------------------------- automatic backups (snapshots)
+// The last SNAP_KEEP copies of each hero, under their own key so a broken hero list never takes them with it: one before
+// any save-format change (createCharStore read) and one a day of play (ui.js enter and save). A deleted hero's copies are
+// kept too (Restore hero lists them). Schema v1: { v: 1, list: [{ hid, id, name, cls, level, at, day, why, sv, char }] }
+// (why: 'update' | 'daily' | 'replace'; sv: the save version the copy is in, 1 or 2; char: the stored hero as it was).
+// A full storage drops the oldest copies of other heroes first; a backup never stops the real save.
+export const SNAP_KEY = 'lexicon_realms.snaps';
+export const SNAP_KEEP = 3;
+const SNAP_MAX = 24;                              // every copy on the device, all heroes together
+
+/** A local calendar day, 'YYYY-MM-DD' (the player's own clock: "once a day of play"). */
+export function dayOf(ms) { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+const hidOf = (c) => `${c.id | 0}:${String(c.name || '').toLowerCase()}`;
+
+export function loadSnaps(storage) {
+  let o = null;
+  try { o = JSON.parse((storage && storage.getItem(SNAP_KEY)) || 'null'); } catch { o = null; }
+  return isObj(o) && o.v === 1 && Array.isArray(o.list) ? o.list.filter((s) => isObj(s) && validChar(s.char)) : [];
+}
+function writeSnaps(storage, list) {
+  const all = [...list];
+  while (all.length) {
+    try { storage.setItem(SNAP_KEY, JSON.stringify({ v: 1, list: all })); return true; } catch { /* full: drop the oldest copy and try again */ }
+    if (all.length === 1) break;
+    let oldest = 0;
+    for (let i = 1; i < all.length - 1; i++) if (all[i].at < all[oldest].at) oldest = i;   // never the copy just taken (last)
+    all.splice(oldest, 1);
+  }
+  return false;
+}
+/** Keep a copy of hero `c` now. false when storage refused it (the hero itself is untouched either way). */
+export function takeSnap(storage, c, why = 'daily', { sv = SAVE_VERSION, now = Date.now() } = {}) {
+  if (!storage || !validChar(c)) return false;
+  const hid = hidOf(c);
+  let list = loadSnaps(storage);
+  const entry = { hid, id: c.id | 0, name: c.name, cls: c.cls, level: (isObj(c.state) && c.state.level) || c.level || 1, at: now, day: dayOf(now), why, sv: sv || SAVE_VERSION, char: JSON.parse(JSON.stringify(c)) };
+  const mine = list.filter((s) => s.hid === hid).sort((a, b) => a.at - b.at);
+  const drop = new Set(mine.slice(0, Math.max(0, mine.length - (SNAP_KEEP - 1))));
+  list = list.filter((s) => !drop.has(s));
+  while (list.length >= SNAP_MAX) { let o = 0; for (let i = 1; i < list.length; i++) if (list[i].at < list[o].at) o = i; list.splice(o, 1); }
+  list.push(entry);
+  return writeSnaps(storage, list);
+}
+const snapDays = new WeakMap();                     // storage -> (hid -> the day already copied): saves re-reading the list every save
+/** Once a day of play: a copy of the hero unless one was taken today. A hero not yet in the world has nothing to keep. */
+export function snapDaily(storage, c, now = Date.now()) {
+  if (!storage || !validChar(c) || !isObj(c.state)) return false;
+  const hid = hidOf(c), day = dayOf(now);
+  let seen = null;
+  try { seen = snapDays.get(storage); if (!seen) { seen = new Map(); snapDays.set(storage, seen); } } catch { seen = new Map(); }
+  if (seen.get(hid) === day) return false;
+  seen.set(hid, day);
+  if (loadSnaps(storage).some((s) => s.hid === hid && s.day === day && s.why === 'daily')) return false;
+  return takeSnap(storage, c, 'daily', { now });
 }
 
 // ---------------------------------------------------------------- the Shared chest tab
