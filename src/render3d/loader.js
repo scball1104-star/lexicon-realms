@@ -13,6 +13,10 @@ THREE.Cache.enabled = true;   // one download and one decode per texture, howeve
 
 export const WINDOW_LIT = new THREE.MeshStandardMaterial({ color: '#ffcf8a', emissive: '#ff9a3a', emissiveIntensity: 0.0, roughness: 0.4, name: 'lr_window' });
 
+// load lane (2026-11-28): the site build (tools/build/build_site.mjs) fills this with WebP copies of the textures
+// ('tex/X.jpg' -> 'tex/X.webp'; the glTF files it ships point at them too). The dev site keeps it empty.
+const TEX_SWAP = {};
+
 export function createLoader(base = 'assets3d/') {
   const progress = { done: 0, total: 0, failed: [] };
   const manager = new THREE.LoadingManager();
@@ -54,6 +58,7 @@ export function createLoader(base = 'assets3d/') {
     return cache.get(rel);
   }
   function tex(rel, srgb = true) {
+    rel = TEX_SWAP[rel] || rel;
     if (!texCache.has(rel)) {
       texCache.set(rel, limited(tl, base + rel).then((t) => { t.flipY = false; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }));
     }

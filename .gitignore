@@ -3,3 +3,4 @@ tools/art/out/
 __pycache__/
 *.log
 node_modules/
+_site/

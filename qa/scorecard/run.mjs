@@ -5,6 +5,7 @@
 //   node qa/scorecard/run.mjs --baseline <json>        also compare with an earlier scorecard; flags every number that got worse
 //   node qa/scorecard/run.mjs --compare <a.json> <b.json>   compare two existing scorecards only (b against baseline a), no runs
 //   options: --gpus rtx,intel[,swift]   --views title,town,field,dungeon,combat,phone   --secs 5   --skip tests,builds2,perf
+//            --dev   measure the repo's plain files (the dev site) instead of the built site (load lane, 2026-11-28)
 //
 // Writes qa/out/scorecard/<yyyymmdd-hhmmss Eastern>.json and rewrites qa/out/scorecard/index.html (the latest run plus a
 // history of every JSON in the folder). Every step has a time ceiling. The perf step is qa/scorecard/perf_probe.py
@@ -66,10 +67,21 @@ function stepBuilds2() {
   return { ran: !!m, gate: kv.gate || null, sentinel: m ? m[0] : null, sec: r.sec, exit: r.code, timedOut: r.timedOut, tail: m ? '' : tail(r.out) };
 }
 
-function stepPerf(opt, stamp) {
+// the site the perf step measures: by default the built site (tools/build/build_site.mjs into qa/out/site), the files
+// GitHub Pages serves, so the load numbers count what a player downloads; --dev measures the repo's plain files instead
+function stepSite(opt) {
+  if (opt.dev) return { site: 'dev' };
+  const r = run(process.execPath, ['tools/build/build_site.mjs', '--out', 'qa/out/site'], 5 * MIN, 'site build');
+  const m = r.out.match(/SITE_BUILD_DONE: .*$/m);
+  return { site: m ? 'qa/out/site' : null, sentinel: m ? m[0] : null, sec: r.sec, exit: r.code, timedOut: r.timedOut, tail: m ? '' : tail(r.out) };
+}
+
+function stepPerf(opt, stamp, site) {
   const tmp = path.join(OUT, `.perf_${stamp}.json`);
   const args = ['qa/scorecard/perf_probe.py', '--out', tmp, '--gpus', String(opt.gpus || 'rtx,intel'), '--secs', String(opt.secs || 5)];
   if (opt.views) args.push('--views', String(opt.views));
+  if (site && site.site && site.site !== 'dev') args.push('--site', site.site);
+  if (site && !site.site) return { ran: false, error: 'the site build failed', log: (site.tail || '').split(/\r?\n/) };
   const r = run(process.env.PYTHON || 'python', args, 40 * MIN, 'perf probe');
   const m = r.out.match(/PERF_PROBE_DONE: views=(\d+) ok=(\d+) retries=(\d+)/);
   let data = null;
@@ -144,6 +156,7 @@ function html(sc, file) {
   const reg = sc.regressions == null ? '<p>No baseline given.</p>' : sc.regressions.length ? `<ul>${sc.regressions.map((r) => `<li class="bad">${esc(r.label)}: ${esc(r.why)}</li>`).join('')}</ul>` : `<p class="ok">Nothing got worse than ${esc(sc.baseline)}.</p>`;
   const histRows = hist.map((h) => `<tr><td><a href="${esc(h.f)}">${esc(h.f)}</a></td><td>${esc(h.at)}</td><td><code>${esc(h.sha)}</code></td><td class="num">${esc(h.ok)}/${esc(h.n)}</td><td class="num">${h.reg == null ? '' : esc(h.reg)}</td></tr>`).join('');
   const steps = ['tests', 'builds2', 'perf'].map((k) => sc[k] ? `<li><b>${k}</b>: ${sc[k].ran ? 'ran' : '<span class="bad">did not finish</span>'} in ${esc(sc[k].sec)} s${sc[k].timedOut ? ' (timed out)' : ''}</li>` : `<li><b>${k}</b>: skipped</li>`).join('');
+  const siteLi = sc.site ? `<li><b>site measured</b>: ${sc.site.site === 'dev' ? 'the plain repo files (--dev)' : sc.site.sentinel ? `the built site, <code>${esc(sc.site.sentinel)}</code>` : '<span class="bad">the site build failed</span>'}</li>` : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Realms Scorecard</title><style>
 :root{--bg:#f7f6f2;--fg:#1d1c1a;--mut:#6b6860;--line:#dcd8cc;--ok:#1f7a3a;--bad:#b3261e;--card:#fff}
 @media (prefers-color-scheme: dark){:root{--bg:#151514;--fg:#ecebe6;--mut:#a29f96;--line:#33322f;--ok:#6fcf8a;--bad:#ff8a80;--card:#1e1e1c}}
@@ -153,7 +166,7 @@ table{border-collapse:collapse;background:var(--card);width:100%}td,th{border:1p
 th{font-weight:600}.num{text-align:right;font-variant-numeric:tabular-nums}.ok{color:var(--ok)}.bad{color:var(--bad)}.na,.small,.mut{color:var(--mut)}.small{font-size:12px}
 .scroll{overflow-x:auto}code{font-size:12px}</style></head><body>
 <h1>Realms Scorecard</h1><p class="mut">${esc(sc.at)} (Eastern), tree <code>${esc(sc.sha)}</code>${sc.dirty ? ' with uncommitted changes' : ''}, ${esc(path.basename(file))}</p>
-<ul>${steps}</ul>
+<ul>${steps}${siteLi}</ul>
 <h2>1.0 targets</h2><div class="scroll"><table><tr><th>check</th><th>value</th><th>target</th><th></th></tr>${rows}</table></div>
 <h2>Compared with the baseline</h2>${reg}
 <h2>Frame rate and load, per GPU</h2><p class="mut">Desktop views at 1920x1080, phone at 844x390 dpr 2 with touch. fps and p95 from a ${esc(sc.perf && sc.perf.secs)} s rAF window after the world settles; uncapped is the renderer's back-to-back probe. Raw MB is what the local server sent (no compression); gzip MB is an estimate of the same files from GitHub Pages. This PC is shared: numbers taken while it was busy run low.</p>${perf || '<p>Perf step skipped.</p>'}
@@ -180,7 +193,7 @@ const smi = spawnSync('nvidia-smi', ['--query-gpu=name,utilization.gpu,memory.us
 sc.gpuLoadBefore = smi.status === 0 ? smi.stdout.trim() : null;
 if (!skip.has('tests')) sc.tests = stepTests(!!opt.full);
 if (!skip.has('builds2')) sc.builds2 = stepBuilds2();
-if (!skip.has('perf')) sc.perf = stepPerf(opt, now.stamp);
+if (!skip.has('perf')) { sc.site = stepSite(opt); sc.perf = stepPerf(opt, now.stamp, sc.site); }
 sc.targets = targets(sc);
 if (opt.baseline) {
   sc.baseline = String(opt.baseline);

@@ -1,0 +1,594 @@
+{
+ "Bark_DeadTree.jpg": {
+  "bytes": [
+   25013,
+   17536
+  ],
+  "src": "be88eb18e48dcb1425e8ea3024a5e98d13ab6535",
+  "webp": "Bark_DeadTree.webp"
+ },
+ "Bark_DeadTree_Normal.jpg": {
+  "bytes": [
+   14323,
+   8904
+  ],
+  "src": "ec1ea9c638a226486be38f3f26a837f923acd1e9",
+  "webp": "Bark_DeadTree_Normal.webp"
+ },
+ "Bark_NormalTree.jpg": {
+  "bytes": [
+   9660,
+   5614
+  ],
+  "src": "9627b34ef5605a6823b51863da8df9f33e61d087",
+  "webp": "Bark_NormalTree.webp"
+ },
+ "Bark_NormalTree_Normal.jpg": {
+  "bytes": [
+   11180,
+   6658
+  ],
+  "src": "a9b90a6d518b5f19d3add7cff00e5187b36f150f",
+  "webp": "Bark_NormalTree_Normal.webp"
+ },
+ "Bark_TwistedTree.jpg": {
+  "bytes": [
+   29670,
+   22810
+  ],
+  "src": "62164650a8c48bde9d888fb424c8560bad34ee3f",
+  "webp": "Bark_TwistedTree.webp"
+ },
+ "Bark_TwistedTree_Normal.jpg": {
+  "bytes": [
+   14323,
+   8904
+  ],
+  "src": "ec1ea9c638a226486be38f3f26a837f923acd1e9",
+  "webp": "Bark_TwistedTree_Normal.webp"
+ },
+ "Flowers.png": {
+  "bytes": [
+   180165,
+   51064
+  ],
+  "src": "ee9e4b955e77378cb0c17905557c8b701437e7c7",
+  "webp": "Flowers.webp"
+ },
+ "Grass.jpg": {
+  "bytes": [
+   4597,
+   1768
+  ],
+  "src": "5ad2540aa3cccd4ca34bf3386372e649dc94c590",
+  "webp": "Grass.webp"
+ },
+ "Leaf_Pine_C.png": {
+  "bytes": [
+   23331,
+   13924
+  ],
+  "src": "03991d86b4b140c379b4c0e24e02ff3240bfef31",
+  "webp": "Leaf_Pine_C.webp"
+ },
+ "Leaves.png": {
+  "bytes": [
+   220786,
+   60868
+  ],
+  "src": "16930e294abee5d50e6dd276ce9f00ee5248803f",
+  "webp": "Leaves.webp"
+ },
+ "Leaves_NormalTree_C.png": {
+  "bytes": [
+   23017,
+   15246
+  ],
+  "src": "f0f115aaa3c2f5355f5a62f38b5971862aec653b",
+  "webp": "Leaves_NormalTree_C.webp"
+ },
+ "Leaves_TwistedTree_C.png": {
+  "bytes": [
+   60705,
+   38788
+  ],
+  "src": "b96f096f870d02e381c303488d60b63cf117bfe0",
+  "webp": "Leaves_TwistedTree_C.webp"
+ },
+ "Mushrooms.jpg": {
+  "bytes": [
+   46641,
+   46641
+  ],
+  "src": "2c2237a53be81ef08cb209902ad4978034aca354",
+  "webp": null
+ },
+ "PathRocks_Diffuse.jpg": {
+  "bytes": [
+   37522,
+   30546
+  ],
+  "src": "a07ef3bb9b0c8def7019669eb2fbabf6e972fed1",
+  "webp": "PathRocks_Diffuse.webp"
+ },
+ "Rocks_Diffuse.jpg": {
+  "bytes": [
+   40329,
+   34498
+  ],
+  "src": "9837fda0915e33b17f2d945f7ad96ca8cdaf0c7e",
+  "webp": "Rocks_Diffuse.webp"
+ },
+ "T_Brick_BaseColor.jpg": {
+  "bytes": [
+   32675,
+   24108
+  ],
+  "src": "0f1bbfe47cda5aa1ebc62c9cbecdd9dee1abd90a",
+  "webp": "T_Brick_BaseColor.webp"
+ },
+ "T_Brick_Normal.jpg": {
+  "bytes": [
+   22942,
+   16592
+  ],
+  "src": "9f48d1a200238ad574fedfdecd3196df80cd6a0a",
+  "webp": "T_Brick_Normal.webp"
+ },
+ "T_Brick_Roughness.jpg": {
+  "bytes": [
+   4286,
+   2766
+  ],
+  "src": "b4dd51d3a259448b9c55d42f93bb7212cb918d13",
+  "webp": "T_Brick_Roughness.webp"
+ },
+ "T_Eye_Brown.jpg": {
+  "bytes": [
+   1856,
+   1278
+  ],
+  "src": "05c30a9c4c74fa790f12487fce12a8e13da85be8",
+  "webp": "T_Eye_Brown.webp"
+ },
+ "T_Eye_Normal_png.jpg": {
+  "bytes": [
+   977,
+   450
+  ],
+  "src": "42d1aa652917bc9a40782ee07a775bc20faba5f9",
+  "webp": "T_Eye_Normal_png.webp"
+ },
+ "T_Hair_1_BaseColor.jpg": {
+  "bytes": [
+   30217,
+   21528
+  ],
+  "src": "79d52106239030112c499625d4d4e62bd08f9217",
+  "webp": "T_Hair_1_BaseColor.webp"
+ },
+ "T_Hair_1_Normal.jpg": {
+  "bytes": [
+   62319,
+   45392
+  ],
+  "src": "376634cf19bdfc4dbfcab959d25419e094ccc4fe",
+  "webp": "T_Hair_1_Normal.webp"
+ },
+ "T_Hair_1_Normal_png.jpg": {
+  "bytes": [
+   62319,
+   45392
+  ],
+  "src": "376634cf19bdfc4dbfcab959d25419e094ccc4fe",
+  "webp": "T_Hair_1_Normal_png.webp"
+ },
+ "T_Hair_2_BaseColor.jpg": {
+  "bytes": [
+   35175,
+   27202
+  ],
+  "src": "5faa83fdbc2005dab40e1e96d587355b5d0a77f9",
+  "webp": "T_Hair_2_BaseColor.webp"
+ },
+ "T_Hair_2_Normal.jpg": {
+  "bytes": [
+   77973,
+   56278
+  ],
+  "src": "87efe78aed9fd462157ccbeac0579759cfc665df",
+  "webp": "T_Hair_2_Normal.webp"
+ },
+ "T_MetalOrnaments_BaseColor.jpg": {
+  "bytes": [
+   48152,
+   39642
+  ],
+  "src": "462e058ca5db217d19c83d1f62bd4f3552c563ac",
+  "webp": "T_MetalOrnaments_BaseColor.webp"
+ },
+ "T_MetalOrnaments_Roughness.jpg": {
+  "bytes": [
+   6072,
+   3796
+  ],
+  "src": "2efa1ef0d48d8e58191040aae95f46d3d4b1a05a",
+  "webp": "T_MetalOrnaments_Roughness.webp"
+ },
+ "T_Peasant_2_BaseColor.jpg": {
+  "bytes": [
+   84335,
+   57890
+  ],
+  "src": "f00cfdb62221b91b7c2b1016e3b665f7f8a36437",
+  "webp": "T_Peasant_2_BaseColor.webp"
+ },
+ "T_Peasant_BaseColor.jpg": {
+  "bytes": [
+   94374,
+   66698
+  ],
+  "src": "0aa35ceb6982ede4ad6f1de731e1e3470e92b826",
+  "webp": "T_Peasant_BaseColor.webp"
+ },
+ "T_Peasant_Normal.jpg": {
+  "bytes": [
+   59712,
+   43598
+  ],
+  "src": "5e340458f57646cbc3e5b2ab0ead884e9c77ac03",
+  "webp": "T_Peasant_Normal.webp"
+ },
+ "T_Peasant_ORM.jpg": {
+  "bytes": [
+   10272,
+   8502
+  ],
+  "src": "4610ab05c30fdc771ecf1fd071928adfb7c44519",
+  "webp": "T_Peasant_ORM.webp"
+ },
+ "T_Plaster_BaseColor.jpg": {
+  "bytes": [
+   17110,
+   11094
+  ],
+  "src": "b12b349e901aeb5ea25e9c3b69b0867396f27ed9",
+  "webp": "T_Plaster_BaseColor.webp"
+ },
+ "T_Plaster_Normal.jpg": {
+  "bytes": [
+   8486,
+   5178
+  ],
+  "src": "ef2f17a3b67192aec7789e923626d196f31cbaa8",
+  "webp": "T_Plaster_Normal.webp"
+ },
+ "T_Plaster_ORM.jpg": {
+  "bytes": [
+   8132,
+   5890
+  ],
+  "src": "87b8b029fb52870567d437f6703891052f0924a6",
+  "webp": "T_Plaster_ORM.webp"
+ },
+ "T_Ranger_3_BaseColor.jpg": {
+  "bytes": [
+   103600,
+   75212
+  ],
+  "src": "efd2948165ac032fb8b53dd386bccb44d0f8945e",
+  "webp": "T_Ranger_3_BaseColor.webp"
+ },
+ "T_Ranger_BaseColor.jpg": {
+  "bytes": [
+   119069,
+   92198
+  ],
+  "src": "654b35999af1b021640dd001904c7a37228d8a90",
+  "webp": "T_Ranger_BaseColor.webp"
+ },
+ "T_Ranger_Normal.jpg": {
+  "bytes": [
+   63831,
+   47486
+  ],
+  "src": "39d0bdf53011713efcaa4687a9c0a4ea106d8d42",
+  "webp": "T_Ranger_Normal.webp"
+ },
+ "T_Ranger_ORM.jpg": {
+  "bytes": [
+   12984,
+   10890
+  ],
+  "src": "2459c0648a484b03f6afc6e4c634d8823cdbb12f",
+  "webp": "T_Ranger_ORM.webp"
+ },
+ "T_Regular_Female_Dark_BaseColor.jpg": {
+  "bytes": [
+   52039,
+   34746
+  ],
+  "src": "733cc3444b51e786e81b767216ce6c2840c2bba4",
+  "webp": "T_Regular_Female_Dark_BaseColor.webp"
+ },
+ "T_Regular_Female_Normal.jpg": {
+  "bytes": [
+   38125,
+   25620
+  ],
+  "src": "acdd9203106cf7f30477c78657533e787c56d415",
+  "webp": "T_Regular_Female_Normal.webp"
+ },
+ "T_Regular_Female_Roughness.jpg": {
+  "bytes": [
+   10421,
+   8346
+  ],
+  "src": "262b89487253fcbeee7ed651a3d05daf1fa732ce",
+  "webp": "T_Regular_Female_Roughness.webp"
+ },
+ "T_Regular_Male_Dark_BaseColor.jpg": {
+  "bytes": [
+   50112,
+   32714
+  ],
+  "src": "35d43e272446f75cb17383f58573ae43b4b2e9fe",
+  "webp": "T_Regular_Male_Dark_BaseColor.webp"
+ },
+ "T_Regular_Male_Normal.jpg": {
+  "bytes": [
+   41912,
+   28546
+  ],
+  "src": "5633fd120d8e48a5850085d05e54721f2c5c325a",
+  "webp": "T_Regular_Male_Normal.webp"
+ },
+ "T_Regular_Male_Roughness.jpg": {
+  "bytes": [
+   9284,
+   6542
+  ],
+  "src": "3302ec39f785316faae33bc85a11f5e0ff4824a1",
+  "webp": "T_Regular_Male_Roughness.webp"
+ },
+ "T_RockTrim_BaseColor.jpg": {
+  "bytes": [
+   31040,
+   22314
+  ],
+  "src": "be6aa75d90d88b89c6442d16780f4a972fa6e87a",
+  "webp": "T_RockTrim_BaseColor.webp"
+ },
+ "T_RockTrim_Normal.jpg": {
+  "bytes": [
+   19548,
+   14036
+  ],
+  "src": "81b7b42e39b0de4644fbafbeeeb619b091f63008",
+  "webp": "T_RockTrim_Normal.webp"
+ },
+ "T_RockTrim_ORM.jpg": {
+  "bytes": [
+   7400,
+   5124
+  ],
+  "src": "7b1ff15888bde0975e3ce8e6d84610bf65bf9aa2",
+  "webp": "T_RockTrim_ORM.webp"
+ },
+ "T_RoundTiles_BaseColor.jpg": {
+  "bytes": [
+   26466,
+   19654
+  ],
+  "src": "c44e9001dad9c2f53ea78ec1f245dc655f044fb2",
+  "webp": "T_RoundTiles_BaseColor.webp"
+ },
+ "T_RoundTiles_Normal.jpg": {
+  "bytes": [
+   16581,
+   10354
+  ],
+  "src": "96a5bebd57ec716af90836544097157ce3f159d7",
+  "webp": "T_RoundTiles_Normal.webp"
+ },
+ "T_RoundTiles_Roughness.jpg": {
+  "bytes": [
+   6077,
+   3832
+  ],
+  "src": "547193bdaf02be38127f61790ce88889671f8ead",
+  "webp": "T_RoundTiles_Roughness.webp"
+ },
+ "T_Superhero_Female_Dark_BaseColor.jpg": {
+  "bytes": [
+   50508,
+   33720
+  ],
+  "src": "e9b21cf2eb4d1c17eb5734ead81b6961de0323d1",
+  "webp": "T_Superhero_Female_Dark_BaseColor.webp"
+ },
+ "T_Superhero_Female_Normal.jpg": {
+  "bytes": [
+   37897,
+   24948
+  ],
+  "src": "6eadcab327a63812c58354447ca8c4eb85197349",
+  "webp": "T_Superhero_Female_Normal.webp"
+ },
+ "T_Superhero_Female_Roughness.jpg": {
+  "bytes": [
+   10396,
+   8286
+  ],
+  "src": "475957fddf84bc7d2e3274e272bd846f013c85ee",
+  "webp": "T_Superhero_Female_Roughness.webp"
+ },
+ "T_Superhero_Male_Dark.jpg": {
+  "bytes": [
+   51758,
+   33994
+  ],
+  "src": "222f8a558fa13b67a63542b17a62fdb8750153e8",
+  "webp": "T_Superhero_Male_Dark.webp"
+ },
+ "T_Superhero_Male_Normal.jpg": {
+  "bytes": [
+   47567,
+   34086
+  ],
+  "src": "a990ef0a599cda00d62f7218d2e408febdcbe9ad",
+  "webp": "T_Superhero_Male_Normal.webp"
+ },
+ "T_Superhero_Male_Roughness.jpg": {
+  "bytes": [
+   9185,
+   6508
+  ],
+  "src": "ed0c6e4a8ee8a4277b32378917576f4aea101ad0",
+  "webp": "T_Superhero_Male_Roughness.webp"
+ },
+ "T_Trim_Cloth_BaseColor.jpg": {
+  "bytes": [
+   90614,
+   57018
+  ],
+  "src": "cffbeeed693833fd773c918601397ee08b62451a",
+  "webp": "T_Trim_Cloth_BaseColor.webp"
+ },
+ "T_Trim_Cloth_Normal.jpg": {
+  "bytes": [
+   9197,
+   5844
+  ],
+  "src": "3875e68fff48530555f916430f25ea2203c32b84",
+  "webp": "T_Trim_Cloth_Normal.webp"
+ },
+ "T_Trim_Cloth_ORM.jpg": {
+  "bytes": [
+   3554,
+   2490
+  ],
+  "src": "cad945ffd74a16845fa84ce8b0a24023601e2b7a",
+  "webp": "T_Trim_Cloth_ORM.webp"
+ },
+ "T_Trim_Furniture_BaseColor.jpg": {
+  "bytes": [
+   113522,
+   76074
+  ],
+  "src": "ff9f8570ffe805b7598bc9ac3d791272440c794b",
+  "webp": "T_Trim_Furniture_BaseColor.webp"
+ },
+ "T_Trim_Furniture_Normal.jpg": {
+  "bytes": [
+   18853,
+   12704
+  ],
+  "src": "2ba7d108fbd315f9c6a0c3b8ed6453dd121d52af",
+  "webp": "T_Trim_Furniture_Normal.webp"
+ },
+ "T_Trim_Furniture_ORM.jpg": {
+  "bytes": [
+   14103,
+   11140
+  ],
+  "src": "d47ee7be7aee9ddd408a69ef1106ec0e991bc1cd",
+  "webp": "T_Trim_Furniture_ORM.webp"
+ },
+ "T_Trim_Metal_BaseColor.jpg": {
+  "bytes": [
+   87570,
+   57446
+  ],
+  "src": "b09fba8473685ccad4f5e750dd8c421d72ced596",
+  "webp": "T_Trim_Metal_BaseColor.webp"
+ },
+ "T_Trim_Metal_Normal.jpg": {
+  "bytes": [
+   20064,
+   15100
+  ],
+  "src": "868f37a4de7a966d1368619f43f0a40524a7dd2f",
+  "webp": "T_Trim_Metal_Normal.webp"
+ },
+ "T_Trim_Metal_ORM.jpg": {
+  "bytes": [
+   9529,
+   7226
+  ],
+  "src": "3a5d1070ac766ff324fc331e7f8d2b3b4dd6a23f",
+  "webp": "T_Trim_Metal_ORM.webp"
+ },
+ "T_Trim_Props_BaseColor.jpg": {
+  "bytes": [
+   148893,
+   113988
+  ],
+  "src": "41fd3a8b3ba617dfa624e2144779aefa3daaaefb",
+  "webp": "T_Trim_Props_BaseColor.webp"
+ },
+ "T_Trim_Props_Normal.jpg": {
+  "bytes": [
+   19592,
+   14972
+  ],
+  "src": "edd925d463feaa0576340054d17e895fdbd30057",
+  "webp": "T_Trim_Props_Normal.webp"
+ },
+ "T_Trim_Props_ORM.jpg": {
+  "bytes": [
+   15871,
+   15871
+  ],
+  "src": "719cb2fb5d67b7558e3f080783c4123ff438021f",
+  "webp": null
+ },
+ "T_UnevenBrick_BaseColor.jpg": {
+  "bytes": [
+   34636,
+   25394
+  ],
+  "src": "e9d879c2a172728f837c453a8f4d7de1b0e75a21",
+  "webp": "T_UnevenBrick_BaseColor.webp"
+ },
+ "T_UnevenBrick_Normal.jpg": {
+  "bytes": [
+   20967,
+   15574
+  ],
+  "src": "549250a30e69921ba791ffa375bc20c0a37e0a1a",
+  "webp": "T_UnevenBrick_Normal.webp"
+ },
+ "T_UnevenBrick_Roughness.jpg": {
+  "bytes": [
+   12770,
+   9958
+  ],
+  "src": "72a6a7d7f66cccdb71f788a1d7b481526eea4b35",
+  "webp": "T_UnevenBrick_Roughness.webp"
+ },
+ "T_WoodTrim_BaseColor.jpg": {
+  "bytes": [
+   37637,
+   29684
+  ],
+  "src": "5e951d134c3cb6f48ba7ea36ef6ae9f14a1c544a",
+  "webp": "T_WoodTrim_BaseColor.webp"
+ },
+ "T_WoodTrim_Normal.jpg": {
+  "bytes": [
+   21258,
+   16182
+  ],
+  "src": "ba29ccf02ec54e94ea7602956eb2a9c0922b6408",
+  "webp": "T_WoodTrim_Normal.webp"
+ },
+ "T_WoodTrim_Roughness.jpg": {
+  "bytes": [
+   11029,
+   9638
+  ],
+  "src": "bbf07288a92f6377966eaa09ce1328aa68d27d8a",
+  "webp": "T_WoodTrim_Roughness.webp"
+ }
+}

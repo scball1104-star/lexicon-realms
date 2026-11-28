@@ -71,7 +71,11 @@ async function boot() {
   window.addEventListener('orientationchange', () => setTimeout(fit, 250));
   if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
 
-  const assets = await loadAssets(MANIFEST);
+  // the renderer choice comes first: in 3D the 2D renderer's images wait (assets.rest(), load lane 2026-11-28)
+  let savedR3d = false;
+  try { savedR3d = !!loadOptions(window.localStorage).r3d; } catch { savedR3d = false; }
+  const want3d = (q.get('r') === '3d' || (!q.has('r') && savedR3d)) && !/[#&]pair=/.test(location.hash);   // wave 9 second: a phone screen draws no world
+  const assets = await loadAssets(MANIFEST, { only3d: want3d });
   const content = buildContent();
   // DEV ONLY (big world piece 1 measurements): ?dev=1&devzone=<id> adds the QA test zone qa/out/bigworld/<id>.js
   // (qa/integrate/make_bigtest.mjs, never shipped) before any hero is made
@@ -88,12 +92,9 @@ async function boot() {
   // the 3D renderer (src/render3d/, same contract): ?r=3d or ?r=2d in the link wins, else Settings > Graphics (options.r3d).
   // If WebGL fails it falls back to 2D and says so on screen (Scott 2026-11-19: the silent fallback looked like "no update")
   const rOpts = { zones: content.zones, abilities: { ...content.abilities, ...content.mobAbilities }, items: content.items };
-  let savedR3d = false;
-  try { savedR3d = !!loadOptions(window.localStorage).r3d; } catch { savedR3d = false; }
-  const want3d = (q.get('r') === '3d' || (!q.has('r') && savedR3d)) && !/[#&]pair=/.test(location.hash);   // wave 9 second: a phone screen draws no world
   let fell2d = false;
   const renderer = (want3d && await import('./render3d/renderer3d.js').then((m) => m.createRenderer3D(canvas, assets, rOpts))
-    .catch((e) => { console.warn('Lexicon Realms: 3D renderer unavailable, using 2D.', e); fell2d = true; return null; })) || createRenderer(canvas, assets, rOpts);
+    .catch((e) => { console.warn('Lexicon Realms: 3D renderer unavailable, using 2D.', e); fell2d = true; return null; })) || (await assets.rest(), createRenderer(canvas, assets, rOpts));
   const input = createInput(window, canvas, { abilities: content.abilities, classes: content.classes });
   const bus = createBus();
   const font = new BitmapFont(assets.json('font'), assets.img('font'), { id: 'main' });

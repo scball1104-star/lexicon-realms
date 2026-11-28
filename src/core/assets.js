@@ -58,17 +58,27 @@ async function loadJson(url) {
   return r.json();
 }
 
+/** The images the 3D renderer and the HUD draw with (load lane, 2026-11-28). The rest (tiles, LQ field sprites, class
+ *  atlases, the fx sheet) are the 2D renderer's: with opts.only3d they wait for assets.rest(), which the 2D renderer's
+ *  callers (main.js, the 3D renderer's fallback) await first. About 0.6 MB off the first load in 3D. */
+export const IMAGES_3D = ['font', 'font_num'];
+
 export async function loadAssets(manifest = MANIFEST, opts = {}) {
   const images = new Map(), json = new Map();
+  const imgs = Object.entries(manifest.images || {});
+  const later = opts.only3d ? imgs.filter(([k]) => !IMAGES_3D.includes(k)) : [];
   const jobs = [
-    ...Object.entries(manifest.images || {}).map(([k, u]) => loadImage(u).then((v) => images.set(k, v))),
+    ...imgs.filter((e) => !later.includes(e)).map(([k, u]) => loadImage(u).then((v) => images.set(k, v))),
     ...Object.entries(manifest.json || {}).map(([k, u]) => loadJson(u).then((v) => json.set(k, v))),
   ];
   let done = 0;
   await Promise.all(jobs.map((p) => p.then(() => { done++; if (opts.onProgress) opts.onProgress(done, jobs.length); })));
+  let restP = later.length ? null : Promise.resolve();
   return {
     img(name) { const v = images.get(name); if (!v) throw new Error(`no image asset "${name}"`); return v; },
     json(name) { const v = json.get(name); if (!v) throw new Error(`no json asset "${name}"`); return v; },
     has(name) { return images.has(name) || json.has(name); },
+    /** Loads the images only3d left out (once); resolves when every image of the manifest is in. */
+    rest() { return restP || (restP = Promise.all(later.map(([k, u]) => loadImage(u).then((v) => images.set(k, v)))).then(() => undefined)); },
   };
 }
