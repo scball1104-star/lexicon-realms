@@ -21,7 +21,7 @@ import { buildHudModel } from './uivm.js';
 import { drawCharacter, drawBags, drawQuestLog, drawMap, drawOptions, itemCard, itemTooltip } from './menus.js';
 import { drawHelp } from './help.js';
 import { drawTalents } from './talents.js';
-import { drawTalents2, isBuilds2, b2Class, b2FailText } from './talents2.js';
+import { drawTalents2, isBuilds2, b2Class, b2FailText, keystoneSlots } from './talents2.js';
 import { drawTitle, drawSelect } from './title.js';
 import { createLookUI } from './create_screen.js';   // wave 6: the new creation screen and the mirror (customization kit)
 import { createCharStore, loadOptions, saveOptions, validateName, snapDaily } from './save.js';
@@ -1151,6 +1151,9 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         if (ev.b2) {
           // Builds 2: a point every level; auto-spend (to level 5) may take it at once (b2_talent kind 'auto' rewrites this line)
           if (ev.b2Free > 0) { const l = `${ev.b2Free} talent point${ev.b2Free > 1 ? 's' : ''} to spend (${st.metrics.touch ? 'star button' : 'N'})`; lines.push(l); say('system', `You have ${l}.`); }
+          // cap 40 (stage 2): the third keystone slot opens at 40 (RULES.keystoneSlots). DRAFT words, Scott to approve.
+          const ks = keystoneSlots(ev.level);
+          if (ks === 3 && keystoneSlots(ev.level - 1) < 3) { const l = 'A third keystone slot is open.'; lines.push(l); say('system', l); toast(l, 3); }
         } else if (ev.talentPoints > 0) { const l = `${ev.talentPoints} talent point${ev.talentPoints > 1 ? 's' : ''} to spend (${st.metrics.touch ? 'star button' : 'N'})`; lines.push(l); say('system', `You have ${l}.`); }
         else if (ev.firstTalentAt) lines.push(`Your first talent point comes at level ${ev.firstTalentAt}`);
         if (ev.bagGrew > 0) { const l = `Your satchel stretches: +${ev.bagGrew} bag slots`; lines.push(l); say('loot', `${l}.`); }

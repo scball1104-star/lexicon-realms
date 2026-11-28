@@ -20,7 +20,7 @@ const GEAR_LEFT = ['head', 'chest', 'legs', 'feet'], GEAR_RIGHT = ['main', 'off'
 
 // Renown below the cap (cap 35 stage 1): ranks already earned stay; new ones wait. DRAFT words, Scott to approve.
 export function renownWaitText(rn) {
-  return `Renown waits until you reach level ${(rn && rn.cap) || 35}.`;
+  return `Renown waits until you reach level ${(rn && rn.cap) || 40}.`;
 }
 
 export function frame(ctx, env, r, title, regions, act, id) {
