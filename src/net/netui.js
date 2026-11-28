@@ -40,6 +40,11 @@ const CSS = `
 #net-ui .net-chat .net-chip { align-self: center; white-space: nowrap; font-size: 13px; padding: 4px 7px; border-radius: 4px; border: 1px solid #8fb3e8; color: #cfe3ff; background: #1d2a48; }
 #net-ui .net-chat .net-chip.w { border-color: #c09ae8; color: #e6ccff; background: #33204a; }
 #net-ui .net-chat .net-count { align-self: center; font-size: 12px; color: #a79fb8; min-width: 46px; text-align: right; }
+#net-ui .net-banner { position: absolute; left: 50%; transform: translateX(-50%); top: 44px; background: rgba(60, 40, 14, 0.92); border: 1px solid #ffd75a;
+  border-radius: 5px; padding: 6px 14px; color: #fff3c4; font-weight: 600; pointer-events: none; white-space: nowrap; }
+#net-ui .net-dev { position: absolute; right: 6px; bottom: 6px; width: min(420px, calc(100vw - 12px)); max-height: 40vh; overflow: hidden; background: rgba(10, 8, 18, 0.82);
+  border: 1px solid #5a4c7c; border-radius: 4px; padding: 4px 6px; font: 11px/1.3 ui-monospace, Consolas, monospace; color: #cfe3ff; pointer-events: none; }
+#net-ui .net-dev .bad { color: #ffb08a; }
 html.lr-photo #net-ui .net-bar, html.lr-photo #net-ui .net-chat { display: none; }
 html.lr-window #net-ui .net-bar { display: none; }
 `;
@@ -101,13 +106,14 @@ export function createNetUI({ doc = document } = {}) {
   }
   function close() { if (box) box.close(); }
 
-  /** A plain message with an OK button. */
-  function message(title, text) {
+  /** A plain message with an OK button (extra: { label, id, on } a second button, netfix: Play on solo). */
+  function message(title, text, extra = null) {
     return new Promise((res) => {
       panel({ title, id: 'net-msg', onClose: res, build: (body, api) => {
         for (const line of [].concat(text)) body.appendChild(el('p', { text: line }));
         const ok = el('button', { class: 'net-go', text: 'OK', onclick: () => api.close() });
-        body.appendChild(el('div', { class: 'net-row' }, [ok]));
+        const more = extra ? el('button', { text: extra.label, id: extra.id || 'net-msg-extra', onclick: () => { api.close(); extra.on(); } }) : null;
+        body.appendChild(el('div', { class: 'net-row' }, [ok, more]));
         setTimeout(() => ok.focus(), 0);
       } });
     });
@@ -158,5 +164,18 @@ export function createNetUI({ doc = document } = {}) {
     setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 0);
   }
 
-  return { el, panel, close, message, copy, setBar, openChat, setBarSpot(fn) { spot = fn || (() => null); placeBar(); }, get chatOpen() { return !!chat; }, get panelOpen() { return !!box; }, root };
+  // netfix: a banner under the bar ("Reconnecting..."), and the dev panel (?dev=1): the newest net log lines
+  let bannerEl = null, devEl = null;
+  function banner(text) {
+    if (!text) { if (bannerEl) { bannerEl.remove(); bannerEl = null; } return; }
+    if (!bannerEl) { bannerEl = el('div', { class: 'net-banner', id: 'net-banner' }); root.appendChild(bannerEl); }
+    bannerEl.textContent = text;
+  }
+  function devLine(text, bad = false) {
+    if (!devEl) { devEl = el('div', { class: 'net-dev', id: 'net-dev' }); root.appendChild(devEl); }
+    devEl.appendChild(el('div', { text, class: bad ? 'bad' : '' }));
+    while (devEl.childNodes.length > 10) devEl.firstChild.remove();
+  }
+
+  return { el, panel, close, message, copy, setBar, openChat, banner, devLine, get bannerText() { return bannerEl ? bannerEl.textContent : null; }, setBarSpot(fn) { spot = fn || (() => null); placeBar(); }, get chatOpen() { return !!chat; }, get panelOpen() { return !!box; }, root };
 }

@@ -14,7 +14,7 @@ Checks: host + guest join by room code (real clicks on Host a game / Join a game
 move, input-to-move delay on the guest (and the host, for comparison), a guest kills a foe and both get the kill XP,
 chat, a phone guest joins with touch, a third friend joins by copy-paste codes (4 players: everyone sees 4, 3 party
 frames), a 5th is told the game is full, a guest leaves and its saved hero has the new XP, bandwidth per guest, the
-host drops and the guests get a clear message with their hero saved. Group play (src/sim/party.js, trade.js): the guest
+host leaves and the game moves to the first friend still in (netfix hand-off; qa/integrate/coop_netfix.py has the rest). Group play (src/sim/party.js, trade.js): the guest
 opens a trade from the host's target strip, a bound item is refused, both press Ready and the items and gold swap; the
 guest dies, presses Wait for a rez and the host wakes them with lantern-ash from the party frame's Rez button.
 Flight (polish 2026-11-22): the guest talks to the Willowmere kitemaster, opens the kites page and presses Fly with real
@@ -339,19 +339,22 @@ def run(browser):
     check(any('Gusta left' in t for t in H.log_text()), 'host chat: "Gusta left."')
     check(any('Gusta left' in t for t in G2.log_text()), 'phone guest chat: "Gusta left."')
 
-    log('the host drops: guests get a clear message, heroes saved')
+    log('the host leaves: the game moves to the first friend still in (netfix hand-off), heroes kept')
     G2.ev('() => __realms.ui.saveProgress()')
+    g3id = G3.ev('__realms.playerId')
     H.page.close(run_before_unload=True)
+    wait([G2, G3], lambda: G2.ev('__realms.net.role') == 'host', 'Phona (joined first of those left) hosts now', timeout=60)
+    wait([G2, G3], lambda: G3.ev('__realms.net.role') == 'guest' and not G3.ev('__realms.net.stats().reconnecting'), "Thirda is in Phona's game", timeout=90)
+    check(G3.ev('__realms.playerId') == g3id, 'Thirda: the same hero')
+    wait([G2, G3], lambda: len(G2.players()) == 2 and len(G3.players()) == 2, 'both see two heroes (the old host went home)', timeout=30)
     for g in (G2, G3):
-        wait([G2, G3], lambda g=g: g.ev('(document.getElementById("net-msg") || {}).textContent || ""'), f'{g.name} sees a message', timeout=15)
-        msg = g.ev('document.getElementById("net-msg").textContent')
-        check('host' in msg.lower() and 'saved' in msg.lower(), f'{g.name}: "{msg[:90]}"')
-        check(g.ev('__realms.ui.mode') == 'select' and g.ev('__realms.net.role') is None, f'{g.name} is back on character select, solo')
+        check(g.ev('__realms.ui.mode') == 'game', f'{g.name} kept playing')
         saved = g.ev(f'(() => {{ const c = __realms.ui.store.list().find((o) => o.name === "{g.name}"); return !!(c && c.state); }})()')
         check(saved, f'{g.name}: hero saved on this device')
     G2.shot('phone_host_left')
-    # the hero plays solo again afterwards
-    G3.page.click('#net-msg button')
+    # the guest leaves and plays solo again afterwards
+    G3.page.click('#net-bar-leave')
+    wait([G2, G3], lambda: G3.ev('__realms.ui.mode') == 'select', 'Thirda back on character select')
     G3.press_button('Enter World')
     check(G3.ev('__realms.ui.mode') == 'game' and G3.ev('__realms.net.role') is None, 'Thirda plays solo again')
 

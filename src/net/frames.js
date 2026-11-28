@@ -78,11 +78,13 @@ function inView(e, me, viewPx) {
 
 export function framesFor(me, { viewPx = VIEW_PX, follow = null } = {}) {
   const sent = new Map();          // id -> { s: the entity JSON last sent, keys: Map field -> JSON }
-  let hudStr = null, projStr = '[]';
+  let hudStr = null, projStr = '[]', full = false;
   return {
     get me() { return me; },
-    /** Forget what was sent: the next frame is a full one (after a resync request). */
-    reset() { sent.clear(); hudStr = null; projStr = '[]'; },
+    /** Forget what was sent: the next frame is a full one (r:1, the guest starts its view again) after a resync or a reconnect. */
+    reset() { sent.clear(); hudStr = null; projStr = '[]'; full = true; },
+    /** netfix: the checksum of what this guest should now hold (the view after the last frame), for msg.ck. */
+    checksum(tick) { return checksumOf(tick, [...sent].map(([id, v]) => [id, v.keys]), hudStr, projStr); },
     frame(snap, events = [], cache = createTickCache()) {
       const centre = me != null ? me : follow;   // a watcher's view follows the hero it watches
       const meE = centre != null ? snap.entities.find((e) => e.id === centre) || null : null;
@@ -107,6 +109,7 @@ export function framesFor(me, { viewPx = VIEW_PX, follow = null } = {}) {
       for (const id of sent.keys()) if (!vis.has(id)) x.push(id);
       for (const id of x) sent.delete(id);
       const msg = { t: 'f', k: snap.tick, d: Math.round(snap.dayTime * 1e6) / 1e6 };
+      if (full) { msg.r = 1; full = false; }
       if (snap.night) msg.n = 1;
       if (u.length) msg.u = u;
       if (q.length) msg.q = q;
@@ -132,6 +135,7 @@ export function createFrameState(me = null) {
 
 /** Apply one frame to the guest's state; returns the rebuilt snapshot (entities in id order). */
 export function applyFrame(st, msg) {
+  if (msg.r) { st.ents.clear(); st.hud = null; st.proj = []; }   // netfix: a full frame (resync, reconnect): start the view again
   for (const id of msg.x || []) st.ents.delete(id);
   for (const w of msg.u || []) {
     const e = { ...w };
@@ -157,4 +161,54 @@ export function applyFrame(st, msg) {
   const snap = { v: 2, tick: msg.k, dayTime: msg.d, night: !!msg.n, entities, projectiles: st.proj, hud: {} };
   if (st.hud && st.me != null) snap.hud[st.me] = st.hud;
   return snap;
+}
+
+// ---------------------------------------------------------------- netfix: the desync checksum
+// Every CHECK_EVERY_TICKS the host adds ck to a guest's frame: a hash of what that guest should hold after the frame
+// (the entity fields last sent, the HUD block, the projectiles). The guest hashes its own frame state the same way. Field
+// order never matters (each field is hashed on its own and the sums are order free), so a patched entity whose keys sit in
+// another order still matches. ck: { k: tick, n: entities, a: all, e: { id: hash }, f: { field: hash }, h: hud, p: proj }.
+function h32(s, h = 0x811c9dc5) {
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h >>> 0;
+}
+const hs = (n) => (n >>> 0).toString(36);
+function checksumOf(tick, list, hudStr, projStr) {
+  const e = {}, f = {};
+  let all = 0;
+  for (const [id, keys] of list) {
+    let eh = 0;
+    for (const [k, js] of keys) {
+      const x = h32(`${id}|${k}|${js}`);
+      eh = (eh + x) >>> 0;
+      f[k] = ((f[k] || 0) + x) >>> 0;
+    }
+    e[id] = hs(eh);
+    all = (all + h32(`${id}`, eh)) >>> 0;
+  }
+  for (const k of Object.keys(f)) f[k] = hs(f[k]);
+  return { k: tick, n: list.length, a: hs(all), e, f, h: hs(h32(hudStr || '')), p: hs(h32(projStr || '[]')) };
+}
+/** The guest's side: the same checksum from its own frame state. */
+export function viewChecksum(st) {
+  const list = [];
+  for (const [id, ent] of st.ents) {
+    const keys = new Map();
+    for (const [k, v] of Object.entries(ent)) {
+      if (v === undefined) continue;
+      const w = (k === 'x' || k === 'y') && typeof v === 'number' ? Math.round(v * POS) : v;
+      keys.set(k, JSON.stringify(w));
+    }
+    list.push([id, keys]);
+  }
+  return checksumOf(st.tick, list, st.hud ? JSON.stringify(st.hud) : null, JSON.stringify(st.proj || []));
+}
+/** host ck vs guest ck: { ok, ids: [differing or missing entity ids], fields: [differing field names], hud, proj }. */
+export function compareChecksum(host, mine) {
+  if (!host || !mine) return { ok: false, ids: [], fields: [], hud: false, proj: false };
+  if (host.a === mine.a && host.n === mine.n && host.h === mine.h && host.p === mine.p) return { ok: true, ids: [], fields: [], hud: false, proj: false };
+  const ids = [], fields = [];
+  for (const id of new Set([...Object.keys(host.e || {}), ...Object.keys(mine.e || {})])) if ((host.e || {})[id] !== (mine.e || {})[id]) ids.push(Number(id));
+  for (const k of new Set([...Object.keys(host.f || {}), ...Object.keys(mine.f || {})])) if ((host.f || {})[k] !== (mine.f || {})[k]) fields.push(k);
+  return { ok: false, ids: ids.sort((a, b) => a - b), fields: fields.sort(), hud: host.h !== mine.h, proj: host.p !== mine.p };
 }

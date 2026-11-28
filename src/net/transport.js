@@ -328,7 +328,21 @@ export function relaySignal(hub = globalThis) {
   };
 }
 
+// ---------------------------------------------------------------- hooks for another backend (netfix)
+// src/net/cloud.js (the backend lane: a relay and lobby service) plugs in here without touching the flows above:
+//   setExtraIce([{ urls: 'turn:...', username, credential }])   added to every connection coop.js makes (a TURN relay)
+//   registerSignal('cloud', ({ code }) => signal)               a Signal (see the top of this file) for ?net=cloud
+// Register before createCoop runs (coop.js reads both once). Reconnect and the host hand-off only call
+// signalFor(kind, code) with a room code, so they work over any registered signal.
+const extraSignals = new Map();
+let extraIce = [];
+export function setExtraIce(list) { extraIce = Array.isArray(list) ? list.filter((s) => s && s.urls) : []; }
+export function iceServersFor(base = ICE_DEFAULT) { return [...base, ...extraIce]; }
+export function registerSignal(kind, factory) { if (typeof kind === 'string' && typeof factory === 'function') extraSignals.set(kind, factory); }
+export const signalKinds = () => ['local', 'relay', 'mqtt', ...extraSignals.keys()];
+
 export function signalFor(kind, code) {
+  if (extraSignals.has(kind)) return extraSignals.get(kind)({ code });
   if (kind === 'local') return localSignal();
   if (kind === 'relay') return relaySignal();
   return mqttSignal({ code });

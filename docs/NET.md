@@ -117,19 +117,70 @@ real round trip between the two homes (typically 20 to 80 ms in one country).
 - **Strict networks.** With STUN only (no TURN relay), two players behind strict NATs (some phone carriers, some
   offices, some campus networks) cannot connect directly. The join then fails with "could not connect"; trying a
   phone hotspot often helps. Fixing this for good needs a TURN service (paid, or an account).
-- **Host leaving ends the game.** The host's tab is the world. If the host ends the game or closes the tab, guests get
-  "The host ended the game. Your hero is saved..." and return to their character list. If the host's connection just
-  dies, guests see "Lost the connection to the host" after up to 8 s; their hero keeps everything up to the last 5 s save.
+- **Host leaving moves the game** (netfix, 2026-11-28; see "Drops, hand-off and desync" below). If the host ends the
+  game or closes the tab, the first friend who joined hosts on in the same world and the others come back in. Only when
+  that fails (no friend left, or the next host cannot be reached for 2 minutes) do guests get "Lost the connection to
+  the host" with a Play on solo button; their hero keeps everything up to the last 5 s save.
 - **Host in a background tab** keeps ticking (a Web Worker timer replaces the paused animation loop). A **phone host**
   is a poor host: iPhone and Android suspend a background browser tab, which freezes the world for everyone.
-- **Guest phone in the background**: the phone stops answering; after 45 s of silence the host removes the hero (saved
-  as of the last 5 s save). Coming back shows "Lost the connection to the host".
+- **Guest phone in the background**: the phone stops answering; the host holds the hero for 2.5 minutes and the phone,
+  once awake, reconnects by itself (netfix). Longer than that, the host removes the hero (saved as of the last 5 s save).
 - **The world is the host's.** Night, respawns, the bounty boards' day and the Lantern Chest's Shared tab are the host's.
   Guests cannot use the host's Shared tab; their own hero tab of the chest travels with their hero.
 - **Trust.** The host trusts each friend's hero data (no anti-cheat). Fine for friends; not for strangers.
 - **Room code clash** on the public brokers is possible in theory (28 million codes); a clash would show as the wrong
   host answering.
 - **Wrong-code wait**: there is no "no such room" reply on MQTT, so a wrong code waits 12 s.
+
+## Drops, hand-off and desync (netfix, 2026-11-28)
+
+Code: `src/net/resilience.js` (the numbers, `successorOf`, `handoffCode`, `packWorld`, `swappableWorld`), `session.js`
+(hold, resume, roster, the world for the next host, the checksum check), `frames.js` (`checksum`, `viewChecksum`,
+`compareChecksum`, full frames), `coop.js` (the guest's reconnect loop, `becomeHost`), `main.js` (`adoptWorld`).
+
+- **Reconnect.** Every player gets a resume key in its welcome (`rk`). A link that closes without a goodbye (a wifi
+  blip, a sleeping tab, a phone screen lock, 8 s of silence from the host, 45 s from the guest) is a drop: the host
+  keeps the hero in the world, standing still, for `RECONNECT_HOLD_MS` (2.5 min), and tells everyone "<name> lost the
+  connection. Their hero waits here for them." The guest keeps its last frame on screen with a "Reconnecting..." banner
+  and dials the same room code every 2.5 s for `GUEST_RETRY_MS` (2 min 20 s) with `hello.resume = { id, key }`. The
+  host matches the key, swaps the link (an old link it had not noticed die is let go), sends a full frame and says
+  "<name> is back." The hero never left, so dungeon copies and the dflow seat rule see it present throughout; after the
+  hold runs out the hero is removed and the seat rule's own 5 minutes start then. A wrong or unknown key joins as a new
+  hero (the saved one). Copy-paste joins have no code to dial again, so they cannot reconnect by themselves.
+- **Host hand-off.** The host sends everyone a roster (hero id, name, join order, connected) and the room code chain
+  (`base`, `epoch`). The next host is the lowest join order still connected (`successorOf`), which every friend works
+  out the same way. Only that friend gets the world (`world.serialize()`, deflated, about 50 KB for the whole map) every
+  10 s and at once when the next host changes, with every friend's resume key. When the host leaves on purpose (End
+  game, or closing the tab) its goodbye carries `handoff:1`; End game sends the world as it is that moment first (a
+  closing tab cannot wait for it, so the 10 s copy is used). When the host just vanishes, a friend counts it gone after
+  two "no game found" answers in a row while the room-code service itself answers (about 15 s). The next host restores
+  the world (`restoreWorld`, the same path replays use), removes the old host's hero, keeps the party id, uses its own
+  device's Shared chest tab, and opens `handoffCode(base, epoch + 1)` holding every friend's hero for their resume. The
+  others dial that code with their old key and come back as the same heroes. Hand-off repeats: the new host picks and
+  feeds its own next host.
+- **Hand-off fallback.** A next host with no world from the old host (it joined in the last moment, or its copy was
+  lost) plays on in its own tab's world from its saved hero; the others join it as new arrivals with their saved heroes.
+  When nobody can host, each guest gets "Lost the connection to the host" with Play on solo (the hero enters this
+  device's own world at once, everything kept up to the last save).
+- **What a hand-off loses.** Up to 10 s of world (foes, loot on the ground, positions) when the host vanished or closed
+  its tab, plus the seconds of the hand-off itself; nothing of it on End game. A friend's own save can be a few seconds
+  ahead of the adopted world; the new host's first save brings it back in line. The old host, if its tab actually lived
+  on (it lost only its own network) keeps its own world and hosts it alone once its friends are gone: two worlds, each
+  with its own copy of the heroes that were in it (the friends' devices keep whichever they play last).
+- **Desync detector.** Every 10 s (`CHECK_EVERY_TICKS`) a frame carries `ck`: hashes of what that guest should hold
+  (each entity field, each entity, the HUD block, the projectiles). The guest hashes its own frame state the same way
+  (field order does not matter). On a mismatch it logs the tick, the entity ids and the field names to the console
+  (`[net] desync at tick ...`) and to the dev panel (`?dev=1`, bottom right), and asks for a full frame (`resync`); the
+  host forgets what it sent that guest and the next frame (`r:1`) rebuilds the view from scratch. Guests do not run
+  the sim, so "desync" here means the guest's rebuilt view drifted from the host's world (a lost or misapplied delta),
+  not two sims disagreeing.
+- **Hooks for another backend** (`src/net/cloud.js`, the backend lane): `transport.js` `setExtraIce(list)` adds ICE
+  servers (a TURN relay) to every connection and `registerSignal(kind, factory)` adds a signal kind (`?net=<kind>`).
+  Register both before `createCoop` runs. Reconnect and hand-off only need `signalFor(kind, code)` to reach a room by
+  its code, so they work over any signal.
+- **Tested** (`qa/tests/netfix.test.mjs`, `qa/integrate/coop_netfix.py`): all on one PC over localhost. Real separate
+  networks (two homes, carrier NAT, a phone moving from wifi to mobile data) are not tested; a phone whose new network
+  needs TURN cannot get back in with STUN only, the same as joining.
 
 ## Invite links and watching (wave 8, 2026-11-24)
 
@@ -231,6 +282,8 @@ Chat while the PC keeps the whole screen for the world.
 - `src/net/talk.js` (the talk model), `src/net/talk_coop.js` (wiring), `src/ui/chat_ui.js` (drawing): talk (wave 8).
 - `src/net/second.js` (pairing, the PC and phone ends), `src/net/second_coop.js` (rooms, panels), `src/net/qr.js`,
   `src/ui/second_ui.js` (phone tabs, PC chip and panels): the phone as a second screen (wave 9).
+- `src/net/resilience.js`: reconnect and hand-off numbers and helpers (netfix); `qa/tests/netfix.test.mjs`,
+  `qa/integrate/coop_netfix.py`.
 - `src/net/dropin.js`: invite links (`inviteLink`, `readInvite`), share or copy, the join screen for a link (wave 8).
 - `src/sim/world.js`, `src/sim/progression.js`, `src/sim/constants.js`: party id, `setParty`, kill sharing.
 - `src/main.js`: guest playback in `tick()`, host hooks around `world.step()`, name plates, save hooks.
