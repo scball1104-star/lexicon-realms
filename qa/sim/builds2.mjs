@@ -22,7 +22,7 @@ const MAX_TICKS = 20 * 120;
 export const B2_CLASSES = ['mender', 'warden', 'scribe', 'wayfinder', 'inkblade'];
 export const NAMED_ALL = Object.fromEntries(B2_CLASSES.map((c) => [c, BUILDS2[c].builds.map((b) => ({ ...b, cls: c }))]));
 export const NAMED = NAMED_ALL.mender;
-export const B2_LEVELS = Array.from({ length: 35 }, (_, i) => i + 1);   // to the cap 35 (stage 1; 30 in phase 10, 20 in phase 5)
+export const B2_LEVELS = Array.from({ length: 40 }, (_, i) => i + 1);   // to the cap 40 (stage 2; 35 in stage 1, 30 in phase 10, 20 in phase 5)
 // The solo band (every named build solos): it wins every fight, never dies, and one foe takes 5 to 14 s at levels 1 to 4
 // (the lighter low-level foes, today's band) and 6 to 15 s from 5 (BUILDS_2 5.3: "never under 6 s for the strongest").
 // The TARGET band, the gate since the 2026-11-19 tuning: one plain foe in 9 to 14 s from level 5 for the suggested builds

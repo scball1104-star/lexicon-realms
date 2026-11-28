@@ -105,7 +105,7 @@ export function createRenown(C) {
   // it is large). Completed ranks, stats, glow, pending picks and gold are kept. Runs on load and before each XP grant.
   function settle(e) {
     const r = e && e.renown;
-    const cap = (C.P && C.P.maxLevel) || 35;
+    const cap = (C.P && C.P.maxLevel) || 40;
     if (!r || !(r.xp > 0) || !(e.level < cap)) return 0;
     const moved = r.xp;
     r.xp = 0;
@@ -144,7 +144,7 @@ export function createRenown(C) {
 
   function hud(e) {
     if (!e || e.kind !== 'player') return null;
-    const cap = (C.P && C.P.maxLevel) || 35;
+    const cap = (C.P && C.P.maxLevel) || 40;
     const below = e.level < cap;
     if (below && !e.renown) return null;
     const r = e.renown || { level: 0, xp: 0, pending: 0, glow: false, stats: {} };

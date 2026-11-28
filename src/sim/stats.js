@@ -92,6 +92,8 @@ export function createStats(C) {
         case 'noScript': if (e.kind === 'player' && data.hasScript(e, v)) return false; break;
         // a talent or a Builds 2 node the hero has ranks in (Endmarket set: Never Seen without its damage-taken cost)
         case 'talent': if (!(((e.build && e.build.ranks) || {})[v] || (e.talents || {})[v])) return false; break;
+        // cap 40 (stage 2): the hero is at level v or above (a class's band step past a cap rise, src/data/builds2_inkblade.js)
+        case 'levelAtLeast': if (!((e.level || 0) >= v)) return false; break;
         default: return false;
       }
     }

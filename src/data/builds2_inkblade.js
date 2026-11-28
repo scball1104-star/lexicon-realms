@@ -202,5 +202,8 @@ export const INKBLADE = {
   defaultBuild: 'night_letter',
   // tuned 2026-11-19 (qa/sim/builds2.mjs): damage -8%. Builds 2 gives her Fade at 1 (it was 3), and the Night Letter killed one
   // plain foe in 8 s at level 5, under the 9 s floor
-  baseline: { mods: [{ stat: 'damageDone', mul: 0.92 }] },
+  // cap 40 (stage 2, 2026-11-28, qa/sim/builds2.mjs): from level 36 that early cut is lifted (x 1 / 0.92, so her damage is
+  // back to 100%). With every point and pick spent she sat at the band's top (14 s) from 35, and no node left on her tracks
+  // moves a plain fight (they answer casters, packs and plating). DRAFT for Scott, as the Kindred Light change was.
+  baseline: { mods: [{ stat: 'damageDone', mul: 0.92 }, { stat: 'damageDone', mul: 1 / 0.92, when: { levelAtLeast: 36 } }] },
 };
