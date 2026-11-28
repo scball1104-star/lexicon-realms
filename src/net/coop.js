@@ -47,7 +47,8 @@ const ENDED = {
 export function createCoop({ world, ui, content, specFor, saveState, heroId, barSpot = null, q = new URLSearchParams(), second: secondHooks = {} }) {
   // the room-code service: free public MQTT brokers (src/net/transport.js mqttSignal); ?net=local|relay for dev and tests
   const kind = ['local', 'relay', 'mqtt'].includes(q.get('net')) ? q.get('net') : 'mqtt';
-  const iceServers = q.get('stun') === '0' ? [] : ICE_DEFAULT;
+  const iceServers = q.get('stun') === '0' ? [] : ICE_DEFAULT.map((s) => ({ ...s }));   // a copy: ?cloud=1 may add a TURN relay in place
+  const cloud = q.get('cloud') === '1' ? import('./cloud.js').then((m) => m.startCloud({ q, iceServers })).catch(() => null) : null;   // backend lane (server/README.md)
   const nui = createNetUI();
   nui.setBarSpot(barSpot);
   const compact = () => !!(ui.layout && ui.layout().touch);   // a phone: short labels on the bar
@@ -125,6 +126,7 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
       room = await hostRoom({ signal: signalFor(kind, code), code, iceServers, onLink: (l) => { if (hostSess) hostSess.addLink(l); else l.close(); } });
       if (role !== 'host') { room.close(); room = null; return; }
       roomCode = code; roomState = 'open';
+      if (cloud) cloud.then((c) => c && c.lobbyHost(code, () => (role === 'host' && roomCode === code ? { name: hostName, version: String(build || '') } : null)));   // ?cloud=1: the lobby
     } catch (e) {
       roomState = 'failed';
     }
