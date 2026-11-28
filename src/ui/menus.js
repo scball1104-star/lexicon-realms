@@ -873,6 +873,9 @@ function titleButtons(ctx, env, r, regions, act) {
   }
 }
 
+/** The Settings line beside the 2D/3D switch where room is short (a phone, Large text): one line. */
+export const R3D_NOTE_SHORT = '2D retires once 3D runs well.';
+
 export function drawOptions(ctx, env, m, st, regions, act, options) {
   const { g } = env;
   const r = { x: 60, y: 24, w: 520, h: 316 };
@@ -888,7 +891,8 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   const kx = r.x + 10, kw = 250;
   // speed lane (2026-11-28): the right column is full; on desktop the last choice rows (Quality, Frame rate) go under the
   // key list, which gives up the room for them (it scrolls)
-  const KEY_ROOM = touch ? 0 : 2 * ((big ? 18 : 11) + (big ? 3 : 5)) + 2;
+  // title2d lane: with Large text the 2D line under the switch pushes one more row (Quest scenes) under the key list
+  const KEY_ROOM = touch ? 0 : (big ? 3 : 2) * ((big ? 18 : 11) + (big ? 3 : 5)) + 2;
   let keysEnd = null;
   if (!touch) {
     g.text(ctx, 'Key bindings', kx, r.y + 26, 'gold');
@@ -943,15 +947,19 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   const ch = touch ? rowH : big ? 18 : 11, gap = touch ? 2 : big ? 3 : 5;
   const rows = [];
   const choice = (label, key, vals, names, inline = false, cur = options[key]) => { rows.push({ label, key, vals, names, cur }); };   // eslint-disable-line no-unused-vars
+  // a dim line of words in the flow (no buttons), wrapped to its column
+  const note = (text) => { rows.push({ note: text }); };
   // lay the rows out once they are all known: each column's labels get the width of its longest one
   const placeChoices = () => {
     let col = 0, cy = cols[0].y;
+    const tall = (row, ci) => (row.note ? g.wrap(row.note, cols[ci].w).length * g.lh : ch);
     for (const row of rows) {
-      if (cy + ch > cols[col].bottom && col + 1 < cols.length) { col++; cy = cols[col].y; }
-      row.col = col; row.y = cy; cy += ch + gap;
+      if (cy + tall(row, col) > cols[col].bottom && col + 1 < cols.length) { col++; cy = cols[col].y; }
+      row.col = col; row.y = cy; cy += tall(row, col) + gap;
     }
     cols.forEach((c, ci) => {
-      const mine = rows.filter((o) => o.col === ci);
+      const mine = rows.filter((o) => o.col === ci && !o.note);
+      for (const o of rows.filter((n) => n.col === ci && n.note)) g.wrap(o.note, c.w).forEach((ln, i) => g.text(ctx, ln, c.x, o.y + i * g.lh, 'dim'));
       const lw = Math.min(Math.floor(c.w * 0.45), Math.max(40, ...mine.map((o) => g.textW(o.label) + 8)));
       for (const { label, key, vals, names, cur, y: ry } of mine) {
         g.text(ctx, g.clip(label, lw - 4), c.x, ry + Math.floor(ch / 2) - g.mid(6), 'white');
@@ -971,6 +979,10 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   choice('Window style', 'skin', ['lantern', 'classic'], ['Lantern', 'Classic']);                  // wave 6 uiskin (Classic for one wave)
   choice('Text size', 'text', ['normal', 'large'], ['Normal', 'Large'], false, g.textSize);       // wave 6 uiskin (Large by default on a phone)
   choice(short ? 'Graphics' : 'Graphics (reloads)', 'r3d', [false, true], ['2D', short ? '3D' : '3D preview'], touch);
+  // title2d lane (2026-11-28): the 2D view is frozen (no new features). Desktop: the line sits under the switch; a phone's
+  // switch column is full, so its shorter line goes last, under the right column's rows
+  const R3D_NOTE = big ? R3D_NOTE_SHORT : '2D view is kept as is and will retire once 3D runs well everywhere.';
+  if (!touch) note(R3D_NOTE);
   choice(short ? 'Camera' : 'Camera (3D)', 'cam', ['fixed', 'horizon'], ['Fixed', 'Horizon'], touch);   // wave 5b horizon camera (an option)
   choice(short ? 'Synth' : 'Synth sound', 'synth', [true, false], ['On', 'Off'], touch);   // wave 5b synth sound (off = today's sounds)
   choice(short ? 'Scenes' : 'Quest scenes', 'questScenes', [true, false], ['On', 'Off']);   // wave 6 quest scenes (off = today's npc window)
@@ -979,6 +991,7 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   // of its fixed low build: no shadows, bloom or grass)
   if (!touch) choice(big ? 'Quality' : 'Quality (3D)', 'quality3d', ['auto', 'high', 'medium', 'low'], ['Auto', 'High', 'Med', 'Low']);
   if (!touch) choice(big ? 'FPS' : 'Frame rate', 'fps', [false, true], ['Off', 'On']);
+  if (touch) note(R3D_NOTE_SHORT);
   placeChoices();               // new choice(...) rows go above this line
   if (touch && !rows.some((o) => o.col === 1) && cols[1].y + g.lh <= by - 4) g.text(ctx, g.clip('Phone controls: see Help.', ow), ox, cols[1].y + 2, 'dim');
   // ---- bottom buttons

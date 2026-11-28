@@ -165,7 +165,8 @@ export function drawTitle(ctx, env, st, regions, act, t) {
     button(ctx, env, regions, { x: box.x + 8, y: box.y + 26 + bh, w: box.w - 16, h: bh }, 'Join a game', () => { st.friendsOpen = false; act.join(last.id); }, { scheme: 'violet' });
   }
   if (act.store.full() && !phone) g.text(ctx, `All ${MAX_CHARS} hero slots are used.`, mx, y + 2, 'orange');   // why New hero is greyed out
-  // what is new (src/data/news.js): hides once the player closes it, until the next one
+  // what is new: the first entry of src/data/whatsnew.js (newest first, via src/data/news.js and ui.js). Hides once the
+  // player closes it, until the next one. A new update is one new entry at the top of that list, nothing here.
   const news = T.news;
   if (news && !T.newsSeen) {
     const hide = () => { if (T.markNews) T.markNews(news.id); };
