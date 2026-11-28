@@ -134,6 +134,53 @@ export function loGeometry(proto, part) {
   return out;
 }
 
+// ---------------------------------------------------------------- shadow trim (speed lane, 2026-11-28)
+// In the sun's shadow pass a kit tree's bark above the crown's base (its branches, about 70% of the tree's triangles)
+// hides inside the leaves' own shadow. At Lantern Square the bark was 37 shadow draws and 434,000 of the shadow pass's
+// 1.17 million triangles. So the bark part's index buffer is reordered once, the trunk's triangles first (the same
+// triangles, so the picture is unchanged), and while SHADOW_TRIM.on the shadow pass draws only that first run (a draw
+// range set in onBeforeShadow, put back after). The renderer turns it on below the top Quality step.
+export const SHADOW_TRIM = { on: false };
+const trimmed = new Map();   // geometry uuid -> index count of the trunk run (0: not worth it)
+/** Reorder a tree's bark part (trunk first) and return the trunk run's index count, or 0. Call before the first draw. */
+export function trunkFirst(proto, part) {
+  const g = proto && proto.parts[part] && proto.parts[part].geometry;
+  if (!g || !g.index) return 0;
+  if (trimmed.has(g.uuid)) return trimmed.get(g.uuid);
+  let n = 0;
+  const cut = crownCut(proto, part);
+  if (cut != null) {
+    const ps = g.attributes.position, e = proto.parts[part].matrix.elements, idx = g.index.array;
+    const yOf = (k) => e[1] * ps.getX(k) + e[5] * ps.getY(k) + e[9] * ps.getZ(k) + e[13];
+    const keep = [], rest = [];
+    for (let t = 0; t < idx.length; t += 3) (Math.min(yOf(idx[t]), yOf(idx[t + 1]), yOf(idx[t + 2])) < cut ? keep : rest).push(idx[t], idx[t + 1], idx[t + 2]);
+    if (keep.length > 0 && keep.length < idx.length * 0.9) {   // (pines: most of the bark is the trunk up the cone, inside its shadow)
+      idx.set(keep, 0); idx.set(rest, keep.length);
+      g.index.needsUpdate = true;
+      n = keep.length;
+    }
+  }
+  trimmed.set(g.uuid, n);
+  return n;
+}
+/** onBeforeShadow / onAfterShadow for a bark InstancedMesh (userData.trunkN set) */
+export function trimOn(r, m, cam, scam, geo) { if (SHADOW_TRIM.on && geo === m.userData.hiGeo && m.userData.trunkN) geo.drawRange.count = m.userData.trunkN; }
+export function trimOff(r, m, cam, scam, geo) { if (geo === m.userData.hiGeo) geo.drawRange.count = Infinity; }
+// the crown's base in the bark part's model space plus the margin loGeometry uses (null: no leaves)
+function crownCut(proto, part) {
+  let base = Infinity;
+  for (const p of proto.parts) {
+    if (!/^Leaves/i.test(p.material && p.material.name)) continue;
+    const ps = p.geometry.attributes.position, e = p.matrix.elements;
+    for (let k = 0; k < ps.count; k++) base = Math.min(base, e[1] * ps.getX(k) + e[5] * ps.getY(k) + e[9] * ps.getZ(k) + e[13]);
+  }
+  if (!Number.isFinite(base)) return null;
+  const g = proto.parts[part].geometry, ps = g.attributes.position, e = proto.parts[part].matrix.elements;
+  let lo = Infinity, hi = -Infinity;
+  for (let k = 0; k < ps.count; k++) { const y = e[1] * ps.getX(k) + e[5] * ps.getY(k) + e[9] * ps.getZ(k) + e[13]; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+  return base + 0.12 * (hi - lo);
+}
+
 // ---------------------------------------------------------------- depth prepass
 /** Can this mesh draw into the prepass? Opaque, patched with the see-through dither (zone3d.js marks the material
  *  userData.lrSee), no alpha cut-outs (leaves: their cards would fill whole quads), no shader that moves vertices. */

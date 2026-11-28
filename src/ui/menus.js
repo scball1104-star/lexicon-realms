@@ -885,11 +885,15 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   const by = r.y + r.h - bh - 8;
   // ---- left: key bindings (desktop) or a pointer to the phone controls in Help
   const kx = r.x + 10, kw = 250;
+  // speed lane (2026-11-28): the right column is full; on desktop the last choice rows (Quality, Frame rate) go under the
+  // key list, which gives up the room for them (it scrolls)
+  const KEY_ROOM = touch ? 0 : 2 * ((big ? 18 : 11) + (big ? 3 : 5)) + 2;
+  let keysEnd = null;
   if (!touch) {
     g.text(ctx, 'Key bindings', kx, r.y + 26, 'gold');
     g.text(ctx, big ? 'click, press a key' : 'click, then press a key', kx + kw, r.y + 26, 'dim', { align: 'right' });
     const binds = effectiveBinds(options.binds);
-    const top = r.y + 40 + (big ? 4 : 0), vis = Math.min(ACTIONS.length, Math.floor((r.y + r.h - 26 - top) / rowH));   // wave 7: 25 keys scroll at Normal too
+    const top = r.y + 40 + (big ? 4 : 0), vis = Math.min(ACTIONS.length, Math.floor((r.y + r.h - 26 - top - KEY_ROOM) / rowH));   // wave 7: 25 keys scroll at Normal too
     const maxOff = ACTIONS.length - vis;
     st.keyScroll = Math.max(0, Math.min(maxOff, st.keyScroll || 0));
     if (maxOff > 0) regions.push({ rect: { x: kx - 2, y: top - 1, w: kw + 4, h: vis * rowH }, kind: 'window', id: 'key_scroll', scroll: (d) => { st.keyScroll = Math.max(0, Math.min(maxOff, (st.keyScroll || 0) + d)); } });
@@ -905,6 +909,7 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
     g.text(ctx, 'Reset keys', kx, ky, 'cream');
     regions.push({ rect: { x: kx - 2, y: ky - 1, w: g.textW('Reset keys') + 8, h: g.ls(12) }, kind: 'button', on: () => act.setOption('binds', {}) });
     if (maxOff > 0) g.text(ctx, `${st.keyScroll + 1}-${st.keyScroll + vis} of ${ACTIONS.length}`, kx + kw, ky, 'dim', { align: 'right' });
+    keysEnd = ky + g.ls(12) + 2;
   }   // a phone: the pointer to the phone controls in Help is drawn after the rows, where there is room (wave 6)
   // ---- right: sound and view
   const ox = r.x + 280, ow = 228;
@@ -933,7 +938,7 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   // buttons (Scott's phone, 2026-11-24). Desktop: the right column, under the sliders.
   const cols = touch
     ? [{ x: kx, w: 250, y: r.y + 26, bottom: r.y + r.h - 4 }, { x: ox, w: ow, y: y - 4, bottom: by - 4 }]
-    : [{ x: ox, w: ow, y: y + (big ? 2 : 0), bottom: by - 3 }];
+    : [{ x: ox, w: ow, y: y + (big ? 2 : 0), bottom: by - 3 }, { x: kx, w: kw, y: keysEnd, bottom: r.y + r.h - 4 }];
   const ch = touch ? rowH : big ? 18 : 11, gap = touch ? 2 : big ? 3 : 5;
   const rows = [];
   const choice = (label, key, vals, names, inline = false, cur = options[key]) => { rows.push({ label, key, vals, names, cur }); };   // eslint-disable-line no-unused-vars
@@ -968,6 +973,11 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   choice(short ? 'Camera' : 'Camera (3D)', 'cam', ['fixed', 'horizon'], ['Fixed', 'Horizon'], touch);   // wave 5b horizon camera (an option)
   choice(short ? 'Synth' : 'Synth sound', 'synth', [true, false], ['On', 'Off'], touch);   // wave 5b synth sound (off = today's sounds)
   choice(short ? 'Scenes' : 'Quest scenes', 'questScenes', [true, false], ['On', 'Off']);   // wave 6 quest scenes (off = today's npc window)
+  // speed lane: Quality (Auto steps to the GPU) and a small fps readout, last so that with Large text they flow into the
+  // wider column under the key list. Desktop only: a phone's two columns are full, and a phone always runs Auto (on top
+  // of its fixed low build: no shadows, bloom or grass)
+  if (!touch) choice(big ? 'Quality' : 'Quality (3D)', 'quality3d', ['auto', 'high', 'medium', 'low'], ['Auto', 'High', 'Med', 'Low']);
+  if (!touch) choice(big ? 'FPS' : 'Frame rate', 'fps', [false, true], ['Off', 'On']);
   placeChoices();               // new choice(...) rows go above this line
   if (touch && !rows.some((o) => o.col === 1) && cols[1].y + g.lh <= by - 4) g.text(ctx, g.clip('Phone controls: see Help.', ow), ox, cols[1].y + 2, 'dim');
   // ---- bottom buttons

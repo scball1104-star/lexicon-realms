@@ -14,6 +14,7 @@
 //                         chunks near the hero, refilled when the hero crosses into a new chunk (kit.cull)
 //   kit.cull(x, z)        keep the grass round (x, z) m        kit.dispose()
 //   kit.view              null (today) or { r, dx, dz }: the horizon camera's wider grass ring, centred ahead (wave 5b)
+//   kit.density           1 (all) or less: the share of grass clumps and flowers drawn (the renderer's Quality steps)
 //   tickGround(t)         the wind clock (the renderer calls it with the fx clock, so a pinned clock pins the grass)
 import * as THREE from '../vendor/three/three.module.min.js';
 import { groundMasks, grassChunk, hash2, heightField, kitOn, planSquare } from './ground_plan.js';
@@ -23,6 +24,7 @@ const U_TIME = { value: 0 };
 export function tickGround(t) { U_TIME.value = t; }
 
 const GCH = 16;          // grass chunk (m)
+const thin = (i) => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };   // a fixed 0..1 per clump (density cut)
 const GRASS_R = 36;      // grass is kept for chunks within this reach of the hero (m); the fog closes in about here
 
 // ---------- grass and flowers ----------
@@ -263,7 +265,8 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
         const cx = (i + 0.5) * GCH, cz = (j + 0.5) * GCH;
         if (Math.hypot(cx - x, cz - z) - GCH * 0.71 < GR) keys.push(`${i},${j}`);
       }
-      const key = keys.join(';');
+      const dens = kit.density == null ? 1 : kit.density;   // speed lane: the Quality steps thin the grass and flowers
+      const key = keys.join(';') + '|' + dens;
       if (key === live) return;
       live = key;
       let ng = 0, nf = 0;
@@ -290,11 +293,13 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
       for (const ch of got) {
         const G = ch.grass, F = ch.flowers;
         for (let k = 0; k < G.length; k += 6) {
+          if (dens < 1 && thin(k / 6) >= dens) continue;
           q.setFromAxisAngle(up, G[k + 3]); const s = G[k + 4];
           grassMesh.setMatrixAt(a, m4.compose(pv.set(G[k], G[k + 1], G[k + 2]), q, sv.set(s, s * (0.8 + 0.3 * ((k / 6) % 3) / 2), s)));
           grassMesh.setColorAt(a, c.setRGB(G[k + 5], G[k + 5], G[k + 5] * 0.96)); a++;
         }
         for (let k = 0; k < F.length; k += 5) {
+          if (dens < 1 && thin(k / 5 + 0.5) >= dens) continue;
           q.setFromAxisAngle(up, k * 0.7); const s = F[k + 4];
           flowerMesh.setMatrixAt(b, m4.compose(pv.set(F[k], F[k + 1], F[k + 2]), q, sv.set(s, s, s)));
           flowerMesh.setColorAt(b, FLOWER_COLS[F[k + 3] | 0]); b++;
