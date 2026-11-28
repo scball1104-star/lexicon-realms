@@ -1,6 +1,9 @@
 """Realms Scorecard perf probe: 6 fixed views, per GPU profile, written as one JSON (qa/scorecard/run.mjs calls this).
 
-    python qa/scorecard/perf_probe.py --out qa/out/scorecard/perf.json [--gpus rtx,intel] [--views title,town] [--secs 5]
+    python qa/scorecard/perf_probe.py --out qa/out/scorecard/perf.json [--gpus rtx,intel] [--views title,town] [--secs 5] [--site <dir>]
+
+--site: measure a built site (node tools/build/build_site.mjs --out <dir>), what GitHub Pages serves, instead of the
+repo's plain files; the load numbers then count the shipped files. qa/scorecard/run.mjs builds and passes one by default.
 
 What it does:
   1. Starts tools/dev/serve.py on a free 127.0.0.1 port (never 8790: stale servers there have answered with old code).
@@ -70,17 +73,21 @@ def free_port():
     return p
 
 
+SITE = ROOT      # what the server serves: the repo (the dev site) or --site, the built site (tools/build/build_site.mjs)
+
+
 def start_server():
     port = free_port()
-    proc = subprocess.Popen([sys.executable, os.path.join(ROOT, 'tools', 'dev', 'serve.py'), '--port', str(port)],
+    proc = subprocess.Popen([sys.executable, os.path.join(ROOT, 'tools', 'dev', 'serve.py'), '--port', str(port), '--root', SITE],
                             cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     os.makedirs(OUTDIR, exist_ok=True)
     nonce = secrets.token_hex(12)
     name = f'.nonce_{nonce}.txt'
-    path = os.path.join(OUTDIR, name)
+    ndir, nurl = (OUTDIR, 'qa/out/scorecard/') if SITE == ROOT else (SITE, '')
+    path = os.path.join(ndir, name)
     with open(path, 'w', encoding='utf-8') as f:
         f.write(nonce)
-    url = f'http://127.0.0.1:{port}/qa/out/scorecard/{name}'
+    url = f'http://127.0.0.1:{port}/{nurl}{name}'
     body, t0 = None, time.time()
     while time.time() - t0 < 20:
         try:
@@ -95,8 +102,8 @@ def start_server():
     if body != nonce:
         proc.kill()
         raise SystemExit(f'server on port {port} did not serve this tree (nonce {"missing" if body is None else "mismatch"}); not measuring')
-    log(f'server: tools/dev/serve.py on {port}, nonce check passed ({ROOT})')
-    return proc, port, {'port': port, 'nonceCheck': 'pass', 'root': ROOT}
+    log(f'server: tools/dev/serve.py on {port}, nonce check passed ({SITE})')
+    return proc, port, {'port': port, 'nonceCheck': 'pass', 'root': SITE, 'site': 'dev' if SITE == ROOT else os.path.relpath(SITE, ROOT).replace(os.sep, '/')}
 
 
 # checked 2026-11-28 with curl against the live site: .js, .bin and .glb come back gzip; .png does not
@@ -114,7 +121,7 @@ def gzip_estimate(urls):
         pu = urlparse(u)
         if pu.scheme not in ('http', 'https') or pu.hostname != '127.0.0.1':
             continue
-        f = os.path.join(ROOT, unquote(pu.path).lstrip('/').replace('/', os.sep))
+        f = os.path.join(SITE, unquote(pu.path).lstrip('/').replace('/', os.sep))
         if not os.path.isfile(f):
             continue
         if f not in _gz_cache:
@@ -272,7 +279,13 @@ def main():
     ap.add_argument('--gpus', default='rtx,intel')
     ap.add_argument('--views', default=','.join(VIEWS))
     ap.add_argument('--secs', type=float, default=5.0)
+    ap.add_argument('--site', default=None, help='serve this folder (the built site) instead of the repo')
     a = ap.parse_args()
+    global SITE
+    if a.site:
+        SITE = os.path.abspath(a.site)
+        if not os.path.isfile(os.path.join(SITE, 'index.html')):
+            raise SystemExit(f'--site {SITE}: no index.html (build it: node tools/build/build_site.mjs --out <dir>)')
     from playwright.sync_api import sync_playwright
     proc, port, server = start_server()
     base = f'http://127.0.0.1:{port}/index.html'

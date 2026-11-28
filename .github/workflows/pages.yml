@@ -1,5 +1,6 @@
 # Deploy the repo root as a static site to GitHub Pages on every push to main.
-# The game is plain ES modules + assets with relative paths (index.html at the root), so there is no build step.
+# The game is plain ES modules + assets with relative paths (index.html at the root). The repo root is the dev site;
+# what ships is tools/build/build_site.mjs's copy of it (same paths, lighter files: load lane 2026-11-28).
 # One-time setup on GitHub (not done by this file): Settings > Pages > Source: GitHub Actions.
 name: pages
 
@@ -32,13 +33,12 @@ jobs:
           node-version: 20
       - name: Tests
         run: node qa/run.mjs
-      - name: Site files (drop dev tools, QA output and art sources)
-        run: |
-          mkdir -p _site
-          cp index.html manifest.webmanifest _site/
-          cp -r src assets assets3d _site/
-          touch _site/.nojekyll
-          echo "{\"v\":\"${GITHUB_SHA}\"}" > _site/version.json
+      - name: Site build (tools/build/build_site.mjs; no packages, no network)
+        # index.html, manifest.webmanifest, src, assets and assets3d (not assets3d/_build) into _site, lighter: comments
+        # out of the JS, slimmer glTF, WebP textures; version.json reads {"v": sha} and .nojekyll is written
+        run: node tools/build/build_site.mjs --out _site --sha "${GITHUB_SHA}"
+      - name: Site check (version.json carries this commit)
+        run: grep -q "\"v\":\"${GITHUB_SHA}\"" _site/version.json
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

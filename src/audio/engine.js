@@ -915,13 +915,9 @@ export function createAudio(options = {}) {
     }
     manifest = normalizeManifest(data);
     if (opt.autoUnlock) installListeners();
-    // Prefetch every sfx file now (they are small) so they decode instantly on unlock.
-    if (typeof fetch === 'function' && hasWindow()) {
-      for (const id of Object.keys(manifest.sfx)) {
-        if (packOf(manifest.sfx[id]) !== 'core') continue;   // episode packs wait for their episode (loadPack)
-        for (const u of entryUrls(manifest.sfx[id])) fetchRaw(u).catch(() => {});
-      }
-    }
+    // load lane (2026-11-28): the sfx files are no longer fetched here. Nothing can sound before the first tap or key
+    // (the context is locked), so they download on unlock (markUnlocked decodes the core set, which fetches it) and
+    // stay off the first load (about 0.8 MB of wav before you could play).
     return api;
   }
 

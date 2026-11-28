@@ -248,9 +248,10 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   const isPlace = (id) => id != null && isPlaceZone(zones[id]);
   // a build slice waits for the next frame (the game keeps drawing between slices)
   const idle = () => new Promise((r) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => r()) : setTimeout(r, 0)));
-  // everything in assets3d/manifest.json is used: load it all in the background (one progress number)
-  state.preload = fetch('assets3d/manifest.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`manifest ${r.status}`))))
-    .then((man) => Promise.all([L.clips(), ...man.files.filter((f) => /\.(gltf|glb)$/.test(f) && !/^ual\//.test(f)).map((f) => L.gltf(f))]))
+  // load lane (2026-11-28): only the animation clips up front. Every model is asked for by what draws it (a zone part
+  // near the hero, a body, a mount) through the loader's cache, so the first load is the hero's surroundings, not all of
+  // assets3d/ (it was 16 MB before you could play).
+  state.preload = L.clips()
     .then(() => { state.ready = true; })
     .catch((e) => { state.failed = e; });
 
@@ -358,7 +359,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     if (fallback) return;
     console.warn('Lexicon Realms: the 3D renderer stopped, using the 2D renderer.', why);
     gl.style.display = 'none';
-    import('../render/renderer.js').then((m) => {
+    Promise.all([import('../render/renderer.js'), assets.rest ? assets.rest() : null]).then(([m]) => {   // rest: the 2D images (core/assets.js)
       fallback = m.createRenderer(canvas, assets, opts);
       if (state.playerId != null) fallback.setPlayer(state.playerId);
     });

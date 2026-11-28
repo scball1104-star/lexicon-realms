@@ -981,8 +981,12 @@ Downs `wind_valley`, the Moor `moor_wind` (LQ loops copied to `assets/audio/ambi
 keydown / touchstart; title theme on the title screen, zone `music` themes in the world, event sfx for the local player.
 
 **Deploy**: `index.html` at the repo root loads `src/main.js` and `assets/` by relative paths, so any static host serves
-the repo root. `.github/workflows/pages.yml` runs `node qa/run.mjs` and publishes `index.html`, `src/` and `assets/` to
-GitHub Pages on push to `main` (Pages must be set to "GitHub Actions" in the repo settings once).
+the repo root. `.github/workflows/pages.yml` runs `node qa/run.mjs`, then `node tools/build/build_site.mjs --out _site
+--sha <sha>` (same paths, lighter files: JS without comments, slimmer glTF, WebP textures from
+`assets3d/_build/tex_webp/`; `version.json` and `.nojekyll`), and publishes `_site` to GitHub Pages on push to `main`
+(Pages must be set to "GitHub Actions" in the repo settings once). The repo root stays the dev site. After re-exporting a
+texture in `assets3d/tex/`, run `python tools/build/make_webp.py` (until then the build ships the original and names it).
+3D models load when something draws them (load lane, 2026-11-28): nothing preloads all of `assets3d/`.
 
 **Playthrough checks** (need `python tools/dev/serve.py`): `python qa/integrate/playthrough.py` (desktop, real keys and
 mouse, prints `INTEGRATE_DONE:`), `python qa/integrate/phone.py` (844x390 phone, real touch, prints `PHONE_DONE:`).
