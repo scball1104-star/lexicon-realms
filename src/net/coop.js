@@ -48,7 +48,8 @@ const ENDED = {
 export function createCoop({ world, ui, content, specFor, saveState, heroId, barSpot = null, q = new URLSearchParams(), second: secondHooks = {}, adoptWorld = null }) {
   // the room-code service: free public MQTT brokers (src/net/transport.js mqttSignal); ?net=local|relay for dev and tests
   const kind = signalKinds().includes(q.get('net')) ? q.get('net') : 'mqtt';   // netfix: a registered signal (cloud.js) too
-  const iceServers = q.get('stun') === '0' ? [] : iceServersFor();             // netfix: plus any extra (TURN) servers
+  const iceServers = q.get('stun') === '0' ? [] : iceServersFor().map((s) => ({ ...s }));             // netfix: plus any extra (TURN) servers
+  const cloud = q.get('cloud') === '1' ? import('./cloud.js').then((m) => m.startCloud({ q, iceServers })).catch(() => null) : null;   // backend lane (server/README.md)
   const nui = createNetUI();
   nui.setBarSpot(barSpot);
   const compact = () => !!(ui.layout && ui.layout().touch);   // a phone: short labels on the bar
@@ -148,6 +149,7 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
       if (!gameRoom.base) gameRoom = { base: code, epoch: 0 };   // netfix: the first room of this game
       if (hostSess) hostSess.announce();
       netNote('room', `room ${code} open (hand-off ${gameRoom.epoch})`);
+      if (cloud) cloud.then((c) => c && c.lobbyHost(code, () => (role === 'host' && roomCode === code ? { name: hostName, version: String(build || '') } : null)));   // ?cloud=1: the lobby
     } catch (e) {
       roomState = 'failed';
     }
