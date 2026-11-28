@@ -24,7 +24,8 @@ import { drawTalents } from './talents.js';
 import { drawTalents2, isBuilds2, b2Class, b2FailText } from './talents2.js';
 import { drawTitle, drawSelect } from './title.js';
 import { createLookUI } from './create_screen.js';   // wave 6: the new creation screen and the mirror (customization kit)
-import { createCharStore, loadOptions, saveOptions, validateName } from './save.js';
+import { createCharStore, loadOptions, saveOptions, validateName, snapDaily } from './save.js';
+import { createBackupUI } from './backup_ui.js';   // saves lane: Back up hero, Restore hero, automatic copies, the Home Screen notice
 import { routeKey, rebind, effectiveBinds, keyLabel } from './keymap.js';
 import { eventLines } from './eventlog.js';
 import { drawDialog, dialogFromInteract, dialogRectFor } from './dialog.js';
@@ -179,6 +180,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     enter(id) {
       const c = store.get(id);
       if (!c) return;
+      snapDaily(storage, c);   // the day's automatic copy, as the hero was before this play (Restore hero lists them)
       store.touch(id);
       st.charId = id; st.playMark = Date.now(); st.friendsOpen = false; st.open.delete('menu');
       playerId = hooks.enterWorld ? hooks.enterWorld(c) : null;
@@ -193,6 +195,10 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       onb.start(c);   // wave 7: by-doing hints stand in for the controls card while they are on (Help turns them off)
       if (!c.hinted) { if (!onb.live) st.hint = { t0: st.now }; store.update(id, { hinted: true }); }
     },
+    /** Back up hero (Heroes card, Options in the world): the copy code and file. In the world it saves the hero first. */
+    backupHero(id = st.charId) { if (id == null) return; backupUi.backup(id, { before: st.mode === 'game' && id === st.charId ? () => saveProgress() : null }); },
+    /** Restore hero (welcome screen with no hero, Heroes screen): paste a code, choose a file, or an automatic copy. */
+    restoreHero() { backupUi.restore(); },
     close(id) { if (id === 'dialog') { act.closeDialog(); return; } st.open.delete(id); st.confirm = null; st.rebinding = null; st.talentSel = null; },
     send,
     closeDialog() { if (st.dialog && st.dialog.page === 'vendor') st.open.delete('bags'); st.dialog = null; st.confirm = null; },
@@ -362,6 +368,11 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     },
   };
 
+  const backupUi = createBackupUI({ store, storage, toast, clsName: (id) => (classInfo(id) || {}).name || id,
+    onImported: (c) => { if (st.mode === 'title' || st.mode === 'select') { st.selId = c.id; st.rosterOff = 0; act.go('select'); } },
+    reloadShared: () => { if (hooks.reloadShared) hooks.reloadShared(); } });
+  let homeChecked = false;   // the Home Screen notice: looked for once, on the first welcome screen
+
   // professions (src/ui/prof_ui.js): the window (K), the trainer page, the gather / craft bar, node card and tracking
   const prof = createProfUI({ st, act, send, toast, say, storage, hero: () => (lastSnap && playerId != null ? { snap: lastSnap, id: playerId } : null) });
   // Inscriptions (src/ui/glyph_ui.js): the Margins window (J), its minimap button, a smith's "take a glyph out"
@@ -395,6 +406,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     const where = zones[e.zone] ? placeAt(zones[e.zone], tx, ty) : null;   // the select screen names the area, not the world
     store.update(charId, { level: e.level, xp: e.xp || 0, zone: e.zone, zoneName: (where && where.name) || zoneNames[e.zone] || e.zone, x: tx, y: ty,
       ...(full ? { state: e } : {}) });
+    if (full) snapDaily(storage, store.get(charId));   // a hero played past midnight gets the new day's copy too
   }
 
   // ---------------------------------------------------------------- drawing
@@ -479,6 +491,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     else if (st.mode === 'title' || st.mode === 'select') {
       // the welcome screen and Heroes, on the whole layer over the live square (title.js; main.js titleView)
       env.title = titleEnv();
+      if (!homeChecked && st.mode === 'title') { homeChecked = true; try { backupUi.homeNotice(); } catch { /* no DOM */ } }
       if (st.mode === 'title') drawTitle(ctx, env, st, regions, act, t); else drawSelect(ctx, env, st, regions, act, t);
       if (st.mode === 'title' && st.open.has('menu')) {
         regions.push({ rect: { x: 0, y: 0, w: L.W, h: L.H }, kind: 'window', id: 'scrim' });   // the screen under Options takes no presses
@@ -1330,6 +1343,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     logText: () => log.map((l) => l.text),
     saveProgress,
     saveHero,
+    backup: backupUi,   // saves lane (src/ui/backup_ui.js): drivers and main.js
     get playerId() { return playerId; },
     /** Dev start / drivers: play an already-added entity (no saved character). */
     riddles: riddleUI,   // wave 9 riddles: main.js passes links and the co-op hooks

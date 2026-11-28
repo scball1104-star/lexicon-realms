@@ -137,6 +137,7 @@ async function boot() {
         if (gid != null) { playerId = gid; renderer.setPlayer(gid); musicArea = null; return gid; }
         return addHero(specFor(c));
       },
+      reloadShared: () => world.setShared(loadShared(storage)),   // saves lane: a restore brought the Shared chest tab back
       saveState: (id) => { const g = coop.guestSave(id); return g !== undefined ? g : saveState(id); },
       hostGame: (c) => coop.hostGame(c),
       joinGame: (c) => coop.joinGame(c),

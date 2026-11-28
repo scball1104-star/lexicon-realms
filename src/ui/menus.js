@@ -856,6 +856,7 @@ function titleButtons(ctx, env, r, regions, act) {
   if (act.canInvite && act.canInvite()) list.push({ text: 'Invite a friend', short: 'Invite', skin: 'forest', on: () => act.invite(), label: 'Invite a friend' });
   if (act.replays) list.push({ text: 'Replays', short: 'Replays', skin: 'violet', on: () => act.replays(), label: 'replays' });
   if (act.chronicle) list.push({ text: 'Chronicle', short: 'Story', skin: 'ember', on: () => act.chronicle(), label: 'chronicle' });
+  if (act.backupHero) list.push({ text: 'Back up hero', short: 'Back up', skin: 'slate', on: () => { act.close('menu'); act.backupHero(); }, label: 'backup_hero' });   // saves lane: a copy code and file of this hero
   if (act.usePhone && act.canPhone && act.canPhone()) list.push({ text: 'Use my phone', short: 'Phone', skin: 'blue', on: () => act.usePhone(), label: 'use_phone', id: 'second-open' });
   if (!list.length) return;
   const s = Math.max(16, env.L.minHit || 0), h = Math.min(s, 22), y = r.y + 4, right = r.x + r.w - 10 - s;

@@ -34,7 +34,7 @@ function button(ctx, env, regions, r, label, on, { scheme = 'blue', color = 'cre
 
 function drawFullscreenHelp(ctx, env, st, regions, L) {
   const { g } = env;
-  const lines = ['To play full screen on an iPhone:', '1. Tap the Share button in your browser.', '2. Choose Add to Home Screen, then Add.', '3. Open Lexicon Realms from your home screen.', 'A hero made in the browser does not carry over.'];
+  const lines = ['To play full screen on an iPhone:', '1. Tap the Share button in your browser.', '2. Choose Add to Home Screen, then Add.', '3. Open Lexicon Realms from your home screen.', 'A hero made in the browser does not carry over.', 'Move one with Back up and Restore hero.'];
   const w = 300, h = 34 + lines.length * 16 + 30, x = Math.floor((L.W - w) / 2), y = Math.floor((L.H - h) / 2);
   g.window(ctx, x, y, w, h, 'thin', 'blue', 0.97);
   lines.forEach((ln, i) => g.text(ctx, ln, x + 14, y + 14 + i * 16, i === 0 ? 'gold' : (i === lines.length - 1 ? 'dim' : 'cream')));
@@ -144,6 +144,7 @@ export function drawTitle(ctx, env, st, regions, act, t) {
   if (last) items.push(['Heroes', () => act.go('select'), 'blue', true]);
   if (last) items.push(['New hero', () => act.go('create'), 'blue', !act.store.full()]);
   if (last && act.host && act.join) items.push([friends ? 'Close' : 'Play with friends', () => { st.friendsOpen = !friends; }, 'violet', true]);
+  if (!last && act.restoreHero) items.push(['Restore hero', () => act.restoreHero(), 'blue', true]);   // a cleared browser: bring a hero back from a code or file
   items.push(['Options', () => { st.open.add('menu'); }, 'slate', true]);
   if (phone) {
     const hw = Math.floor((bw - 6) / 2);
@@ -255,6 +256,7 @@ export function drawSelect(ctx, env, st, regions, act, t) {
   }
   const bb = Math.max(18, L.minHit || 0);
   button(ctx, env, regions, { x: mx, y: L.H - bb - (phone ? 6 : 14), w: 70, h: bb }, 'Back', () => act.go('title'), { scheme: 'slate' });
+  if (act.restoreHero) button(ctx, env, regions, { x: mx + 76, y: L.H - bb - (phone ? 6 : 14), w: 110, h: bb }, 'Restore hero', () => act.restoreHero(), { scheme: 'blue' });
   // the hero card, right
   const c = chars.find((o) => o.id === st.selId);
   const ci = classInfo(c.cls);
@@ -280,17 +282,19 @@ export function drawSelect(ctx, env, st, regions, act, t) {
     g.text(ctx, g.clip(T.questName(c.navQuest), cw - 20), cx + 10, ry, 'cream'); ry += 12;
   }
   // no 3D square (2D, or still loading): the walking sprite in the card's free space
-  if (!live && ry + 70 < cy + ch - 3 * (bh + 5) - 6) stage(ctx, env, c.cls, c.look, { x: cx, y: ry, w: cw, h: cy + ch - 3 * (bh + 5) - 6 - ry }, t);
-  // buttons: Enter world (big), Host and Join, Delete (press twice)
-  const by = cy + ch - 3 * (bh + 5) - 3;
+  const nb = act.backupHero ? 4 : 3;   // button rows: Enter world, Host and Join, Back up hero, Delete
+  if (!live && ry + 100 < cy + ch - nb * (bh + 5) - 6) stage(ctx, env, c.cls, c.look, { x: cx, y: ry, w: cw, h: cy + ch - nb * (bh + 5) - 6 - ry }, t);
+  // buttons: Enter world (big), Host and Join, Back up hero, Delete (press twice)
+  const by = cy + ch - nb * (bh + 5) - 3;
   button(ctx, env, regions, { x: cx + 8, y: by, w: cw - 16, h: bh }, 'Enter world', () => act.enter(c.id), { scheme: 'forest', large: true, tag: 'Enter World' });
   const hw = Math.floor((cw - 16 - 5) / 2);
   if (act.host && act.join) {
     button(ctx, env, regions, { x: cx + 8, y: by + bh + 5, w: hw, h: bh }, 'Host', () => act.host(c.id), { scheme: 'violet', tag: 'Host a game' });
     button(ctx, env, regions, { x: cx + 13 + hw, y: by + bh + 5, w: hw, h: bh }, 'Join', () => act.join(c.id), { scheme: 'violet', tag: 'Join a game' });
   }
+  if (act.backupHero) button(ctx, env, regions, { x: cx + 8, y: by + 2 * (bh + 5), w: cw - 16, h: bh }, 'Back up hero', () => act.backupHero(c.id), { scheme: 'blue', tag: 'Back up hero' });
   const confirm = st.confirm === `delete:${c.id}`;
-  button(ctx, env, regions, { x: cx + 8, y: by + 2 * (bh + 5), w: cw - 16, h: bh }, confirm ? `Delete ${c.name} for good?` : 'Delete', () => {
+  button(ctx, env, regions, { x: cx + 8, y: by + (nb - 1) * (bh + 5), w: cw - 16, h: bh }, confirm ? `Delete ${c.name} for good?` : 'Delete', () => {
     if (confirm) { act.store.remove(c.id); st.confirm = null; st.selId = null; act.toast(`${c.name} was deleted.`); if (!act.store.list().length) act.go('title'); }
     else st.confirm = `delete:${c.id}`;
   }, { scheme: confirm ? 'crimson' : 'slate', color: confirm ? 'orange' : 'gray', tag: confirm ? 'Press again' : 'Delete' });
