@@ -51,6 +51,7 @@ import { createLoader, WINDOW_LIT } from './loader.js';
 import { buildZone, BLD_CUT, flushBuildingFade, LAMP_GLASS, SEE, setBuildingFade, tickWater } from './zone3d.js';
 import { tickRealm3d, makeVehicle } from './realm3d.js';   // wave 3: lava glow, tide water, ride vehicles
 import { tickMill3d } from './mill3d.js';                   // cap 35: the Millrace's wheel turns
+import { tickTerrace3d } from './terrace3d.js';             // cap 40: Keepers' Terrace's root knots follow the root clock
 import { createActors } from './actors.js';
 import { createCreature } from './creatures.js';
 import { createFx3d } from './fx3d.js';
@@ -442,7 +443,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     }
     // underground (a dungeon or cave): no sky and no sun to speak of. Near-black fog close round the hero, a faint
     // cool fill, the fires always lit (zone lamps) and a stronger light on the hero; the far plane comes in with the fog
-    const U = zone && isPlaceZone(zone) ? UNDER[zone.kind] : zone && zone.cavern ? CAVERN : zone && zone.atmos ? zone.atmos : null;   // atmos: the Hollow's foggy night
+    const U = zone && isPlaceZone(zone) ? (zone.under3d || UNDER[zone.kind]) :   /* cap 40: a place's own light (the Sealed Stacks) */ zone && zone.cavern ? CAVERN : zone && zone.atmos ? zone.atmos : null;   // atmos: the Hollow's foggy night
     if (U) {
       sky.lamps = 1; sky.lum = 0;
       hemi.color.set(U.hemi); hemi.groundColor.set(U.ground); hemi.intensity = U.hemiK;
@@ -855,6 +856,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     cutBuildings(snap, view, photoClean ? null : me, photoClean ? null : tgA, rdt);
     tickWater(now); tickGround(now);
     if (shown) tickRealm3d(shown.group, snap.tick, now);
+    if (shown) tickTerrace3d(shown.group, snap.tick);
     if (shown) tickMill3d(shown.group, now, snap.entities.some((e) => e.template === 'wheel_keeper' && !e.dead && e.zone === state.zoneId && e.hpMax > 0 && e.hp <= e.hpMax * 0.5));   // the Weir Works: the wheel runs fast at half
     animateLineup(now, dt);
     renderer.info.reset();

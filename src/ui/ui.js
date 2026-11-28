@@ -1267,6 +1267,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     setBuild(v) { buildTag = v ? String(v).slice(0, 7) : null; },   // the welcome screen's build tag (version.json)
     get state() { return st; },
     get options() { return options; },
+    /** Drivers (qa/render/stage2_shots.py): empty the chat log so a still is photo-clean. */
+    clearLog() { log.length = 0; },
     /** wave 6: main.js hands in the boss intro card's draw (src/ui/boss_card.js); drawn after the HUD, under the windows */
     set bossCard(fn) { bossCardDraw = fn; },
     photo: photoUi, setPhotoHooks(h) { Object.assign(photoHooks, h); },   // wave 8 photo: main.js hands in the capture and the camera

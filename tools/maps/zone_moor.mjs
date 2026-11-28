@@ -4,7 +4,7 @@
 // (nine chime posts, about fifty paces apart), the Ridgeline over the hump (one-way ledge drops), and the Hidden Fold
 // across the tarn, which in phase 1 is only water with a faint ink path to the islet (an Episode 1 tease, no access).
 //
-// Closed hook: the stile to the Keepers' Terrace, choked with roots. The Orrery's dome shows over the north-east rim.
+// The stile to the Keepers' Terrace: its roots parted at cap 40 (a level 35 join east, zone_keepers_terrace.mjs). The Orrery's dome shows over the north-east rim.
 import { Canvas, scatter, hash01, vnoise, dresser, carveSecret, dressSecret, secretEntry } from './kit.mjs';
 
 export const W = 160, H = 100;
@@ -118,7 +118,8 @@ export function build(db) {
   const POSTS = [[73, 86], [42, 73], [21, 56], [12, 33], [21, 16], [44, 7], [66, 8], [108, 9], [128, 8]];
   POSTS.forEach(([x, y], i) => d.add(`x1_chimepost_${i + 1}`, x, y));
   d.add('signboard', 82, 93);           // the moor sign at the arrival
-  d.add('x1_roots_stile', 152, 15);     // the stile, choked with roots
+  // cap 40 stage 2 (BRIEF_cap40_terrace_stacks.md decision 1): the stile's roots have parted, drawn back to its posts
+  d.add('root_column', 151, 14); d.add('root_column', 151, 16);
   for (let y = 9; y <= 22; y++) if (y < 15 || y > 15) { d.add('x1_boulder_a', 153 + (y % 2), y); }
   d.add('signboard', 149, 17);
   d.add('x1_cairn_moor', 125, 23);      // the view point
@@ -207,17 +208,17 @@ export function build(db) {
 
   const signs = [
     { id: 'moor_sign', x: 82, y: 93, text: 'THE HIGH MOOR. CHIME POSTS EVERY FIFTY PACES. FOLLOW THEM OR DO NOT.' },
-    { id: 'stile_sign', x: 149, y: 17, text: "THE KEEPERS' STILE. Roots have grown through it, thick as wrists. Nobody has climbed it in a long time.", hook: 'x1_terrace' },
+    { id: 'stile_sign', x: 149, y: 17, text: "THE KEEPERS' STILE. Roots have grown through it, thick as wrists. Nobody has climbed it in a long time." },   // cap 40: the sign stays; the roots have drawn back
     { id: 'view_point', x: 125, y: 23, text: 'From here: the Downs, the valley, the river. Far east, past the river, a town. You cannot read its name, however long you look.' },
     ...POSTS.map(([x, y], i) => ({ id: `chime_post_${i + 1}`, x, y, text: i === 8 ? 'The ninth chime post. One word cut into it: KEPT. No chime hangs from it.' : `Chime post ${i + 1}. A word is cut into the post, and the chime says it back in the wind.` })),
   ];
   const hooks = [
-    { id: 'x1_terrace', to: 'x1_terrace', x: 150, y: 15, text: "The stile is choked with roots. The Keepers' Terrace lies beyond, out of reach." },
     { id: 'the_islet', to: null, x: 50, y: 46, text: 'A faint ink path glints across the black water to the islet. It will not take your weight.' },
   ];
   const joins = [
     { x: 74, y: 99, w: 8, h: 1, to: 'downs', tx: 75, ty: 1, dir: 'down' },
-    { x: 159, y: 14, w: 1, h: 3, to: 'x1_terrace', tx: 1, ty: 10, dir: 'right' },
+    // cap 40 stage 2: the Keepers' Stile, open to a hero of level 35 (zone_keepers_terrace.mjs STILE_MOOR)
+    { x: 156, y: 14, w: 1, h: 3, to: 'keepers_terrace', tx: 15, ty: 45, dir: 'right', minLevel: 35 },
   ];
   // the elite's ring moved into the Watchtower dungeon (its own `script`); Odo still rings the eighth post
   const script = null;

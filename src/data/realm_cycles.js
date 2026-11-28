@@ -5,6 +5,7 @@
 //
 //   lavaAt(zone, tick) -> { hot, left, k }               Emberpeak: zone.lava { cycle, hot } (seconds)
 //   tideAt(zone, tick) -> { level, high, rising, left }  Valewyn: zone.tide { period } (seconds)
+//   rootAt(gate, tick) -> { closed, left, k }            Keepers' Terrace: one of zone.rootGates (cap 40)
 
 const TPS = 20;
 
@@ -30,4 +31,18 @@ export function tideAt(zone, tick) {
   // the flats flood at level 0.5: a quarter of the way into the loop, and drain three quarters of the way
   const turn = t < per / 4 ? per / 4 : t < (3 * per) / 4 ? (3 * per) / 4 : per + per / 4;
   return { level, high: level >= 0.5, rising, left: (turn - t) / TPS };
+}
+
+/** The root clock (cap 40, Keepers' Terrace: zone.rootGates [{ closed, open, offset }] in seconds): a knot is shut for
+ *  `closed` seconds, then open for `open`, starting `offset` seconds into its turn. Returns { closed, left (seconds to
+ *  the next move), k (0 drawn back .. 1 fully across the path, eased over 1.5 s at each move) }. */
+export function rootAt(gate, tick) {
+  if (!gate) return null;
+  const per = (gate.closed + gate.open) * TPS, shut = gate.closed * TPS;
+  const t = (((tick + (gate.offset || 0) * TPS) % per) + per) % per;
+  const closed = t < shut;
+  const left = (closed ? shut - t : per - t) / TPS;
+  const ramp = 1.5 * TPS;
+  const k = closed ? Math.min(1, t / ramp) : Math.max(0, 1 - (t - shut) / ramp);
+  return { closed, left, k };
 }

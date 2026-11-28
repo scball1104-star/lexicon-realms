@@ -35,6 +35,7 @@ export const ZONE_BEDS = {
   larchhill: { id: 'river_birds', volume: 0.85 },
   drovers_reach: { id: 'wind_valley', volume: 1 },
   millrace: { id: 'river_birds', volume: 0.95 },      // cap 35: the mill hamlet in flood (water and birds)
+  keepers_terrace: { id: 'moor_wind', volume: 0.6 },  // cap 40: the Keepers' high garden above the moor (wind, the moor's bed)
 };
 // the roads between the world's regions (no region): a light wind
 export const ROAD_BED = { id: 'wind_valley', volume: 0.55 };

@@ -27,6 +27,7 @@ import { buildPlaceWalls, buildDoorMouths, cutMat, doorAt, dressPlace } from './
 import { dungeonPlan, isPlaceZone } from '../render/dungeon_plan.js';
 import { buildRealm3d } from './realm3d.js';   // wave 3: the start realms' props, lava crossings and tide water
 import { buildMill3d, millTrough } from './mill3d.js';     // cap 35: the Millrace's code-built wheel, board, ledgers, chain, undercroft door
+import { stage2Decor, buildTerrace3d } from './terrace3d.js';   // cap 40: Keepers' Terrace and the Sealed Stacks' code-built props, the root knots
 import { poolCells, waterPlan, surfaceUniforms, patchSurface, buildFalls, tickWaterKit } from './water_kit.js';   // wave 7 water kit
 import { createGroundKit } from './ground_kit.js';   // wave 5 ground kit: hills, cobbles, grass, square dressing (desktop only)
 import { barkPart, lodCell, unLodCell } from './lod_kit.js';   // wave 8: the horizon camera's level of detail (off for today's camera)
@@ -478,6 +479,13 @@ function styleKit(zone) {
     wallTint: '#c8b898', roofTint: '#4a3a32', plaza: 'wood', plazaTint: null,   // the planks as the kit ships them (the approved still)
     farWall: '#b0a080', farRoof: '#3a2e28',
   };
+  // cap 40: Keepers' Terrace (BRIEF_cap40_terrace_stacks.md): brick washed grey-green, round-tile roofs gone to moss, a
+  // cobbled courtyard
+  if (zone.style === 'cloister') return {
+    house: (t, def) => ({ ...def, style: 'brick' }),
+    wallTint: '#c4c8b4', roofTint: '#4e5e3a', plaza: 'cobble', plazaTint: '#9a9c8a',
+    farWall: '#8a8e80', farRoof: '#3e4a30',
+  };
   return null;
 }
 const EAVE = 0.12;   // roof overhang past the footprint (m per side): a sliver over the lane, no more
@@ -833,7 +841,8 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
   group.add(apron);
   report(0.1);
   buildRealm3d(zone, group);       // wave 3 (src/render3d/realm3d.js): only a zone with realmProps, lava or tide
-  { const mh = buildMill3d(zone, group); if (mh) for (const l of mh.lights) lamps.push(l); }   // cap 35 (src/render3d/mill3d.js): only a zone with millProps (the Millrace, the Weir Works); their prop lights
+  { const mh = buildMill3d(zone, group); if (mh) for (const l of mh.lights) lamps.push(l); }
+  buildTerrace3d(zone, group);     // cap 40 (src/render3d/terrace3d.js): only a zone with rootGates (Keepers' Terrace): its root knots   // cap 35 (src/render3d/mill3d.js): only a zone with millProps (the Millrace, the Weir Works); their prop lights
   await step();
 
   // water: one plane over the zone; a per-tile mask (R deep water, G shallows, B ink) with noise-broken edges gives a
@@ -1074,6 +1083,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
       else if (/chain/.test(t)) B.mergeGroup(chainGate(cx, d.y + 0.5, fw));
       else if (t === 'x1_scarecrow') B.mergeGroup(scarecrow(d.x + 0.5, d.y + 0.5));
       else if (t === 'x1_roots_stile') jobs.push(placeModel('nature/TwistedTree_3.gltf', cx, d.y + 0.5, { h: 2.5, ry: 1 }));
+      else if (/^(kt|ss)_/.test(t)) { const s2 = stage2Decor(t, d); if (s2) { B.mergeGroup(s2.g); for (const l of s2.lights || []) lamp(l); } }   // cap 40 (terrace3d.js)
       if (++n % 20 === 0) { await Promise.all(jobs.splice(0)); await step(); if (pi === 0) report(0.35 + 0.3 * n / Math.max(1, decorN)); }
     }
     await Promise.all(jobs.splice(0));
