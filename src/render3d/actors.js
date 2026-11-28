@@ -27,6 +27,11 @@ const PX = 16;
 const CORPSE_SECS = 4, CORPSE_FADE = 1.5;
 const GLINT = { geo: null, mat: null };   // the shared wind-up glint mesh parts (one geometry and material for every foe)
 const SHADOW_R = 9;          // m from the camera focus inside which bodies cast shadows
+// speed lane: eyes and the few-triangle trims inside a body add a shadow draw each and no shadow anyone can see
+const tinyCaster = (m) => {
+  if (m.userData.tinyCast == null) { const g = m.geometry, n = g ? (g.index ? g.index.count : g.attributes.position ? g.attributes.position.count : 0) / 3 : 0; m.userData.tinyCast = n < 40 || /eye/i.test((m.material && m.material.name) || ''); }
+  return m.userData.tinyCast;
+};
 const DIR_YAW = { down: 0, up: Math.PI, left: -Math.PI / 2, right: Math.PI / 2 };
 const CLASS_IDLE = { warden: 'Sword_Idle', mender: 'Idle_Torch_Loop', scribe: 'Idle_Loop', wayfinder: 'Idle_Loop', inkblade: 'Idle_Loop' };
 const CLASS_COMBAT = { warden: 'Sword_Idle', mender: 'Idle_Torch_Loop', scribe: 'Spell_Simple_Idle_Loop', wayfinder: 'Pistol_Aim_Neutral', inkblade: 'Crouch_Idle_Loop' };
@@ -356,7 +361,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       const fdt = Math.min(0.25, dt + (a.frozen || 0)); a.frozen = 0;
       // shadows only from bodies near the camera focus (the hero's fight); far townsfolk skip the shadow pass
       const near = !focus || !quality.shadows ? !!quality.shadows : Math.hypot(nx - focus.x, nz - focus.z) < SHADOW_R;
-      if (a.body && a.castNear !== near) { a.castNear = near; a.root.traverse((m) => { if (m.isMesh) m.castShadow = near && m.userData.noCast !== true; }); }
+      if (a.body && a.castNear !== near) { a.castNear = near; a.root.traverse((m) => { if (m.isMesh) m.castShadow = near && m.userData.noCast !== true && !tinyCaster(m); }); }
       const st = { t: now, moving, speed: a.speed, hints: fx.hints(e.id), cast: !!e.cast };
       const b = a.body;
       if (b && b.type === 'hero') {

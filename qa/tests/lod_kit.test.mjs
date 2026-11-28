@@ -130,7 +130,7 @@ export const tests = [
     name: 'lod: today\'s camera path is untouched (zone cull takes no plan, the renderer passes one only with the horizon camera)',
     fn() {
       const z = src('src/render3d/zone3d.js'), r = src('src/render3d/renderer3d.js');
-      assert(/cull\(x, zz, r, farR = 0, lod = null\)/.test(z), 'cull: lod defaults to null');
+      assert(/cull\(x, zz, r, farR = 0, lod = null(, dress = 1)?\)/.test(z), 'cull: lod defaults to null');   // (dress: the speed lane's Quality steps, 1 = today)
       assert(/if \(lod\) \{ lodCell\(c, lod\); continue; \}/.test(z), 'the plan only branches in when given');
       assert(/dev\.lod = hpose && /.test(r), 'a plan only with the horizon camera pose');
       assert(/prepass\.active = !!\(dev\.lod && dev\.lod\.prepass/.test(r), 'the prepass only with a plan');

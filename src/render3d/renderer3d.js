@@ -30,6 +30,10 @@
 //
 // Quality: touch devices (or ?q3d=low, or view.fx 'low' for the post effects) drop shadows, bloom and the grade pass,
 // cap point lights at 2 (desktop 6), skip grass and flowers, and render at most 1.5 device px per css px.
+// On top of that, Settings Quality (view.quality3d: 'auto' by default, 'high', 'medium', 'low'; autoquality.js) steps
+// the work down at run time: render scale 1.0 / 0.85 / 0.7, then the sun's shadows, the ground dressing, the far reach
+// and the post effects. Auto measures the frame time and steps to hold 40 fps (mean frame under 25 ms, p95 under 34 ms:
+// autoquality.js says why not a 25 ms p95). ?aq=high|medium|low|auto pins the setting over Options (drivers).
 // Sky (wave 5, sky_kit.js / sky_rig.js): desktop gets the sky dome, light rig, 3D rain, storms and far hills; phones the
 // dome and light rig only; ?q3d=low, ?sky=off or view.fx 'low' keep today's flat sky exactly. Underground has no sky.
 // Assets load in the background with a progress line on the HUD layer; a load failure or a lost GL context falls back
@@ -68,7 +72,8 @@ import { createTownLife } from './townlife3d.js';   // wave 7 world life: townsf
 import { showerAt } from './townlife_plan.js';
 import { waterTier, waterSky, setSprayScale } from './water_kit.js';   // wave 7 water kit
 import { horizonPose, H_PITCH, H_PITCH_LITE } from './horizon_cam.js';   // wave 5b: the optional horizon camera (view.cam)
-import { createPrepass, horizonLod } from './lod_kit.js';   // wave 8: the horizon camera's level of detail (null for today's camera)
+import { createAutoQuality, LEVELS } from './autoquality.js';   // speed lane: Settings Quality (Auto by default) and its steps
+import { createPrepass, horizonLod, SHADOW_TRIM } from './lod_kit.js';   // wave 8: the horizon camera's level of detail (null for today's camera)
 import { createTurntable } from './turntable.js';   // wave 6: the creation screen's 3D hero (view.stage)   // wave 5b: the optional horizon camera (view.cam)
 import { createTalkCam } from './talk_cam.js';   // wave 6 quest scenes: the talk camera (view.talk)
 import { bossFrame } from './boss_cam.js';   // wave 6: the boss intro push-in (view.bossCam, src/ui/boss_card.js)
@@ -128,6 +133,12 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   const touchDev = isTouchDevice(window, q);
   const low = q.get('q3d') === 'low' || (q.get('q3d') !== 'high' && touchDev);
   const quality = { low, shadows: !low, bloom: !low, maxLights: low ? 2 : 6, grass: !low, maxScale: low ? 1.5 : 2, ground: !low && q.get('ground') !== 'off' };   // ground: the wave 5 ground kit (ground_kit.js)
+  // speed lane: run-time steps (autoquality.js). They only ever take away from the build-time quality above
+  // (Auto's floor: with MSAA on, dropping the post passes draws into the multisampled canvas, measured slower, so Auto
+  // stops one step above Low; a phone has no MSAA and no post passes to drop)
+  const aq = createAutoQuality({ setting: ['auto', 'high', 'medium', 'low'].includes(q.get('aq')) ? q.get('aq') : 'auto', floor: low ? LEVELS.length - 1 : LEVELS.length - 2 });
+  const aqUrl = q.has('aq');   // ?aq=<setting>: drivers pin the setting over Options
+  let aqLast = null, aqShadow = null;
   quality.water = waterTier({ q3d: q.get('q3d'), water: q.get('water'), touchLow: touchDev && q.get('q3d') !== 'high' });   // wave 7 water kit
 
   // ---- canvases: WebGL under, the game canvas (2D: numbers, nameplates, HUD) over it
@@ -189,6 +200,17 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     grade = new ShaderPass(GradeShader);
     composer.addPass(grade);
   }
+  /** the bloom and grade passes this frame: the build-time quality, Effects (view.fx) and the Quality step */
+  function postOn(fx) { return !!(quality.bloom && composer && fx !== 'low' && aq.knobs.post); }
+  /** speed lane: apply the Quality step's shadows (sizeGl reads the render scale, cull the dressing and reach). The
+   *  shadows go off without a shader change: the sun keeps its shadow map (so no program is rebuilt: a rebuild mid-game
+   *  stalls and, measured 2026-11-28, turned some dyed clothes another colour), its shadow pass stops (draw() reads
+   *  aqShadow for shadowMap.autoUpdate) and its shadow strength goes to 0 */
+  function applyKnobs() {
+    const sh = !!quality.shadows && aq.knobs.shadows;
+    if (sh !== aqShadow) { aqShadow = sh; sun.shadow.intensity = sh ? 1 : 0; renderer.shadowMap.needsUpdate = sh; }
+    SHADOW_TRIM.on = aq.knobs.trim;
+  }
 
   // ---- content
   const L = createLoader('assets3d/');
@@ -199,7 +221,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   function precompile(o) {
     if (!renderer.compileAsync) return Promise.resolve();
     const rt = renderer.getRenderTarget();
-    if (quality.bloom && composer) renderer.setRenderTarget(composer.readBuffer);
+    if (postOn(lastFx)) renderer.setRenderTarget(composer.readBuffer);
     let p;
     try { p = renderer.compileAsync(o, camera, scene); } finally { renderer.setRenderTarget(rt); }
     return p;
@@ -272,6 +294,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   let layout = layoutFor(canvas.width, canvas.height, 1, { fill: true });
   let dloot3 = null;   // wave 10 dloot (src/render3d/dloot3d.js)
   const dev = { clock: null, stats: { ms: 0, avg: 0, n: 0 }, sky: null, quality, info: null, camDist: null };   // camDist: drivers' close-up
+  dev.three = () => ({ THREE, scene, camera, renderer, shown });   // drivers (speed lane bench and probes): the live scene
   let lastNow = null;
   let camK = null, camT = 0;     // camera blend: 0 field, 1 town (eased in real time)
   const talkCam = createTalkCam();
@@ -482,7 +505,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
 
   function sizeGl() {
     const dpr = window.devicePixelRatio || 1;
-    const k = Math.min(1, quality.maxScale / dpr);
+    const k = Math.min(1, quality.maxScale / dpr) * aq.knobs.scale * (dev.scaleK || 1);   // dev.scaleK: drivers' extra render scale
     const w = Math.max(2, Math.round(canvas.width * k)), h = Math.max(2, Math.round(canvas.height * k));
     gl.style.width = canvas.style.width || '100vw'; gl.style.height = canvas.style.height || '100vh';
     if (gl.width !== w || gl.height !== h) {
@@ -690,6 +713,32 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     }
   }
 
+  // speed lane: Settings Quality and the automatic steps (autoquality.js). Frames count only once the world is up and no
+  // zone change is behind the card; the title square and the game are different views, so a switch between them (and
+  // any new zone shown) starts a fresh window
+  let aqScene = null, aqShown = null;
+  function stepQuality(view, t) {
+    if (!aqUrl && view.quality3d && aq.setting !== 'pinned') aq.set(view.quality3d);
+    const sceneNow = !!view.sceneAt;
+    if (sceneNow !== aqScene || shown !== aqShown) { aqScene = sceneNow; aqShown = shown; aq.reset(t); }
+    if (state.ready && shown && !trans && aqLast != null) aq.frame(t - aqLast, t);
+    aqLast = t;
+    fpsShow = !!view.showFps;
+    applyKnobs();
+    dev.autoQ = aq.dev;
+  }
+  dev.pinQuality = (n) => aq.pin(n);   // drivers: hold one Quality step (autoquality.js LEVELS index), null lets go
+  let fpsShow = false, fpsT = 0, fpsN = 0, fpsTxt = '';
+  function drawFps() {
+    const t = performance.now();
+    fpsN++;
+    if (t - fpsT > 500) { fpsTxt = `${Math.round((fpsN * 1000) / (t - fpsT))} fps ${aq.knobs.name}${aq.setting === 'auto' ? ' (Auto)' : ''}`; fpsT = t; fpsN = 0; }
+    if (!fpsShow || !font || !fpsTxt) return;
+    const w = font.measure(fpsTxt) + 6, x = Math.floor((layout.hudW - w) / 2);
+    hctx.fillStyle = 'rgba(20,16,30,0.7)'; hctx.fillRect(x, 1, w, font.lineHeight + 3);
+    font.draw(hctx, fpsTxt, x + 3, 2, { color: 'gray' });
+  }
+
   function draw(prevSnap, snap, alpha, view) {
     if (fallback) return fallback.draw(prevSnap, snap, alpha, view);
     if (state.failed) { useFallback(state.failed); return; }
@@ -698,6 +747,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     layout = layoutFor(canvas.width, canvas.height, view.zoom || 1, { touch: !!view.touch, hud: view.hud || 'big', dpr: view.dpr || 1, inset: view.inset, fill: true });
     layout.worldOx = layout.wox; layout.worldOy = layout.woy;
     if (hud.width !== layout.hudW || hud.height !== layout.hudH) { [hud, hctx] = canvas2d(layout.hudW, layout.hudH); [over, octx] = canvas2d(layout.hudW, layout.hudH); }
+    stepQuality(view, t0);
     sizeGl();
     const now = dev.clock != null ? dev.clock : view.time || 0;
     const dt = lastNow == null ? 0 : Math.max(0, Math.min(0.1, now - lastNow));
@@ -711,6 +761,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
       if (trans && trans.warm) for (const o of trans.warm.list) { o.visible = true; o.frustumCulled = o.userData.lrFC !== false; }
       trans = zt && zt.warmed ? null : { key: keyOf(view.zone), t0: performance.now(), k: 0, warm: null, frames: 0, maxMs: 0 };
       dev.zoneChange = { to: view.zone, from: state.zoneId, into: isPlace(view.zone), prebuilt: !!zt, warmedBefore: !!(zt && zt.warmed), t0: performance.now() };
+      aq.reset(performance.now());   // a new place: a fresh frame-time window after a short grace
     }
     if (trans && trans.key !== keyOf(view.zone)) {                  // went somewhere else meanwhile: undo a half warm-up
       if (trans.warm) for (const o of trans.warm.list) { o.visible = true; o.frustumCulled = o.userData.lrFC !== false; }
@@ -776,7 +827,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     // wave 5b: the horizon camera (horizon_cam.js), an option (view.cam); never in flight or below ground
     // phones and Low quality (lite) get the shorter view and the tilt stop (horizon_cam.js H_TIER); the stop is written
     // back to the camera state so a drag cannot pull below it
-    const hLite = quality.low || view.fx === 'low';
+    const hLite = quality.low || view.fx === 'low' || aq.knobs.lite;
     if (view.cam && view.cam.mode === 'horizon' && view.cam.lite !== hLite) { view.cam.lite = hLite; view.cam.minPitch = hLite ? H_PITCH_LITE : H_PITCH[0]; view.cam.pitch = Math.max(view.cam.pitch, view.cam.minPitch); }
     hpose = view.cam && view.cam.mode === 'horizon' && !fv && (!isPlace(view.zone) || view.replayCam) ? horizonPose(view.cam, { lite: hLite }) : null;
     dev.horizon = hpose ? { yaw: view.cam.yaw, pitch: view.cam.pitch, dist: +hpose.dist.toFixed(2), k: hpose.k, low: hpose.low, lite: hpose.lite, fogFar: +hpose.fogFar.toFixed(1), farR: hpose.farR, cullR: +hpose.cullR.toFixed(1), grassR: +hpose.grassR.toFixed(1), grass: shown && shown.kit ? shown.kit.stats || null : null } : null;
@@ -811,10 +862,13 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     const farR = dev.farR != null ? dev.farR : (flightView ? flightView.farR : hpose ? hpose.farR : 0);
     // (a warm-up behind the card draws everything it uploads: the whole small place, or a big zone's first part)
     const warmR = shown.more ? 170 : 1e6;
+    if (shown.kit) shown.kit.density = aq.knobs.dress;   // speed lane: the ground kit's grass and flowers thin out at the lower steps
     if (shown.kit) shown.kit.view = hpose ? { r: hpose.grassR, dx: Math.sin(hpose.yaw) * hpose.grassAhead, dz: -Math.cos(hpose.yaw) * hpose.grassAhead } : null;   // grass ahead of the hero
     dev.lod = hpose && !(trans && trans.warm) && dev.lodOff !== true ? horizonLod(hpose, camera.position) : null;   // drivers: dev.lodOff = true for an A/B
-    prepass.active = !!(dev.lod && dev.lod.prepass && dev.preOff !== true); prepass.plan = dev.lod; prepass.reach = dev.preReach != null ? dev.preReach : (dev.lod ? dev.lod.preR || 0 : 0); dev.pre = prepass.active ? prepass.info : null;
-    if (shown.cull) dev.cells = shown.cull(focus.x, focus.z, trans && trans.warm ? warmR : (dev.cullR || (flightView ? flightView.cullR : hpose ? hpose.cullR : 80)), farR, dev.lod);
+    prepass.active = !!(dev.lod && dev.lod.prepass && dev.preOff !== true && aq.knobs.prepass); prepass.plan = dev.lod; prepass.reach = dev.preReach != null ? dev.preReach : (dev.lod ? dev.lod.preR || 0 : 0); dev.pre = prepass.active ? prepass.info : null;
+    // (80 m keeps every cell that can throw a shadow into the view; with the shadows and the far reach stepped down, 64)
+    const reach0 = aq.knobs.lite && !aqShadow ? 64 : 80;
+    if (shown.cull) dev.cells = shown.cull(focus.x, focus.z, trans && trans.warm ? warmR : (dev.cullR || (flightView ? flightView.cullR : hpose ? hpose.cullR : reach0)), farR, dev.lod, aq.knobs.dress);
     dev.far = shown.lastCull ? shown.lastCull.far : 0;
     fx3.lite = hLite;   // combat feel: Low quality and phones play the small spark size only
     // hit stop slows the drawn bodies only, never the sim (Options: "Screen shake and hit stop" Off turns it off)
@@ -845,7 +899,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     const under = isPlace(view.zone);
     CUT.uCutOn.value = under ? 1 : 0;
     CUT.uCutZ.value = (me ? me.root.position.z : focus.z) + 0.35;
-    renderer.shadowMap.autoUpdate = !under && !(zone && zone.cavern);
+    renderer.shadowMap.autoUpdate = !under && !(zone && zone.cavern) && aqShadow !== false;   // (speed lane: off at the shadowless Quality steps)
     const tgA = view.targetId != null && view.targetId !== view.followId ? actors.get(view.targetId) : null;
     SEE.uCam.value.copy(camera.position);
     SEE.uNearR.value = hpose ? hpose.nearR : 0;   // horizon camera: lamp posts, trunks and roof corners at the lens fade out
@@ -882,7 +936,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     if (trans && trans.warm) warmBefore();
     const tr0 = performance.now();
     lastFx = view.fx;
-    if (quality.bloom && composer && view.fx !== 'low') composer.render();
+    if (postOn(view.fx)) composer.render();
     else renderer.render(scene, camera);
     if (trans && trans.warm) warmAfter(tr0);
     // the Character window's doll (view.stage.inset): the real 3D hero drawn into the window's niche over the world
@@ -1006,6 +1060,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     hctx.clearRect(0, 0, layout.hudW, layout.hudH);
     if (!trans && !talkHide && !photoClean && !bossLabelsOff) drawDoorLabels();   // hidden over a talk and under the boss intro card (wave 6)
     fn(hctx, layout);
+    drawFps();   // Settings: the small fps readout (off by default)
     // loading line (over the title too, so the title never looks frozen while the 3D world loads)
     if ((!state.ready || !shown) && !ownBar) {   // the welcome screen draws its own bar on Continue
       const p = L.progress, k = p.total ? p.done / p.total : 0;
@@ -1072,14 +1127,14 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     /** Frame timing probe like the mockups' render.py: renders n frames back to back and reads a pixel each. */
     measure(n = 30) {
       const g = renderer.getContext(), px = new Uint8Array(4), t = performance.now();
-      for (let i = 0; i < n; i++) { if (quality.bloom && composer) composer.render(); else renderer.render(scene, camera); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); }
+      for (let i = 0; i < n; i++) { if (postOn(lastFx)) composer.render(); else renderer.render(scene, camera); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); }
       const per = (performance.now() - t) / n;
-      return { uncappedMs: +per.toFixed(2), uncappedFps: +(1000 / per).toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, size: [gl.width, gl.height], quality };
+      return { uncappedMs: +per.toFixed(2), uncappedFps: +(1000 / per).toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, size: [gl.width, gl.height], quality, autoQ: aq.dev };
     },
     /** wave 8 photo: the 3D picture as it is now, drawn once more and copied to a 2D canvas (never the HUD). */
     capture() {
       if (fallback || !shown) return null;
-      if (quality.bloom && composer && lastFx !== 'low') composer.render(); else renderer.render(scene, camera);
+      if (postOn(lastFx)) composer.render(); else renderer.render(scene, camera);
       const c = document.createElement('canvas'); c.width = gl.width; c.height = gl.height;
       c.getContext('2d').drawImage(gl, 0, 0);
       return c;

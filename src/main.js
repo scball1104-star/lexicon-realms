@@ -130,7 +130,7 @@ async function boot() {
       setZoom: (z) => { if (ZOOMS.includes(z)) view.zoom = z; },
       // Settings > Graphics: save, then reload into the other renderer (a ?r= in the link would override it, so drop it)
       setGraphics: () => { ui.saveProgress(); const u = new URL(window.location.href); u.searchParams.delete('r'); window.location.replace(u.toString()); },
-      optionsChanged: (o) => { view.fx = fxOverride || o.fx; view.shake = o.shake !== false; audio.setVolumes({ master: 1, music: o.music, sfx: o.sfx }); setCam(o.cam); audio.setSynth(synthQ === '0' ? false : o.synth !== false); },
+      optionsChanged: (o) => { view.fx = fxOverride || o.fx; view.shake = o.shake !== false; view.quality3d = o.quality3d || 'auto'; view.showFps = !!o.fps; audio.setVolumes({ master: 1, music: o.music, sfx: o.sfx }); setCam(o.cam); audio.setSynth(synthQ === '0' ? false : o.synth !== false); },
       enterWorld: (c) => {
         // a hero joining a friend's game: the friend's world made it (coop.js); this tab plays back their frames
         const gid = coop.takeGuestId();
@@ -190,6 +190,8 @@ async function boot() {
   if (touch && !ui.options.zoomSet && !q.get('zoom')) view.zoom = 1.5;
   view.fx = fxOverride || ui.options.fx;
   view.shake = ui.options.shake !== false;   // the 3D effects' camera kick (Options)
+  view.quality3d = ui.options.quality3d || 'auto';   // speed lane: 3D Quality (Auto steps to the GPU) and the fps readout
+  view.showFps = !!ui.options.fps;
   view.dloot = () => ({ drops: ui.dloot.S.drops, now: ui.dloot.now });   // wave 10 dloot: the 3D light columns (src/render3d/dloot3d.js)
   audio.setVolumes({ master: 1, music: ui.options.music, sfx: ui.options.sfx });
   const touchCtl = touch ? createTouch({ canvas, input, ui }) : null;

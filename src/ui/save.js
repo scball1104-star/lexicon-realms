@@ -179,6 +179,8 @@ export const DEFAULT_OPTIONS = Object.freeze({
   text: 'auto',              // text size: 'auto' (Large on a phone, Normal on PC), 'normal' or 'large' once picked in Settings
   binds: {},                 // action -> KeyboardEvent.code overrides (see keymap.js ACTIONS for defaults)
   hints: true,               // wave 7 onboarding: by-doing hints for a new hero (the switch is in Help, src/ui/onboard.js)
+  quality3d: 'auto',         // 3D Quality (speed lane, 2026-11-28): 'auto' steps the work to the GPU; 'high', 'medium', 'low' fix it
+  fps: false,                // a small frame-rate readout at the top of the 3D view
 });
 
 export function loadOptions(storage) {

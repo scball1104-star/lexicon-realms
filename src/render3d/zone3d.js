@@ -29,7 +29,7 @@ import { buildRealm3d } from './realm3d.js';   // wave 3: the start realms' prop
 import { buildMill3d, millTrough } from './mill3d.js';     // cap 35: the Millrace's code-built wheel, board, ledgers, chain, undercroft door
 import { poolCells, waterPlan, surfaceUniforms, patchSurface, buildFalls, tickWaterKit } from './water_kit.js';   // wave 7 water kit
 import { createGroundKit } from './ground_kit.js';   // wave 5 ground kit: hills, cobbles, grass, square dressing (desktop only)
-import { barkPart, lodCell, unLodCell } from './lod_kit.js';   // wave 8: the horizon camera's level of detail (off for today's camera)
+import { barkPart, lodCell, unLodCell, trunkFirst, trimOn, trimOff } from './lod_kit.js';   // wave 8: the horizon camera's level of detail (off for today's camera)
 
 const CH = 48;   // chunk size (m): the town is one chunk, the big fields a few
 // Instanced models (trees, rocks, grass and the like) in a big zone (the one world, 296 x 196 m) go in 16 m chunks
@@ -270,6 +270,8 @@ function makeBatcher(group, { shadows, chInst = CH }) {
         im.castShadow = shadows && v.cast; im.receiveShadow = true;
         if (v.small) im.userData.small = true;          // grass, pebbles, ferns, flowers: off past SMALL_R (far detail)
         if (v.lo) { im.userData.loSrc = v.lo; im.userData.hiGeo = v.geometry; }
+        // speed lane: a tree's bark casts only its trunk below the top Quality step (lod_kit.js SHADOW_TRIM)
+        if (v.lo && im.castShadow) { const n = trunkFirst(v.lo.proto, v.lo.part); if (n) { im.userData.trunkN = n; im.onBeforeShadow = trimOn; im.onAfterShadow = trimOff; } }
         add(im); calls++;
         if (step) await step();
       }
@@ -292,6 +294,13 @@ function makeBatcher(group, { shadows, chInst = CH }) {
         m.castShadow = shadows && v.cast; m.receiveShadow = true;
         add(m); calls++;
         if (step) await step();
+      }
+      // speed lane: the batched scenery never moves, so its world matrices are worked out once here and the per-frame
+      // scene walk skips every cell (about 1,900 objects at Lantern Square) instead of recomposing each matrix each frame
+      for (const c of cells.values()) {
+        c.g.updateMatrixWorld(true);
+        c.g.traverse((o) => { o.matrixAutoUpdate = false; });
+        c.g.matrixWorldAutoUpdate = false;
       }
       return { calls, cells: [...cells.values()] };
     },
@@ -1173,7 +1182,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
     /** Show only the cells within r m of (x, z) (ground, water and halos always draw); past r and within farR, the
      *  cell's far version. Small props are off past SMALL_R. Returns the full cells shown.
      *  lod (horizon camera only, lod_kit.js horizonLod): small props and far tree bark by distance from the camera. */
-    cull(x, zz, r, farR = 0, lod = null) {
+    cull(x, zz, r, farR = 0, lod = null, dress = 1) {   // dress (speed lane, Quality steps): under 1 the small props' reach shrinks
       let n = 0, nf = 0;
       if (kit) kit.cull(x, zz);       // the ground kit's grass round the focus
       for (const c of cells) {
@@ -1183,7 +1192,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
         if (!c.g.visible) continue;
         n++;
         if (lod) { lodCell(c, lod); continue; }
-        const sm = d - 24 < SMALL_R;
+        const sm = d - 24 < SMALL_R * dress;
         if (sm !== c.smallOn) { c.smallOn = sm; for (const m of c.small) m.visible = sm; }
       }
       for (const f of fars) {
