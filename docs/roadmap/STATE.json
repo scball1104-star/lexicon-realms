@@ -1,0 +1,359 @@
+{
+  "schema": 1,
+  "updated_at": "2026-11-28T08:31:52-05:00",
+  "updated_by": "phase0-builder",
+  "live": {
+    "sha": "c7953fa",
+    "checked_at": "2026-11-28",
+    "how": "plan_to_v1.md section header: version.json read on 11/28"
+  },
+  "stale_claim_hours": 12,
+  "phases": [
+    {
+      "id": "phase0",
+      "title": "Set up the machine that runs the rest",
+      "status": "running",
+      "lanes": [
+        {
+          "id": "phase0.roadmap",
+          "title": "ROADMAP.md, STATE.json, STATE.md in the repo",
+          "status": "verify",
+          "approval": "none",
+          "claim": {
+            "session": "phase0-builder",
+            "claimed_at": "2026-11-28T08:10:00-05:00",
+            "worktree": "D:\\lr_phase0",
+            "branch": "phase0"
+          },
+          "scorecard": null,
+          "notes": "Built in D:\\lr_phase0, uncommitted; the orchestrator commits after an independent verify."
+        },
+        {
+          "id": "phase0.lock",
+          "title": "Lane lock: tools/roadmap/claim.mjs",
+          "status": "verify",
+          "approval": "none",
+          "claim": {
+            "session": "phase0-builder",
+            "claimed_at": "2026-11-28T08:10:00-05:00",
+            "worktree": "D:\\lr_phase0",
+            "branch": "phase0"
+          },
+          "scorecard": null,
+          "notes": ""
+        },
+        {
+          "id": "phase0.scorecard",
+          "title": "Realms Scorecard: qa/scorecard/run.mjs (tests, builds2 gate, perf on 6 views x RTX and Intel, load size, compare)",
+          "status": "verify",
+          "approval": "none",
+          "claim": {
+            "session": "phase0-builder",
+            "claimed_at": "2026-11-28T08:10:00-05:00",
+            "worktree": "D:\\lr_phase0",
+            "branch": "phase0"
+          },
+          "scorecard": {
+            "at": "2026-11-28T08:31:52-05:00",
+            "result": "qa/out/scorecard/20261128-082301.json: steps_failed=0 targets_ok=17/32 (first run, no baseline; local file, not committed)"
+          },
+          "notes": "Not yet in the scorecard: bot 1 to cap per class, 60-minute error soak, look-dev sheet, 4-client online soak."
+        },
+        {
+          "id": "phase0.smoke",
+          "title": "Fast gate split: node qa/run.mjs --smoke under 2 minutes",
+          "status": "verify",
+          "approval": "none",
+          "claim": {
+            "session": "phase0-builder",
+            "claimed_at": "2026-11-28T08:10:00-05:00",
+            "worktree": "D:\\lr_phase0",
+            "branch": "phase0"
+          },
+          "scorecard": null,
+          "notes": ""
+        },
+        {
+          "id": "phase0.quiet_bench",
+          "title": "Quiet measurement: the perf part of the scorecard at 2 to 5 AM Eastern on the RTX",
+          "status": "todo",
+          "approval": "none",
+          "claim": null,
+          "scorecard": null,
+          "notes": "Needs the Director's scheduled task (question q_director)."
+        },
+        {
+          "id": "phase0.playtest_card",
+          "title": "Scott's playtest card: 4 ratings plus a free line after 20+ minutes, stored on the device, copy-my-notes button",
+          "status": "todo",
+          "approval": "none",
+          "claim": null,
+          "scorecard": null,
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "phase1",
+      "title": "Harden the base before adding more",
+      "status": "todo",
+      "lanes": [
+        {
+          "id": "phase1.speed",
+          "title": "Auto quality (frame-time watcher steps shadows, grass, draw distance, render scale), town instancing and LOD, Settings speed readout",
+          "status": "todo",
+          "approval": "none",
+          "claim": null,
+          "scorecard": null,
+          "notes": "Target: Intel 40+ fps at 1080p."
+        },
+        {
+          "id": "phase1.load",
+          "title": "Bundle code, texture atlases, zone art on approach: title playable under 8 MB",
+          "status": "todo",
+          "approval": "none",
+          "claim": null,
+          "scorecard": null,
+          "notes": ""
+        },
+        {
+          "id": "phase1.saves",
+          "title": "Hero backup: copy code and file, import anywhere, auto backup before a save-format change, Home Screen app warning",
+          "status": "todo",
+          "approval": "none",
+          "claim": null,
+          "scorecard": null,
+          "notes": "One-way door: the verifier must load old saves."
+        },
+        {
+          "id": "phase1.backend",
+          "title": "Free-tier backend (Cloudflare Workers plus Durable Objects): cloud saves, TURN relay, lobby",
+          "status": "waiting_scott",
+          "approval": "Scott creates the Cloudflare account (plan section 8 A)",
+          "claim": null,
+          "scorecard": null,
+          "notes": "May be built and tested locally before the account exists; going live waits on q_cloudflare."
+        },
+        {
+          "id": "phase1.online",
+          "title": "Reconnect after a drop, host hand-off, desync detector (sim checksums every 10 s)",
+          "status": "todo",
+          "approval": "none",
+          "claim": null,
+          "scorecard": null,
+          "notes": ""
+        },
+        {
+          "id": "phase1.combat_feel",
+          "title": "Combat feel pass 2: hit stop, crit camera kick, clearer wind-ups, death and loot moments",
+          "status": "todo",
+          "approval": "none (rule 1: polish, before and after in the digest)",
+          "claim": null,
+          "scorecard": null,
+          "notes": "Paused lane from the 11/26 handoff; start a fresh worktree off main."
+        },
+        {
+          "id": "phase1.animations",
+          "title": "Swap faked bow, block and dagger moves and code-built outfits for the purchased packs",
+          "status": "waiting_scott",
+          "approval": "Scott buys the two art packs (plan section 8 B)",
+          "claim": null,
+          "scorecard": null,
+          "notes": "Never commit raw pack files to the public repo."
+        },
+        {
+          "id": "phase1.freeze_2d",
+          "title": "2D renderer freeze; retire the Settings 2D switch and 2D-only tests once auto quality is live",
+          "status": "todo",
+          "approval": "none",
+          "claim": null,
+          "scorecard": null,
+          "notes": "The freeze itself is in force from 11/28; the retirement waits on phase1.speed."
+        },
+        {
+          "id": "phase1.title_card",
+          "title": "Title 'New this week' card reads from the latest shipped stage",
+          "status": "todo",
+          "approval": "none",
+          "claim": null,
+          "scorecard": null,
+          "notes": "Today it still leads with raid wing 2, not the Millrace."
+        }
+      ]
+    },
+    {
+      "id": "phase2",
+      "title": "Stage 2, cap 40: Keepers' Terrace, the Sealed Stacks, Millrace Courser",
+      "status": "waiting_scott",
+      "lanes": [
+        {
+          "id": "phase2.brief",
+          "title": "Stage 2 brief plus 6 stills, Courser brief plus 3 stills (sent 11/27)",
+          "status": "waiting_scott",
+          "approval": "rule 3 default at 24 h (q_stage2, q_courser)",
+          "claim": null,
+          "scorecard": null,
+          "notes": ""
+        },
+        {
+          "id": "phase2.zone",
+          "title": "Keepers' Terrace zone",
+          "status": "todo",
+          "approval": "after q_stage2",
+          "claim": null,
+          "scorecard": null,
+          "notes": ""
+        },
+        {
+          "id": "phase2.dungeon",
+          "title": "The Sealed Stacks dungeon",
+          "status": "todo",
+          "approval": "after q_stage2",
+          "claim": null,
+          "scorecard": null,
+          "notes": "Canon limits lifted (rule 4)."
+        },
+        {
+          "id": "phase2.systems",
+          "title": "Cap 40, Renown resume, keystone slot 3, affix tier 10",
+          "status": "todo",
+          "approval": "after q_stage2",
+          "claim": null,
+          "scorecard": null,
+          "notes": ""
+        },
+        {
+          "id": "phase2.sets",
+          "title": "Mid-level and cross-class sets (paused lane)",
+          "status": "todo",
+          "approval": "none",
+          "claim": null,
+          "scorecard": null,
+          "notes": "Start from current main, not the older sets-only tip."
+        },
+        {
+          "id": "phase2.courser",
+          "title": "Millrace Courser mount",
+          "status": "todo",
+          "approval": "after q_courser",
+          "claim": null,
+          "scorecard": null,
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "phase3",
+      "title": "Stage 3, cap 45: Lampfall",
+      "status": "todo",
+      "lanes": [],
+      "notes": "Brief plus 3 stills for Lampfall and the Lampfall Elk first."
+    },
+    {
+      "id": "phase4",
+      "title": "Stage 4, cap 50: Far Margin, scriptorium, raid wing 3, Renown",
+      "status": "todo",
+      "lanes": [],
+      "notes": "Briefs plus stills first."
+    },
+    {
+      "id": "phase5",
+      "title": "Release candidate: measure, tune, playtest nights, polish, freeze",
+      "status": "todo",
+      "lanes": [],
+      "notes": ""
+    },
+    {
+      "id": "phase6",
+      "title": "After 1.0: live care",
+      "status": "todo",
+      "lanes": [],
+      "notes": ""
+    }
+  ],
+  "questions": [
+    {
+      "id": "q_stage2",
+      "question": "Stage 2 brief plus 6 stills: build it?",
+      "asked_at": "2026-11-27",
+      "asked_at_note": "Date from the plan; the hour was not recorded. Plan revision 2 (11/28) says the 24 h clock runs from that plan email; read its sent time before applying the default.",
+      "recommended_default": "Build with the brief's recommended defaults",
+      "default_after_hours": 24,
+      "money_or_irreversible": false,
+      "status": "open",
+      "answer": null
+    },
+    {
+      "id": "q_courser",
+      "question": "Millrace Courser brief plus 3 stills: build it?",
+      "asked_at": "2026-11-27",
+      "asked_at_note": "As q_stage2.",
+      "recommended_default": "Build with the brief's recommended defaults",
+      "default_after_hours": 24,
+      "money_or_irreversible": false,
+      "status": "open",
+      "answer": null
+    },
+    {
+      "id": "q_director",
+      "question": "Set up the Realms Director: a Windows scheduled task every 4 hours plus a nightly scorecard?",
+      "asked_at": "2026-11-28",
+      "asked_at_note": "Plan email; hour not recorded here.",
+      "recommended_default": "Yes, set it up",
+      "default_after_hours": 24,
+      "money_or_irreversible": false,
+      "status": "open",
+      "answer": null
+    },
+    {
+      "id": "q_phase1_first",
+      "question": "Phase 1 (harden) before stage 2?",
+      "asked_at": "2026-11-28",
+      "asked_at_note": "Plan email; hour not recorded here.",
+      "recommended_default": "Yes; stage 2 brief work can start alongside",
+      "default_after_hours": 24,
+      "money_or_irreversible": false,
+      "status": "open",
+      "answer": null
+    },
+    {
+      "id": "q_playtest",
+      "question": "Two playtest nights with up to 3 friends in Phase 5?",
+      "asked_at": "2026-11-28",
+      "asked_at_note": "Plan email; hour not recorded here.",
+      "recommended_default": "Yes; Scott picks the dates in Phase 5",
+      "default_after_hours": 24,
+      "money_or_irreversible": false,
+      "status": "open",
+      "answer": null
+    },
+    {
+      "id": "q_cloudflare",
+      "question": "Create a free Cloudflare account and say when it exists",
+      "asked_at": "2026-11-28",
+      "asked_at_note": "Plan email section 8 A.",
+      "recommended_default": null,
+      "default_after_hours": null,
+      "money_or_irreversible": true,
+      "status": "open",
+      "answer": null,
+      "blocks": [
+        "phase1.backend"
+      ]
+    },
+    {
+      "id": "q_art_packs",
+      "question": "Buy the animation pack ($9.99) and the outfits pack ($20) on itch.io, drop the zips in D:\\LQOnline\\vendor_itch",
+      "asked_at": "2026-11-28",
+      "asked_at_note": "Plan email section 8 B.",
+      "recommended_default": null,
+      "default_after_hours": null,
+      "money_or_irreversible": true,
+      "status": "open",
+      "answer": null,
+      "blocks": [
+        "phase1.animations"
+      ]
+    }
+  ]
+}
