@@ -82,10 +82,10 @@ export const SS_MOBS = {
 };
 // the bosses on the Barrow Deep Halls' knobs (src/data/deep_halls.js DH_TUNE): a lone hero at level clears them
 const SS_TUNE = {
-  ss_shelver: { hpMult: 0.92, dmgMult: 0.3 },
+  ss_shelver: { hpMult: 1.0, dmgMult: 0.3 },
   ss_blotter: { hpMult: 0.82, dmgMult: 0.28 },
   ss_blotter_half: { hpMult: 0.82, dmgMult: 0.14 },   // the other half hits for half the Blotter (bf_torn on the first half the same): two halves, one Blotter's damage
-  ss_underreader: { hpMult: 0.96, dmgMult: 0.28 },
+  ss_underreader: { hpMult: 1.06, dmgMult: 0.28 },
 };
 export const SS_MOB_SPRITES = {
   ss_unread: { sprite: 'page_wraith', lq: 'page_wraith' },
