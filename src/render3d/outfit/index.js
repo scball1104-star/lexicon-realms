@@ -14,6 +14,7 @@ import { analyseBody } from './body.js';
 import { buildPiece } from './shapes.js';
 import { joinPieces } from './soup.js';
 import { outfitMaterial } from './material.js';
+import { lapRig } from './lap.js';
 
 const geoCache = new Map(), maskCache = new Map();
 const srcOf = new WeakMap();   // body mesh -> its unmasked geometry
@@ -62,6 +63,13 @@ function toBuffer(d) {
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(d.J, 4));
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(d.W, 4));
   g.setAttribute('aDye', new THREE.Float32BufferAttribute(d.D, 2));
+  if (d.Q) {   // the lap fold (lap.js): towards the left thigh, towards the right thigh, the vertex's share
+    const n = d.P.length / 3, L = new Float32Array(n * 3), R = new Float32Array(n * 3), K = new Float32Array(n);
+    for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { L[i * 3 + k] = d.Q[i * 7 + k]; R[i * 3 + k] = d.Q[i * 7 + 3 + k]; } K[i] = d.Q[i * 7 + 6]; }
+    g.setAttribute('aLapL', new THREE.Float32BufferAttribute(L, 3));
+    g.setAttribute('aLapR', new THREE.Float32BufferAttribute(R, 3));
+    g.setAttribute('aLapK', new THREE.Float32BufferAttribute(K, 1));
+  }
   g.setIndex(d.P.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(d.I, 1) : new THREE.Uint16BufferAttribute(d.I, 1));
   g.computeBoundingSphere();
   g.userData.shared = true;   // actors.js detach: cached, never disposed with one hero
@@ -133,6 +141,8 @@ export function buildOutfit(ch, outfit, body, base = 'male') {
   const meshes = [], mats = [];
   for (const [kind, geo] of G.geos) {
     const mat = outfitMaterial(kind, { dyes: outfit.dyes, metal: outfit.metal, rim: outfit.rim });
+    const rig = lapRig(A), U = mat.userData.outfit;   // the lap fold's bones and thigh axes (lap.js)
+    U.uLapB.value.set(rig.bones[0], rig.bones[1], rig.bones[2]); U.uLapUL.value.fromArray(rig.axes[0].u); U.uLapUR.value.fromArray(rig.axes[1].u);
     const m = new THREE.SkinnedMesh(geo, mat);
     m.name = 'outfit_' + kind;
     m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;

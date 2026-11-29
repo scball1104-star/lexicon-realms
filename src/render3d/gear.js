@@ -11,7 +11,7 @@ import { addCape, dyeMaterial } from './hero.js';
 import { radial, woodTex, leatherTex, woolTex, seeded } from './textures.js';
 import { LOOKS, HAIRS, HEIGHTS, DYES, appFor, lookWithApp } from '../data/appearance.js';   // wave 6: the customization kit
 import { legendsWorn, dressLegend, LEGEND_ITEMS } from './legend_kit.js';   // the five skill legendaries' looks (2026-11-27)
-import { outfitFor } from './outfit/catalog.js';   // our own garments (outfitforge, 2026-11-28): what is worn shows
+import { outfitFor, liftTo, LUM_FLOOR } from './outfit/catalog.js';   // our own garments (outfitforge, 2026-11-28): what is worn shows
 
 // ?outfit=0: today's pack outfits (Peasant / Ranger) instead of our own, for an A/B look
 export const OUTFITS_ON = !(typeof location !== 'undefined' && /[?&]outfit=0/.test(location.search || ''));
@@ -474,7 +474,11 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
   if (spec.cape) {
     const c = spec.cape;
     const gc = c.rank >= 2 ? RAR_GLOW[c.rarity] || RAR_GLOW.rare : null;
-    addCape(ch, layer, { map: woolTex(c.color, gc || '#c9a24c', c.rank >= 1 ? gc || '#c9a24c' : null), len: c.rank >= 2 ? 1.15 : 1.08, bottom: c.rank >= 2 ? 0.7 : 0.62, emissive: gc });
+    // outfit3: the look's cape colour gets the garments' brightness floor (catalog.js LUM_FLOOR, outfit2), so a near
+    // black one (the Inkblade looks' #1c1c28, a black dye) reads as dark cloth, its hue kept; a little over the floor,
+    // because the wool texture's weave, folds and hem shadow darken it by about a tenth
+    const capeCol = liftTo(c.color, LUM_FLOOR.primary / 0.9);
+    addCape(ch, layer, { map: woolTex(capeCol, gc || '#c9a24c', c.rank >= 1 ? gc || '#c9a24c' : null), len: c.rank >= 2 ? 1.15 : 1.08, bottom: c.rank >= 2 ? 0.7 : 0.62, emissive: gc });
   }
   if (spec.outfit && spec.outfit.fx && !low) {
     // a legendary armor piece: a few embers rising off the shoulders (one recipe, at most 16 points; none on Low)

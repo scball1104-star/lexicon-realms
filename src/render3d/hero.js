@@ -60,9 +60,11 @@ function rebind(piece, bones) {
 // uniforms, so (1) a re-dye of a material that already had a program kept the old colour until some later rebuild
 // (a shadow or light change) suddenly showed the new one, and (2) the branchless rgb->hsv (step/mix with a 1e-10 guard)
 // compiled to different hues in the shadows-on and shadows-off programs on the Intel GPU, so a runtime rebuild turned
-// some dyed cloth from teal to purple. Now: the hook reads the material's OWN live uniforms (mat.userData.dye) at every
-// compile, a re-dye writes into those same objects, the hsv code is the plain max/min form, and the program key is
-// a hash of the hook code (it changes when the code does, never with the dye). qa/tests/outfit_dye.test.mjs.
+// some dyed cloth from teal to purple. Now: the hook reads the material's OWN live uniforms at every compile (the
+// uniform objects its closure holds; which material owns which is kept in a WeakMap, dyeOwned below, because
+// Material.clone() copies userData as plain data; mat.userData.dye only mirrors them for readers and tests), a
+// re-dye writes into those same objects, the hsv code is the plain max/min form, and the program key is a hash of
+// the hook code (it changes when the code does, never with the dye). qa/tests/outfit_dye.test.mjs.
 export const DYE_GLSL = `
       uniform float uHue, uSat, uVal; uniform vec3 uGlow, uRim; uniform float uRimPow;
       vec3 lr_rgb2hsv(vec3 c){ float mx = max(c.r, max(c.g, c.b)); float mn = min(c.r, min(c.g, c.b)); float d = mx - mn; float h = 0.0;

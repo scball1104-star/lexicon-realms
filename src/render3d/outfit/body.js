@@ -58,15 +58,24 @@ export function analyseBody(sm, key) {
   let top = -1, minY = 9;
   for (let i = 0; i < n; i++) { top = Math.max(top, pos[i * 3 + 1]); minY = Math.min(minY, pos[i * 3 + 1]); }
   // the crotch: the highest height under the pelvis where nothing crosses the middle line
+  // (outfit3: the triangles that cross the middle line are found once, with their height span; this search used to
+  // walk every triangle at every 5 mm step, most of analyseBody's 20 to 30 ms first-build block. Same answer.)
+  const midLo = [], midHi = [];
+  {
+    const ix = g.index.array;
+    for (let t = 0; t < g.index.count; t += 3) {
+      const a = ix[t], b = ix[t + 1], c = ix[t + 2];
+      const x0 = pos[a * 3], x1 = pos[b * 3], x2 = pos[c * 3];
+      if (Math.min(x0, x1, x2) > 0 || Math.max(x0, x1, x2) < 0) continue;
+      const y0 = pos[a * 3 + 1], y1 = pos[b * 3 + 1], y2 = pos[c * 3 + 1];
+      midLo.push(Math.min(y0, y1, y2)); midHi.push(Math.max(y0, y1, y2));
+    }
+  }
   let crotch = by('pelvis') - 0.05;
   for (let y = by('pelvis'); y > by('calf_l'); y -= 0.005) {
     // does any triangle at this height cross the middle line (x = 0)?
     let mid = false;
-    for (let t = 0; t < g.index.count && !mid; t += 3) {
-      const a = g.index.array[t], b = g.index.array[t + 1], c = g.index.array[t + 2];
-      const ys = [pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1]], xs = [pos[a * 3], pos[b * 3], pos[c * 3]];
-      if (Math.min(...ys) <= y && Math.max(...ys) >= y && Math.min(...xs) <= 0 && Math.max(...xs) >= 0) mid = true;
-    }
+    for (let t = 0; t < midLo.length && !mid; t++) if (midLo[t] <= y && midHi[t] >= y) mid = true;
     if (!mid) { crotch = y + 0.005; break; }
   }
   const L = {

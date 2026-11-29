@@ -236,11 +236,13 @@ function braid(a, b, r = 0.006, turns = 12, mat) {
 /** A recurve bow strung with a braided rope that runs on past the lower limb to a small iron hook. */
 export function farTetherBow({ h = 1.32 } = {}) {
   const g = new THREE.Group(); const half = h / 2; const pts = [];
-  for (let i = 0; i <= 18; i++) { const t = i / 18 * 2 - 1; const a = Math.abs(t); pts.push(new THREE.Vector3(0, t * half, 0.17 * (1 - a * a) - (a > 0.78 ? (a - 0.78) * 0.75 : 0))); }
+  // the grip sits at the origin (the hand socket), as gear.js bow() since outfit2: the belly used to bow 17 cm forward
+  // of it, so the bow floated in front of the fist (outfit3); the limbs sweep back to the tips, the rope runs behind
+  for (let i = 0; i <= 18; i++) { const t = i / 18 * 2 - 1; const a = Math.abs(t); pts.push(new THREE.Vector3(0, t * half, 0.17 * (1 - a * a) - (a > 0.78 ? (a - 0.78) * 0.75 : 0) - 0.17)); }
   const curve = new THREE.CatmullRomCurve3(pts);
   const limb = new THREE.MeshStandardMaterial({ color: '#ffffff', map: woodTex('#4a2c18'), roughness: 0.75, emissive: new THREE.Color(LEGEND_ORANGE), emissiveIntensity: 0.45 });
   { const lm = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.019, 6), limb); lm.userData.tint = true; g.add(lm); }
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.18, 8), new THREE.MeshStandardMaterial({ color: '#ffffff', map: leatherTex('#2b1d14'), roughness: 0.85 })); grip.position.z = 0.17; g.add(grip);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.18, 8), new THREE.MeshStandardMaterial({ color: '#ffffff', map: leatherTex('#2b1d14'), roughness: 0.85 })); g.add(grip);
   const rope = std({ color: '#9a7448', roughness: 0.9 });
   const top = curve.getPointAt(1), bot = curve.getPointAt(0);
   for (const m of braid(top, bot, 0.0055, 16, rope)) g.add(m);
