@@ -9,13 +9,15 @@
 // open land: zone.kind 'field', or a zone flag `mounts: true | false`). A flight takes you off too.
 //
 // Prices and speeds are the brief's (section 3, Scott said go): the Bay Horse at level 10 for 100 gold (+60%); the Moor
-// Stag and the Grey Charger at level 20 for 1,000 gold each (+100%, the same speed: the look is the choice).
+// Stag and the Grey Charger at level 20 for 1,000 gold each (+100%, the same speed: the look is the choice); the
+// Millrace Courser at level 35 for 2,500 gold (+120%), sold by Wynn and by Dace Millward at Ferrick's Mill. Since the
+// Courser, you ride every mount you own at the pace of your fastest one (MOUNT_PACE).
 // Text is original; no em dashes.
 
 export const MOUNT_FLAG = 'mounted';          // the aura flag every mount's riding aura carries
 export const SUMMON_SECS = 1.5;
 
-/** The three mounts. `look` is what the renderers read (model, coat, blanket, trim, barding). */
+/** The four mounts. `look` is what the renderers read (model, coat, blanket, trim, barding). */
 export const MOUNTS = Object.freeze({
   bay_horse: Object.freeze({ id: 'bay_horse', name: 'Bay Horse', level: 10, price: 100, speed: 0.6, rarity: 'magic',
     item: 'mount_bay_horse', ability: 'mount_bay_horse', icon: 'mount_bay_horse',
@@ -29,8 +31,19 @@ export const MOUNTS = Object.freeze({
     item: 'mount_grey_charger', ability: 'mount_grey_charger', icon: 'mount_grey_charger',
     look: Object.freeze({ model: 'horse', coat: '#a9a7a2', blanket: '#7a1f24', trim: '#e8c860', barding: true }),
     text: 'A grey war horse in steel barding and a red blanket. Riding: 100% faster.' }),
+  // cap 35 (2026-11-29, D:/LQOnline/courser/BRIEF_millrace_courser.md, approved 11/28 with its defaults): a mouse-dun mill
+  // cob off Ferrick's race, wet to the flanks (the 3D coat is mount3d.js COURSER, one step lighter than the mock's for
+  // the phone), a long dull green blanket, grain sacks, a millstone brow charm and pale feathering
+  millrace_courser: Object.freeze({ id: 'millrace_courser', name: 'Millrace Courser', level: 35, price: 2500, speed: 1.2, rarity: 'epic',
+    item: 'mount_millrace_courser', ability: 'mount_millrace_courser', icon: 'mount_millrace_courser',
+    look: Object.freeze({ model: 'horse', coat: '#6a6252', blanket: '#4a5e40', trim: '#24180c', courser: true }),
+    text: "A mouse-dun mill cob off Ferrick's race, wet to the flanks, under a dull green blanket. Riding: 120% faster." }),
 });
-export const MOUNT_ORDER = Object.freeze(['bay_horse', 'moor_stag', 'grey_charger']);
+export const MOUNT_ORDER = Object.freeze(['bay_horse', 'moor_stag', 'grey_charger', 'millrace_courser']);
+
+/** The pace rule (brief decision 1, Scott 2026-11-28): 'best' = you ride any mount you own at the pace of the fastest
+ *  one you own (the Moor Stag keeps up once you have the Courser); 'own' = each mount at its own speed (the rule before). */
+export const MOUNT_PACE = 'best';
 
 /** The summons (the abilities.js shape). A riding aura: no end, a speed mod, flag 'mounted', broken by any damage. */
 export const MOUNT_ABILITIES = Object.freeze(Object.fromEntries(MOUNT_ORDER.map((k) => {
@@ -40,7 +53,7 @@ export const MOUNT_ABILITIES = Object.freeze(Object.fromEntries(MOUNT_ORDER.map(
     cost: null, castTime: SUMMON_SECS, cooldown: 0, gcd: true, range: null, target: 'self', threatMult: 0, toggle: true,
     requires: { outOfCombat: true, rideable: true }, mount: k,
     effects: [{ type: 'aura', to: 'self', aura: { id: m.ability, name: m.name, icon: m.icon, kind: 'buff', duration: null, flags: [MOUNT_FLAG], breakOn: ['damage'], mods: [{ stat: 'speed', add: m.speed }], mount: k } }],
-    text: `Summon your ${m.name} and ride. ${Math.round(m.speed * 100)}% faster. You get off when you attack, cast or are hit. Not in a fight, and not indoors.`,
+    text: `Summon your ${m.name} and ride. ${Math.round(m.speed * 100)}% faster, or as fast as the fastest mount you own. You get off when you attack, cast or are hit. Not in a fight, and not indoors.`,
   })];
 })));
 
@@ -59,8 +72,18 @@ export const MOUNT_NPCS = Object.freeze({
       'A horse from level 10, and the big ones once you have seen a bit more of the world. Press Z to ride, or tap the horseshoe.',
       'They will not go indoors, and nor should you on horseback. Hop off at the door.'] },
 });
-/** Where Wynn stands (world tiles): her yard on the riverside lane, north east of the square. */
-export const MOUNT_NPC_SPAWNS = Object.freeze([{ npc: 'wynn', zone: 'world', x: 182, y: 142, dir: 'left', region: 'willowmere' }]);
+/** Dace Millward, a Mill-hand at Ferrick's Mill (the Millrace), keeps the mill's horse at the hitching rail by the
+ *  Wet Wheel and sells only her (brief section 3; his one line is the brief's, a DRAFT). */
+export const MILL_NPCS = Object.freeze({
+  mr_dace: { id: 'mr_dace', name: 'Dace Millward', sprite: 'npc_brindle', title: 'Mill-hand', faction: 'friendly', roles: ['vendor'],
+    vendor: { items: [{ item: MOUNTS.millrace_courser.item }] }, trainer: null, innkeeper: false, lq: null,
+    talk: ['She pulled the sacks up from the race for six years. Ride her gently through the wet; she knows where the stones are.'] },
+});
+/** Where Wynn stands (world tiles): her yard on the riverside lane, north east of the square. Dace: beside the rail. */
+export const MOUNT_NPC_SPAWNS = Object.freeze([
+  { npc: 'wynn', zone: 'world', x: 182, y: 142, dir: 'left', region: 'willowmere' },
+  { npc: 'mr_dace', zone: 'millrace', x: 87, y: 43, dir: 'right' },
+]);
 
 /** The yard: a trough, hay and sacks (zone decor ids the renderers already draw), and her animals standing in it (the
  *  3D view stands a model at each; the 2D view draws the small mount sprite). World tiles; yaw in radians, 0 = facing +z. */
@@ -74,9 +97,21 @@ export const STABLE = Object.freeze({
   ]),
 });
 
+/** The hitching rail at Ferrick's Mill (millrace tiles): on the plaza's north side in front of the Wet Wheel, west of
+ *  its door (92, 39), a trough at its west end. One Courser stands tied there, head to the rail (the 3D view builds the
+ *  rail and stands her; the 2D view draws the trough only). yaw PI = facing north, to the rail. */
+export const MILL_HOOK = Object.freeze({
+  zone: 'millrace',
+  decor: Object.freeze([['x1_trough', 87, 41]]),
+  rail: Object.freeze({ x0: 89.2, x1: 91.4, y: 41.75 }),
+  animals: Object.freeze([
+    Object.freeze({ kind: 'millrace_courser', x: 90.3, y: 43.5, yaw: Math.PI, anim: 'Idle' }),
+  ]),
+});
+
 /** content.mounts (src/data/maps/index.js buildContent; src/sim/mounts.js reads it). */
 export function mountsContent() {
   const byItem = {}, byAbility = {};
   for (const k of MOUNT_ORDER) { byItem[MOUNTS[k].item] = k; byAbility[MOUNTS[k].ability] = k; }
-  return { kinds: MOUNTS, order: MOUNT_ORDER, byItem, byAbility, flag: MOUNT_FLAG, stable: STABLE };
+  return { kinds: MOUNTS, order: MOUNT_ORDER, byItem, byAbility, flag: MOUNT_FLAG, pace: MOUNT_PACE, stable: STABLE, millHook: MILL_HOOK };
 }

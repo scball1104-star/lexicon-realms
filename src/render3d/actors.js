@@ -174,7 +174,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
   const actors = new Map();
   const corpses = new Map();   // mob id -> death time (fx clock)
   const tmp = new THREE.Vector3();
-  const rider = createRider(L), yard = createYard(L, layer);   // mounts (mount3d.js): the animal under a hero, Wynn's yard
+  const rider = createRider(L, quality), yard = createYard(L, layer);   // mounts (mount3d.js): the animal under a hero, Wynn's yard
   const emotes = createEmoteKit(THREE, L, quality, { off: typeof location !== 'undefined' && new URLSearchParams(location.search).get('anim') === '0' });   // ?anim=0: today's look
 
   async function buildBody(a, e) {

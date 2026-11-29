@@ -50,15 +50,15 @@ const nearestFoe = (w, e) => w.state.ents.filter((m) => m.kind === 'mob' && !m.d
   .sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))[0];
 
 export const tests = [
-  { name: 'mounts data: the three the brief names, at its prices, levels and speeds; Wynn sells them on the riverside lane', fn() {
-    eq(MOUNT_ORDER.join(','), 'bay_horse,moor_stag,grey_charger', 'three mounts');
+  { name: 'mounts data: the three the brief names (and the cap 35 Courser), at their prices, levels and speeds; Wynn sells them on the riverside lane', fn() {
+    eq(MOUNT_ORDER.join(','), 'bay_horse,moor_stag,grey_charger,millrace_courser', 'four mounts (the Courser: qa/tests/courser.test.mjs)');
     eq(`${MOUNTS.bay_horse.level}/${MOUNTS.bay_horse.price}/${MOUNTS.bay_horse.speed}`, '10/100/0.6', 'Bay Horse: level 10, 100 gold, +60%');
     for (const k of ['moor_stag', 'grey_charger']) eq(`${MOUNTS[k].level}/${MOUNTS[k].price}/${MOUNTS[k].speed}`, '20/1000/1', `${k}: level 20, 1,000 gold, +100%`);
     for (const k of MOUNT_ORDER) {
       eq(C.items[MOUNTS[k].item].price, MOUNTS[k].price, `${k} price in content`);
       eq(C.abilities[MOUNTS[k].ability].castTime, 1.5, `${k} summon is 1.5 s`);
     }
-    eq(JSON.stringify(C.npcs.wynn.vendor.items.map((s) => s.item)), JSON.stringify(MOUNT_ORDER.map((k) => MOUNTS[k].item)), 'Wynn sells the three');
+    eq(JSON.stringify(C.npcs.wynn.vendor.items.map((s) => s.item)), JSON.stringify(MOUNT_ORDER.map((k) => MOUNTS[k].item)), 'Wynn sells all four');
     const sp = C.spawns.find((s) => s.npc === 'wynn');
     assert(sp && sp.zone === 'world', 'Wynn spawns in the world');
     assert(spotFree(C.zones.world, sp.x, sp.y), 'her tile is walkable');
@@ -76,7 +76,7 @@ export const tests = [
     besideNpc(w, id, wy);
     w.enqueue(id, { t: 'interact', id: wy.id });
     const shop = run(w, 2).find((x) => x.type === 'interact' && x.src === id);
-    eq(JSON.stringify(shop.vendor.items.map((x) => x.reqLevel)), '[10,20,20]', 'the shop window shows the real levels');
+    eq(JSON.stringify(shop.vendor.items.map((x) => x.reqLevel)), '[10,20,20,35]', 'the shop window shows the real levels');
     const buy = (index) => { w.enqueue(id, { t: 'buy', npc: wy.id, index }); return run(w, 1); };
     let ev = buy(0);
     assert(ev.some((x) => x.type === 'inventory_fail' && x.reason === 'level'), 'level 9 cannot buy the Bay Horse');
@@ -106,7 +106,9 @@ export const tests = [
   } },
 
   { name: 'summon: a 1.5 s cast, then +60% (Bay Horse) or +100% (level 20); Z again gets you off', fn() {
-    const { w, id, e } = rider(['bay_horse', 'moor_stag']);
+    // the Bay Horse owned alone (since the Courser brief, every mount you own rides at your fastest one's pace: below,
+    // and qa/tests/courser.test.mjs); the stag is bought after the Bay Horse's pace is measured
+    const { w, id, e } = rider(['bay_horse']);
     const walk = pace(w, id);
     w.enqueue(id, { t: 'mount', kind: 'bay_horse' });
     const ev = run(w, 40, (x) => x.type === 'aura_add' && x.dst === id);
@@ -119,11 +121,16 @@ export const tests = [
     assert(Math.abs(horse / walk - 1.6) < 0.06, `Bay Horse pace ${horse} vs walk ${walk}`);
     w.enqueue(id, { t: 'mount' }); w.step();
     eq(w.internals.mounts.mountOf(e), null, 'Z again: off');
+    e.known.push('mount_moor_stag');
     summon(w, id, 'moor_stag');
     eq(w.internals.mounts.mountOf(e), 'moor_stag', 'on the stag');
     const stag = pace(w, id);
     assert(Math.abs(stag / walk - 2) < 0.08, `Moor Stag pace ${stag} vs walk ${walk}`);
     eq(e.mountPick, 'moor_stag', 'Z remembers the last one ridden');
+    w.enqueue(id, { t: 'mount' }); w.step();
+    summon(w, id, 'bay_horse');
+    const bay2 = pace(w, id);
+    assert(Math.abs(bay2 / walk - 2) < 0.08, `owning the stag, the Bay Horse keeps its pace: ${bay2} vs walk ${walk}`);
   } },
 
   { name: 'no summon in combat, and none without a mount', fn() {

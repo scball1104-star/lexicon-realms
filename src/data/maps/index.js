@@ -60,7 +60,7 @@ import { GLYPHS } from '../glyphs.js';
 import { WORD_DOORS, WORD_DOOR_RULES } from '../word_doors.js';   // word doors (wave 8 glyphdoor)
 import { RIDDLE_RULES, BLOCKED as RIDDLE_BLOCKED } from '../riddle_words.js';   // wave 9 riddles
 import { TRAVEL_ITEMS, TRAVEL_NPCS, TRAVEL_NPC_SPAWNS, travelContent } from '../travel.js';
-import { MOUNT_ABILITIES, MOUNT_ITEMS, MOUNT_NPCS, MOUNT_NPC_SPAWNS, STABLE, mountsContent } from '../mounts.js';
+import { MOUNT_ABILITIES, MOUNT_ITEMS, MOUNT_NPCS, MOUNT_NPC_SPAWNS, STABLE, MILL_NPCS, MILL_HOOK, mountsContent } from '../mounts.js';
 import { applyBand } from '../band_content.js';
 import { applyBossFights } from '../boss_fights.js';   // wave 10 dbosses
 import { applyDepths } from '../depths.js';   // wave 10 dtiers: Depths
@@ -100,6 +100,8 @@ OUTDOOR.emberpeak = { ...emberpeak, flavour: 'A forge town under a black mountai
 OUTDOOR.valewyn = { ...valewyn, flavour: 'A lake town half under water. The tide is coming in.' };
 // cap 35 stage 1: the Millrace, past Ferrick's chain on the Downs road (a level 30 gate); the Weir Works' door in its mill
 OUTDOOR.millrace = { ...withDoors(millrace, DUNGEONS, PLACES), flavour: 'A mill hamlet in flood, and a wheel that is still counting.' };
+// the Millrace Courser (src/data/mounts.js MILL_HOOK): the trough at the hitching rail by the Wet Wheel
+OUTDOOR.millrace.decor = [...OUTDOOR.millrace.decor, ...MILL_HOOK.decor.map(([t, x, y]) => ({ t, x, y }))];
 // cap 40 stage 2: Keepers' Terrace, past the Keepers' Stile on the moor and the Millrace Stile (level 35); the Stacks' door in its wall
 OUTDOOR.keepers_terrace = { ...withDoors(keepersTerrace, DUNGEONS, PLACES), flavour: 'The Keepers kept a garden. The roots kept the list.' };
 Object.assign(OUTDOOR, R2_OUTDOOR);                   // wave 3 realms2: Saffron Haven, the Nameless Hollow
@@ -178,7 +180,7 @@ export function buildContent() {
     // Builds 2 data (off for players: progression.builds2.enabled is false)
     builds2: { rules: BUILDS2_RULES, classes: BUILDS2, skillPicks: SKILL_PICKS, abilities: B2_ABILITIES },
     mobAbilities: { ...MOB_ABILITIES, ...WORLD_MOB_ABILITIES, ...R2.mobAbilities, ...DH_MOB_ABILITIES },
-    mobs, mobSprites: MOB_SPRITES, npcs: { ...NPCS, ...TRAVEL_NPCS, ...RB_NPCS, ...MOUNT_NPCS, ...R2.npcs, ...MR_NPCS, ...KT_NPCS },
+    mobs, mobSprites: MOB_SPRITES, npcs: { ...NPCS, ...TRAVEL_NPCS, ...RB_NPCS, ...MOUNT_NPCS, ...R2.npcs, ...MR_NPCS, ...MILL_NPCS, ...KT_NPCS },
     items: { ...ITEMS, ...TRAVEL_ITEMS, ...RB_ITEMS, ...MOUNT_ITEMS, ...R2.items }, rarity: RARITY, affixes: AFFIXES, dropRules: DROP_RULES, weaponTypes: WEAPON_TYPES, armorTypes: ARMOR_TYPES, classGear: CLASS_GEAR,
     hitTable: HIT_CONTENT, resist: RESIST_CONTENT,        // the hit table and resistances (src/data/hittable.js, resist.js)
     // the chain (questOrder) plus the bounty boards' quests (BUILDS_2 5.6); boards: which npc posts which pools
