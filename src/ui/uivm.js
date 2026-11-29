@@ -7,6 +7,10 @@
 // code into buildViewModel later changes no HUD code. See the report for the sim fields still needed.
 import { classInfo, abilityInfo, abilityCost, seconds, rangePx, xpToNext, talentPointsAt, resourceWord, resourceLabel, resourceGauge, questInfo, npcInfo } from './gamedata.js';
 import { selectedQuest, questNav } from './questnav.js';
+import { wordDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door on the maps
+
+/** A zone by id; a dungeon copy ('barrow#3') reads its place's zone. */
+const zoneFor = (zones, id) => { if (!zones || id == null) return null; const s = String(id); const i = s.indexOf('#'); return zones[s] || (i < 0 ? null : zones[s.slice(0, i)]) || null; };
 
 export const SLOT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8'];   // 8 bar slots (src/ui/layout.js BAR.n)
 
@@ -251,7 +255,8 @@ function fromSimHud(vm, snap, ctx) {
       mount: (meE && meE.mount) || null, mounts: (meE && meE.mounts) || [] },   // mounts (src/sim/mounts.js): riding, owned
     target, party: partyRows(vm.party), zone: vm.zone, log: vm.log || [],
     bar, castBar, quests, tracked, selectedQuest: places.selected, nav: places.nav,
-    minimap: meE ? { zone: meE.zone, x: meE.x, y: meE.y, markers, areas: places.areas, goal: places.goal } : null,
+    minimap: meE ? { zone: meE.zone, x: meE.x, y: meE.y, markers, areas: places.areas, goal: places.goal,
+      wdoors: wordDoorMarks(snap.entities, meE.zone, zoneFor(ctx.zones, meE.zone)) } : null,   // wdoorux: shut word doors
     talents: (meE && meE.talents) || {}, talentPoints: { total: h.talents.total, spent: h.talents.spent, free: h.talents.free },
     bag: h.bag || { size: 12, items: [] }, equip: h.equip || {}, gold: h.gold || 0,
     // skills the hero knows that are not on the bar (CONTRACTS "Moving skills on the bar"): name and icon for the window

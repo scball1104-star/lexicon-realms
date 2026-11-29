@@ -22,6 +22,9 @@ export const INTERACT_REACH_PX = 48;   // HUD AGENT EDIT: nearest-NPC search for
 export const GCD_QUEUE_S = 0.4;        // a press in the last 0.4 s of the global cooldown waits for it (CRITIQUE_1 item 19)
 export const TALK_REACH_PX = 34;       // walking to an npc to talk stops this close (the sim's reach is 40)
 const DIR8 = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
+/** An object a tap, a right-click, the Interact key or Talk uses: a node or chest, the mirror, and (wdoorux, Scott
+ *  2026-11-29) a word door's slab, a found letter and a riddle stone, which the sim always took but no input sent. */
+export const usable = (o) => !!(o && o.kind === 'object' && (o.node || o.chest || o.mirror || o.wdoor || o.wstone || o.rstone));
 
 export function createInput(keyTarget, canvas, { abilities = {}, classes = {} } = {}) {
   const held = new Set();
@@ -185,9 +188,9 @@ export function createInput(keyTarget, canvas, { abilities = {}, classes = {} } 
           if (id === me.id) continue;
           const e = snap.entities.find((o) => o.id === id);
           if (it.k === 'rclick' && e && e.kind === 'mob' && e.faction === 'hostile' && !e.dead) { target = id; out.push({ t: 'attack', id }); continue; }
-          if (id !== target && !(e && e.kind === 'object' && (e.node || e.chest || e.mirror))) { target = id; out.push({ t: 'target', id }); }
+          if (id !== target && !usable(e)) { target = id; out.push({ t: 'target', id }); }
           // professions: a dead beast that can be skinned (snapshot `skin`) is used like a node
-          if ((it.k === 'rclick' || it.k === 'tap') && e && (e.kind === 'npc' || (e.kind === 'object' && (e.node || e.chest || e.mirror)) || (e.kind === 'mob' && e.dead && e.skin))) {
+          if ((it.k === 'rclick' || it.k === 'tap') && e && (e.kind === 'npc' || usable(e) || (e.kind === 'mob' && e.dead && e.skin))) {
             const d = Math.hypot(e.x - me.x, e.y - me.y);
             if (it.k === 'tap' && d > INTERACT_REACH_PX - 8) walkTo(e.x, e.y, TALK_REACH_PX, { t: 'interact', id });
             else out.push({ t: 'interact', id });
@@ -244,7 +247,7 @@ export function createInput(keyTarget, canvas, { abilities = {}, classes = {} } 
             let best = INTERACT_REACH_PX + 1;
             for (const o of snap.entities) {
               const skinMe = o.kind === 'mob' && o.dead && o.skin;     // professions: a corpse to skin
-              if (!(o.kind === 'npc' || (o.kind === 'object' && (o.node || o.chest || o.mirror)) || skinMe) || o.zone !== me.zone || (o.dead && !skinMe)) continue;
+              if (!(o.kind === 'npc' || usable(o) || skinMe) || o.zone !== me.zone || (o.dead && !skinMe)) continue;
               const d = Math.hypot(o.x - me.x, o.y - me.y);
               if (d < best || (d === best && npcId != null && o.id < npcId)) { best = d; npcId = o.id; }
             }

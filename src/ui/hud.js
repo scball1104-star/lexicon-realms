@@ -4,6 +4,7 @@
 // Reads only the HUD model (uivm.js). Returns hit regions so ui.js can do hover tooltips and clicks.
 import { W, H, trackerRows, inRect } from './layout.js';
 import { drawMarkers } from './minimap.js';
+import { drawDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door on the minimap
 import { abilityInfo, abilityTooltip, autoTooltip, classInfo, resourceWord, liveStats } from './gamedata.js';
 import { targetCast, threatTag, buffRow, partyExtras } from './group_ui.js';
 import { bossFrameRect, drawBossFrame } from './boss_hud.js';   // wave 10 dbosses: the boss frame
@@ -254,6 +255,7 @@ export function createHud(env) {
       ctx.fillStyle = '#14101e'; ctx.fillRect(inner.x, inner.y, inner.w, inner.h);
       ctx.drawImage(img, sx, sy, cw, chh, inner.x, inner.y, cw, chh);
       drawAreas(ctx, m.areas, inner, ppt, sx, sy, m.zone, 1);
+      if (m.wdoors && m.wdoors.length) { ctx.save(); ctx.beginPath(); ctx.rect(inner.x, inner.y, inner.w, inner.h); ctx.clip(); drawDoorMarks(ctx, m.wdoors, inner.x - sx, inner.y - sy, ppt, 1, 'flat'); ctx.restore(); }
       drawMarkers(g, ctx, m.markers, inner, ppt, sx, sy);
       edgeArrow(ctx, m, inner, ppt, sx, sy);
     }
