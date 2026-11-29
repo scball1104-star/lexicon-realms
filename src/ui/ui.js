@@ -21,7 +21,7 @@ import { buildHudModel } from './uivm.js';
 import { drawCharacter, drawBags, drawQuestLog, drawMap, drawOptions, itemCard, itemTooltip } from './menus.js';
 import { drawHelp } from './help.js';
 import { drawTalents } from './talents.js';
-import { drawTalents2, isBuilds2, b2Class, b2FailText, keystoneSlots } from './talents2.js';
+import { drawTalents2, isBuilds2, b2Class, b2FailText, keystoneSlots, talentsBadge } from './talents2.js';
 import { drawTitle, drawSelect } from './title.js';
 import { createLookUI } from './create_screen.js';   // wave 6: the new creation screen and the mirror (customization kit)
 import { createCharStore, loadOptions, saveOptions, validateName, snapDaily } from './save.js';
@@ -706,15 +706,15 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
    *  the free-respec line for a hero whose old talents were retired. */
   function builds2Prompts(ctx, L, m) {
     const B = m.builds2;
-    const free = (B.points && B.points.free) || 0, picks = (B.picks || []).length;
     if (st.b2Told !== st.charId && B.freeRespec && B.freeRespecWhy === 'builds2') {
       st.b2Told = st.charId;
       say('system', `New talents: your points came back and one respec is free. Open Talents (${L.touch ? 'star button' : 'N'}).`);
     }
     if (!L.touch || !L.menuBar || st.open.has('talents')) return;
     const b = L.menuBar.find((x) => x.id === 'talents');
-    if (!b || !(free > 0 || picks > 0)) return;
-    const label = free > 0 ? String(free) : '!';
+    // talentsfit (Scott 2026-11-29): only while there is something to do in the window now (talents2.js talentsBadge)
+    const label = b ? talentsBadge(m) : null;
+    if (!label) return;
     const w = Math.max(11, g.textW(label) + 6), x = b.x + b.w - w - 1, y = b.y + 1;
     g.rect(ctx, x, y, w, 11, '#14101e');
     g.rect(ctx, x + 1, y + 1, w - 2, 9, '#b8862b');
