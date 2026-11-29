@@ -11,6 +11,7 @@ const S = 2;                                    // the art below is drawn at 2 s
 export const LOOK2D = {
   bay_horse: { coat: '#8a5530', dark: '#5e3820', mane: '#2a1a10', blanket: '#2f5a8a', trim: '#e0c060' },
   grey_charger: { coat: '#b2b0aa', dark: '#7a7872', mane: '#eceae4', blanket: '#7a1f24', trim: '#e8c860', steel: '#c8ccd4' },
+  millrace_courser: { coat: '#6a6252', dark: '#3a352d', mane: '#1e1a16', blanket: '#4d5e45', trim: '#3a2c1c' },   // colours only (2D is frozen)
   moor_stag: { coat: '#8a6a48', dark: '#5e4630', mane: '#c8b090', blanket: '#4a3a6a', trim: '#c8b070', antlers: '#efe6cc' },
 };
 export function mountLift(e) { return e && e.mount && !e.flight ? MOUNT_LIFT_PX : 0; }

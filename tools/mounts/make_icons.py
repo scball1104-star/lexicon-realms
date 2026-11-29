@@ -17,12 +17,18 @@ HORSE = [
 CHARGER = [
     '............', '.......kk...', '......kmmk..', '....kssammk.', '...kssaammk.', '..kaasaaamk.',
     '.kbaakaaamk.', 'kbaaatttaak.', 'kdaakkaaaak.', '.kkk.kssssk.', '.....kssssk.', '.....kkkkk..']
+# the Millrace Courser: a dark mouse-dun head, a near black mane, a pale mealy muzzle (b), the brass-eyed millstone on
+# the brow (s), and the dull green blanket's corner (t) at the neck
+COURSER = [
+    '............', '.......kk...', '......kmmk..', '....kkammmk.', '...kasaammk.', '..kaaaaaamk.',
+    '.kbaakaaamk.', 'kbbaaaaatttk', 'kdbakkattttk', '.kkk.kattttk', '.....kdtttk.', '.....kkkkk..']
 STAG = [
     '.k.k...k.k..', '.kwk...kwk..', '..kwk.kwk...', '...kwkwk....', '....kaak....', '...kaaaak...',
     '..kbaakaak..', '.kbaaaaaak..', '.kdaatttak..', '..kkkaaaak..', '.....kaadk..', '.....kkkk...']
 ICONS = {
     'mount_bay_horse': (HORSE, '#8a5530', '#c08858', '#2a1a10', '#2f5a8a'),
     'mount_grey_charger': (CHARGER, '#a9a7a2', '#e0ded8', '#e8e6e0', '#7a1f24'),
+    'mount_millrace_courser': (COURSER, '#6a6252', '#c4b89a', '#1e1a16', '#4d5e45'),
     'mount_moor_stag': (STAG, '#8a6a48', '#c0a078', '#4a3a2a', '#4a3a6a'),
 }
 OUTLINE = (0x14, 0x10, 0x1e, 255)

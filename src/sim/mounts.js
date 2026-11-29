@@ -14,7 +14,9 @@
 //   M.command(e, cmd)                       'mount' { kind? }: on your mount, get off; else summon `kind` (or your pick)
 //   M.mountOf(e)                            the kind ridden, or null
 //   M.dismount(e, reason)                   get off now (emits aura_remove and `dismount { id, kind, reason }`)
-//   M.tickPlayer(e)                         the door, flight, stone, work, sit and death rules
+//   M.tickPlayer(e)                         the door, flight, stone, work, sit and death rules; the pace rule
+//   M.bestSpeed(e)                          the fastest owned mount's speed add (content.mounts.pace 'best': every
+//                                           mount you own rides at it; 'own': each at its own, the rule before 11/29)
 //   M.restore(e, spec) / M.saveOf(e)        save fields: mounts (owned kinds), mountPick; missing = none
 //   M.publicOf(e)                           snapshot fields: mount (kind | null), mounts (owned)
 //
@@ -38,6 +40,23 @@ export function createMounts(C) {
   const FLAG = (MT && MT.flag) || MOUNT_FLAG;
   const mountAura = (e) => (e.auras || []).find((a) => a.def && a.def.flags && a.def.flags.includes(FLAG)) || null;
   const owned = (e) => (MT ? MT.order.filter((k) => (e.known || []).includes(kinds[k].ability)) : []);
+  // the pace rule (content.mounts.pace 'best', the Courser brief's decision 1): you ride at the speed of the fastest
+  // mount you own. The riding aura's def is swapped for a copy with that speed (one per summon and speed, cached).
+  const BEST = !!(MT && MT.pace === 'best');
+  const paced = new Map();
+  const speedOfDef = (def) => { const m = (def.mods || []).find((x) => x.stat === 'speed'); return m ? m.add || 0 : 0; };
+  function bestSpeed(e) { let s = 0; for (const k of owned(e)) s = Math.max(s, kinds[k].speed || 0); return s; }
+  function pace(e, a) {
+    const want = bestSpeed(e);
+    if (!(want > speedOfDef(a.def))) return;
+    const key = `${a.id}@${want}`;
+    let def = paced.get(key);
+    if (!def) {
+      def = Object.freeze({ ...a.def, mods: Object.freeze((a.def.mods || []).map((m) => (m.stat === 'speed' ? Object.freeze({ ...m, add: want }) : m))), paced: want });
+      paced.set(key, def);
+    }
+    a.def = def;
+  }
 
   function isMountItem(id) { return !!(MT && MT.byItem[id]); }
   function mountOf(e) { const a = mountAura(e); return a ? (a.def.mount || (MT && MT.byAbility[a.id]) || null) : null; }
@@ -96,6 +115,7 @@ export function createMounts(C) {
     const k = mountOf(e);
     if (!k) return;
     if (e.mountPick !== k) e.mountPick = k;
+    if (BEST) pace(e, mountAura(e));                                        // before this tick's move reads the speed
     if (e.dead) return void dismount(e, 'dead');
     if (!rideable(C.zoneOf(e))) return void dismount(e, 'indoors');         // through a door: off at the step
     if (e.flight) return void dismount(e, 'flight');
@@ -118,5 +138,5 @@ export function createMounts(C) {
     return { mount: mountOf(e), ...(list.length ? { mounts: list } : {}) };
   }
 
-  return { isMountItem, mountOf, buy, command, dismount, tickPlayer, restore, saveOf, publicOf, owned, rideable };
+  return { isMountItem, mountOf, buy, command, dismount, tickPlayer, restore, saveOf, publicOf, owned, rideable, bestSpeed };
 }

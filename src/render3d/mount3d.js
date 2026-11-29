@@ -2,20 +2,33 @@
 // animal under the hero, the summon's fade-in beside them, the rider's pose, and Wynn's yard animals.
 // The Horse and Stag are the Quaternius Animated Animal Pack models (poly.pizza, CC0 1.0; assets3d/LICENSES.md), the
 // same pack as the Wolf and Deer. The saddle, blanket, stirrups, reins and the Grey Charger's barding are code-built.
+// The Millrace Courser (cap 35, 2026-11-29, D:/LQOnline/courser/BRIEF_millrace_courser.md): the same horse retinted a
+// mouse-dun with a wet clearcoat sheen, a cob build, a long green blanket with a brass millwheel, grain sacks, a millstone
+// brow charm and pale feathering, all code-built; she stands tied at the rail by the Wet Wheel (MILL_HOOK). Any mount
+// throws a splash at each hoof strike in the Millrace shallows (half on Low quality).
 //
 //   const m = await createMount(L, 'bay_horse')   m.o (feet at 0, facing +z)  m.seatY  m.update(dt, moving, speed)  m.setOpacity(k)
-//   const R = createRider(L)                       per hero actor (actors.js):
+//   const R = createRider(L, quality)              per hero actor (actors.js; quality.low halves the wade splash):
 //     R.step(a, e, tick, now, dt, moving)          the mount under (riding) or beside (summoning) the hero; null = none
 //     R.riding(a)                                  true while the hero sits on it (actors.js plays the sit clip)
 //     R.pose(a, now)                               after the mixer: legs round the barrel, hands on the reins, the bounce
-//   const Y = createYard(L, layer)                 Y.sync(zoneId, focus, dt)  Wynn's animals stand in her yard
+//   const Y = createYard(L, layer)                 Y.sync(zoneId, focus, dt)  Wynn's animals stand in her yard, the
+//                                                  Courser at the mill's hitching rail
+//   mountFx                                        counters (wade splash bursts) the QA checks read
 import * as THREE from '../vendor/three/three.module.min.js';
 import * as SkeletonUtils from '../vendor/three/addons/utils/SkeletonUtils.js';
 import { radial } from './textures.js';
-import { MOUNTS, STABLE } from '../data/mounts.js';
+import { MOUNTS, STABLE, MILL_HOOK } from '../data/mounts.js';
+import { groundY } from './ground_plan.js';
 
 const MODEL = { horse: { url: 'animals/Horse.glb', h: 2.05 }, stag: { url: 'animals/Stag.glb', h: 2.25 } };
-const HEIGHT = { grey_charger: 2.2 };
+const HEIGHT = { grey_charger: 2.2, millrace_courser: 2.1 };
+// The Courser's coat: a mouse-dun body, darker points, a near black mane, a mealy pale muzzle (brief decision 3: one
+// step lighter than the mock's, for contrast on the mill's dark planks; the wet sheen kept)
+const COURSER = { Main: '#544838', Main_Dark: '#2a241c', Main_Light: '#857660', Hair: '#1c1814', Muzzle: '#bcb092', Hooves: '#1c1a16' };
+const HOOF = /LowerLeg\.?[LR]_end$/;     // the hoof tips (leaf bones; GLTFLoader drops the dot)
+/** QA counters: wade splash bursts thrown, and how many drops the last one threw (Low quality throws half). */
+export const mountFx = { bursts: 0, lastDrops: 0 };
 /** The kind ridden: the sim's `mount` field (snapshot), else a mount aura (an older snapshot shape). */
 export function mountKindOf(e) {
   if (!e) return null;
@@ -24,6 +37,7 @@ export function mountKindOf(e) {
   return null;
 }
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
+const wsOf = (b) => b.getWorldScale(new THREE.Vector3()).x;
 
 export async function createMount(L, kind = 'bay_horse') {
   const def = MOUNTS[kind] || MOUNTS.bay_horse;
@@ -39,6 +53,13 @@ export async function createMount(L, kind = 'bay_horse') {
     m.material = m.material.clone(); mats.push(m.material);
     if (recolour && /^Main/.test(m.material.name)) m.material.color.set(/Dark/.test(m.material.name) ? '#6f6d69' : /Light/.test(m.material.name) ? '#e8e6e0' : look.coat);
     if (recolour && /Hair/.test(m.material.name)) m.material.color.set('#f2f0ea');
+    if (look.courser && COURSER[m.material.name]) {
+      // wet to the flanks: a clearcoat sheen over the coat (the race water); hair and hooves stay nearly matte
+      const wet = /^Main/.test(m.material.name);
+      const pm = new THREE.MeshPhysicalMaterial({ color: COURSER[m.material.name], roughness: wet ? 0.42 : 0.7, metalness: 0.04,
+        clearcoat: wet ? 0.4 : 0.1, clearcoatRoughness: 0.38 });
+      pm.name = m.material.name; m.material.dispose(); m.material = pm; mats[mats.length - 1] = pm;
+    }
   });
   inner.updateMatrixWorld(true);
   const box = new THREE.Box3(), bp = new THREE.Vector3();
@@ -46,6 +67,7 @@ export async function createMount(L, kind = 'bay_horse') {
   const s = H / Math.max(0.01, box.max.y - box.min.y);
   inner.scale.setScalar(s);
   inner.position.y = -box.min.y * s;
+  if (look.courser) { inner.scale.x = s * 1.12; inner.scale.z = s * 0.97; }   // a mill cob: a wider barrel, a touch shorter
   const o = new THREE.Group(); o.add(inner);
   inner.updateMatrixWorld(true);
   let torso = null, head = null;
@@ -65,12 +87,15 @@ export async function createMount(L, kind = 'bay_horse') {
     const cloth = std(look.blanket, { roughness: 0.95 }), trim = std(look.trim, { metalness: 0.4, roughness: 0.5 });
     const leather = std('#5a3820', { roughness: 0.6 }), dark = std('#4a2c18', { roughness: 0.6 }), iron = std('#6a6058', { metalness: 0.7, roughness: 0.4 });
     const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); tack.add(m); return m; };
-    add(new THREE.BoxGeometry(0.62 * k, 0.05, 0.7 * k), cloth, 0, 0.235 * k, 0.02);
+    const cob = !!look.courser, cw = cob ? 1.12 : 1;     // the cob's wider barrel
+    add(new THREE.BoxGeometry(0.62 * k * cw, 0.05, (cob ? 0.86 : 0.7) * k), cloth, 0, 0.235 * k, 0.02);
+    if (cob) courserTack(add, k, cloth, trim);
     for (const sx of [-1, 1]) {
-      add(new THREE.BoxGeometry(0.04, 0.34 * k, 0.66 * k), cloth, sx * 0.31 * k, 0.08 * k, 0.02);
-      add(new THREE.BoxGeometry(0.045, 0.04, 0.67 * k), trim, sx * 0.315 * k, -0.08 * k, 0.02);
-      add(new THREE.BoxGeometry(0.012, 0.3 * k, 0.02), leather, sx * 0.34 * k, -0.06 * k, 0.05);           // stirrup leather
-      add(new THREE.TorusGeometry(0.05, 0.012, 6, 12), iron, sx * 0.36 * k, -0.22 * k, 0.05);
+      if (!cob) add(new THREE.BoxGeometry(0.04, 0.34 * k, 0.66 * k), cloth, sx * 0.31 * k, 0.08 * k, 0.02);
+      if (!cob) add(new THREE.BoxGeometry(0.045, 0.04, 0.67 * k), trim, sx * 0.315 * k, -0.08 * k, 0.02);
+      const so = cob ? 0.04 * k : 0;                     // the stirrups hang clear of the deeper blanket
+      add(new THREE.BoxGeometry(0.012, 0.3 * k, 0.02), leather, sx * (0.34 * k + so), -0.06 * k, 0.05);           // stirrup leather
+      add(new THREE.TorusGeometry(0.05, 0.012, 6, 12), iron, sx * (0.36 * k + so), -0.22 * k, 0.05);
     }
     add(new THREE.BoxGeometry(0.4 * k, 0.09, 0.46 * k), leather, 0, 0.29 * k, 0);                           // the seat
     add(new THREE.BoxGeometry(0.3 * k, 0.12, 0.08), dark, 0, 0.34 * k, 0.24 * k);                          // pommel
@@ -86,6 +111,9 @@ export async function createMount(L, kind = 'bay_horse') {
     }
     tack.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; mats.push(m.material); } });
   }
+  if (look.courser) courserExtras(inner, head, k, mats);
+  const hooves = [];
+  inner.traverse((b) => { if (HOOF.test(b.name)) hooves.push(b); });
   // the reins: a thin strap from the bit (the head) back to the rider's hands, re-laid every frame (world space child)
   const reinMat = std('#3a2414', { roughness: 0.7 });
   const reins = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 5), reinMat);
@@ -99,7 +127,7 @@ export async function createMount(L, kind = 'bay_horse') {
   go('Idle');
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _m = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
   return {
-    o, mats, seatY, kind, head,
+    o, mats, seatY, kind, head, hooves,
     play: go,
     get gait() { return curName; },
     /** 0..1 through the current gallop or walk cycle (the rider's bounce follows it). */
@@ -127,6 +155,108 @@ export async function createMount(L, kind = 'bay_horse') {
   };
 }
 
+/** The Courser's blanket and load (on the saddle's tack group, metres): the long dull green drop with a dark leather edge,
+ *  a frayed fringe and a millwheel stitched in brass each side; a tied grain sack each side behind the cantle, roped over
+ *  the croup. */
+function courserTack(add, k, cloth, trim) {
+  const fr = std('#3c4a36', { roughness: 1 }), brass = std('#9a8656', { metalness: 0.45, roughness: 0.55 });
+  const burlap = std('#8a7652', { roughness: 1 }), rope = std('#6e5a3c', { roughness: 0.9 });
+  for (const sx of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.04, 0.5 * k, 0.84 * k), cloth, sx * 0.345 * k, 0.0, 0.02);
+    add(new THREE.BoxGeometry(0.05, 0.035, 0.85 * k), trim, sx * 0.35 * k, -0.245 * k, 0.02);
+    for (let i = 0; i < 11; i++) add(new THREE.BoxGeometry(0.03, (0.07 + (i % 3) * 0.025) * k, 0.035), fr, sx * 0.348 * k, -0.3 * k - (i % 3) * 0.01, -0.38 * k + i * 0.08 * k);
+    // the millwheel: a rim, a hub, six spokes, eight paddles
+    const wg = add(new THREE.TorusGeometry(0.11 * k, 0.012, 6, 20), brass, sx * 0.37 * k, 0.02 * k, -0.12 * k);
+    wg.rotation.y = Math.PI / 2;
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.025 * k, 0.025 * k, 0.012, 10), brass); hub.rotation.x = Math.PI / 2; wg.add(hub);
+    for (let i = 0; i < 6; i++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.2 * k, 0.008), brass); sp.rotation.z = i * Math.PI / 6; wg.add(sp); }
+    for (let i = 0; i < 8; i++) { const pd = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.01), brass); const a = i * Math.PI / 4; pd.position.set(Math.cos(a) * 0.125 * k, Math.sin(a) * 0.125 * k, 0); pd.rotation.z = a; wg.add(pd); }
+    // a grain sack, its tied neck and the tie
+    add(new THREE.SphereGeometry(0.15 * k, 10, 8), burlap, sx * 0.4 * k, 0.12 * k, -0.42 * k).scale.set(0.8, 1.25, 1.0);
+    add(new THREE.CylinderGeometry(0.035 * k, 0.05 * k, 0.08 * k, 8), burlap, sx * 0.38 * k, 0.32 * k, -0.42 * k);
+    add(new THREE.TorusGeometry(0.04 * k, 0.01, 5, 10), rope, sx * 0.38 * k, 0.29 * k, -0.42 * k).rotation.x = Math.PI / 2;
+  }
+  add(new THREE.BoxGeometry(0.82 * k, 0.025, 0.05), rope, 0, 0.33 * k, -0.4 * k);   // the rope over the croup
+}
+
+/** The Courser's bridle with a millstone charm on the brow, and pale feathering round the four fetlocks. */
+function courserExtras(inner, head, k, mats) {
+  const orient = (bone) => {
+    const gp = new THREE.Group(); gp.scale.setScalar(1 / wsOf(bone)); bone.add(gp); bone.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(bone.matrixWorld).invert();
+    const up = new THREE.Vector3(0, 1, 0).transformDirection(inv).normalize(), fw = new THREE.Vector3(0, 0, 1).transformDirection(inv).normalize();
+    gp.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), fw.clone().negate(), up));
+    return gp;
+  };
+  const leather = std('#3a2614', { roughness: 0.6 }), stone = std('#8e8a80', { roughness: 0.95 }), brass = std('#9a8656', { metalness: 0.45, roughness: 0.55 });
+  const groove = std('#5e5a52');
+  const feather = new THREE.MeshPhysicalMaterial({ color: '#c9bfa8', roughness: 0.9, clearcoat: 0.3 });
+  const all = [];
+  if (head) {
+    const hg = orient(head);
+    const B = (geo, mat, x, y, z, par = hg) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); par.add(m); all.push(m); return m; };
+    // the headstall: a brow band and a noseband
+    B(new THREE.TorusGeometry(0.16 * k, 0.014, 5, 16, Math.PI), leather, 0, 0.05 * k, 0.1 * k).rotation.set(-0.5, 0, 0);
+    B(new THREE.TorusGeometry(0.12 * k, 0.016, 5, 16), leather, 0, -0.08 * k, 0.42 * k).rotation.set(Math.PI / 2 - 0.6, 0, 0);
+    // the charm: a little millstone (a grooved disc with a brass eye) on the brow
+    const cg = new THREE.Group(); cg.position.set(0, 0.1 * k, 0.28 * k); cg.rotation.x = -0.9; hg.add(cg);
+    B(new THREE.CylinderGeometry(0.075 * k, 0.075 * k, 0.03, 14), stone, 0, 0, 0, cg).rotation.x = Math.PI / 2;
+    B(new THREE.CylinderGeometry(0.02 * k, 0.02 * k, 0.034, 8), brass, 0, 0, 0, cg).rotation.x = Math.PI / 2;
+    for (let i = 0; i < 4; i++) B(new THREE.BoxGeometry(0.006, 0.12 * k, 0.034), groove, 0, 0, 0, cg).rotation.z = i * Math.PI / 4 + 0.3;
+  }
+  // feathering: a draught horse's long hair round the hooves, pale with flour and wet
+  const tips = [];
+  inner.traverse((b) => { if (HOOF.test(b.name)) tips.push(b); });
+  for (const b of tips) {
+    const par = b.parent;
+    const gp = new THREE.Group(); gp.position.copy(b.position).multiplyScalar(0.8); gp.scale.setScalar(1 / wsOf(par)); par.add(gp);
+    const f = new THREE.Mesh(new THREE.SphereGeometry(0.11 * k, 10, 8), feather); f.scale.set(1, 1.4, 1); gp.add(f); all.push(f);
+  }
+  for (const m of all) { m.castShadow = true; m.receiveShadow = true; if (!mats.includes(m.material)) mats.push(m.material); }
+}
+
+/** The wade splash (brief decision 4): spray and a ring at each hoof strike while the hero rides the Millrace shallows.
+ *  Any mount. Children of the mount's group (its local space). `low` (Low quality): half the drops, half the pool. */
+function createSplash(o, low) {
+  const tex = radial('rgba(255,255,255,0.95)', 'rgba(220,235,230,0)');
+  const nDrops = low ? 60 : 120, perBurst = low ? 8 : 16;
+  const ringGeo = new THREE.RingGeometry(0.22, 0.34, 24);
+  const drops = [], rings = [], mats = [];
+  for (let i = 0; i < nDrops; i++) {
+    const m = new THREE.SpriteMaterial({ map: tex, color: '#e6efe9', transparent: true, depthWrite: false }); mats.push(m);
+    const sp = new THREE.Sprite(m); sp.visible = false; o.add(sp); drops.push({ sp, life: 0, v: new THREE.Vector3() });
+  }
+  for (let i = 0; i < 10; i++) {
+    const m = new THREE.MeshBasicMaterial({ color: '#eef5f0', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }); mats.push(m);
+    const r = new THREE.Mesh(ringGeo, m); r.rotation.x = -Math.PI / 2; r.visible = false; o.add(r); rings.push({ r, life: 0 });
+  }
+  let di = 0, ri = 0;
+  return {
+    burst(at) {
+      for (let i = 0; i < perBurst; i++) {
+        const d = drops[di++ % drops.length]; d.life = 0.45 + Math.random() * 0.3;
+        d.sp.position.set(at.x, 0.06, at.z);
+        const a = Math.random() * Math.PI * 2, sp = 0.8 + Math.random() * 1.6;
+        d.v.set(Math.cos(a) * sp, 2.6 + Math.random() * 2.4, Math.sin(a) * sp - 1.0); d.sp.visible = true; d.sp.scale.setScalar(0.16 + Math.random() * 0.2);
+      }
+      const r = rings[ri++ % rings.length]; r.life = 0.7; r.r.position.set(at.x, 0.1, at.z); r.r.visible = true;
+      mountFx.bursts++; mountFx.lastDrops = perBurst;
+    },
+    update(dt) {
+      for (const d of drops) { if (!d.sp.visible) continue; d.life -= dt; if (d.life <= 0) { d.sp.visible = false; continue; } d.v.y -= 9.8 * dt; d.sp.position.addScaledVector(d.v, dt); d.sp.material.opacity = Math.min(1, d.life * 2.2); }
+      for (const r of rings) { if (!r.r.visible) continue; r.life -= dt; if (r.life <= 0) { r.r.visible = false; continue; } r.r.scale.setScalar(1 + (0.7 - r.life) * 3.2); r.r.material.opacity = r.life * 0.85; }
+    },
+    dispose() {
+      for (const d of drops) o.remove(d.sp);
+      for (const r of rings) o.remove(r.r);
+      for (const m of mats) m.dispose();
+      ringGeo.dispose();
+    },
+  };
+}
+const WADE_AURA = 'realm_wading';     // src/sim/realm_mech.js WADE_AURA (the Millrace's shallows put it on the hero)
+const wadingIn = (e) => String(e.zone || '').split('#')[0] === 'millrace' && (e.auras || []).some((u) => u && (u.id || u) === WADE_AURA);
+
 // ---------------------------------------------------------------- the rider
 // The animation library has no riding clip: the hero plays the chair sit, sits at the saddle's height, and the legs are
 // aimed down and open round the barrel; the arms reach forward to the reins. At the gallop the rider rises and falls
@@ -136,7 +266,7 @@ const SEAT_FWD = 0.22;      // m the mount stands forward of the hero's feet poi
 const LEG = { pitch: 0.8, splay: 0.35, calf: -0.05 };
 const ARM = { reach: 0.62, drop: 0.55, inward: 0.18 };
 
-export function createRider(L) {
+export function createRider(L, quality = {}) {
   const _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
   const _a0 = new THREE.Vector3(), _b0 = new THREE.Vector3(), _want = new THREE.Vector3(), _bw = new THREE.Quaternion(), _rq = new THREE.Quaternion();
   function aim(bone, child, wantRoot, rootQ) {
@@ -164,7 +294,22 @@ export function createRider(L) {
     m.ring.scale.setScalar(0.7 + fr * 0.6); m.ring.material.opacity = 0.9 * (1 - fr * 0.5);
     for (const t of m.motes) { const hh = (t.h + now * t.v) % 2.4; t.sp.position.set(Math.cos(t.a + now * 1.5) * t.r * 1.4, hh, Math.sin(t.a + now * 1.5) * t.r * 0.9); }
   }
-  function drop(a) { if (a.mount) { if (a.mount.o.parent) a.mount.o.parent.remove(a.mount.o); a.mount.dispose(); } a.mount = null; a.mountOn = false; a.mountLoading = null; }
+  function drop(a) { if (a.mount) { if (a.mount.o.parent) a.mount.o.parent.remove(a.mount.o); if (a.mount.splash) a.mount.splash.dispose(); a.mount.dispose(); } a.mount = null; a.mountOn = false; a.mountLoading = null; }
+  const _hp = new THREE.Vector3();
+  /** The wade splash: a burst where a hoof comes down onto its lowest point (built on the first wade, kept after). */
+  function splash(m, wading, moving, dt) {
+    if (!wading && !m.splash) return;
+    if (!m.splash) { m.splash = createSplash(m.o, !!quality.low); m.strike = m.hooves.map(() => ({ down: true, min: null })); }
+    if (wading && moving) m.hooves.forEach((b, i) => {
+      const h = m.strike[i];
+      const p = m.o.worldToLocal(b.getWorldPosition(_hp));
+      h.min = h.min == null ? p.y : Math.min(h.min, p.y);
+      const low = p.y < h.min + 0.12;            // a hoof coming down onto its lowest point is a strike
+      if (low && !h.down) m.splash.burst(p);
+      h.down = low;
+    });
+    m.splash.update(dt);
+  }
 
   return {
     step(a, e, tick, now, dt, moving) {
@@ -192,6 +337,7 @@ export function createRider(L) {
       fade(a, m, null, now);
       m.o.position.set(0, 0, SEAT_FWD); m.o.rotation.y = 0; m.setOpacity(1);
       m.update(dt, moving, a.speed || 0);
+      splash(m, wadingIn(e), moving, dt);
     },
     riding(a) { return !!(a.mount && a.mountOn); },
     /** After the hero's mixer: seat height, the bounce, legs round the barrel, hands on the reins. Returns the body's y. */
@@ -233,20 +379,41 @@ export function createRider(L) {
   };
 }
 
-// ---------------------------------------------------------------- Wynn's yard
+// ---------------------------------------------------------------- Wynn's yard and the mill's rail
 export function createYard(L, layer) {
+  const ys = [oneYard(L, layer, STABLE, null), oneYard(L, layer, MILL_HOOK, hitchingRail)];
+  return { sync(zoneId, focus, dt) { for (const y of ys) y.sync(zoneId, focus, dt); }, list: () => ys.flatMap((y) => y.list()) };
+}
+function oneYard(L, layer, Y, extra) {
   const standing = [];
-  let built = false, building = false;
+  let built = false, building = false, prop = null;
   return {
     sync(zoneId, focus, dt) {
-      const here = zoneId === STABLE.zone && focus && STABLE.animals.some((s) => Math.hypot(s.x - focus.x, s.y - focus.z) < 70);
+      const here = zoneId === Y.zone && focus && Y.animals.some((s) => Math.hypot(s.x - focus.x, s.y - focus.z) < 70);
       if (here && !built && !building) {
         building = true;
-        Promise.all(STABLE.animals.map((s) => createMount(L, s.kind).then((m) => { m.o.position.set(s.x, 0, s.y); m.o.rotation.y = s.yaw; m.play(s.anim); layer.add(m.o); standing.push(m); })))
+        if (extra) { prop = extra(Y); layer.add(prop); }
+        Promise.all(Y.animals.map((s) => createMount(L, s.kind).then((m) => { m.o.position.set(s.x, groundY(s.x, s.y), s.y); m.o.rotation.y = s.yaw; m.play(s.anim); layer.add(m.o); standing.push(m); })))
           .then(() => { built = true; building = false; }).catch((err) => { building = false; built = true; console.warn('Lexicon Realms 3D: the stable yard', err); });
       }
+      if (prop) prop.visible = !!here;
       for (const m of standing) { m.o.visible = !!here; if (here) m.update(dt, false, 0); }
     },
     list: () => standing,
   };
+}
+/** The hitching rail by the Wet Wheel (MILL_HOOK.rail, tiles): two posts, a worn top rail and a low one, an iron ring
+ *  and a lead rope hanging from it. Code-built, like the mill's own props (mill3d.js). */
+function hitchingRail(Y) {
+  const R = Y.rail, g = new THREE.Group();
+  g.position.set(0, groundY((R.x0 + R.x1) / 2, R.y), 0);
+  const wood = std('#6a5034', { roughness: 0.9 }), dark = std('#4a3824', { roughness: 0.85 }), iron = std('#5a5650', { metalness: 0.6, roughness: 0.5 }), rope = std('#8a7452', { roughness: 0.95 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+  const len = R.x1 - R.x0, mx = (R.x0 + R.x1) / 2;
+  for (const x of [R.x0, R.x1]) { add(new THREE.BoxGeometry(0.16, 1.1, 0.16), dark, x, 0.55, R.y); add(new THREE.BoxGeometry(0.2, 0.06, 0.2), dark, x, 1.12, R.y); }
+  add(new THREE.BoxGeometry(len + 0.3, 0.12, 0.12), wood, mx, 0.98, R.y);
+  add(new THREE.BoxGeometry(len - 0.2, 0.08, 0.08), wood, mx, 0.45, R.y);
+  add(new THREE.TorusGeometry(0.07, 0.015, 6, 14), iron, mx + 0.15, 0.86, R.y + 0.07);
+  add(new THREE.CylinderGeometry(0.018, 0.018, 0.55, 5), rope, mx + 0.15, 0.58, R.y + 0.1).rotation.x = 0.25;
+  return g;
 }
