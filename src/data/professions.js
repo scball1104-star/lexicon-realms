@@ -388,12 +388,15 @@ export const NODE_KINDS = {
   moorstar: { id: 'moorstar', name: 'Moorstar', prof: 'herbalism', kind: 'herb', skill: 120, item: 'moorstar', rare: 'starseed', sprite: 'gather_moorstar', color: '#ffe060' },
   ...NODE_KINDS3,                             // Grandmaster: tier 6 in the Millrace, tier 7 on Keepers' Terrace (skill 150, 185)
 };
-/** What each area grows (the 20 to 30 lands, with Lampsilver, Inkthorn, Embersteel and Moorstar, are not built yet).
- *  An area with `zone` is a zone of its own (the Millrace, Keepers' Terrace): its points are that zone's tiles. */
+/** What each area grows. An area with `zone` is a zone of its own (the 20 to 30 lands, the Millrace, Keepers'
+ *  Terrace): its points are that zone's tiles. Lane nodes (2026-11-29): Larchhill (20 to 25) grows Lampsilver and
+ *  Inkthorn, Drovers' Reach (25 to 30) Embersteel and Moorstar, so Mining and Herbalism level from 90 to 150. */
 export const NODE_AREAS = {
   valley: { ore: 'tin_vein', herb: 'wayleaf', level: 3 },
   downs: { ore: 'iron_vein', herb: 'hedge_mallow', level: 9 },
   moor: { ore: 'inkstone_vein', herb: 'gloamcap', level: 16 },
+  larchhill: { zone: 'larchhill', name: 'Larchhill', ore: 'lampsilver_vein', herb: 'inkthorn', level: 22 },
+  drovers_reach: { zone: 'drovers_reach', name: "Drovers' Reach", ore: 'embersteel_vein', herb: 'moorstar', level: 27 },
   ...NODE_AREAS3,
 };
 export const YIELD = { qtyWeights: [[1, 0.25], [2, 0.25], [3, 0.5]], stone: 0.3, sand: 0.2, rare: 0.03 };
