@@ -145,7 +145,9 @@ export async function buildHumanFoe(L, THREE, recipe) {
   o.traverse((m) => { if (m.isMesh && m.userData.noCast !== true && !prepass.includes(m)) m.castShadow = true; });
   const warm = new THREE.Color('#ff8a5a');
   const dyes = ch.mats.map((m) => m.userData.dye).filter(Boolean);
-  const atkName = attackClip(R), idleName = idleClip(R);
+  // animforge (2026-11-28): heavy two-handers swing our overhead, daggers stab, bows shoot our bow (library clip if absent)
+  const lrAtk = /^(hammer|axe|club|flail|halberd|cudgel)$/.test(R.weapon || '') ? 'LR_TwoHand_Overhead' : R.weapon === 'dagger' ? 'LR_Dagger_Stab' : R.weapon === 'bow' ? 'LR_Bow_Shot' : null;
+  const atkName = lrAtk && ch.clip(lrAtk) ? lrAtk : attackClip(R), idleName = idleClip(R);
   let seenAtk = null, seenHurt = null;
   const zombie = (P.armsForward ?? 0) > 0.8;
   return {
@@ -161,7 +163,7 @@ export async function buildHumanFoe(L, THREE, recipe) {
         if (anim.name === ACT.death) anim.endOne();
         const freshA = st.attackT != null && st.attackT !== seenAtk && now - st.attackT < 0.25;
         const freshH = st.hurtT != null && st.hurtT !== seenHurt && now - st.hurtT < 0.25;
-        if (freshA) { seenAtk = st.attackT; anim.play(atkName, { once: true, ts: atkName === 'Sword_Attack' ? 1.35 : 1.2, now, fade: 0.1 }); }
+        if (freshA) { seenAtk = st.attackT; anim.play(atkName, { once: true, ts: atkName === 'Sword_Attack' ? 1.35 : atkName.startsWith('LR_') ? 1 : 1.2, now, fade: 0.1 }); }
         else if (freshH && !anim.busy(now)) { seenHurt = st.hurtT; anim.play(ACT.hit, { once: true, ts: 1.4, now, fade: 0.08 }); }
         else if (!anim.busy(now)) {
           if (st.cast) anim.play('Spell_Simple_Idle_Loop', { now });

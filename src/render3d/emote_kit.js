@@ -100,7 +100,9 @@ export function jumpPhase(dt) {
   if (l < JUMP.land) return { ph: 'land', k: l / JUMP.land, y: 0 };
   return null;
 }
-export const SIT_DOWN = 1.0;                   // s of Sitting_Enter before today's sit loop
+export const SIT_DOWN = 1.0;
+// animforge (2026-11-28): our emote clips (tools/animforge/clips/body.mjs), played by the mixer
+const LR_EMOTE = { wave: 'LR_Wave', cheer: 'LR_Cheer', dance: 'LR_Dance', bow: 'LR_Emote_Bow', laugh: 'LR_Laugh' };                   // s of Sitting_Enter before today's sit loop
 function hashPhase(id) { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h % 1000) / 1000; }
 
 export function createEmoteKit(THREE, L, quality = {}, { off = false } = {}) {
@@ -228,6 +230,9 @@ export function createEmoteKit(THREE, L, quality = {}, { off = false } = {}) {
         const j = jumpPhase(now - b.emJumpT0);
         if (j) {
           an.endOne();
+          // animforge: one clip for the whole hop (crouch, push, tuck, reach, land), timed to JUMP; else the library's three
+          if (b.emJumpLr !== b.emJumpT0) { b.emJumpLr = b.emJumpT0; b.emJumpOk = an.play('LR_Jump', { now, fade: 0.05, once: true }); }
+          if (b.emJumpOk) return 'clip';
           if (j.ph === 'start') an.play('Jump_Start', { now, fade: 0.06, ts: 2.6, clamp: true });
           else if (j.ph === 'air') an.play('Jump_Loop', { now, fade: 0.1 });
           else an.play('Jump_Land', { now, fade: 0.06, ts: 1.6, clamp: true });
@@ -235,8 +240,17 @@ export function createEmoteKit(THREE, L, quality = {}, { off = false } = {}) {
         }
         b.emJumpT0 = null;
       }
-      if (e.sitting && b.emSitT0 != null && now - b.emSitT0 < SIT_DOWN) { an.endOne(); an.play('Sitting_Enter', { now, fade: 0.15, ts: 1.2, clamp: true }); return 'clip'; }
+      if (e.sitting && b.emSitT0 != null && now - b.emSitT0 < SIT_DOWN) {
+        an.endOne();
+        // animforge: down onto the ground (its own hip height, no drop); else the library's chair sit-down
+        b.emLrSit = an.name === 'LR_Sit_Down' || an.play('LR_Sit_Down', { now, fade: 0.15, clamp: true });
+        if (!b.emLrSit) an.play('Sitting_Enter', { now, fade: 0.15, ts: 1.2, clamp: true });
+        return 'clip';
+      }
       const id = e.emote && e.emote.id !== 'jump' ? e.emote.id : null;
+      // animforge emotes (our clips; the old procedural wave and cheer, the library dance, when a clip is missing)
+      b.emLr = id && LR_EMOTE[id] ? (an.name === LR_EMOTE[id] || an.play(LR_EMOTE[id], { now, fade: 0.25, clamp: id === 'bow' })) : false;
+      if (b.emLr) { an.endOne(); return 'clip'; }
       if (id === 'dance') { an.endOne(); an.play('Dance_Loop', { now, fade: 0.25 }); return 'clip'; }
       if (id === 'wave' || id === 'cheer') { an.endOne(); an.play('Idle_Loop', { now, fade: 0.25 }); return 'clip'; }
       return false;
@@ -267,7 +281,7 @@ export function createEmoteKit(THREE, L, quality = {}, { off = false } = {}) {
       if (b.emJumpT0 != null) { const j = jumpPhase(now - b.emJumpT0); if (j) y = j.y; }
       // wave and cheer: a full-body pose over the idle, eased in and out over a quarter second
       const id = e.emote && e.emote.id !== 'jump' ? e.emote.id : null;
-      const want = (id === 'wave' || id === 'cheer') && y == null ? 1 : 0;
+      const want = (id === 'wave' || id === 'cheer') && y == null && !b.emLr ? 1 : 0;
       if (want) b.emPose = id;
       b.emW = (b.emW || 0) + (want - (b.emW || 0)) * Math.min(1, dt * 10);
       if (b.emW < 0.01 && !want) { b.emW = 0; b.emPose = null; }
@@ -282,8 +296,8 @@ export function createEmoteKit(THREE, L, quality = {}, { off = false } = {}) {
           y = 0.12 * bnc * b.emW;
         }
       }
-      stow(b, b.emW > 0.3 || id === 'dance');
-      if (e.sitting && b.emSitT0 != null && now - b.emSitT0 < SIT_DOWN) y = -0.42 * (b.spec.scale || 1) * sstep((now - b.emSitT0 - 0.3) / (SIT_DOWN - 0.3));
+      stow(b, b.emW > 0.3 || id === 'dance' || (!!b.emLr && !!id));
+      if (e.sitting && b.emSitT0 != null && now - b.emSitT0 < SIT_DOWN && !b.emLrSit) y = -0.42 * (b.spec.scale || 1) * sstep((now - b.emSitT0 - 0.3) / (SIT_DOWN - 0.3));
       if (y != null) b.ch.o.position.y = y;
     },
     get off() { return off; },
