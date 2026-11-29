@@ -3,7 +3,13 @@
 //   const assets = await loadAssets(MANIFEST, { onProgress(done, total) {} })
 //   assets.img('terrain')  -> HTMLImageElement      assets.json('tiles') -> object      assets.has(name)
 //
-// Paths are relative to index.html. No caching layer of our own: the browser's HTTP cache is enough for phase 1.
+// Paths are relative to index.html.
+//
+// One request per URL (uicache lane, 2026-11-29): loadImage and loadJson below are the shared, URL-keyed promise cache
+// that this file and src/ui/uiassets.js both read through. Before, each file had its own private loaders, so the 8 files
+// both ask for at the title (font_num.json/png, party_field.json, the 5 class atlas json files) were fetched twice.
+// Every caller of one URL now gets the same promise, the same image element and the same parsed json, which no caller
+// writes to. A failed load is forgotten, so the next ask tries again.
 
 export const MANIFEST = {
   images: {
@@ -43,19 +49,46 @@ export const MANIFEST = {
   },
 };
 
-function loadImage(url) {
-  return new Promise((resolve, reject) => {
+// One cache per Image / fetch implementation: the browser has one of each, and a test's stand-ins (qa/tests) start empty.
+const caches = new WeakMap(), NONE = {};
+let requests = 0;
+function cacheFor(impl) {
+  impl = impl || NONE;
+  let c = caches.get(impl);
+  if (!c) { c = new Map(); caches.set(impl, c); }
+  return c;
+}
+function cached(impl, url, make) {
+  const c = cacheFor(impl);
+  let p = c.get(url);
+  if (!p) {
+    requests++;
+    p = make();
+    c.set(url, p);
+    p.catch(() => { if (c.get(url) === p) c.delete(url); });
+  }
+  return p;
+}
+/** Real loads started through the shared cache since boot (qa). */
+export const assetRequests = () => requests;
+
+/** An image by URL, loaded once: every caller gets the same promise and HTMLImageElement. */
+export function loadImage(url) {
+  return cached(globalThis.Image, `img:${url}`, () => new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error(`image failed to load: ${url}`));
     img.src = url;
-  });
+  }));
 }
 
-async function loadJson(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`json failed to load: ${url} (${r.status})`);
-  return r.json();
+/** A json file by URL, fetched and parsed once: every caller gets the same object (read it, never write to it). */
+export function loadJson(url) {
+  return cached(globalThis.fetch, `json:${url}`, async () => {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`json failed to load: ${url} (${r.status})`);
+    return r.json();
+  });
 }
 
 /** The images the 3D renderer and the HUD draw with (load lane, 2026-11-28). The rest (tiles, LQ field sprites, class

@@ -9,6 +9,7 @@
 // (about 100 duplicate title requests). Every caller now shares one in-flight promise and one art object, which no
 // caller writes to. A failed load is forgotten so the next call tries again. uiArtLoads() counts real loads (qa).
 import { BitmapFont, setNamedColors } from '../core/font.js';
+import { loadImage as sharedImage, loadJson as sharedJson } from '../core/assets.js';
 
 export const CLASS_IDS = ['warden', 'mender', 'scribe', 'wayfinder', 'inkblade'];
 
@@ -23,19 +24,10 @@ const JSON_FILES = {
   party: 'assets/sprites/lq/party_field.json',
 };
 
-function loadImage(url) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`ui image failed to load: ${url}`));
-    img.src = url;
-  });
-}
-async function loadJson(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`ui json failed to load: ${url} (${r.status})`);
-  return r.json();
-}
+// Through the shared URL-keyed cache in core (uicache lane, 2026-11-29): the files src/core/assets.js also loads
+// (font_num, party_field, the class atlas json) are fetched once between the two. The messages keep their "ui" prefix.
+const loadImage = (url) => sharedImage(url).catch((e) => { throw new Error(`ui ${e.message}`); });
+const loadJson = (url) => sharedJson(url).catch((e) => { throw new Error(`ui ${e.message}`); });
 const optional = (p) => p.catch(() => null);
 
 const cache = new WeakMap();   // font -> Promise<art>

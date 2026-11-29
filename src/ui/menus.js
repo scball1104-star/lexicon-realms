@@ -469,6 +469,26 @@ export function drawQuestLog(ctx, env, m, st, regions, act) {
 
 const SIDE_ANGLE = { east: 0, south: Math.PI / 2, west: Math.PI, north: -Math.PI / 2 };
 
+const placeBase = (id) => { const s = String(id); const i = s.indexOf('#'); return i < 0 ? s : s.slice(0, i); };
+/** The zone list entry for a zone id. A dungeon copy (`barrow#p1`, src/sim/dungeons.js) is not in the list: it is
+ *  named by its place (`barrow`). */
+export function zoneEntry(zones, id) {
+  if (id == null) return null;
+  return zones.find((z) => z.id === id) || zones.find((z) => z.id === placeBase(id)) || null;
+}
+/** The world map's zone picker, in list order: every outdoor zone, plus the place shown (cur) and the one stood in (here)
+ *  when they are a dungeon or cave. A copy stands in its place's slot under its own id, so the picker names the place
+ *  actually shown ("The Wethers' Barrow (2 of 11)", not the first zone) and stepping away and back returns to the copy.
+ *  An id with no list entry at all is put first under its own id. */
+export function mapPickerZones(zones, cur, here, zoneKind) {
+  const slot = (id) => { const e = zoneEntry(zones, id); return e ? e.id : null; };
+  const curSlot = slot(cur), hereSlot = slot(here);
+  const out = zones.filter((z) => z.id === curSlot || z.id === hereSlot || !zoneKind || zoneKind(z.id) === 'field')
+    .map((z) => (z.id === curSlot && z.id !== cur ? { ...z, id: cur } : z.id === hereSlot && z.id !== here && hereSlot !== curSlot ? { ...z, id: here } : z));
+  if (cur != null && !out.some((z) => z.id === cur)) out.unshift({ id: cur, name: String(cur) });
+  return out;
+}
+
 /** The world map. It opens on the zone of the SELECTED quest's goal (questnav.js), lists your quests on the left (a
  *  tap selects one), pulses the selected quest's circles with what to do there ("Slay Ink Slimes 2/6", "Hand in to
  *  Oren") and dims the rest. When the goal is in another zone, both zones' maps say which way to go ("Go to Shepherd's
@@ -486,7 +506,7 @@ export function drawMap(ctx, env, m, st, regions, act) {
   const pulse = ((st.now || 0) * 1.2) % 1;
   // zone picker: < name > (nine outdoor zones and growing: tabs no longer fit). Outdoor zones, plus the one shown or
   // stood in if it is a dungeon or cave; it stops short of the close button.
-  const tabZones = zones.filter((z) => z.id === cur || z.id === here || !env.zoneKind || env.zoneKind(z.id) === 'field');
+  const tabZones = mapPickerZones(zones, cur, here, env.zoneKind);
   if (tabZones.length > 1) {
     const th = Math.max(g.ls(16), env.L.minHit || 0);
     const bh = Math.min(th, g.ls(22));
@@ -638,7 +658,7 @@ export function drawMap(ctx, env, m, st, regions, act) {
   // which way to go when the goal is in another zone: a line on both zones' maps, an arrow at the exit on yours
   let routeText = '';
   if (nav && nav.goal && here && goalZone !== here && nav.line) {
-    const hereName = (zones.find((z) => z.id === here) || {}).name || here;
+    const hereName = (zoneEntry(zones, here) || {}).name || here;
     if (cur === here) routeText = nav.line;
     else if (cur === goalZone) routeText = `You are in ${hereName}. ${nav.line}`;
   }
@@ -803,7 +823,7 @@ function drawMapVellum(ctx, env, m, st, regions, o) {
   st.mapLabels = selLabels;
   let routeText = '';
   if (nav && nav.goal && here && goalZone !== here && nav.line) {
-    const hereName = (zones.find((z) => z.id === here) || {}).name || here;
+    const hereName = (zoneEntry(zones, here) || {}).name || here;
     if (cur === here) routeText = nav.line;
     else if (cur === goalZone) routeText = `You are in ${hereName}. ${nav.line}`;
   }
