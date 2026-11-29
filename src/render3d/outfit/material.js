@@ -8,6 +8,7 @@
 // code, so materials share one program per shader variant and never each other's values.
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { detailTex } from './tex.js';
+import { LAP_VERT_PARS, LAP_VERT_MAIN } from './lap.js';
 
 // PBR by kind (tuned by eye against the game's noon and dusk lights; see tools/outfitforge/preview.html)
 export const KIND = {
@@ -69,7 +70,7 @@ const FRAG_EMIT = `
   float fr = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), uRimPow); totalEmissiveRadiance += uRim * fr; }`;
 
 function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
-export const OUTFIT_PROGRAM_KEY = 'lr_outfit_' + hashStr(VERT_PARS + VERT_MAIN + FRAG_PARS + FRAG_COLOR + FRAG_ROUGH + FRAG_METAL + FRAG_NORMAL + FRAG_EMIT);
+export const OUTFIT_PROGRAM_KEY = 'lr_outfit_' + hashStr(VERT_PARS + VERT_MAIN + LAP_VERT_PARS + LAP_VERT_MAIN + FRAG_PARS + FRAG_COLOR + FRAG_ROUGH + FRAG_METAL + FRAG_NORMAL + FRAG_EMIT);
 
 const col = (c) => new THREE.Color(c);
 const DEF = { primary: '#808080', secondary: '#5a4a3a', trim: '#c9a24c' };
@@ -92,13 +93,16 @@ export function outfitMaterial(kind, { dyes = {}, metal = '#b9c0c8', rim = null 
     uDetail: { value: detailTex(K.tex) }, uScale: { value: K.scale }, uBump: { value: K.bump }, uRough: { value: K.rough }, uDirt: { value: K.dirt },
     uRim: { value: rim ? col(rim[0]).multiplyScalar(rim[1]) : new THREE.Color(0, 0, 0) }, uRimPow: { value: rim ? rim[2] || 3 : 3 },
     uTime: { value: 0 }, uMask: { value: K.tex === 'mail' ? 1 : 0 },
+    // the lap fold (lap.js): pelvis and thigh bone indices, the thighs' bind axes (index.js buildOutfit sets them)
+    uLapB: { value: new THREE.Vector3(0, 0, 0) }, uLapUL: { value: new THREE.Vector3(0, -1, 0) }, uLapUR: { value: new THREE.Vector3(0, -1, 0) },
   };
   mat.userData.outfit = U;
   mat.userData.kind = kind;
   mat.onBeforeCompile = (sh) => {
     const own = mat.userData.outfit;           // the material's own uniform objects, never another's
     for (const k of Object.keys(own)) sh.uniforms[k] = own[k];
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + VERT_PARS).replace('#include <begin_vertex>', '#include <begin_vertex>' + VERT_MAIN);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + VERT_PARS + LAP_VERT_PARS).replace('#include <begin_vertex>', '#include <begin_vertex>' + VERT_MAIN)
+      .replace('#include <skinning_vertex>', '#include <skinning_vertex>' + LAP_VERT_MAIN);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + FRAG_PARS)
       .replace('#include <color_fragment>', '#include <color_fragment>' + FRAG_COLOR)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + FRAG_ROUGH)

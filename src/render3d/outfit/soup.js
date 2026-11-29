@@ -215,6 +215,8 @@ export function exportPiece(S, { off = () => 0.01, wear = () => 0, lip = true, i
 export function joinPieces(list, hidden = []) {
   // hidden[i]: a Set of body vertices covered by a piece further out than piece i (its triangles there are culled)
   const out = { P: [], N: [], J: [], W: [], D: [], I: [] };
+  const lap = list.some((q) => q.Q);   // outfit3: the lap fold (lap.js), 7 per vertex, zeros for pieces without it
+  if (lap) out.Q = [];
   list.forEach((q, qi) => {
     const hid = hidden[qi];
     const remap = new Int32Array(q.P.length / 3).fill(-1);   // only the vertices the kept triangles use are copied
@@ -227,6 +229,7 @@ export function joinPieces(list, hidden = []) {
           out.P.push(q.P[i * 3], q.P[i * 3 + 1], q.P[i * 3 + 2]); out.N.push(q.N[i * 3], q.N[i * 3 + 1], q.N[i * 3 + 2]);
           out.J.push(q.J[i * 4], q.J[i * 4 + 1], q.J[i * 4 + 2], q.J[i * 4 + 3]); out.W.push(q.W[i * 4], q.W[i * 4 + 1], q.W[i * 4 + 2], q.W[i * 4 + 3]);
           out.D.push(q.D[i * 2], q.D[i * 2 + 1]);
+          if (lap) { if (q.Q) for (let k = 0; k < 7; k++) out.Q.push(q.Q[i * 7 + k]); else out.Q.push(0, 0, 0, 0, 0, 0, 0); }
         }
         out.I.push(remap[i]);
       }

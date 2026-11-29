@@ -20,6 +20,7 @@ import * as THREE from '../../src/vendor/three/three.module.min.js';
 import { loadGltf } from './node_gltf.mjs';
 import { analyseBody } from '../../src/render3d/outfit/body.js';
 import { buildPiece } from '../../src/render3d/outfit/shapes.js';
+import { applyLap, lapRig } from '../../src/render3d/outfit/lap.js';
 import { outfitFor } from '../../src/render3d/outfit/catalog.js';
 import { clipFor } from '../../src/render3d/hero.js';
 import { equipFor, TOOL_TIERS, CLASSES } from './looks.js';
@@ -92,6 +93,7 @@ function posedBody(A, M) {
     skin(A.pos, A.j, A.w, M, i, t); P.set(t, i * 3);
     skin(A.nrm, A.j, A.w, M, i, t, true); const l = Math.hypot(t[0], t[1], t[2]) || 1; N[i * 3] = t[0] / l; N[i * 3 + 1] = t[1] / l; N[i * 3 + 2] = t[2] / l;
   }
+  const last = { v: -1 };
   const C = 0.05, grid = new Map(), key = (x, y, z) => `${Math.floor(x / C)},${Math.floor(y / C)},${Math.floor(z / C)}`;
   for (let i = 0; i < n; i++) { const k = key(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); const l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]); }
   const signed = (x, y, z) => {
@@ -101,16 +103,17 @@ function posedBody(A, M) {
       const l = grid.get(`${cx + dx},${cy + dy},${cz + dz}`); if (!l) continue;
       for (const i of l) { const d = (P[i * 3] - x) ** 2 + (P[i * 3 + 1] - y) ** 2 + (P[i * 3 + 2] - z) ** 2; if (d < bd) { bd = d; best = i; } }
     }
+    last.v = best;
     if (best < 0) return 1;   // far from the body: outside
     return (x - P[best * 3]) * N[best * 3] + (y - P[best * 3 + 1]) * N[best * 3 + 1] + (z - P[best * 3 + 2]) * N[best * 3 + 2];
   };
-  return { signed };
+  return { signed, last };
 }
 
 /** Check one outfit on one body. Returns { pieces: [{ shape, slot, verts, sunk, worst, clip }], verts, sunk, worst }. */
 export async function checkOutfit(base, outfit, { clips = CLIPS, samples = 4, onSunk = null } = {}) {
   const B = await body(base), L = await lib();
-  const A = B.A;
+  const A = B.A, rig = lapRig(A);
   const pieces = outfit.pieces.map((d) => ({ d, data: buildPiece(A, d).data }));
   // which vertices sat outside the body at rest (bind pose)
   const restM = new Float32Array(A.names.length * 16);
@@ -140,8 +143,9 @@ export async function checkOutfit(base, outfit, { clips = CLIPS, samples = 4, on
         for (let i = 0; i < n; i++) {
           if (!p.out[i]) continue;
           skin(D.P, D.J, D.W, M, i, t);
+          if (D.Q) applyLap(t, M, D.Q, i, rig, D.P, D.J, D.W);   // the lap fold, as the vertex shader does it (lap.js)
           const sd = pb.signed(t[0], t[1], t[2]);
-          if (sd < -DEPTH) { if (onSunk) onSunk(p.d, p.data, i, name, -sd); p.sunk[i] = 1; p.byGroup[groupOf(name)][i] = 1; if (-sd > p.worst) { p.worst = -sd; p.worstClip = name; } }
+          if (sd < -DEPTH) { if (onSunk) onSunk(p.d, p.data, i, name, -sd, { bodyVertex: pb.last.v, bodyBone: pb.last.v >= 0 ? A.names[A.j[pb.last.v * 4]] : null, at: t.slice() }); p.sunk[i] = 1; p.byGroup[groupOf(name)][i] = 1; if (-sd > p.worst) { p.worst = -sd; p.worstClip = name; } }
         }
       }
     }

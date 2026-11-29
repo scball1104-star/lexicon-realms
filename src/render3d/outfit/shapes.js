@@ -15,6 +15,7 @@ import * as THREE from '../../vendor/three/three.module.min.js';
 import { SECT } from './body.js';
 import { bodySoup, clip, slice, paint, exportPiece, newId } from './soup.js';
 import { channelOf } from './material.js';
+import { lapOffsets } from './lap.js';
 
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -354,11 +355,16 @@ function ranges(open, gap = 0.5) {
 // degrees, and a vertex half on the pelvis and half on the thigh lands on the chord between the two, well inside the
 // thigh: 30 to 50% of a skirt sank in those poses (clipcheck). Now each column blends quickly from the hips to its own
 // leg (a short blend band just under the hips, so few vertices sit on the chord), below that band it rides its own
-// thigh (a calf share and an earlier blend at the front were tried and did not help: clipcheck), the
+// thigh (outfit2: a calf share and an earlier blend at the front were tried and did not help then: clipcheck), the
 // middle front and back columns share both legs, and the hips' part is the body's own skin under the column (it bends
 // with the belly and the seat). Tassets keep the first pass's blend: rigid plates over the thigh fronts sank more
 // with these weights (clipcheck), and they still sink in a sit (a plate cannot bend over a raised thigh).
-export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true };
+// outfit3 (2026-11-29): the lap fold (lap.js) now presses the cloth onto a raised thigh in the shader, and with it
+// two weight changes that did not help on their own do help: below the middle of the thigh a share of the calf (more
+// at the front: the cloth over the knee follows the shin down instead of standing out as a board), and the tassets'
+// hips share is the body's own skin under the plate (tasset 'hip'), not the bare pelvis. clipcheck --hard numbers are
+// in D:/LQOnline/roadmap/done/outfit3.md. SKIRT_SKIN.lap = false (and calf 0, tasset 'old') gives outfit2's weights.
+export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true, tasset: 'hip', calf: 0.5, calfFront: 0.3, calfLen: 0.65, lap: true };
 function skirtSkin(A, v, side, d, { iP }) {
   const L = A.L;
   const follow = d.legFollow == null ? 1 : d.legFollow;
@@ -374,10 +380,32 @@ function skirtSkin(A, v, side, d, { iP }) {
     const sk = nearestSkin(A, [Math.sin(v.a) * s.r, v.y, s.cz + Math.cos(v.a) * s.r], 3);
     for (let q = 0; q < 4; q++) add(sk.j[q], sk.w[q] * (1 - a));
   } else add(iP, 1 - a);
+  // below the thigh's middle a share of the calf (front columns more), outfit3
+  const front = Math.max(0, Math.cos(v.a));
+  // (only on short split, panelled or tailed skirts: on a long robe, or a closed layer over one, a hem that follows
+  // the shins turns the robe into trousers in a walk and crosses the layer under it; outfit3 stills)
+  const short = (d.len == null ? 0.5 : d.len) <= SKIRT_SKIN.calfLen && ['split', 'panels', 'tails', 'sides'].includes(d.open) ? 1 : 0;
+  const c = short * (SKIRT_SKIN.calf + SKIRT_SKIN.calfFront * front) * sm(lerp(L.crotch, L.knee, 0.35), L.knee, v.y);
   for (const [sd, k] of [[true, side], [false, 1 - side]]) {
     if (k <= 0) continue;
-    add(A.bone(sd ? 'thigh_l' : 'thigh_r'), a * k);
+    add(A.bone(sd ? 'thigh_l' : 'thigh_r'), a * k * (1 - c));
+    if (c > 0) add(A.bone(sd ? 'calf_l' : 'calf_r'), a * k * c);
   }
+  const top = [...m].sort((x, y) => y[1] - x[1]).slice(0, 4), sum = top.reduce((q, e) => q + e[1], 0) || 1;
+  const j = [0, 0, 0, 0], w = [0, 0, 0, 0];
+  top.forEach((e, i) => { j[i] = e[0]; w[i] = e[1] / sum; });
+  return { j, w };
+}
+// tassets (outfit3): the first pass's blend down the plate, with the hips' share taken from the body's own skin under
+// it (so the top of a plate rides the crease of the hip as the thigh rises, not the bare pelvis)
+function tassetSkin(A, v, side, d, { iL, iR }) {
+  const a = sm(0.0, 0.6, v.t) * (d.legFollow == null ? 0.95 : d.legFollow);
+  const m = new Map();
+  const add = (j, w) => { if (w > 1e-4) m.set(j, (m.get(j) || 0) + w); };
+  const s = sectAt(A, v.y, v.a, 0.6);
+  const sk = nearestSkin(A, [Math.sin(v.a) * s.r, v.y, s.cz + Math.cos(v.a) * s.r], 3);
+  for (let q = 0; q < 4; q++) add(sk.j[q], sk.w[q] * (1 - a));
+  add(iL, a * side); add(iR, a * (1 - side));
   const top = [...m].sort((x, y) => y[1] - x[1]).slice(0, 4), sum = top.reduce((q, e) => q + e[1], 0) || 1;
   const j = [0, 0, 0, 0], w = [0, 0, 0, 0];
   top.forEach((e, i) => { j[i] = e[0]; w[i] = e[1] / sum; });
@@ -430,10 +458,11 @@ function skirtPiece(A, d) {
     };
     const skinAt = (v) => {
       const side = sm(-0.45, 0.45, Math.sin(v.a));   // 1 = left (+x)
-      if (mode === 'old' || d.open === 'tassets') {   // tassets: the first pass's blend sank least (clipcheck, 59% vs 67%)
+      if (mode === 'old' || (d.open === 'tassets' && SKIRT_SKIN.tasset === 'old')) {   // tassets: the first pass's blend sank least (clipcheck, 59% vs 67%)
         const a = sm(0.0, 0.6, v.t) * (d.legFollow == null ? 0.95 : d.legFollow);
         return { j: [iP, iL, iR, 0], w: [1 - a, a * side, a * (1 - side), 0] };
       }
+      if (d.open === 'tassets') return tassetSkin(A, v, side, d, { iP, iL, iR });
       return skirtSkin(A, v, side, d, { iP, iL, iR });
     };
     const base = out.P.length / 3;
@@ -473,6 +502,8 @@ function skirtPiece(A, d) {
   // angle bins at the top, middle and hem rows, round the skirt's own centre (bind space)
   const prof = { y: [top, lerp(top, bottom, 0.5), bottom], cz: cz0, r: [new Float32Array(16), new Float32Array(16), new Float32Array(16)] };
   for (const g of profRows) for (let q = 0; q < 3; q++) for (const v of g[q]) { const b = Math.floor((((v.a / (Math.PI * 2)) % 1 + 1) % 1) * 16) % 16; prof.r[q][b] = Math.max(prof.r[q][b], v.r); }
+  // the lap fold (lap.js, outfit3): offsets that press the cloth onto a raised thigh
+  if (SKIRT_SKIN.lap) { const Q = lapOffsets(A, out, { off: d.open === 'tassets' ? 0.04 : margin }); if (Q) out.Q = Array.from(Q); }   // tassets: just clear of the cuisses (0.022)
   return { data: out, cover: new Set(), prof };
 }
 /** Make every triangle face the way its first corner's normal says (generated pieces only). */
