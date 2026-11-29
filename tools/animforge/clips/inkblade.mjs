@@ -18,7 +18,9 @@ const ST_HIT = { p: [-0.06, 1.22, 0.78], z: [0.05, 0.05, 1], y: [1, 0, 0], pole:
 const LUNGE = P(BODY, { root: [0, -0.2, 0.12], spine_01: [0.38, 0.3, 0], spine_02: [0.12, 0.15, 0], neck_01: [-0.22, -0.25, 0], Head: [-0.1, -0.15, 0] });
 const COIL = P(BODY, { root: [0, -0.15, -0.04], spine_01: [0.22, -0.3, 0], spine_02: [0.06, -0.2, 0], neck_01: [-0.1, 0.25, 0], Head: [-0.05, 0.2, 0] });
 // backhand cut (right): from high left across to low right
-const BH_WIND = { p: [0.22, 1.42, 0.24], z: [0.6, 0.6, 0.5], y: [0, 0, -1], pole: [-0.4, 1.4, -0.3] };
+// the wind's elbow pole sits near the cut's own (it was [-0.4, 1.4, -0.3]: the elbow plane swung through ~90 degrees in
+// the last frames before contact, a 94 rad/s upper-arm snap)
+const BH_WIND = { p: [0.22, 1.42, 0.24], z: [0.6, 0.6, 0.5], y: [0, 0, -1], pole: [-0.7, 1.1, 0.0] };
 const BH_HIT = { p: [-0.25, 1.12, 0.62], z: [-0.7, -0.2, 0.7], y: [0, -1, 0], pole: [-0.7, 1.0, 0.2] };
 const BH_OUT = { p: [-0.5, 0.98, 0.3], z: [-0.9, -0.3, -0.2], y: [0, -1, 0], pole: [-0.7, 0.9, 0.3] };
 // the cross: both blades from high outside down to low inside, crossing in front of the chest

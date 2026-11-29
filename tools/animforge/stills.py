@@ -16,7 +16,7 @@ GROUPS = {
     'bow': ['LR_Bow_Ready', 'LR_Bow_Draw', 'LR_Bow_Hold', 'LR_Bow_Release', 'LR_Bow_Shot'],
     'shield': ['LR_Sword_Ready', 'LR_Shield_Raise', 'LR_Shield_Hold', 'LR_Shield_Impact', 'LR_Shield_Bash', 'LR_Sword_Slash'],
     'dagger': ['LR_Dual_Idle', 'LR_Dagger_Stab', 'LR_Dagger_Combo1', 'LR_Dagger_Combo2', 'LR_Dagger_Combo3'],
-    'twohand': ['LR_TwoHand_Overhead', 'LR_TwoHand_Sweep'],
+    'twohand': ['LR_TwoHand_Overhead', 'LR_TwoHand_Sweep', 'LR_Shield_Overhead', 'LR_Shield_Sweep'],
     'staff': ['LR_Staff_Charge', 'LR_Staff_Channel', 'LR_Staff_Quick', 'LR_Staff_Big'],
     'book': ['LR_Book_Charge', 'LR_Book_Channel', 'LR_Book_Quick', 'LR_Book_Big'],
     'hits': ['LR_Hit_Front', 'LR_Hit_Back', 'LR_Hit_Left', 'LR_Hit_Right'],

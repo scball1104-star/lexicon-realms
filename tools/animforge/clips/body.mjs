@@ -1,5 +1,5 @@
 // Whole-body clips: hit reacts by direction (additive), the jump (visual only), emotes, the ground sit, the saddle.
-import { P, addP, flat, RELAX } from './common.mjs';
+import { P, addP, mixP, flat, RELAX } from './common.mjs';
 
 // ---------- hit reacts: ADDED over whatever plays (deltas from the rest pose, like the anim kit's HURT) ----------
 // a fast knock (60 ms), a small overshoot back, settled by 0.5 s. Front: knocked back. Back: shoved forward.
@@ -27,29 +27,37 @@ const hit = (dir) => ({ name: 'LR_Hit_' + dir, group: 'hits', additive: true, re
 const STAND = P(RELAX);
 const CROUCH = P(RELAX, flat({ root: [0, -0.2, -0.02], spine_01: [0.35, 0, 0], spine_02: [0.1, 0, 0], neck_01: [-0.2, 0, 0], thigh: [-0.75, 0, 0.05], calf: [1.2, 0, 0], upperarm: [0.5, 0, -1.2], lowerarm: [0, -0.3, 0] }));
 const PUSH = P(RELAX, { root: [0, 0.02, 0], spine_01: [-0.05, 0, 0], neck_01: [0.05, 0, 0], thigh: [0.05, 0, 0.04], calf: [0.05, 0, 0], foot: [0.5, 0, 0], upperarm: [-1.2, 0, -0.5], lowerarm: [0, -0.4, 0] });
-const TUCK = P(RELAX, { root: [0, 0.05, 0], spine_01: [0.15, 0, 0], neck_01: [-0.1, 0, 0], L_thigh: [-1.05, 0, 0.08], L_calf: [1.5, 0, 0], R_thigh: [-0.7, 0, 0.08], R_calf: [1.3, 0, 0], foot: [0.25, 0, 0], upperarm: [-0.7, 0, -0.9], lowerarm: [0, -0.9, 0] });
+const TUCK = P(RELAX, { root: [0, 0.1, 0], spine_01: [0.32, 0, 0], spine_02: [0.12, 0, 0], neck_01: [-0.2, 0, 0], Head: [-0.08, 0, 0], L_thigh: [-1.55, 0, 0.1], L_calf: [2.05, 0, 0], R_thigh: [-1.3, 0, 0.1], R_calf: [1.9, 0, 0], foot: [0.35, 0, 0], upperarm: [-0.85, 0, -0.75], lowerarm: [0, -1.25, 0], grip: 0.9 });
 const REACH = P(RELAX, { root: [0, 0.0, 0], spine_01: [0.05, 0, 0], thigh: [-0.3, 0, 0.06], calf: [0.35, 0, 0], foot: [0.2, 0, 0], upperarm: [-0.4, 0, -0.75], lowerarm: [0, -0.5, 0] });
 const LAND = P(RELAX, flat({ root: [0, -0.22, 0.02], spine_01: [0.4, 0, 0], spine_02: [0.12, 0, 0], neck_01: [-0.25, 0, 0], thigh: [-0.8, 0, 0.06], calf: [1.3, 0, 0], upperarm: [-0.3, 0, -0.8], lowerarm: [0, -0.6, 0] }));
 
 // ---------- emotes ----------
-const WAVE_ARM = { R_clavicle: [0, 0, 0.2], R_upperarm: [-0.3, 0.25, 0.25], R_hand: [0, 0, 0.1], R_grip: 0.05, spine_02: [0, -0.08, 0.04], neck_01: [0, -0.1, 0], Head: [0.05, -0.15, -0.05] };
-const wave = (s) => P(RELAX, WAVE_ARM, { R_lowerarm: [0, -0.3, 1.25 + 0.5 * s], R_hand: [0, 0, 0.1 + 0.3 * s], root: [0.012 * s, 0, 0] });
+const WAVE_ARM = { R_clavicle: [0, 0, 0.32], R_upperarm: [-0.3, 0.25, 0.9], R_lowerarm: [0, -0.3, 0.6], R_grip: 0, spine_02: [0, -0.08, 0.04], neck_01: [0, -0.1, 0], Head: [0.05, -0.15, -0.05] };
+// the open hand sweeps a wide arc over the right shoulder (IK), the chest and hips rock with it, the head tilts
+const wave = (s) => P(RELAX, WAVE_ARM, { root: [0.025 * s, 0, 0], pelvis: [0, 0, 0.04 * s], spine_01: [0, 0, -0.08 * s], spine_02: [0, -0.08, 0.04 - 0.08 * s], Head: [0.05, -0.15, -0.05 + 0.12 * s] });
+const waveIk = (s) => ({ R_hand: { p: [-0.44 - 0.3 * s, 1.92 - 0.08 * Math.abs(s), 0.16], z: [-0.45 * s, 1, 0.25], y: [0, -0.25, 1], pole: [-0.9, 0.9, -0.3] } });
 const CHEER_UP = P(RELAX, { spine_01: [-0.1, 0, 0], spine_02: [-0.08, 0, 0], neck_01: [-0.12, 0, 0], Head: [-0.2, 0, 0], clavicle: [0, 0, 0.3], upperarm: [-0.2, 0.1, 0.95], lowerarm: [0, -0.25, 0.25], grip: 1 });
 const CHEER_DIP = P(CHEER_UP, flat({ root: [0, -0.1, 0], thigh: [-0.38, 0, 0.03], calf: [0.65, 0, 0], upperarm: [-0.2, 0.1, 0.6], lowerarm: [0, -0.9, 0.1], spine_01: [0.12, 0, 0] }));
 const BOW_HAND = P(RELAX, { R_upperarm: [-0.75, 0.3, -1.1], R_lowerarm: [0, -1.85, 0], R_hand: [0, 0, 0.2], R_grip: 0.3, L_upperarm: [0.25, -0.2, -1.25], L_lowerarm: [0, -0.6, 0] });
 const BOW_DOWN = P(BOW_HAND, flat({ root: [0, -0.03, -0.05], spine_01: [0.5, 0, 0], spine_02: [0.18, 0, 0], spine_03: [0.08, 0, 0], neck_01: [0.15, 0, 0], Head: [0.1, 0, 0], thigh: [-0.08, 0, 0.03] }));
 const LAUGH = P(RELAX, { spine_01: [-0.14, 0, 0], spine_02: [-0.2, 0, 0], neck_01: [-0.25, 0, 0], Head: [-0.4, 0.1, 0], R_upperarm: [-0.35, 0, -1.15], R_lowerarm: [0, -1.6, 0], R_hand: [0.3, 0, 0], L_upperarm: [-0.1, 0, -1.2], L_lowerarm: [0, -0.9, 0], R_grip: 0.4 });
 const LAUGH_FWD = P(LAUGH, flat({ spine_01: [0.5, 0, 0], spine_02: [0.2, 0, 0], neck_01: [0.05, 0, 0], Head: [-0.15, 0.1, 0], root: [0, -0.06, -0.04], thigh: [-0.18, 0, 0.03], calf: [0.3, 0, 0], L_upperarm: [-0.3, 0, -1.0], L_lowerarm: [0, -1.4, 0] }));
-const shake = (p, s) => addP(p, { spine_02: [0.07 * s, 0, 0], spine_03: [0.05 * s, 0, 0], clavicle: [0, 0, 0.1 * s], Head: [0.06 * s, 0, 0] });
-// dance: a side-step groove, hips sway, arms pump alternately (2 bars of 1 s)
+const shake = (p, s) => addP(p, flat({ root: [0, -0.025 * Math.abs(s), 0], spine_01: [0.06 * s, 0, 0], spine_02: [0.1 * s, 0, 0], spine_03: [0.06 * s, 0, 0], clavicle: [0, 0, 0.16 * s], Head: [0.1 * s, 0, 0], thigh: [-0.08 * Math.abs(s), 0, 0], calf: [0.15 * Math.abs(s), 0, 0] }));
+// the laugh: head thrown back, then doubled over (a smooth blend, one lean per loop), shaking at 4 Hz all the while
+const laugh = (u) => shake(mixP(LAUGH, LAUGH_FWD, 0.5 - 0.5 * Math.cos(u * Math.PI * 2)), Math.sin(u * Math.PI * 12));
+// dance: a 3.2 s loop, 8 beats of 0.4 s, two phrases crossfading: A) a side-step groove, hips swinging, a knee lift on
+// every step and the arms pumping in turn; B) both arms up pushing at the roof on the beat, the torso twisting
 function dance(u) {
-  const ph = u * Math.PI * 4, s = Math.sin(ph), c = Math.cos(ph), b = Math.abs(Math.sin(ph));
-  return P(RELAX, {
-    root: [0.05 * s, -0.015 * b, 0], pelvis: [0, 0.12 * s, 0.08 * s], spine_01: [0.05, -0.1 * s, -0.1 * s], spine_02: [0, -0.08 * s, -0.05 * s], neck_01: [0, 0.1 * s, 0.08 * s], Head: [0.08 * b, 0, 0],
-    L_thigh: [-0.25 * Math.max(0, s), 0, 0.06], R_thigh: [-0.25 * Math.max(0, -s), 0, 0.06], L_calf: [0.45 * Math.max(0, s), 0, 0], R_calf: [0.45 * Math.max(0, -s), 0, 0],
-    L_upperarm: [-0.3 - 0.5 * Math.max(0, c), 0, -0.6 + 0.9 * Math.max(0, c)], R_upperarm: [-0.3 - 0.5 * Math.max(0, -c), 0, -0.6 + 0.9 * Math.max(0, -c)],
-    lowerarm: [0, -1.4, 0], grip: 0.9,
-  });
+  const T = Math.PI * 2, s = Math.sin(T * 4 * u), c = Math.cos(T * 4 * u), b = 0.5 - 0.5 * Math.cos(T * 8 * u), tw = Math.sin(T * 2 * u);
+  const wB = Math.min(1, Math.max(0, 0.5 - 0.9 * Math.cos(T * u)));   // 0 around u=0 (phrase A), 1 around u=0.5 (phrase B)
+  const sm = wB * wB * (3 - 2 * wB);
+  const base = { root: [0.06 * s, -0.035 * b, 0], pelvis: [0, 0.16 * s, 0.1 * s], spine_01: [0.06, -0.12 * s, -0.12 * s], spine_02: [0, -0.1 * s, -0.06 * s], neck_01: [0, 0.12 * s, 0.1 * s], Head: [0.12 * b, 0, 0],
+    L_thigh: [-0.4 * b - 0.45 * Math.max(0, s), 0, 0.06], R_thigh: [-0.4 * b - 0.45 * Math.max(0, -s), 0, 0.06], L_calf: [0.8 * b + 0.85 * Math.max(0, s), 0, 0], R_calf: [0.8 * b + 0.85 * Math.max(0, -s), 0, 0], grip: 0.9 };
+  const A = P(RELAX, base, {
+    L_upperarm: [-0.35 - 0.65 * Math.max(0, c), 0, -0.55 + 1.1 * Math.max(0, c)], R_upperarm: [-0.35 - 0.65 * Math.max(0, -c), 0, -0.55 + 1.1 * Math.max(0, -c)], lowerarm: [0, -1.5, 0] });
+  const B = P(RELAX, base, { pelvis: [0, 0.22 * tw, 0.06 * s], spine_01: [0.02, 0.28 * tw, -0.08 * s], spine_02: [-0.06, 0.18 * tw, 0], neck_01: [-0.06, -0.2 * tw, 0], Head: [-0.1 + 0.12 * b, 0, 0],
+    clavicle: [0, 0, 0.25 + 0.1 * b], upperarm: [-0.25, 0.1, 0.75 + 0.3 * b], lowerarm: [0, -0.35 - 0.9 * (1 - b), 0.2], grip: 1 });
+  return mixP(A, B, sm);
 }
 // ground sit: knees up, forearms resting on them, a slow breath (the pelvis sits 0.17 m off the ground)
 const SIT = P(RELAX, { root: [0, -0.8, -0.1], spine_01: [0.32, 0, 0], spine_02: [0.12, 0, 0], neck_01: [-0.05, 0, 0], Head: [0.02, 0.08, 0],
@@ -69,14 +77,13 @@ export default [
       { t: 0, pose: STAND }, { t: 0.11, pose: CROUCH, ease: 'outQuad' }, { t: 0.17, pose: PUSH, ease: 'inQuad' },
       { t: 0.36, pose: TUCK, ease: 'outCubic' }, { t: 0.56, pose: REACH, ease: 'inOut' }, { t: 0.67, pose: LAND, ease: 'outQuad' }, { t: 0.9, pose: STAND, ease: 'inOut' },
     ] },
-  { name: 'LR_Wave', group: 'emotes', loop: true, mask: 'auto', keys: loopKeys(8, 1.0, (u) => wave(Math.sin(u * Math.PI * 4))) },
+  { name: 'LR_Wave', group: 'emotes', loop: true, mask: 'auto', keys: loopKeys(12, 1.2, (u) => wave(Math.sin(u * Math.PI * 4)), 'linear').map((k, i, a) => ({ ...k, ik: waveIk(Math.sin((i === a.length - 1 ? 0 : i / (a.length - 1)) * Math.PI * 4)) })) },
   { name: 'LR_Cheer', group: 'emotes', loop: true, plant: RELAX, keys: loopKeys(4, 0.84, (u) => (u === 0.25 || u === 0.75 ? CHEER_DIP : CHEER_UP), 'inOut') },
   { name: 'LR_Emote_Bow', group: 'emotes', plant: RELAX, keys: [
     { t: 0, pose: RELAX }, { t: 0.4, pose: BOW_HAND, ease: 'inOut' }, { t: 0.9, pose: BOW_DOWN, ease: 'inOut' }, { t: 1.4, pose: BOW_DOWN, ease: 'linear' }, { t: 1.9, pose: BOW_HAND, ease: 'inOut' }, { t: 2.3, pose: RELAX, ease: 'inOut' },
   ] },
-  { name: 'LR_Laugh', group: 'emotes', loop: true, plant: RELAX, keys: loopKeys(12, 1.5, (u) => shake(u < 0.5 ? LAUGH : LAUGH_FWD, Math.sin(u * Math.PI * 12)), 'linear')
-    .map((k, i, a) => ({ ...k, pose: i === a.length - 1 ? a[0].pose : k.pose, ease: i % 6 === 0 ? 'inOut' : 'linear' })) },
-  { name: 'LR_Dance', group: 'emotes', loop: true, keys: loopKeys(16, 2.0, dance) },
+  { name: 'LR_Laugh', group: 'emotes', loop: true, plant: RELAX, keys: loopKeys(36, 1.5, laugh) },
+  { name: 'LR_Dance', group: 'emotes', loop: true, keys: loopKeys(48, 3.2, dance) },
   { name: 'LR_Sit_Down', group: 'sit', plant: RELAX, events: { down: 0.8 }, keys: [
     { t: 0, pose: RELAX }, { t: 0.3, pose: P(RELAX, flat({ root: [0, -0.35, -0.05], spine_01: [0.45, 0, 0], thigh: [-0.95, 0, 0.12], calf: [1.5, 0, 0], upperarm: [-0.5, 0, -1.1] })), ease: 'inOut' },
     { t: 0.8, pose: SIT, ease: 'outQuad', ik: SITFEET }, { t: 1.0, pose: SIT, ease: 'linear', ik: SITFEET },
