@@ -78,6 +78,7 @@ export async function buildHumanFoe(L, THREE, recipe) {
   const ghost = R.ghost || 0, legless = (R.parts || []).includes('ghost');
   const size = R.size || 1, Hh = (P.height ?? 1.75) * size;
   const spec = humanSpec(R);
+  if (legless) spec.merge = false;   // the legs and feet slots are hidden below: keep them apart (hero.js mergeBody)
   const ch = await assemble(L, spec);
   const kit = buildCreature(THREE, { ...R, piecesOnly: true });
   const o = new THREE.Group(); o.name = R.id || 'humanoid';

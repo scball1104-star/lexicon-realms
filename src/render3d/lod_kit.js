@@ -34,8 +34,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 
 export const LOD_TIER = {
-  high: { smallR: 42, treeR: 38, prepass: true, preR: 60 },
-  lite: { smallR: 26, treeR: 26, prepass: false, preR: 0 },
+  high: { smallR: 42, treeR: 38, leafR: 38, prepass: true, preR: 60 },
+  lite: { smallR: 26, treeR: 26, leafR: 26, prepass: false, preR: 0 },
 };
 // Leaves (alpha cut) could draw into the prepass with their alpha test, but measured worse (Willowmere low view: 58 ms of
 // GPU with them, 51 without), and so do the small props (many calls, little overdraw): both draw as today.
@@ -46,7 +46,7 @@ export const PRE_LAYER = 7;   // three.js layer: the opaque scenery the depth pr
 export function horizonLod(hpose, cam) {
   if (!hpose) return null;
   const T = hpose.lite ? LOD_TIER.lite : LOD_TIER.high;
-  return { x: cam.x, z: cam.z, smallR: T.smallR, treeR: T.treeR, prepass: T.prepass, preR: T.preR };
+  return { x: cam.x, z: cam.z, smallR: T.smallR, treeR: T.treeR, leafR: T.leafR, prepass: T.prepass, preR: T.preR };
 }
 
 // the nearest point of a mesh's bounds to the camera, on the ground plane (instanced meshes carry world bounds)
@@ -66,8 +66,9 @@ export function lodCell(c, plan) {
   c.smallOn = null;            // the default path re-shows its small props by its own rule when the camera goes back
   for (const m of c.small) m.visible = nearXZ(m, plan) < plan.smallR;
   if (c.lo) for (const m of c.lo) {
-    const lo = nearXZ(m, plan) > plan.treeR;
-    const g = lo ? m.userData.loGeo || (m.userData.loGeo = loGeometry(m.userData.loSrc.proto, m.userData.loSrc.part) || m.userData.hiGeo) : m.userData.hiGeo;
+    const leaf = m.userData.leafSrc, src = leaf || m.userData.loSrc;
+    const lo = nearXZ(m, plan) > (leaf ? plan.leafR : plan.treeR);
+    const g = lo ? m.userData.loGeo || (m.userData.loGeo = (leaf ? leafLo(src.proto, src.part) : loGeometry(src.proto, src.part)) || m.userData.hiGeo) : m.userData.hiGeo;
     if (m.geometry !== g) m.geometry = g;
   }
 }
@@ -131,6 +132,64 @@ export function loGeometry(proto, part) {
     }
   }
   cache.set(key, out);
+  return out;
+}
+
+// ---------------------------------------------------------------- far leaves (speed2 lane, 2026-11-28)
+// A kit tree's crown is 800 to 2,700 alpha-cut leaf cards (two triangles each), and from the title's horizon view the
+// trees past leafR m are a few pixels a card: the inner cards sit behind the outer ones, but each still runs the alpha
+// test and lights its fragments. Far off the crown keeps only its outer shell: the cards farthest from the crown's middle
+// (measured in the crown's own box, so tall pines and wide oaks alike), LEAF_KEEP of them, each grown LEAF_GROW about its
+// own middle so the silhouette stays as full. One geometry swap per instanced chunk, like the bark: no new calls.
+export const LEAF_KEEP = 0.5, LEAF_GROW = 1.18;
+const leafCache = new Map();
+/** The far version of a tree's leaves part (cached; its own positions, the rest shared), or null when not worth it. */
+export function leafLo(proto, part) {
+  const key = `${proto.url}#${part}`;
+  if (leafCache.has(key)) return leafCache.get(key);
+  let out = null;
+  const g = proto.parts[part] && proto.parts[part].geometry;
+  if (g && g.index && g.attributes.position && g.index.count >= 600) {
+    const ps = g.attributes.position, idx = g.index.array, nv = ps.count;
+    // cards: triangles joined by shared vertices (union-find on the index)
+    const up = new Int32Array(nv).map((_, i) => i);
+    const find = (a) => { while (up[a] !== a) { up[a] = up[up[a]]; a = up[a]; } return a; };
+    for (let t = 0; t < idx.length; t += 3) { const a = find(idx[t]); up[find(idx[t + 1])] = a; up[find(idx[t + 2])] = a; }
+    const cards = new Map();   // root -> { tris: [t], verts: Set, c: [x,y,z] }
+    for (let t = 0; t < idx.length; t += 3) {
+      const r = find(idx[t]);
+      let c = cards.get(r);
+      if (!c) cards.set(r, (c = { tris: [], verts: new Set() }));
+      c.tris.push(t); c.verts.add(idx[t]); c.verts.add(idx[t + 1]); c.verts.add(idx[t + 2]);
+    }
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < nv; k++) for (let a = 0; a < 3; a++) { const v = ps.getComponent(k, a); lo[a] = Math.min(lo[a], v); hi[a] = Math.max(hi[a], v); }
+    const mid = lo.map((v, a) => (v + hi[a]) / 2), half = lo.map((v, a) => Math.max(1e-4, (hi[a] - v) / 2));
+    const list = [...cards.values()];
+    for (const c of list) {
+      c.c = [0, 0, 0];
+      for (const v of c.verts) for (let a = 0; a < 3; a++) c.c[a] += ps.getComponent(v, a) / c.verts.size;
+      c.r = Math.hypot(...c.c.map((v, a) => (v - mid[a]) / half[a]));
+    }
+    if (list.length >= 40 && list.length * 4 >= idx.length / 3) {   // cards and small sprays (pines), not one big mesh
+      list.sort((a, b) => b.r - a.r);
+      const keep = list.slice(0, Math.ceil(list.length * LEAF_KEEP));
+      const pos = new Float32Array(ps.array.length);
+      for (let k = 0; k < nv; k++) for (let a = 0; a < 3; a++) pos[k * 3 + a] = ps.getComponent(k, a);
+      const tris = [];
+      for (const c of keep) {
+        for (const v of c.verts) for (let a = 0; a < 3; a++) pos[v * 3 + a] = c.c[a] + (ps.getComponent(v, a) - c.c[a]) * LEAF_GROW;
+        for (const t of c.tris) tris.push(idx[t], idx[t + 1], idx[t + 2]);
+      }
+      out = new g.constructor();
+      for (const n of Object.keys(g.attributes)) out.setAttribute(n, n === 'position' ? new THREE.BufferAttribute(pos, 3) : g.attributes[n]);
+      out.setIndex(new THREE.BufferAttribute(new idx.constructor(tris), 1));
+      out.boundingBox = g.boundingBox; out.boundingSphere = g.boundingSphere;
+      out.name = `${g.name || 'leaves'}:lo`;
+      out.userData.loTris = [idx.length / 3, tris.length / 3];
+    }
+  }
+  leafCache.set(key, out);
   return out;
 }
 

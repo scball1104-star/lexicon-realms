@@ -64,7 +64,17 @@ const CH_COLOR = { system: 'gold', combat: 'gray', damage_in: 'red', damage_out:
 
 // world life (src/data/worldlife.js): the rare foe's silver and the rested blue
 export const RARE_SILVER = '#d4dce8', REST_BLUE = '#9fc4ff';
-export function fmtInt(n) { return Math.round(n).toLocaleString('en-US'); }
+// speed2 (2026-11-28): the same text as Math.round(n).toLocaleString('en-US') (qa/tests/speed2.test.mjs checks it), built
+// by hand: the locale call was the HUD's biggest single cost (every bar's numbers, every frame)
+export function fmtInt(n) {
+  const r = Math.round(n);
+  if (!Number.isSafeInteger(r)) return r.toLocaleString('en-US');
+  if (r === 0) return Object.is(r, -0) ? '-0' : '0';
+  const s = String(r < 0 ? -r : r);
+  let out = s.length > 3 ? '' : s;
+  if (s.length > 3) { const h = s.length % 3 || 3; out = s.slice(0, h); for (let i = h; i < s.length; i += 3) out += ',' + s.slice(i, i + 3); }
+  return r < 0 ? '-' + out : out;
+}
 
 /** Draw a tooltip box near (x, y), kept on screen. tip: { title, right, sub, body, foot, footColor, lines }. */
 export function drawTooltip(g, ctx, tip, x, y, { w = 214, W = 640, H = 360, flat = false, measure = false } = {}) {

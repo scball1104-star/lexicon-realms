@@ -17,6 +17,7 @@ import { hasLos } from './los.js';
 import { walkClear, findPath, tileGoal } from './path.js';
 import { compileRoute, routePoint, nearestParam } from './patrol.js';
 import { MOB_RULES as MR, PATROL_RULES as PR } from './mob_rules.js';
+import { entsOfKind } from './entcache.js';   // speed2: the heroes only, in state.ents order (perf only)
 
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 
@@ -606,8 +607,8 @@ export function createAi(C) {
     if (m.spawn && m.spawn.held) return;            // wave 10 drift: a rift's held room waits (src/sim/rift.js wakes it)
     if ((now() + m.id) % 4 !== 0) return;
     let best = null, bd = Infinity;
-    for (const p of state.ents) {
-      if (p.kind !== 'player' || p.dead || p.zone !== m.zone) continue;
+    for (const p of entsOfKind(state.ents, 'player')) {
+      if (p.dead || p.zone !== m.zone) continue;
       const d = distPx(m, p);
       if (d > aggroRadius(m, p) || d >= bd) continue;
       if (!hasLos(C.zoneOf(m), m, p)) continue;

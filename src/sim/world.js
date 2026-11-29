@@ -53,6 +53,7 @@ import { createMounts } from './mounts.js';
 import { createRealmMech } from './realm_mech.js';   // wave 3: the start realms' lava, Gate waves and tide
 import { createRealms2 } from './realms2.js';   // wave 3 realms2: the sandstorm and the lantern watch
 import { createEmotes } from './emotes.js';
+import { entsOfKind, touchEnts } from './entcache.js';   // speed2: entity lists by kind (perf only)
 import { seenMask } from './letters_seen.js';   // wave 9 music   // wave 7 anim: jump and emotes, one cosmetic field (no rng, position or stats)
 
 export { distPx };
@@ -106,7 +107,9 @@ function wrap(state, content0, rng, systems) {
   const queue = [];                // [{ id, cmd }] for the next step
   let events = [];
   const index = new Map(state.ents.map((e) => [e.id, e]));
-  const zoneOf = (e) => content.zones[e.zone];
+  // speed2 (perf only): a zone id resolves through the copies proxy once, then from this map (zones never change after start)
+  const zoneMemo = new Map();
+  const zoneOf = (e) => { const id = e.zone; let z = zoneMemo.get(id); if (z === undefined) { z = content.zones[id]; if (z !== undefined) zoneMemo.set(id, z); } return z; };
   // One world (src/data/maps/layout.js): a spec in an area's own tiles (an old save, a ?zone=valley link, a test) moves
   // onto the world map. content.regionAt: area id -> its corner [x, y] on the world; zones not listed pass unchanged.
   const RA = content.regionAt || {};
@@ -141,8 +144,8 @@ function wrap(state, content0, rng, systems) {
     }
     return out;
   }
-  function add(e) { state.ents.push(e); index.set(e.id, e); return e; }
-  function remove(e) { const i = state.ents.indexOf(e); if (i >= 0) state.ents.splice(i, 1); index.delete(e.id); }
+  function add(e) { state.ents.push(e); touchEnts(state.ents); index.set(e.id, e); return e; }
+  function remove(e) { const i = state.ents.indexOf(e); if (i >= 0) { state.ents.splice(i, 1); touchEnts(state.ents); } index.delete(e.id); }
 
   // ---- combat context (only when combat content is loaded)
   const C = { state, content, rng, emit, get: (id) => index.get(id) || null, add, remove, zoneOf, INTERACT_RANGE_PX, killShare,
@@ -1107,8 +1110,8 @@ function wrap(state, content0, rng, systems) {
   }
 
   function blockedByObject(e, ox, oy) {
-    for (const o of state.ents) {
-      if (o.kind !== 'object' || !o.obj || o.zone !== e.zone || !o.obj.def.blocks) continue;
+    for (const o of entsOfKind(state.ents, 'object')) {   // speed2: the objects only, in the same order
+      if (!o.obj || o.zone !== e.zone || !o.obj.def.blocks) continue;
       const r = o.obj.def.radius || 24;
       const now = distPxXY(e.x, e.y, o.x, o.y), before = distPxXY(ox, oy, o.x, o.y);
       if (now < r && now < before) return true;
