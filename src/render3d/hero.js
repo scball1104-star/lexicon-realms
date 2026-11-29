@@ -10,7 +10,7 @@
 //   ch.post: [fn(ch)] after-animation fixes (cape re-shape, upright staff), ch.fx: [fn(dt, ch)] per-frame effects
 import * as THREE from '../vendor/three/three.module.min.js';
 import * as SkeletonUtils from '../vendor/three/addons/utils/SkeletonUtils.js';
-import { buildOutfit } from './outfit/index.js';
+import { buildOutfit, prepareOutfit } from './outfit/index.js';
 
 export const BASES = {
   male: { url: 'ubc/Superhero_Male_FullBody.gltf', body: 'SuperHero_Male' },
@@ -264,6 +264,12 @@ export async function assemble(L, spec = {}) {
   const maps = {};
   await Promise.all(Object.entries(spec.map || {}).map(async ([slot, u]) => { maps[slot] = await L.tex(u); }));
 
+  // our own outfit: its geometry is built in slices first (the frame keeps running), so the assembly below is quick
+  if (spec.outfit) {
+    let src = null;
+    g.scene.traverse((m) => { if (!src && m.isSkinnedMesh && (m.name === B.body || (m.parent && m.parent.name === B.body))) src = m; });
+    if (src) await prepareOutfit(src, spec.outfit, spec.base || 'male');
+  }
   const o = SkeletonUtils.clone(g.scene);
   const bones = {};
   o.traverse((b) => { if (b.isBone) bones[b.name] = b; });
@@ -336,6 +342,27 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
   for (const n of names) wp[n] = new THREE.Vector3();
   const caps = [['spine_01', 'spine_03', 0.16], ['pelvis', 'spine_01', 0.17], ['thigh_l', 'calf_l', 0.105], ['thigh_r', 'calf_r', 0.105], ['calf_l', 'foot_l', 0.08], ['calf_r', 'foot_r', 0.08]];
   const state = { flare, sway: 0 };
+  // outfit2: the skirts' outlines (outfit/index.js ch.capeSkirts, bind space round the pelvis): a point of the cape
+  // below the skirt's top is pushed out to that skirt's radius at its height and angle, round the hips' own axis
+  const skirts = ch.capeSkirts && ch.capeSkirts.length ? ch.capeSkirts : null;
+  const pv = new THREE.Vector3(), ws = new THREE.Vector3();
+  let scl = 1;
+  const skirtPush = (p) => {
+    tmp.copy(p).sub(pv);
+    const dn = -tmp.dot(up) / scl, xb = -tmp.dot(right) / scl, zb = -tmp.dot(back) / scl;
+    for (const S of skirts) {
+      const yb = S.pelvisY - dn;   // this point's height in the bind pose
+      if (yb > S.y[0] + 0.02 || yb < S.y[2] - 0.06) continue;
+      const t = Math.min(1, Math.max(0, (S.y[0] - yb) / (S.y[0] - S.y[2])));
+      const z = zb - (S.cz - S.pelvisZ), rr = Math.hypot(xb, z);
+      const f = (((Math.atan2(xb, z) / (Math.PI * 2)) % 1 + 1) % 1) * 16, b0 = Math.floor(f) % 16, b1 = (b0 + 1) % 16, u = f - Math.floor(f);
+      const at = (q) => S.r[q][b0] * (1 - u) + S.r[q][b1] * u;
+      const R = (t < 0.5 ? at(0) + (at(1) - at(0)) * t * 2 : at(1) + (at(2) - at(1)) * (t - 0.5) * 2);
+      if (!(R > 0) || rr >= R + 0.025 || rr < 1e-4) continue;
+      const k = (R + 0.025) / rr - 1;   // out along the horizontal from the hips' axis
+      p.addScaledVector(right, -xb * k * scl).addScaledVector(back, -z * k * scl);
+    }
+  };
   const right = new THREE.Vector3(), up = new THREE.Vector3(), back = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), mid = new THREE.Vector3();
   const reshape = () => {
     for (const n of names) B[n].getWorldPosition(wp[n]);
@@ -343,6 +370,7 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
     up.copy(wp.neck_01).sub(wp.spine_01).normalize();
     back.crossVectors(right, up).normalize();
     mid.copy(wp.upperarm_l).add(wp.upperarm_r).multiplyScalar(0.5); mid.y = wp.neck_01.y - 0.02;
+    if (skirts) { pv.copy(wp.pelvis); ch.o.getWorldScale(ws); scl = ws.y || 1; }
     tmp.copy(wp.spine_03).sub(mid); mid.addScaledVector(back, Math.max(0.1, tmp.dot(back) + 0.13));
     const segLen = len / rows;
     for (let j = 0; j < W; j++) {
@@ -363,9 +391,10 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
           ab.copy(Bp).sub(A); ap.copy(p).sub(A);
           const h = THREE.MathUtils.clamp(ap.dot(ab) / ab.lengthSq(), 0, 1);
           c.copy(A).addScaledVector(ab, h); tmp.copy(p).sub(c);
-          const dd = tmp.length(), rr = r + 0.03 + (a === 'spine_01' ? 0 : ch.capeBulk || 0);   // a robe or coat under it: hang clear
+          const dd = tmp.length(), rr = r + 0.03;
           if (dd < rr) { if (dd < 1e-4) tmp.copy(back); else tmp.multiplyScalar(1 / dd); p.copy(c).addScaledVector(tmp, rr); }
         }
+        if (skirts) skirtPush(p);   // a robe or coat under it: hang just clear of its own outline
       }
     }
     for (let k = 0; k < pts.length; k++) P.setXYZ(k, pts[k].x, pts[k].y, pts[k].z);

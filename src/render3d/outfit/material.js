@@ -14,8 +14,10 @@ export const KIND = {
   cloth: { tex: 'cloth', scale: 7.0, bump: 0.9, rough: 0.9, metal: 0.0, dirt: 1.0 },
   quilt: { tex: 'quilt', scale: 5.0, bump: 1.6, rough: 0.92, metal: 0.0, dirt: 1.0 },
   leather: { tex: 'leather', scale: 4.0, bump: 0.8, rough: 0.6, metal: 0.0, dirt: 0.8 },
-  mail: { tex: 'mail', scale: 16.0, bump: 2.2, rough: 0.38, metal: 0.9, dirt: 0.6 },
-  plate: { tex: 'plate', scale: 2.5, bump: 0.35, rough: 0.4, metal: 0.88, dirt: 0.45 },
+  // metals (outfit2, 2026-11-29): plate read as a mirror under the room light and the sky, so both are rougher and
+  // less metallic (worked steel, not chrome), and the brushed detail varies the roughness more than it did
+  mail: { tex: 'mail', scale: 16.0, bump: 2.2, rough: 0.5, metal: 0.78, dirt: 0.6 },
+  plate: { tex: 'plate', scale: 2.5, bump: 0.45, rough: 0.56, metal: 0.72, dirt: 0.5 },
   fur: { tex: 'fur', scale: 6.0, bump: 1.4, rough: 0.95, metal: 0.0, dirt: 0.6 },
 };
 // dye channels: one set of four per slot (aDye.x = slot * 4 + role), plus the metal fittings
@@ -56,7 +58,7 @@ vec3 lrCol = lrBase * (0.5 + lrT.r);
 lrCol = mix(lrCol, lrCol * vec3(0.55, 0.5, 0.44), lrDirt * 0.75);
 diffuseColor.rgb *= lrCol;`;
 const FRAG_ROUGH = `
-roughnessFactor = clamp(uRough + (lrT.b - 0.5) * 0.6 + lrDirt * 0.25 - lrMet * 0.15 * (1.0 - lrDirt), 0.06, 1.0);`;
+roughnessFactor = clamp(uRough + (lrT.b - 0.5) * 0.7 + lrDirt * 0.25 - lrMet * 0.06 * (1.0 - lrDirt), 0.3, 1.0);`;
 const FRAG_METAL = `
 metalnessFactor = lrMet * mix(1.0, lrT.a, uMask * step(lrCh, 0.5) * step(float(lrCi), 19.5)) * (1.0 - lrDirt * 0.5);`;
 const FRAG_NORMAL = `
@@ -84,7 +86,7 @@ export function outfitMaterial(kind, { dyes = {}, metal = '#b9c0c8', rim = null 
     Mt.push(K.metal, metalKind ? K.metal * 0.7 : 0.0, d.trimMetal || metalKind ? 0.85 : 0.0, 0.0);
     Gl.push(d.glow ? col(d.glow[0]).multiplyScalar(d.glow[1]) : new THREE.Color(0, 0, 0));
   }
-  C.push(col(metal)); Mt.push(0.88);
+  C.push(col(metal)); Mt.push(0.78);
   const U = {
     uC: { value: C }, uM: { value: Mt }, uGl: { value: Gl },
     uDetail: { value: detailTex(K.tex) }, uScale: { value: K.scale }, uBump: { value: K.bump }, uRough: { value: K.rough }, uDirt: { value: K.dirt },

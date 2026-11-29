@@ -88,17 +88,19 @@ const P = {
     raid: { primary: '#1e2430', secondary: '#3a2a1e', trim: '#a8c0d8', metal: '#6a7280' },
     legendary: { primary: '#3a2a1a', secondary: '#2a1c10', trim: '#ff8a2a', metal: '#8a7a6a' },
   },
+  // Inkblade (outfit2): the first pass was near black and read as a ninja suit at play distance. Still the darkest
+  // family, but a charcoal-plum leather over warm brown straps, with pale trims that catch the light
   inkblade: {
     bare: { primary: '#b8b0a0', secondary: '#3a3230', trim: '#6a6058', metal: '#7a7a80' },
-    starter: { primary: '#4a4448', secondary: '#3a2c24', trim: '#2a2224', metal: '#7a7a80' },
-    band1: { primary: 'cape', secondary: '#2a2226', trim: '#5a4e54', metal: '#80808a' },
-    band2: { primary: 'cape', secondary: '#221c20', trim: '#7a6a74', metal: '#8a8a94' },
-    band3: { primary: 'cape', secondary: '#1a1618', trim: '#9a8494', metal: '#94949e' },
-    band4: { primary: 'cape', secondary: '#141012', trim: '#b49cb0', metal: '#a0a0aa' },
-    dungeon: { primary: '#1e1a24', secondary: '#120e12', trim: '#8a6aa8', metal: '#7a7a84' },
-    set: { primary: '#141216', secondary: '#0c0a0c', trim: '#c8c0b0', metal: '#5a5a62' },
-    raid: { primary: '#26141c', secondary: '#100a0c', trim: '#c83a4a', metal: '#5a525a' },
-    legendary: { primary: '#14121a', secondary: '#0a080c', trim: '#ff8a2a', metal: '#4a4a52' },
+    starter: { primary: '#625a64', secondary: '#5a4434', trim: '#8a7864', metal: '#8a8a90' },
+    band1: { primary: 'cape', secondary: '#584238', trim: '#948270', metal: '#8a8a94' },
+    band2: { primary: 'cape', secondary: '#523c3a', trim: '#a8929e', metal: '#92929c' },
+    band3: { primary: 'cape', secondary: '#4c3838', trim: '#bca6b4', metal: '#9a9aa4' },
+    band4: { primary: 'cape', secondary: '#463434', trim: '#ccb6c8', metal: '#a4a4ae' },
+    dungeon: { primary: '#4a3e5a', secondary: '#3e2e34', trim: '#b494d4', metal: '#8a8a94' },
+    set: { primary: '#46444e', secondary: '#3a3036', trim: '#e0d8c6', metal: '#8a8a92' },
+    raid: { primary: '#5a2e3c', secondary: '#382428', trim: '#e8586a', metal: '#7e767e' },
+    legendary: { primary: '#3e3848', secondary: '#30282e', trim: '#ff8a2a', metal: '#7a7a84' },
   },
 };
 
@@ -120,12 +122,19 @@ const belt = ({ n = 1, ...o } = {}) => {
   return p.map((d) => JSON.parse(JSON.stringify(d)));
 };
 const shirt = (o = {}) => ({ shape: 'torso', mat: 'cloth', sleeve: 0.9, hem: -0.3, off: 0.006, trim: 0, ...o });
+// the bare tier (no chest item): not a painted-on shirt any more (outfit2, the bare female body read thin). A loose
+// tunic with a hemmed neck and cuffs, a short split skirt over the hips and a thin rope belt
+const bareTop = (o = {}) => [
+  { shape: 'torso', mat: 'cloth', sleeve: 0.9, hem: -0.1, neck: 'scoop', off: 0.012, trim: 0.012, trimCh: 'secondary', ...o },
+  { shape: 'skirt', mat: 'cloth', len: 0.2, flare: 0.04, open: 'split', off: 0.018, trim: 0.018, trimCh: 'secondary' },
+  { shape: 'ring', mat: 'leather', ch: 'secondary', off: 0.024, profile: [[0, -0.008], [0.007, -0.008], [0.007, 0.008], [0, 0.008]] },
+];
 
 const FAMILY = {
   warden: {
     chest(t, r) {
       const n = tierN(t);
-      if (t === 'bare') return [shirt({ sleeve: 0.45 })];
+      if (t === 'bare') return bareTop({ sleeve: 0.45 });
       if (n === 0) return [{ shape: 'torso', mat: 'quilt', sleeve: 0.92, hem: 0.12, off: 0.012, neck: 'crew' }, { shape: 'skirt', mat: 'quilt', len: 0.3, flare: 0.03, open: 'split', off: 0.016 }, ...belt({ n })];
       const p = [{ shape: 'torso', mat: 'mail', ch: 'metal', sleeve: n >= 3 ? 0.62 : 0.5, hem: 0.25, off: 0.009, trim: 0.012, trimCh: 'metal', stitch: false }];
       // the tabard: front and back panels down to the knee and below
@@ -150,7 +159,7 @@ const FAMILY = {
     },
     feet(t, r) {
       const n = tierN(t);
-      const p = [{ shape: 'boots', mat: n >= 3 ? 'plate' : 'leather', ch: n >= 3 ? 'metal' : 'secondary', top: n >= 3 ? 0.35 : n >= 1 ? 0.8 : 0.5, cuff: n >= 3 ? 0 : n >= 1 ? 0.016 : 0.006, off: n >= 3 ? 0.016 : 0.012, trim: n >= 3 ? 0.012 : 0.02 }];
+      const p = [{ shape: 'boots', mat: n >= 3 ? 'plate' : 'leather', ch: n >= 3 ? 'metal' : 'secondary', top: n >= 3 ? 0.35 : n >= 1 ? 0.8 : 0.5, cuff: n >= 3 ? 0 : n >= 1 ? 0.016 : 0.006, off: n >= 3 ? 0.016 : 0.012, trim: n >= 3 ? 0.012 : 0.02, shin: n < 2 }];
       if (n >= 2) p.push({ shape: 'greaves', mat: 'plate', ch: 'metal', off: 0.024, trim: 0.012, stitch: false, wrap: n >= 5 ? 0.04 : 0.0 });
       return p;
     },
@@ -160,13 +169,13 @@ const FAMILY = {
     },
     head(t, r) {
       const n = tierN(t);
-      return n >= 1 ? [{ shape: 'hood', mat: 'mail', ch: 'metal', off: 0.012, faceW: 0.07, drape: 0.02, trim: 0.008, trimCh: 'metal', stitch: false }] : [{ shape: 'cap', mat: 'quilt', off: 0.012 }];
+      return n >= 1 ? [{ shape: 'hood', mat: 'mail', ch: 'metal', off: 0.012, faceW: 0.07, drape: 0.02, trim: 0.008, trimCh: 'metal', stitch: false, coif: true }] : [{ shape: 'cap', mat: 'quilt', off: 0.012 }];
     },
   },
   mender: {
     chest(t, r) {
       const n = tierN(t);
-      if (t === 'bare') return [shirt()];
+      if (t === 'bare') return bareTop();
       const p = [{ shape: 'torso', mat: 'cloth', sleeve: 0.95, hem: 0.1, off: 0.008, neck: n >= 4 ? 'high' : 'scoop', trim: n >= 1 ? 0.02 : 0.012 }];
       p.push({ shape: 'skirt', mat: 'cloth', len: n === 0 ? 0.55 : 0.94, flare: n === 0 ? 0.06 : 0.12 + 0.01 * n, open: n >= 3 ? 'split' : null, off: 0.014, trim: n >= 1 ? 0.04 : 0.025 });
       if (n >= 3) p.push({ shape: 'skirt', mat: 'cloth', ch: 'secondary', len: 0.72, flare: 0.15 + 0.01 * n, open: 'front', gap: 0.5, off: 0.03, trim: 0.03 });
@@ -182,14 +191,14 @@ const FAMILY = {
       return p;
     },
     legs(t) { return [{ shape: 'trousers', mat: 'cloth', ch: 'secondary', off: 0.006, trim: 0, stitch: false }]; },
-    feet(t) { const n = tierN(t); return [{ shape: 'boots', mat: 'leather', ch: n >= 3 ? 'trim' : 'secondary', top: n >= 5 ? 0.6 : n >= 3 ? 0.35 : n >= 1 ? 0.2 : 0.1, off: 0.01, trim: n >= 3 ? 0.02 : 0.012, cuff: n >= 3 ? 0.012 : 0.004 }]; },
+    feet(t) { const n = tierN(t); return [{ shape: 'boots', mat: 'leather', ch: 'secondary', top: n >= 5 ? 0.6 : n >= 3 ? 0.35 : n >= 1 ? 0.24 : 0.16, off: 0.011, trim: n >= 3 ? 0.02 : 0.014, cuff: n >= 3 ? 0.012 : 0.006 }]; },
     hands(t) { const n = tierN(t); return n >= 3 ? [{ shape: 'gloves', mat: 'cloth', ch: 'primary', cuff: 0.06, off: 0.005 }] : [{ shape: 'bracers', mat: 'cloth', ch: 'secondary', from: 0.55, to: 0.98, off: 0.01, trim: 0.01 }]; },
     head(t) { const n = tierN(t); return [{ shape: 'hood', mat: 'cloth', off: 0.024, peak: n >= 3, drape: 0.06, trim: 0.018 }]; },
   },
   scribe: {
     chest(t, r) {
       const n = tierN(t);
-      if (t === 'bare') return [shirt()];
+      if (t === 'bare') return bareTop();
       const p = [shirt({ sleeve: 0.95, ch: 'trim', hem: -0.2 })];
       if (n === 0) {
         p.push({ shape: 'torso', mat: 'cloth', sleeve: 0, hem: -0.1, neck: 'v', off: 0.014, trim: 0.01 });
@@ -217,7 +226,7 @@ const FAMILY = {
   wayfinder: {
     chest(t, r) {
       const n = tierN(t);
-      if (t === 'bare') return [shirt()];
+      if (t === 'bare') return bareTop();
       const p = [];
       if (n === 0) {
         p.push(shirt({ sleeve: 0.92, ch: 'primary', hem: -0.1, trim: 0.012 }));
@@ -239,15 +248,15 @@ const FAMILY = {
       return p;
     },
     legs(t) { const n = tierN(t); return [{ shape: 'trousers', mat: n >= 4 ? 'mail' : 'leather', ch: n >= 4 ? 'metal' : 'secondary', off: 0.007, trim: 0, stitch: false }, ...(n >= 2 ? [{ shape: 'kneecop', mat: 'leather', ch: 'secondary', r: 0.06, off: 0.02, trim: 0 }] : [])]; },
-    feet(t) { const n = tierN(t); return [{ shape: 'boots', mat: 'leather', ch: 'secondary', top: n >= 2 ? 0.95 : n >= 1 ? 0.75 : 0.55, cuff: n >= 3 ? 0.02 : 0.012, off: 0.012, trim: 0.018 },
+    feet(t) { const n = tierN(t); return [{ shape: 'boots', mat: 'leather', ch: 'secondary', top: n >= 2 ? 0.95 : n >= 1 ? 0.75 : 0.55, cuff: n >= 3 ? 0.02 : 0.012, off: 0.012, trim: 0.018, shin: n < 3 },
       ...(n >= 3 ? [{ shape: 'greaves', mat: n >= 5 ? 'mail' : 'leather', ch: n >= 5 ? 'metal' : 'secondary', off: 0.03, trim: 0.01 }] : [])]; },
-    hands(t) { const n = tierN(t); return [{ shape: 'gloves', mat: 'leather', ch: 'secondary', cuff: 0.03, off: 0.004, trim: 0.008 }, ...(n >= 1 ? [{ shape: 'bracers', mat: 'leather', ch: 'secondary', off: 0.016, trim: 0.01 }] : [])]; },
-    head(t) { const n = tierN(t); return n >= 4 && t !== 'raid' ? [{ shape: 'hood', mat: 'mail', ch: 'metal', off: 0.012, faceW: 0.07, drape: 0.03, trim: 0.008, trimCh: 'metal', stitch: false }] : [{ shape: 'hood', mat: 'cloth', off: 0.026, peak: true, drape: 0.06, trim: 0.016 }]; },
+    hands(t) { const n = tierN(t); return [{ shape: 'gloves', mat: 'leather', ch: 'secondary', cuff: 0.03, off: 0.004, trim: 0.008, strap: n < 1 }, ...(n >= 1 ? [{ shape: 'bracers', mat: 'leather', ch: 'secondary', off: 0.016, trim: 0.01 }] : [])]; },
+    head(t) { const n = tierN(t); return n >= 4 && t !== 'raid' ? [{ shape: 'hood', mat: 'mail', ch: 'metal', off: 0.012, faceW: 0.07, drape: 0.03, trim: 0.008, trimCh: 'metal', stitch: false, coif: true }] : [{ shape: 'hood', mat: 'cloth', off: 0.026, peak: true, drape: 0.06, trim: 0.016 }]; },
   },
   inkblade: {
     chest(t, r) {
       const n = tierN(t);
-      if (t === 'bare') return [shirt()];
+      if (t === 'bare') return bareTop();
       const p = [];
       if (n === 0) {
         p.push(shirt({ sleeve: 0.95, ch: 'primary', hem: -0.1 }));
@@ -268,9 +277,9 @@ const FAMILY = {
       return p;
     },
     legs(t) { return [{ shape: 'trousers', mat: 'leather', ch: 'secondary', off: 0.006, trim: 0, stitch: false }]; },
-    feet(t) { const n = tierN(t); return [{ shape: 'boots', mat: 'leather', ch: 'secondary', top: n >= 2 ? 0.85 : n >= 1 ? 0.6 : 0.45, off: 0.009, trim: 0.012, cuff: n >= 4 ? 0.016 : 0 },
+    feet(t) { const n = tierN(t); return [{ shape: 'boots', mat: 'leather', ch: 'secondary', top: n >= 2 ? 0.85 : n >= 1 ? 0.6 : 0.45, off: 0.009, trim: 0.012, cuff: n >= 4 ? 0.016 : 0, strap: n < 3 },
       ...(n >= 3 ? [{ shape: 'strap', mat: 'leather', ch: 'trim', y: 0.3, w: 0.022, off: 0.024, trim: 0, stitch: false }, { shape: 'strap', mat: 'leather', ch: 'trim', y: 0.22, w: 0.022, off: 0.024, trim: 0, stitch: false }] : [])]; },
-    hands(t) { const n = tierN(t); return [{ shape: 'gloves', mat: 'leather', ch: 'secondary', cuff: 0.02, off: 0.004, trim: 0.006 }, { shape: 'bracers', mat: 'cloth', ch: 'secondary', from: 0.1, to: 0.9, off: 0.01, trim: 0, stitch: false }]; },
+    hands(t) { const n = tierN(t); return [{ shape: 'gloves', mat: 'leather', ch: 'secondary', cuff: 0.02, off: 0.004, trim: 0.006, strap: false }, { shape: 'bracers', mat: 'cloth', ch: 'secondary', from: 0.1, to: 0.9, off: 0.01, trim: 0, stitch: false }]; },
     head(t) { const n = tierN(t); return [{ shape: 'hood', mat: 'cloth', ch: 'primary', off: 0.022, peak: true, drape: 0.03, trim: 0.012 }, ...(n >= 2 ? [{ shape: 'mask', mat: 'cloth', ch: 'secondary', off: 0.008, trim: 0 }] : [])]; },
   },
 };
@@ -295,6 +304,8 @@ export function pieceFor(cls, slot, tier, rank = 0, armor = null) {
   const fn = F[slot];
   if (!fn) return [];
   const list = fn(TIERS.includes(tier) ? tier : 'band1', rank);
+  // the bare tier's trousers: a little looser, with a hemmed cuff
+  if (tier === 'bare' && slot === 'legs') return list.map((d) => (d.shape === 'trousers' ? { ...d, off: Math.max(d.off || 0, 0.01), trim: 0.016, slot } : { ...d, slot }));
   return list.map((d) => ({ ...d, slot }));
 }
 
@@ -302,9 +313,29 @@ const hex = (s) => s.replace('#', '');
 const mixHex = (a, b, t) => { const pa = parseInt(hex(a), 16), pb = parseInt(hex(b), 16); const c = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return '#' + ((c(16) << 16) | (c(8) << 8) | c(0)).toString(16).padStart(6, '0'); };
 const lighten = (a, t) => mixHex(a, '#ffffff', t);
 const lum = (a) => { const p = parseInt(hex(a), 16); return (0.2126 * ((p >> 16) & 255) + 0.7152 * ((p >> 8) & 255) + 0.0722 * (p & 255)) / 255; };
+/** Lift a colour to at least luminance `min`, keeping its hue (scale first, then towards white if a channel tops out). */
+export function liftTo(a, min) {
+  const l = lum(a);
+  if (l >= min) return a;
+  const p = parseInt(hex(a), 16), k = l > 0.01 ? min / l : 0;
+  let c = [(p >> 16) & 255, (p >> 8) & 255, p & 255].map((v) => Math.min(255, Math.round(k ? v * k : min * 255)));
+  let out = '#' + ((c[0] << 16) | (c[1] << 8) | c[2]).toString(16).padStart(6, '0');
+  for (let i = 0; i < 8 && lum(out) < min - 0.005; i++) out = mixHex(out, '#ffffff', 0.08);
+  return out;
+}
+// outfit2: the floor under which a garment colour stops reading at play distance and under night light (folds and
+// trims vanish); a darker look or dye is lifted to it, its hue kept
+export const LUM_FLOOR = { primary: 0.13, secondary: 0.085 };
+// Mender shoes: the cream and gold of the robes read as bare feet at the higher tiers, so the feet always wear a
+// leather of their own (gold straps and cuff from the trim), whatever the robe and dye colours are
+// Inkblade (outfit2): its brown strap leather on the trousers and boots read as bare skin on the darker skins once the
+// family was lifted out of black, so the legs and feet keep a dark charcoal-plum leather of their own
+const LEGS = { inkblade: '#4a4250' };
+const SHOE = { inkblade: { bare: '#3e3640', starter: '#3e3640', band1: '#3c343e', band2: '#3a323c', band3: '#38303a', band4: '#362e38', dungeon: '#3a2e44', set: '#34323a', raid: '#3e2a32', legendary: '#342e3c' },
+  mender: { bare: '#6a4c34', starter: '#6a4a30', band1: '#664630', band2: '#62422c', band3: '#5a3c28', band4: '#563824', dungeon: '#4e3424', set: '#5a3420', raid: '#4a3a30', legendary: '#4e2e1c' } };
 
 /** The whole outfit for a hero. */
-export function outfitFor({ cls = 'warden', base = 'male', equip = {}, items = null, lk = {}, app = null, dyes = null, low = false } = {}) {
+export function outfitFor({ cls = 'warden', base = 'male', equip = {}, items = null, lk = {}, app = null, dyes = null, low = false, helmed = false } = {}) {
   const C = FAMILY[cls] ? cls : 'warden';
   const worn = {};
   for (const s of ARMOR_SLOTS) worn[s] = resolve(equip && equip[s], items, C, s);
@@ -338,6 +369,9 @@ export function outfitFor({ cls = 'warden', base = 'male', equip = {}, items = n
     if (app && app.dye) d.primary = app.dye;
     if (app && app.trim) d.secondary = app.trim;
     if (dyes && dyes[s]) Object.assign(d, dyes[s]);
+    d.primary = liftTo(d.primary, LUM_FLOOR.primary); d.secondary = liftTo(d.secondary, LUM_FLOOR.secondary);
+    if (s === 'feet' && SHOE[C]) d.secondary = SHOE[C][palTier] || SHOE[C].band1;
+    if (s === 'legs' && LEGS[C] && palTier !== 'bare') d.secondary = LEGS[C];
     dy[s] = d;
   }
   const metal = (P[C][chestTier === 'skill' ? 'legendary' : chestTier] || P[C].band1).metal;
@@ -345,6 +379,8 @@ export function outfitFor({ cls = 'warden', base = 'male', equip = {}, items = n
   // embers rising off the shoulders (16 points, one recipe; none on Low)
   const legendary = ARMOR_SLOTS.some((s) => worn[s] && worn[s].rarity === 'legendary' && worn[s].tier !== 'skill');
   const fx = legendary && !low ? { motes: 16, color: GLOW.legendary } : null;
+  // under a helm (gear.js) a hood is worn close, as a coif: the full cowl would push out through the helm
+  if (helmed) for (let i = 0; i < pieces.length; i++) if (pieces[i].shape === 'hood') pieces[i] = { ...pieces[i], coif: true, peak: false, vol: 0.5 };
   const shapeKey = hashJson(pieces);
   const key = shapeKey + ':' + hashJson([dy, metal, fx]);
   const tiers = Object.fromEntries(ARMOR_SLOTS.map((s) => [s, worn[s] ? worn[s].tier : null]));
