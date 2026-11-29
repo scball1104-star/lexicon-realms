@@ -3,6 +3,11 @@
 // plus logo_realms.png (qa/ui/make_logo.py).
 //
 //   const art = await loadUiArt({ font })     font: the BitmapFont main.js already built from assets/ui/font.json
+//
+// Loaded once per font (uiload lane, 2026-11-29): ui.js, the replays (src/replay/replay_ui.js) and the chronicle
+// (src/chronicle/chronicle.js) all ask for the art at boot, and each call used to fetch every image and atlas again
+// (about 100 duplicate title requests). Every caller now shares one in-flight promise and one art object, which no
+// caller writes to. A failed load is forgotten so the next call tries again. uiArtLoads() counts real loads (qa).
 import { BitmapFont, setNamedColors } from '../core/font.js';
 
 export const CLASS_IDS = ['warden', 'mender', 'scribe', 'wayfinder', 'inkblade'];
@@ -33,7 +38,24 @@ async function loadJson(url) {
 }
 const optional = (p) => p.catch(() => null);
 
-export async function loadUiArt({ font }) {
+const cache = new WeakMap();   // font -> Promise<art>
+const NO_FONT = {};
+let loads = 0;
+export const uiArtLoads = () => loads;
+
+export function loadUiArt({ font }) {
+  const key = font || NO_FONT;
+  let p = cache.get(key);
+  if (!p) {
+    loads++;
+    p = loadUiArtOnce(font);
+    cache.set(key, p);
+    p.catch(() => { if (cache.get(key) === p) cache.delete(key); });
+  }
+  return p;
+}
+
+async function loadUiArtOnce(font) {
   const img = {}, js = {};
   await Promise.all([
     ...Object.entries(IMAGES).map(([k, u]) => loadImage(u).then((v) => { img[k] = v; })),
