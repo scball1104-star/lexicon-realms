@@ -63,7 +63,7 @@ async function moves(cls, tier, base, clipName, t) {
       const s = [0, 0, 0];
       for (let k = 0; k < 4; k++) { const w = D.W[i * 4 + k]; if (!w) continue; const e = D.J[i * 4 + k] * 16, x = D.P[i * 3], y = D.P[i * 3 + 1], z = D.P[i * 3 + 2];
         s[0] += w * (M[e] * x + M[e + 4] * y + M[e + 8] * z + M[e + 12]); s[1] += w * (M[e + 1] * x + M[e + 5] * y + M[e + 9] * z + M[e + 13]); s[2] += w * (M[e + 2] * x + M[e + 6] * y + M[e + 10] * z + M[e + 14]); }
-      const a = s.slice(); applyDrape(a, M, i, D.P, D.J, D.W, rig, lrig);
+      const a = s.slice(); applyDrape(a, M, i, D.P, D.J, D.W, rig, lrig, D.K || null);
       const b = a.slice(); applyPush(b, M, D.R, i, rig);
       drape = Math.max(drape, Math.hypot(a[0] - s[0], a[1] - s[1], a[2] - s[2]));
       const p = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); push = Math.max(push, p); if (p > 1e-5) n++;
@@ -108,7 +108,7 @@ export const tests = [
         const D = buildPiece(B.A, d).data;
         for (let i = 0; i < D.P.length / 3; i++) {
           const p = [D.P[i * 3], D.P[i * 3 + 1], D.P[i * 3 + 2]], q = p.slice();
-          applyDrape(q, I, i, D.P, D.J, D.W, rig, lrig); applyPush(q, I, D.R, i, rig);
+          applyDrape(q, I, i, D.P, D.J, D.W, rig, lrig, D.K || null); applyPush(q, I, D.R, i, rig);
           worst = Math.max(worst, Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]));
         }
       }

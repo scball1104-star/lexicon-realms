@@ -2,7 +2,7 @@
 the share of pixels that differ. Any clip the hero library has can be posed (LR_Sit_Down, Death01, ...): the pose list
 of the page is extended in the page before the build, so an untouched base copy works too.
 
-    python tools/outfitforge/abstills.py --base 8894 --tree 8891 --out D:/LQOnline/outfit4 [--set all|quick] [--tag after]
+    python tools/outfitforge/abstills.py --base 8894 --tree 8891 --out D:/LQOnline/outfit4 [--set all|quick|outfit5] [--tag after]
 
 Writes <out>/<case>.png (base | tree | pixels that differ by more than 24), <out>/raw/<case>_<base|tree>.png and
 <out>/abstills_<tag>.json. Bounded: every wait has a ceiling and the run is killed after --timeout s.
@@ -51,6 +51,36 @@ CASES = [
     ('wayfinder_band3_walk', 'wayfinder', 'band3', 'Walk_Loop', 0.4, 0.35, 1, FAR),
     ('inkblade_band3_idle', 'inkblade', 'band3', 'Idle_Loop', 0.4, 0.35, 1, FAR),
 ]
+# outfit5 (2026-11-29): the int11 verifier's two oddities (Wayfinder raid hem trim in a sit-down and a mounted sit; the
+# Warden's tabard and shield in a chair sit), what outfit4 fixed (Mender raid sits) and rest poses that must not change
+CASES5 = [
+    ('wayfinder_raid_sitdown_l0', 'wayfinder', 'raid', 'LR_Sit_Down', 1.4, 0.35, 0, NEAR),
+    ('wayfinder_raid_sitdown_side_l0', 'wayfinder', 'raid', 'LR_Sit_Down', 1.4, 1.3, 0, NEAR),
+    ('wayfinder_raid_sitdown_mid_l0', 'wayfinder', 'raid', 'LR_Sit_Down', 0.9, 2.6, 0, NEAR),
+    ('wayfinder_raid_mount_l0', 'wayfinder', 'raid', 'LR_Mount_Sit', 0.4, 0.35, 0, NEAR),
+    ('wayfinder_raid_sitdown_l1', 'wayfinder', 'raid', 'LR_Sit_Down', 1.4, 0.35, 1, NEAR),
+    ('wayfinder_raid_mount_l1', 'wayfinder', 'raid', 'LR_Mount_Sit', 0.4, 0.35, 1, NEAR),
+    ('wayfinder_raid_sitground_l0', 'wayfinder', 'raid', 'LR_Sit_Ground', 1.0, 0.6, 0, NEAR),
+    ('wayfinder_band3_sit_l1', 'wayfinder', 'band3', 'Sitting_Idle_Loop', 0.4, 0.35, 1, NEAR),
+    ('warden_raid_sit', 'warden', 'raid', 'Sitting_Idle_Loop', 0.4, 0.35, 0, NEAR),
+    ('warden_band3_sit', 'warden', 'band3', 'Sitting_Idle_Loop', 0.4, 0.35, 0, NEAR),
+    ('warden_raid_sit_left', 'warden', 'raid', 'Sitting_Idle_Loop', 0.4, -0.9, 0, NEAR),
+    ('warden_raid_mount', 'warden', 'raid', 'LR_Mount_Sit', 0.4, 0.35, 0, NEAR),
+    ('warden_raid_sitground', 'warden', 'raid', 'LR_Sit_Ground', 1.0, 0.6, 0, NEAR),
+    ('mender_raid_sit_l0_t04', 'mender', 'raid', 'Sitting_Idle_Loop', 0.4, 0.35, 0, NEAR),
+    ('mender_raid_sit_l1_t04', 'mender', 'raid', 'Sitting_Idle_Loop', 0.4, 0.35, 1, NEAR),
+    ('mender_raid_sit_side_l1', 'mender', 'raid', 'Sitting_Idle_Loop', 0.4, 1.4, 1, NEAR),
+    ('mender_raid_sitground_l1', 'mender', 'raid', 'LR_Sit_Ground', 1.0, 0.6, 1, NEAR),
+    ('scribe_band3_sitdown', 'scribe', 'band3', 'LR_Sit_Down', 1.4, 0.35, 0, NEAR),
+    ('inkblade_band3_sitdown_back', 'inkblade', 'band3', 'LR_Sit_Down', 0.9, 2.8, 1, NEAR),
+    ('wayfinder_raid_idle_l0', 'wayfinder', 'raid', 'Idle_Loop', 0.4, 0.35, 0, FAR),
+    ('wayfinder_raid_walk_l0', 'wayfinder', 'raid', 'Walk_Loop', 0.4, 0.35, 0, FAR),
+    ('warden_raid_idle', 'warden', 'raid', 'Idle_Loop', 0.4, 0.35, 0, FAR),
+    ('warden_raid_idle_near', 'warden', 'raid', 'Idle_Loop', 0.4, 0.35, 0, NEAR),
+    ('mender_raid_idle_l1', 'mender', 'raid', 'Idle_Loop', 0.4, 0.35, 1, FAR),
+    ('mender_raid_walk_l1', 'mender', 'raid', 'Walk_Loop', 0.4, 0.35, 1, FAR),
+    ('inkblade_band3_idle', 'inkblade', 'band3', 'Idle_Loop', 0.4, 0.35, 1, FAR),
+]
 QUICK = {'mender_raid_sit_l0_t04', 'mender_raid_sit_l1_t04', 'mender_raid_sit_side_l1', 'mender_raid_crouch_l1', 'warden_raid_crouch',
          'wayfinder_band3_crouch', 'mender_raid_idle_l1', 'mender_raid_walk_l1'}
 
@@ -83,7 +113,8 @@ def main():
         font = ImageFont.truetype('arial.ttf', 14)
     except Exception:
         font = ImageFont.load_default()
-    cases = [c for c in CASES if (a.set == 'all' or c[0] in QUICK) and (not a.only or a.only in c[0])]
+    pool = CASES5 if a.set == 'outfit5' else CASES
+    cases = [c for c in pool if (a.set in ('all', 'outfit5') or c[0] in QUICK) and (not a.only or a.only in c[0])]
     res, errs = [], []
     with sync_playwright() as p:
         b = p.chromium.launch(headless=True, args=GPU)
@@ -118,7 +149,7 @@ def main():
                  'base_tris': ia.get('tris'), 'tree_tris': ib.get('tris')}
             print(json.dumps(r), flush=True); res.append(r)
             im = Image.new('RGB', (W * 3, H + 24), '#17141f'); dr = ImageDraw.Draw(im)
-            for i, (x, lab) in enumerate(((A, 'before (base)'), (B, 'after (outfit4)'), (m.convert('RGB'), f'diff >24: {pc}%'))):
+            for i, (x, lab) in enumerate(((A, 'before (base)'), (B, 'after (tree)'), (m.convert('RGB'), f'diff >24: {pc}%'))):
                 im.paste(x, (i * W, 24)); dr.text((i * W + 6, 4), lab + ('  ' + name if i == 0 else ''), fill='#e8e2d4', font=font)
             im.save(os.path.join(a.out, f'{name}.png'))
         b.close()

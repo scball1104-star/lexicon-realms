@@ -15,9 +15,17 @@
 //   pushRig(A)                          -> { bones: [thigh_l, thigh_r, calf_l, calf_r], axes: [{ h, u, len }] } (bind)
 //   pushRadii(A, data, { off })         -> Float32Array(4 per vertex: the floor round each of those bones) or null
 //   applyPush(out, M, R, i, rig)        the push on one skinned vertex (M: flattened bone offset matrices), as the GPU
-//   applyDrape(out, M, i, P, J, W, rig, lrig)  the knee drape on one skinned vertex (before the push), as the GPU
+//   drapeShares(A, data, { yTrim })    -> Float32Array(2 per vertex: the knee drape's share, left and right) or null
+//   applyDrape(out, M, i, P, J, W, rig, lrig, K)  the knee drape on one skinned vertex (before the push), as the GPU
 //   PUSH_VERT_PARS / PUSH_VERT_MAIN     the shader side (material.js), after the skinning and the lap fold
-//   PUSH_NORMAL_MAIN                    the knee drape on the normal (after three's skinnormal_vertex)
+//   PUSH_NORMAL_MAIN                    the leg bones once and the knee drape on the normal (after skinnormal_vertex)
+//
+// outfit5 (2026-11-29): the drape's share is worked out per vertex when the piece is built (drapeShares, the attribute
+// aDrape), not in the shader: the shader is cheaper (no skin-weight compare, no smoothstep down the axis), and the hem's
+// trim rows take the share of the row where the trim starts. A skirt that ends at the knee (Wayfinder) had its last
+// band of rows half on the thigh and half on the shin, which stretched the hem trim over the knee as a hand-wide
+// stripe ("teal patches" in a sit); now the trim turns down in one piece and the stretch is in the plain cloth above.
+// A robe that ends below the knee band (Mender) gets exactly the shares it had.
 //
 // The knee drape: a long skirt rides its thigh rigidly, so in a sit or a crouch everything below the knee stood out
 // level in front of the hero like a board (and in a sit on the ground, a wall in front of the face), and a bent shin
@@ -134,6 +142,29 @@ export function pushRadii(A, data, { off = 0.014 } = {}) {
   return any ? R : null;
 }
 
+/** The knee drape's share of each vertex of a built piece for the left and the right thigh (2 per vertex), or null.
+ *  yTrim: the bind height where the hem's trim colour starts (shapes.js skirtPiece); rows below it take the share of
+ *  that height on their own column, so the trim moves in one piece. */
+export function drapeShares(A, data, { yTrim = null } = {}) {
+  if (!DRAPE.on) return null;
+  const rig = pushRig(A), n = data.P.length / 3, K = new Float32Array(n * 2);
+  let any = false;
+  for (let side = 0; side < 2; side++) {
+    const it = rig.bones[side], ax = rig.axes[side];
+    for (let i = 0; i < n; i++) {
+      let w = 0;
+      for (let q = 0; q < 4; q++) if (data.J[i * 4 + q] === it) w += data.W[i * 4 + q];
+      if (!(w > 0)) continue;
+      const y = data.P[i * 3 + 1];
+      let s = (data.P[i * 3] - ax.h[0]) * ax.u[0] + (y - ax.h[1]) * ax.u[1] + (data.P[i * 3 + 2] - ax.h[2]) * ax.u[2];
+      if (yTrim != null && y < yTrim) s += (yTrim - y) * ax.u[1];   // up the column to where the trim starts
+      const f = w * sm(ax.len + DRAPE.k0, ax.len + DRAPE.k1, s);
+      if (f > 1e-4) { K[i * 2 + side] = f; any = true; }
+    }
+  }
+  return any ? K : null;
+}
+
 // one bone: p (posed, skeleton space) back into the bone's bind frame, out to the floor, and posed again.
 // M: flattened bone offset matrices (rotation x uniform scale + translation)
 function pushOne(p, M, bi, ax, f) {
@@ -156,17 +187,22 @@ function pushOne(p, M, bi, ax, f) {
   p[1] = M[e + 1] * q[0] + M[e + 5] * q[1] + M[e + 9] * q[2] + M[e + 13];
   p[2] = M[e + 2] * q[0] + M[e + 6] * q[1] + M[e + 10] * q[2] + M[e + 14];
 }
-/** The knee drape on one skinned vertex (out), as the shader does it. rig: pushRig, lrig: lap.js lapRig (pelvis). */
-export function applyDrape(out, M, i, P, J, W, rig, lrig) {
-  if (!DRAPE.on) return out;
+/** The knee drape on one skinned vertex (out), as the shader does it. rig: pushRig, lrig: lap.js lapRig (pelvis).
+ *  K: the piece's drapeShares (data.K), what the GPU reads; without it, the share from the knee band alone. */
+export function applyDrape(out, M, i, P, J, W, rig, lrig, K = undefined) {
+  if (!DRAPE.on || K === null) return out;
   const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
   for (let side = 0; side < 2; side++) {
     const it = rig.bones[side], ic = rig.bones[2 + side], ax = rig.axes[side];
-    let w = 0;
-    for (let q = 0; q < 4; q++) if (J[i * 4 + q] === it) w += W[i * 4 + q];
-    if (!(w > 0)) continue;
-    const s = (x - ax.h[0]) * ax.u[0] + (y - ax.h[1]) * ax.u[1] + (z - ax.h[2]) * ax.u[2];
-    const f = w * sm(ax.len + DRAPE.k0, ax.len + DRAPE.k1, s);
+    let f;
+    if (K) f = K[i * 2 + side];
+    else {
+      let w = 0;
+      for (let q = 0; q < 4; q++) if (J[i * 4 + q] === it) w += W[i * 4 + q];
+      if (!(w > 0)) continue;
+      const s = (x - ax.h[0]) * ax.u[0] + (y - ax.h[1]) * ax.u[1] + (z - ax.h[2]) * ax.u[2];
+      f = w * sm(ax.len + DRAPE.k0, ax.len + DRAPE.k1, s);
+    }
     if (!(f > 0)) continue;
     const k = f * lapLift(M, lrig.bones[0], it, ax.u);
     if (!(k > 0)) continue;
@@ -197,7 +233,7 @@ export function pushUniforms(A, U) {
 // default (0, 0, 0, 1), and a vec4's w of 1 pushed every boot and gauntlet a metre out (seen in the first stills). Pieces
 // without them read 0 and skip the push.
 export const PUSH_VERT_PARS = `
-attribute vec2 aPushT; attribute vec2 aPushC; uniform vec4 uPushB; uniform vec3 uPushH[4]; uniform vec3 uPushU[4]; uniform vec4 uPushL; uniform vec4 uPushS0; uniform vec4 uPushS1;
+attribute vec2 aPushT; attribute vec2 aPushC; attribute vec2 aDrape; uniform vec4 uPushB; uniform vec3 uPushH[4]; uniform vec3 uPushU[4]; uniform vec4 uPushL; uniform vec4 uPushS0; uniform vec4 uPushS1;
 vec3 lr_push(vec3 p, mat4 T, vec3 h, vec3 u, float len, float s0, float s1, float f) {
   if (f <= 0.0) return p;
   mat3 A = mat3(T); float s2 = max(dot(A[0], A[0]), 1e-12);
@@ -209,31 +245,31 @@ vec3 lr_push(vec3 p, mat4 T, vec3 h, vec3 u, float len, float s0, float s1, floa
   b += r * ((f / rho - 1.0) * k);
   return A * b + T[3].xyz;
 }`;
-// the knee drape's share for each side (lap.js lr_lift is declared before this), shared by the normal and the position
-const DRAPE_SHARE = (pre) => `
-  float ${pre}Wl = dot(skinWeight, vec4(equal(skinIndex, vec4(uPushB.x)))), ${pre}Wr = dot(skinWeight, vec4(equal(skinIndex, vec4(uPushB.y))));
-  vec3 ${pre}Bp = (bindMatrix * vec4(position, 1.0)).xyz;
-  mat4 ${pre}TL = getBoneMatrix(uPushB.x), ${pre}TR = getBoneMatrix(uPushB.y), ${pre}CL = getBoneMatrix(uPushB.z), ${pre}CR = getBoneMatrix(uPushB.w);
-  mat3 ${pre}Pel = mat3(getBoneMatrix(uLapB.x));
-  float ${pre}Fl = ${pre}Wl > 0.0 ? ${pre}Wl * smoothstep(uPushL.x - ${(PUSH.thigh.past - DRAPE.k0).toFixed(4)}, uPushL.x - ${(PUSH.thigh.past - DRAPE.k1).toFixed(4)}, dot(${pre}Bp - uPushH[0], uPushU[0])) : 0.0;
-  float ${pre}Fr = ${pre}Wr > 0.0 ? ${pre}Wr * smoothstep(uPushL.y - ${(PUSH.thigh.past - DRAPE.k0).toFixed(4)}, uPushL.y - ${(PUSH.thigh.past - DRAPE.k1).toFixed(4)}, dot(${pre}Bp - uPushH[1], uPushU[1])) : 0.0;
-  if (${pre}Fl > 0.0) ${pre}Fl *= lr_lift(${pre}Pel, mat3(${pre}TL), uPushU[0]);
-  if (${pre}Fr > 0.0) ${pre}Fr *= lr_lift(${pre}Pel, mat3(${pre}TR), uPushU[1]);`;
-export const PUSH_NORMAL_MAIN = DRAPE.on ? `
+// outfit5: the four leg bone matrices are read once per vertex, in the normal chunk (three's skinnormal_vertex comes
+// before its skinning_vertex in the standard material), and the drape and all four pushes share them (outfit4 read
+// them 14 times: 5 for the drape's normal, 5 for its position, 4 for the pushes). The drape's shares come from aDrape.
+export const PUSH_NORMAL_MAIN = `
 #ifdef USE_SKINNING
-if (aPushT.x + aPushT.y > 0.0) {${DRAPE_SHARE('lrN')}
-  objectNormal = normalize(objectNormal + mat3(bindMatrixInverse) * (lrNFl * (mat3(lrNCL) - mat3(lrNTL)) + lrNFr * (mat3(lrNCR) - mat3(lrNTR))) * mat3(bindMatrix) * normal);
+bool lrOn = aPushT.x + aPushT.y + aPushC.x + aPushC.y > 0.0;
+mat4 lrTL = mat4(1.0), lrTR = mat4(1.0), lrCL = mat4(1.0), lrCR = mat4(1.0);
+float lrFl = 0.0, lrFr = 0.0;
+if (lrOn) {
+  lrTL = getBoneMatrix(uPushB.x); lrTR = getBoneMatrix(uPushB.y); lrCL = getBoneMatrix(uPushB.z); lrCR = getBoneMatrix(uPushB.w);${DRAPE.on ? `
+  if (aDrape.x + aDrape.y > 0.0) {
+    mat3 lrPel = mat3(getBoneMatrix(uLapB.x));
+    if (aDrape.x > 0.0) lrFl = aDrape.x * lr_lift(lrPel, mat3(lrTL), uPushU[0]);
+    if (aDrape.y > 0.0) lrFr = aDrape.y * lr_lift(lrPel, mat3(lrTR), uPushU[1]);
+    if (lrFl + lrFr > 0.0) objectNormal = normalize(objectNormal + mat3(bindMatrixInverse) * (lrFl * (mat3(lrCL) - mat3(lrTL)) + lrFr * (mat3(lrCR) - mat3(lrTR))) * mat3(bindMatrix) * normal);
+  }` : ''}
 }
-#endif` : '';
+#endif`;
 export const PUSH_VERT_MAIN = `
 #ifdef USE_SKINNING
-if (aPushT.x + aPushT.y + aPushC.x + aPushC.y > 0.0) {${DRAPE.on ? `
-  if (aPushT.x + aPushT.y > 0.0) {${DRAPE_SHARE('lrD')}
-    transformed += (bindMatrixInverse * vec4(((lrDFl * (lrDCL - lrDTL) + lrDFr * (lrDCR - lrDTR)) * vec4(lrDBp, 1.0)).xyz, 0.0)).xyz;
-  }` : ''}
-  transformed = lr_push(transformed, bindMatrixInverse * getBoneMatrix(uPushB.x), uPushH[0], uPushU[0], uPushL.x, uPushS0.x, uPushS1.x, aPushT.x);
-  transformed = lr_push(transformed, bindMatrixInverse * getBoneMatrix(uPushB.y), uPushH[1], uPushU[1], uPushL.y, uPushS0.y, uPushS1.y, aPushT.y);
-  transformed = lr_push(transformed, bindMatrixInverse * getBoneMatrix(uPushB.z), uPushH[2], uPushU[2], uPushL.z, uPushS0.z, uPushS1.z, aPushC.x);
-  transformed = lr_push(transformed, bindMatrixInverse * getBoneMatrix(uPushB.w), uPushH[3], uPushU[3], uPushL.w, uPushS0.w, uPushS1.w, aPushC.y);
+if (lrOn) {
+  if (lrFl + lrFr > 0.0) transformed += (bindMatrixInverse * vec4(((lrFl * (lrCL - lrTL) + lrFr * (lrCR - lrTR)) * (bindMatrix * vec4(position, 1.0))).xyz, 0.0)).xyz;
+  transformed = lr_push(transformed, bindMatrixInverse * lrTL, uPushH[0], uPushU[0], uPushL.x, uPushS0.x, uPushS1.x, aPushT.x);
+  transformed = lr_push(transformed, bindMatrixInverse * lrTR, uPushH[1], uPushU[1], uPushL.y, uPushS0.y, uPushS1.y, aPushT.y);
+  transformed = lr_push(transformed, bindMatrixInverse * lrCL, uPushH[2], uPushU[2], uPushL.z, uPushS0.z, uPushS1.z, aPushC.x);
+  transformed = lr_push(transformed, bindMatrixInverse * lrCR, uPushH[3], uPushU[3], uPushL.w, uPushS0.w, uPushS1.w, aPushC.y);
 }
 #endif`;
