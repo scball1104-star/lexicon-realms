@@ -24,6 +24,7 @@ PACKS = {
     'village': ('Medieval Village MegaKit (Quaternius, free tier)', 'Medieval Village MegaKit', 'CC0 1.0'),
     'nature': ('Stylized Nature MegaKit (Quaternius, free tier)', 'Stylized Nature MegaKit', 'CC0 1.0'),
     'ual': ('Universal Animation Library (Quaternius, free tier)', 'Universal Animation Library', 'CC0 1.0'),
+    'anim': ("AnimForge: Lexicon Realms' own clips, made in code (tools/animforge, 2026-11-28) on the Universal Base Characters rig", None, 'original work, CC0 1.0'),
     'animals': ('Quaternius Animated Animal Pack via poly.pizza', None, 'CC0 1.0'),
     'monsters': ('Quaternius Ultimate Monsters Bundle via poly.pizza', None, 'CC0 1.0'),
     'dungeon': ('Fantasy Props MegaKit (Quaternius, free tier): dungeon props', 'Fantasy Props MegaKit', 'CC0 1.0'),
@@ -245,7 +246,7 @@ def write_licenses(total):
              '## Packs', '',
              '| Folder | Pack | License | Source on this PC |', '|---|---|---|---|']
     for k, (title, itch, lic) in PACKS.items():
-        where = os.path.join(ITCH, itch) if itch else POLY
+        where = 'tools/animforge/clips/*.mjs' if k == 'anim' else (os.path.join(ITCH, itch) if itch else POLY)
         lines.append('| `%s/` | %s | %s | `%s` |' % (k, title, lic, where))
     lines += ['| `tex/` | textures of the packs above (each row below names its pack) | CC0 1.0 | as its pack |', '',
               'The four animals are Quaternius models published on poly.pizza as CC0 1.0: Wolf ' + ANIMAL_PAGES['Wolf'] +
@@ -294,7 +295,14 @@ def copy_itch():
             copy_gltf(pack, n, os.path.join(ITCH, sub))
 
 
+def add_own_anim():
+    # AnimForge clips are built by tools/animforge/build.mjs, not this script; keep them listed on every rebuild
+    if os.path.isfile(os.path.join(OUT, 'anim', 'lr_clips.json')) and 'anim/lr_clips.json' not in {f for f, _, _ in files}:
+        add_file('anim/lr_clips.json', None, 'anim')
+
+
 def write_index():
+    add_own_anim()
     total = sum(os.path.getsize(os.path.join(OUT, f)) for f, _, _ in files)
     man = {'v': 1, 'bytes': total, 'files': sorted(f for f, _, _ in files)}
     with open(os.path.join(OUT, 'manifest.json'), 'w', encoding='utf-8', newline='\n') as f:
