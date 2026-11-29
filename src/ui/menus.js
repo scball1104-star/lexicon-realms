@@ -974,6 +974,7 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   choice(short ? 'Camera' : 'Camera (3D)', 'cam', ['fixed', 'horizon'], ['Fixed', 'Horizon'], touch);   // wave 5b horizon camera (an option)
   choice(short ? 'Synth' : 'Synth sound', 'synth', [true, false], ['On', 'Off'], touch);   // wave 5b synth sound (off = today's sounds)
   choice(short ? 'Scenes' : 'Quest scenes', 'questScenes', [true, false], ['On', 'Off']);   // wave 6 quest scenes (off = today's npc window)
+  if (!touch && !big) choice('Cloud saves', 'cloud', [true, false], ['On', 'Off']);   // cloud_live: a copy of each hero on the game's server (a phone and Large text have no room: Back up hero has the switch too)
   // speed lane: Quality (Auto steps to the GPU) and a small fps readout, last so that with Large text they flow into the
   // wider column under the key list. Desktop only: a phone's two columns are full, and a phone always runs Auto (on top
   // of its fixed low build: no shadows, bloom or grass)

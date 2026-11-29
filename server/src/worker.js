@@ -8,6 +8,9 @@
 //   GET    /lobby/:code               { code, name, version, players, expiresAt }   404 once it expires
 //   DELETE /lobby/:code               host takes it down (X-Lobby-Token)
 //
+// ?soft=1 on any route (cloud_live): an expected "no" (no save yet, no game with that code, a stale or taken write)
+// answers 200 with { ok: false, why } instead of 4xx, so a browser does not log it as a failed load. Same body either way.
+//
 // No secrets live here. TURN credentials come from Worker secrets that only Scott sets (README "Deploy").
 // Every handler is plain Web API (Request, Response, crypto.subtle), so the same file runs in the Workers runtime
 // and in the Node stand-in (server/local.mjs) the tests use.
@@ -81,8 +84,10 @@ export default {
     } catch (e) {
       res = err(500, 'server_error');
     }
+    // ?soft=1: a 4xx answer is still { ok: false, why }, sent as 200 (the client reads ok, not the status)
+    const soft = url.searchParams.get('soft') === '1' && res.status >= 400 && res.status < 500;
     // copy the CORS headers onto whatever the object answered
-    const out = new Response(res.body, res);
+    const out = soft ? new Response(res.body, { status: 200, headers: res.headers }) : new Response(res.body, res);
     for (const [k, v] of Object.entries(h)) out.headers.set(k, v);
     return out;
   },

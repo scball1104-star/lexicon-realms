@@ -265,6 +265,7 @@ export const DEFAULT_OPTIONS = Object.freeze({
   hints: true,               // wave 7 onboarding: by-doing hints for a new hero (the switch is in Help, src/ui/onboard.js)
   quality3d: 'auto',         // 3D Quality (speed lane, 2026-11-28): 'auto' steps the work to the GPU; 'high', 'medium', 'low' fix it
   fps: false,                // a small frame-rate readout at the top of the 3D view
+  cloud: true,               // cloud_live: Cloud saves (a copy of each hero on the game's server; ?cloud=0 turns the cloud off)
 });
 
 export function loadOptions(storage) {

@@ -247,16 +247,17 @@ export const tests = [
     },
   },
   {
-    name: 'the flag: cloud.js loads only with ?cloud=1; ?cloudurl may point only at this machine',
+    name: 'the flag: cloud.js loads only with the cloud on (live site, or ?cloud=1); ?cloudurl may point only at this machine',
     fn() {
-      eq(cloudOn(new URLSearchParams('')), false, 'off by default');
+      eq(cloudOn(new URLSearchParams(''), 'http://127.0.0.1:8834'), false, 'off by default on a dev server');
+      eq(cloudOn(new URLSearchParams('')), false, 'off in Node (no page)');
       eq(cloudOn(new URLSearchParams('cloud=1')), true, 'on');
       eq(cloudBase(new URLSearchParams('cloudurl=https://evil.example')), CLOUD_DEFAULT, 'a remote override is ignored');
       eq(cloudBase(new URLSearchParams('cloudurl=http://localhost:9999/x')), 'http://localhost:9999', 'a local one is used');
       const src = fs.readFileSync(path.join(ROOT, 'src/net/coop.js'), 'utf8');
       assert(!/^import[^\n]*cloud\.js/m.test(src), 'coop.js has no static import of cloud.js');
       const line = src.split('\n').find((l) => l.includes("import('./cloud.js')"));
-      assert(line && line.includes("q.get('cloud') === '1'"), 'the dynamic import sits behind ?cloud=1');
+      assert(line && line.includes('cloudWanted(q)'), 'the dynamic import sits behind the flag');
       for (const f of fs.readdirSync(path.join(ROOT, 'src'), { recursive: true }).filter((x) => String(x).endsWith('.js') && !String(x).startsWith('vendor'))) {
         const s = fs.readFileSync(path.join(ROOT, 'src', String(f)), 'utf8');
         if (String(f).replace(/\\/g, '/') !== 'net/coop.js' && String(f).replace(/\\/g, '/') !== 'net/cloud.js') assert(!s.includes('cloud.js'), `${f} names cloud.js`);

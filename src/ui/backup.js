@@ -7,11 +7,15 @@
 // the body in base64url, then a CRC-32 of the JSON itself after a dot, so a code cut short or mistyped is caught before
 // anything is imported. A .lrhero file holds the same line. Payload: { k: 'lrhero', f: 1, sv, at, char, shared? }
 // (sv: the save version the hero is in; char: the stored hero, CHAR_KEY schema; shared: the Shared chest tab, optional).
+// Payload f: 2 (cloud_live, 2026-11-28) adds ck: the hero's cloud signing key { pub, heroKey, priv (JWK), rev }, so a
+// restored hero keeps cloud-saving on the new device. The prefix stays LR1: an older game reads an f 2 code as before
+// and simply ignores ck, and this game still restores every f 1 code.
 // Decoding brings an older hero to today's schema (a v1 hero goes through migrateCharV1) and refuses a newer one.
 import { migrate, migrateCharV1, SAVE_VERSION, CLASS_IDS } from './save.js';
 
 export const CODE_PREFIX = 'LR1-';
-export const CODE_FORMAT = 1;
+export const CODE_FORMAT = 1;                    // the LR<n>- prefix: what a game must understand to read the code at all
+export const PAYLOAD_FORMAT = 2;                 // the payload's f: 1 = hero (and shared), 2 = plus the cloud key (ck)
 export const FILE_EXT = '.lrhero';
 
 const enc = new TextEncoder(), dec = new TextDecoder('utf-8', { fatal: true });
@@ -55,11 +59,18 @@ export function sharedWorth(tab) {
 /** How many things a Shared tab holds (for "12 items"). */
 export const sharedCount = (tab) => (tab ? (tab.items || []).length + (tab.glyphs || []).length : 0);
 
-/** A hero (as stored under CHAR_KEY) as a copy code. opts.shared: the Shared chest tab to carry with it. */
-export async function encodeHero(char, { shared = null, now = Date.now(), zip = true } = {}) {
+/** A cloud key record worth carrying (the cloud keyring shape in src/net), or null. Its soundness is checked on import. */
+export function keyWorth(k) {
+  if (!isObj(k) || typeof k.pub !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(String(k.heroKey)) || !isObj(k.priv) || typeof k.priv.d !== 'string') return null;
+  return { pub: k.pub, heroKey: k.heroKey, priv: { ...k.priv }, rev: Math.max(0, k.rev | 0) };
+}
+
+/** A hero (as stored under CHAR_KEY) as a copy code. opts.shared: the Shared chest tab to carry with it; opts.key: the
+ *  hero's cloud signing key (payload f 2). */
+export async function encodeHero(char, { shared = null, key = null, now = Date.now(), zip = true } = {}) {
   if (!isObj(char) || !CLASS_IDS.includes(char.cls)) throw new Error('not a hero');
-  const sh = sharedWorth(shared);
-  const payload = { k: 'lrhero', f: CODE_FORMAT, sv: SAVE_VERSION, at: now, char, ...(sh ? { shared: sh } : {}) };
+  const sh = sharedWorth(shared), ck = keyWorth(key);
+  const payload = { k: 'lrhero', f: ck ? PAYLOAD_FORMAT : 1, sv: SAVE_VERSION, at: now, char, ...(sh ? { shared: sh } : {}), ...(ck ? { ck } : {}) };
   const json = enc.encode(JSON.stringify(payload));
   const crc = crc32(json);
   const z = zip && canZip();
@@ -106,7 +117,8 @@ export async function decodeHero(text) {
   const char = normalizeHero(p.char, p.sv | 0);
   if (!char) return { ok: false, reason: 'The hero in this code cannot be read.' };
   const shared = sharedWorth(p.shared);
-  return { ok: true, char, shared, sv: p.sv | 0, at: Number(p.at) || 0, summary: heroSummary(char) };
+  const key = (p.f | 0) >= 2 ? keyWorth(p.ck) : null;   // f 2: the hero's cloud key (an f 1 code has none)
+  return { ok: true, char, shared, key, sv: p.sv | 0, at: Number(p.at) || 0, summary: heroSummary(char) };
 }
 
 /** A file name for a hero's backup: Ada_L35_2026-11-28.lrhero */

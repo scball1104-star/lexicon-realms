@@ -362,6 +362,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     },
     logout() {
       saveProgress();
+      if (hooks.heroLeft && st.charId != null) hooks.heroLeft(st.charId);   // cloud_live: the cloud save goes now, not in a minute
       if (hooks.logout) hooks.logout(playerId);
       playerId = null; st.charId = null; st.dialog = null; st.hint = null; st.mirror = null; st.open.clear(); lastModel = null; onb.stop();
       act.go(store.list().length ? 'select' : 'title');
@@ -370,7 +371,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
 
   const backupUi = createBackupUI({ store, storage, toast, clsName: (id) => (classInfo(id) || {}).name || id,
     onImported: (c) => { if (st.mode === 'title' || st.mode === 'select') { st.selId = c.id; st.rosterOff = 0; act.go('select'); } },
-    reloadShared: () => { if (hooks.reloadShared) hooks.reloadShared(); } });
+    reloadShared: () => { if (hooks.reloadShared) hooks.reloadShared(); },
+    cloud: () => (hooks.cloud ? hooks.cloud() : null), setCloudSaves: (v) => act.setOption('cloud', !!v) });   // cloud_live: the Cloud line, the hero's key in its code, a newer cloud save
   let homeChecked = false;   // the Home Screen notice: looked for once, on the first welcome screen
 
   // professions (src/ui/prof_ui.js): the window (K), the trainer page, the gather / craft bar, node card and tracking
@@ -402,11 +404,14 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
    *  the full restore. Online co-op calls it with the save a friend's game sent back (src/net/coop.js). */
   function saveHero(charId, e, full = true) {
     if (charId == null || !e || !store.get(charId)) return;
+    const zoneWas = store.get(charId).zone;
     const tx = e.tx ?? Math.floor(e.x / 16), ty = e.ty ?? Math.floor(e.y / 16);
     const where = zones[e.zone] ? placeAt(zones[e.zone], tx, ty) : null;   // the select screen names the area, not the world
     store.update(charId, { level: e.level, xp: e.xp || 0, zone: e.zone, zoneName: (where && where.name) || zoneNames[e.zone] || e.zone, x: tx, y: ty,
       ...(full ? { state: e } : {}) });
     if (full) snapDaily(storage, store.get(charId));   // a hero played past midnight gets the new day's copy too
+    // cloud_live: after the local save, the cloud copy (no wait; at most once a minute, at once on a zone change)
+    if (full && hooks.heroSaved) { try { hooks.heroSaved(charId, store.get(charId), { zoneChanged: zoneWas != null && zoneWas !== e.zone }); } catch { /* the local save stands */ } }
   }
 
   // ---------------------------------------------------------------- drawing
