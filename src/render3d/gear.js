@@ -9,8 +9,12 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { addCape, dyeMaterial } from './hero.js';
 import { radial, woodTex, leatherTex, woolTex, seeded } from './textures.js';
-import { LOOKS, HAIRS, HEIGHTS, appFor, lookWithApp } from '../data/appearance.js';   // wave 6: the customization kit
+import { LOOKS, HAIRS, HEIGHTS, DYES, appFor, lookWithApp } from '../data/appearance.js';   // wave 6: the customization kit
 import { legendsWorn, dressLegend, LEGEND_ITEMS } from './legend_kit.js';   // the five skill legendaries' looks (2026-11-27)
+import { outfitFor } from './outfit/catalog.js';   // our own garments (outfitforge, 2026-11-28): what is worn shows
+
+// ?outfit=0: today's pack outfits (Peasant / Ranger) instead of our own, for an A/B look
+export const OUTFITS_ON = !(typeof location !== 'undefined' && /[?&]outfit=0/.test(location.search || ''));
 
 const RAR_GLOW = { magic: '#6f8cff', rare: '#ffb050', epic: '#a335ee', legendary: '#ff8a2a', set: '#3cdc6a' };
 const RANK = { common: 0, magic: 1, rare: 2, epic: 2, legendary: 3, set: 3 };      // epic (purple, 2026-11-22): a rare's look, its own glow
@@ -106,6 +110,12 @@ export function heroSpec(cls, look, equip = {}, items = null, app = null) {
   };
   spec.sig = JSON.stringify([C, look | 0, parts, map, dye, helm, cape, spec.main, spec.off, spec.trinket]);
   if (legend.length) { spec.legend = legend; spec.sig = JSON.stringify([spec.sig, legend]); }   // only then: every other spec stays as it was
+  if (OUTFITS_ON) {
+    // our own outfit: every armor slot's item picks its piece and tier (src/render3d/outfit/catalog.js)
+    const dyeApp = a ? { dye: DYES[a.dye] && DYES[a.dye].hex, trim: DYES[a.trim] && DYES[a.trim].hex } : null;
+    spec.outfit = outfitFor({ cls: C, base: lk.base, equip, items, lk, app: dyeApp });
+    spec.sig = JSON.stringify([spec.sig, spec.outfit.key]);
+  }
   if (a) {     // the kit's finish (custom_kit.js) tones the skin, so no tint; height is the body's scale
     Object.assign(spec, { skinTint: null, app: a, codeHair: spec.hair ? HAIRS[a.hair].code || null : null, scale: HEIGHTS[a.height] });
     spec.sig = JSON.stringify([spec.sig, a]);
@@ -229,13 +239,26 @@ export function helm(style = 'nasal', { color = '#a9b1bb', trim = '#c9a24c', glo
       const cheek = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.12, 0.11, 10, 1, true, sx > 0 ? 1.15 : Math.PI * 2 - 2.05, 0.9), steel);
       cheek.scale.set(1, 1, 1.14); cheek.position.y = -0.06; g.add(cheek);
     }
+  } else if (style === 'sallet') {
+    // a sallet (dungeon pieces): the dome sweeps into a long tail over the neck, a visor with one eye slit
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.17, 0.12, 18, 1, true, Math.PI * 0.45, Math.PI * 1.1), steel);
+    tail.scale.set(1, 1, 1.14); tail.position.set(0, -0.06, -0.012); tail.rotation.x = 0.18; g.add(tail);
+    const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.136, 0.128, 0.1, 18, 1, true, -Math.PI * 0.42, Math.PI * 0.84), steel);
+    visor.scale.set(1, 1, 1.16); visor.position.y = -0.03; g.add(visor);
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.012, 0.03), new THREE.MeshBasicMaterial({ color: glow || '#120e12' })); slit.position.set(0, -0.02, 0.15); g.add(slit);
   } else {
     const face = new THREE.Mesh(new THREE.CylinderGeometry(0.134, 0.122, 0.19, 18, 1, true, -Math.PI * 0.64, Math.PI * 1.28), steel);
     face.scale.set(1, 1, 1.14); face.position.y = -0.094; g.add(face);
-    const slitMat = new THREE.MeshBasicMaterial({ color: glow || '#ffb347' });
+    const slitMat = new THREE.MeshBasicMaterial({ color: glow || '#120e12' });
     const slit = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.016, 0.03), slitMat); slit.position.set(0, -0.035, 0.146); g.add(slit);
     const vslit = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.07, 0.03), slitMat); vslit.position.set(0, -0.075, 0.146); g.add(vslit);
-    for (const sx of [-1, 1]) {
+    if (style === 'crested') {
+      // the set helm: a tall fin crest front to back, no horns
+      const crest = new THREE.Shape(); crest.moveTo(-0.13, 0); crest.quadraticCurveTo(-0.05, 0.12, 0.1, 0.06); crest.lineTo(0.13, 0); crest.lineTo(-0.13, 0);
+      const fin = new THREE.Mesh(new THREE.ExtrudeGeometry(crest, { depth: 0.014, bevelEnabled: false }), gold);
+      fin.rotation.y = -Math.PI / 2; fin.position.set(0.007, 0.12, 0); g.add(fin);
+    }
+    if (style === 'horned') for (const sx of [-1, 1]) {
       const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(sx * 0.12, 0.06, 0), new THREE.Vector3(sx * 0.18, 0.08, -0.02), new THREE.Vector3(sx * 0.21, 0.14, -0.06), new THREE.Vector3(sx * 0.2, 0.2, -0.11)]);
       const geo = new THREE.TubeGeometry(curve, 12, 0.024, 7);
       const p = geo.attributes.position;
@@ -251,7 +274,7 @@ export function dagger({ len = 0.46, glow = null, steel = '#c2c8cf' } = {}) {
   const shape = new THREE.Shape();
   shape.moveTo(0, 0); shape.lineTo(0.022, 0.01); shape.quadraticCurveTo(0.026, bl * 0.55, 0.0, bl); shape.quadraticCurveTo(-0.018, bl * 0.6, -0.02, 0.01); shape.lineTo(0, 0);
   const blade = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.004, bevelSegments: 1 }),
-    new THREE.MeshStandardMaterial({ color: steel, roughness: 0.22, metalness: 0.95, emissive: glow || '#000', emissiveIntensity: glow ? 1.4 : 0 }));
+    new THREE.MeshStandardMaterial({ color: steel, roughness: 0.22, metalness: 0.95, emissive: glow || '#000', emissiveIntensity: glow ? 0.22 : 0 }));
   blade.position.set(0, 0.012, -0.002); g.add(blade);
   const guard = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.012, 0.018), M.darkSteel()); g.add(guard);
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, len * 0.3, 8), M.leather('#2a1e18')); grip.position.y = -len * 0.15; g.add(grip);
@@ -264,7 +287,7 @@ export function bow({ h = 1.32, wood = '#6b4527', glow = null } = {}) {
   for (let i = 0; i <= 16; i++) { const t = i / 16 * 2 - 1; const y = t * half; const a = Math.abs(t); pts.push(new THREE.Vector3(0, y, 0.16 * (1 - a * a) - (a > 0.82 ? (a - 0.82) * 0.5 : 0))); }
   const curve = new THREE.CatmullRomCurve3(pts);
   const limbMat = M.wood(wood);
-  if (glow) { limbMat.emissive = new THREE.Color(glow); limbMat.emissiveIntensity = 0.6; }
+  if (glow) { limbMat.emissive = new THREE.Color(glow); limbMat.emissiveIntensity = 0.12; }
   g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.016, 6), limbMat));
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.16, 8), M.leather('#2b1d14')); grip.position.z = 0.16; g.add(grip);
   const top = curve.getPointAt(1), bot = curve.getPointAt(0);
@@ -309,7 +332,7 @@ export function lanternStaff({ h = 1.75, light = '#ffc46b', glass = '#ffe2a8', k
 function handBell({ glow = null } = {}) {
   const g = new THREE.Group();
   const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(new THREE.Vector2(0.02 + 0.055 * t * t, 0.12 * (1 - t))); }
-  const mat = new THREE.MeshStandardMaterial({ color: '#d4a64a', roughness: 0.3, metalness: 0.9, emissive: glow || '#000', emissiveIntensity: glow ? 0.8 : 0 });
+  const mat = new THREE.MeshStandardMaterial({ color: '#d4a64a', roughness: 0.3, metalness: 0.9, emissive: glow || '#000', emissiveIntensity: glow ? 0.18 : 0 });
   const bell = new THREE.Mesh(new THREE.LatheGeometry(pts, 12), mat); bell.rotation.x = Math.PI; bell.position.y = 0.02; g.add(bell);
   const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.12, 6), M.wood('#5a3d24')); handle.position.y = -0.04; g.add(handle);
   return castAll(g);
@@ -378,7 +401,10 @@ export function upright(ch, sock, tilt = 0) {
  *  opts.low (Low quality): a worn skill legendary is a flat orange tint, its idle tell still (legend_kit.js). */
 export async function dress(L, ch, spec, layer, { low = false } = {}) {
   const out = { lights: [], blade: null, gearMats: [], legendTells: {} };
-  const glowOf = (w) => (w && w.rank >= 2 ? RAR_GLOW[w.rarity] || RAR_GLOW.rare : null);
+  // weapons and shields look made, like the armour: a rare is better steel and wood, not a light; epic and up add a
+  // thin glowing edge (rim) and a few embers, never a flat glowing blade
+  const glowOf = (w) => (w && ['epic', 'legendary', 'set'].includes(w.rarity) ? RAR_GLOW[w.rarity] : null);
+  const edge = (gc, k = 0.35) => (gc ? { rim: [gc, k, 4.0] } : {});
   const mn = spec.main, off = spec.off;
   const legendHand = (spec.legend || []).some((id) => LEGEND_ITEMS[id].slot === 'main' || LEGEND_ITEMS[id].slot === 'two');
   if (spec.legend) {
@@ -394,16 +420,16 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
   if (mn && !legendHand) {
     const gc = glowOf(mn);
     if (mn.kind === 'sword') {
-      const sw = await propMesh(L, 'Sword_Bronze', mn.rank === 0 ? {} : mn.rank === 1 ? { dye: { hue: 0.55, sat: 0.1, val: 1.3 } } : { dye: { hue: 0.6, sat: 0.3, val: 0.55, metalGlow: [gc, 3.2] } });
+      const sw = await propMesh(L, 'Sword_Bronze', mn.rank === 0 ? {} : mn.rank === 1 ? { dye: { hue: 0.55, sat: 0.1, val: 1.3 } } : { dye: { hue: 0.58, sat: 0.22, val: 1.05, ...edge(gc) } });
       if (mn.rank >= 2) sw.scale.setScalar(1.15);
       wield(ch, sw, 'R'); out.blade = sw;
-      if (gc) { const t = emberTrail(sw, layer, { n: 70, span: [0.15, 1.0], color: gc }); ch.fx.push(t.step); out.lights.push({ obj: sw, color: gc, k: 3, y: 0.7 }); }
+      if (gc) { const t = emberTrail(sw, layer, { n: 18, span: [0.3, 1.0], color: gc, size: 0.035, rise: 0.25 }); ch.fx.push(t.step); out.lights.push({ obj: sw, color: gc, k: 1.2, y: 0.7 }); }
     } else if (mn.kind === 'dagger') {
       const d = dagger({ glow: gc }); wield(ch, d, 'R'); out.blade = d;
-      if (gc) { const t = emberTrail(d, layer, { n: 40, span: [0.05, 0.3], color: gc, size: 0.05 }); ch.fx.push(t.step); out.lights.push({ obj: d, color: gc, k: 2 }); }
+      if (gc) { const t = emberTrail(d, layer, { n: 12, span: [0.08, 0.3], color: gc, size: 0.03, rise: 0.25 }); ch.fx.push(t.step); out.lights.push({ obj: d, color: gc, k: 0.9 }); }
     } else if (mn.kind === 'rod') {
-      const st = lanternStaff({ light: gc || '#ffc46b', k: gc ? 4 : 2.6 }); const ss = wield(ch, st, 'L'); upright(ch, ss, 0.12);
-      out.lights.push({ obj: st.userData.lantern, color: gc || '#ffc46b', k: gc ? 4 : 2.5, lantern: true });
+      const st = lanternStaff({ light: gc || '#ffc46b', k: gc ? 3.2 : 2.6 }); const ss = wield(ch, st, 'L'); upright(ch, ss, 0.12);
+      out.lights.push({ obj: st.userData.lantern, color: gc || '#ffc46b', k: gc ? 3 : 2.5, lantern: true });
       const t = emberTrail(st.userData.lantern, layer, { n: 24, color: '#ffe0a0', size: 0.045, rise: 0.25, spread: 0.12, life: 1.6, span: [-0.05, 0.05] }); ch.fx.push(t.step);
     } else if (mn.kind === 'quill') {
       const q = quillPen({ glow: gc || '#8fdcff' }); wield(ch, q, 'L', { pos: [-0.02, 0.08, 0.02], rot: [Math.PI / 2, 0, 0] });
@@ -413,19 +439,19 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
     } else if (mn.kind === 'bow') {
       const b = bow({ glow: gc }); wield(ch, b, 'L', { pos: [0.0, 0.08, 0.03], rot: [0, 0, 0] });
       const qv = quiver(); const qs = ch.socket('spine_03', { pos: [0.1, 0.05, -0.18], rot: [0.25, 0, -0.35] }); qs.add(qv);
-      if (gc) out.lights.push({ obj: b, color: gc, k: 1.5 });
+      if (gc) out.lights.push({ obj: b, color: gc, k: 0.8 });
     }
   }
   if (off) {
     const gc = glowOf(off);
     if (off.kind === 'shield') {
-      const sh = await propMesh(L, 'Shield_Wooden', off.rank === 0 ? {} : off.rank === 1 ? { dye: { hue: 0.03, sat: 0.45, val: 0.7 } } : { dye: { hue: 0.0, sat: 1.1, val: 0.45, metalGlow: [gc, 0.5] } });
+      const sh = await propMesh(L, 'Shield_Wooden', off.rank === 0 ? {} : off.rank === 1 ? { dye: { hue: 0.03, sat: 0.45, val: 0.7 } } : { dye: { hue: 0.0, sat: 0.85, val: 0.72, ...edge(gc, 0.22) } });
       sh.scale.setScalar(off.rank === 0 ? 1.0 : 1.18);
       const s = ch.socket('lowerarm_l', { pos: [0.0, 0.16, 0.0] }); s.add(sh);
     } else if (off.kind === 'dagger') {
       wield(ch, dagger({ glow: gc }), 'L');
     } else if (off.kind === 'book') {
-      const bk = await propMesh(L, 'Book_7', { dye: { hue: 0.0, sat: 0.6, val: 0.7, ...(gc ? { metalGlow: [gc, 1.5] } : {}) } }); bk.scale.setScalar(1.25);
+      const bk = await propMesh(L, 'Book_7', { dye: { hue: 0.0, sat: 0.6, val: 0.7, ...edge(gc, 0.25) } }); bk.scale.setScalar(1.25);
       wield(ch, bk, 'R', { pos: [0.02, 0.1, -0.06], rot: [0, 0, Math.PI / 2] });
     } else if (off.kind === 'bell') {
       wield(ch, handBell({ glow: gc }), 'R', { pos: [0.03, 0.08, 0.03], rot: [0, 0, 0] });
@@ -433,14 +459,28 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
   }
   if (spec.helm) {
     const h = spec.helm;
-    const gc = h.rank >= 2 ? RAR_GLOW[h.rarity] || RAR_GLOW.rare : null;
-    const hm = helm(h.style, h.style === 'great' ? { color: '#3d3846', trim: '#c08a3a', glow: gc || '#ffb347' } : h.rank === 1 ? { color: '#c0c6ce' } : {});
+    // the helm's silhouette follows the head piece's tier (outfit): sallet for dungeon pieces, a crested helm for the
+    // sets, the horned great helm only for the raid; its steel and trim are the outfit's own; the visor only glows for
+    // epic and up
+    const gc = ['epic', 'legendary', 'set'].includes(h.rarity) ? RAR_GLOW[h.rarity] : null;
+    const ht = spec.outfit && spec.outfit.tiers ? spec.outfit.tiers.head : null;
+    const style = h.style !== 'great' ? h.style : ht === 'raid' ? 'horned' : ht === 'set' ? 'crested' : ht === 'dungeon' ? 'sallet' : 'great';
+    const oc = spec.outfit ? { color: spec.outfit.metal, trim: (spec.outfit.dyes.head || spec.outfit.dyes.chest || {}).trim || '#c9a24c' } : null;
+    const hm = helm(style, style !== 'nasal' ? { color: oc ? oc.color : '#3d3846', trim: oc ? oc.trim : '#c08a3a', glow: gc } : oc ? oc : h.rank === 1 ? { color: '#c0c6ce' } : {});
     const hs = ch.socket('Head', { pos: [0, 0.165, 0.01], scale: 0.9 }); hs.add(hm);
   }
   if (spec.cape) {
     const c = spec.cape;
     const gc = c.rank >= 2 ? RAR_GLOW[c.rarity] || RAR_GLOW.rare : null;
     addCape(ch, layer, { map: woolTex(c.color, gc || '#c9a24c', c.rank >= 1 ? gc || '#c9a24c' : null), len: c.rank >= 2 ? 1.15 : 1.08, bottom: c.rank >= 2 ? 0.7 : 0.62, emissive: gc });
+  }
+  if (spec.outfit && spec.outfit.fx && !low) {
+    // a legendary armor piece: a few embers rising off the shoulders (one recipe, at most 16 points; none on Low)
+    const fx = spec.outfit.fx;
+    const piv = ch.socket('spine_03', { pos: [0, 0.12, -0.02] });
+    const m = emberTrail(piv, layer, { n: Math.min(16, fx.motes), color: fx.color, size: 0.035, rise: 0.35, spread: 0.12, life: 1.4, span: [-0.05, 0.1] });
+    m.pts.userData.outfitFx = true; m.pts.userData.particles = Math.min(16, fx.motes);
+    ch.fx.push(m.step);
   }
   if (spec.trinket) {
     const mote = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial('rgba(255,255,255,1)', 'rgba(255,255,255,0.3)'), color: spec.trinket, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));

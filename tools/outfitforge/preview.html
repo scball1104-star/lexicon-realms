@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outfit Forge</title>
+<style>
+  :root { --bg: #17141f; --panel: #221e2c; --ink: #e8e2d4; --dim: #a89f90; --accent: #c9a24c; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+  #ui { position: absolute; left: 12px; top: 12px; background: var(--panel); padding: 10px 12px; border-radius: 8px; display: grid; grid-template-columns: auto auto; gap: 6px 10px; align-items: center; max-width: calc(100vw - 48px); }
+  #ui label { color: var(--dim); }
+  #ui select, #ui input { background: #2c2738; color: var(--ink); border: 1px solid #3c3648; border-radius: 4px; padding: 2px 4px; }
+  #info { position: absolute; left: 12px; bottom: 12px; color: var(--dim); white-space: pre; font: 12px/1.35 ui-monospace, monospace; }
+  canvas { display: block; }
+  body.shot #ui, body.shot #info { display: none; }
+</style>
+</head>
+<body>
+<div id="ui">
+  <label for="cls">Class</label><select id="cls"></select>
+  <label for="look">Look</label><select id="look"><option>0</option><option>1</option><option>2</option></select>
+  <label for="tier">Tier</label><select id="tier"></select>
+  <label for="dye">Dye</label><select id="dye"></select>
+  <label for="trimd">Trim dye</label><select id="trimd"></select>
+  <label for="clip">Pose</label><select id="clip"></select>
+  <label for="legacy">Pack outfit</label><input id="legacy" type="checkbox">
+  <label for="spin">Turn</label><input id="spin" type="checkbox" checked>
+</div>
+<div id="info"></div>
+<script type="module">
+import * as THREE from '../../src/vendor/three/three.module.min.js';
+import { RoomEnvironment } from '../../src/vendor/three/addons/environments/RoomEnvironment.js';
+import { createLoader } from '../../src/render3d/loader.js';
+import { assemble } from '../../src/render3d/hero.js';
+import { heroSpec, dress } from '../../src/render3d/gear.js';
+import { finishApp } from '../../src/render3d/custom_kit.js';
+import { buildContent } from '../../src/data/maps/index.js';
+import { DYES, fromLook } from '../../src/data/appearance.js';
+import { equipFor, TOOL_TIERS, CLASSES } from './looks.js';
+
+const q = new URLSearchParams(location.search);
+const SHOT = q.has('shot');
+if (SHOT) document.body.classList.add('shot');
+const items = buildContent().items;
+const $ = (id) => document.getElementById(id);
+const fill = (el, list, v) => { for (const x of list) { const o = document.createElement('option'); o.value = x[0]; o.textContent = x[1]; el.appendChild(o); } if (v != null) el.value = v; };
+fill($('cls'), CLASSES.map((c) => [c, c]), q.get('cls') || 'warden');
+fill($('tier'), TOOL_TIERS.map((t) => [t, t]), q.get('tier') || 'band2');
+fill($('dye'), DYES.map((d, i) => [i, d.name]), q.get('dye') || 0);
+fill($('trimd'), DYES.map((d, i) => [i, d.name]), q.get('trim') || 0);
+fill($('clip'), ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sword_Attack', 'Spell_Simple_Shoot', 'Crouch_Idle_Loop', 'Sitting_Idle_Loop', 'Jump_Loop', 'Dance_Loop', 'Hit_Chest'].map((c) => [c, c]), q.get('clip') || 'Idle_Loop');
+$('look').value = q.get('look') || 0;
+$('legacy').checked = q.get('legacy') === '1';
+$('spin').checked = !SHOT && q.get('spin') !== '0';
+
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(SHOT ? 1 : Math.min(2, devicePixelRatio));
+renderer.setSize(W, H);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(q.get('bg') || '#2a2634');
+const pm = new THREE.PMREMGenerator(renderer);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.3;
+scene.add(new THREE.HemisphereLight('#dfe8ff', '#4a3a2a', 1.1));
+const sun = new THREE.DirectionalLight('#fff1dc', 2.6); sun.position.set(2.5, 4, 3); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -1.5, right: 1.5, top: 2.2, bottom: -0.2, near: 0.5, far: 12 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun);
+const back = new THREE.DirectionalLight('#9ab4ff', 0.9); back.position.set(-3, 2.5, -3); scene.add(back);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(1.6, 48), new THREE.MeshStandardMaterial({ color: '#4a4452', roughness: 0.9 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const cam = new THREE.PerspectiveCamera(q.get('fov') ? +q.get('fov') : 30, W / H, 0.05, 50);
+const camY = +(q.get('camy') || 1.0), dist = +(q.get('dist') || 4.4);
+cam.position.set(0, camY + 0.15, dist); cam.lookAt(0, camY, 0);
+
+const L = createLoader('../../assets3d/');
+let cur = null, building = 0;
+const holder = new THREE.Group(); scene.add(holder);
+const fxLayer = new THREE.Group(); scene.add(fxLayer);
+async function build() {
+  const my = ++building;
+  const cls = $('cls').value, look = +$('look').value, tier = $('tier').value;
+  const equip = equipFor(cls, tier, items);
+  const dye = +$('dye').value, trim = +$('trimd').value;
+  const app = dye || trim ? { ...fromLook(cls, look), dye, trim } : null;
+  const spec = heroSpec(cls, look, equip, items, app);
+  if ($('legacy').checked) delete spec.outfit;
+  const t0 = performance.now();
+  const ch = await assemble(L, spec);
+  const local = new THREE.Group();
+  await dress(L, ch, spec, local, {});
+  await finishApp(L, ch, spec);
+  ch.o.scale.multiplyScalar(spec.scale || 1);
+  const ms = performance.now() - t0;
+  if (my !== building) return;
+  if (cur) { holder.remove(cur.ch.o); fxLayer.remove(cur.local); cur.ch.mixer.stopAllAction(); }
+  ch.o.traverse((m) => { if (m.isMesh) { m.castShadow = true; } });
+  holder.add(ch.o); fxLayer.add(local);
+  const clip = ch.clip($('clip').value) || ch.clip('Idle_Loop');
+  if (clip) { const act = ch.mixer.clipAction(clip); act.play(); }
+  ch.mixer.setTime(+(q.get('t') || 0.4));
+  cur = { ch, local, spec };
+  let calls = 0, tris = 0, verts = 0;
+  ch.o.traverse((m) => { if (m.isMesh && m.visible) { calls++; const g = m.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; verts += g.attributes.position.count; } });
+  const o = spec.outfit;
+  $('info').textContent = `${cls} look ${look} tier ${tier}  built ${ms.toFixed(0)} ms\nmeshes ${calls}  tris ${Math.round(tris)}  verts ${verts}\n` +
+    (o ? `outfit ${o.key}  pieces ${o.pieces.length}  tiers ${JSON.stringify(o.tiers)}` : 'pack outfit') + '\n' + Object.entries(equip).map(([s, e]) => `${s}: ${e && e.item}`).join('  ');
+  window.__outfit = { ready: true, calls, tris, verts, ms, key: o ? o.key : null };
+}
+for (const id of ['cls', 'look', 'tier', 'dye', 'trimd', 'clip', 'legacy']) $(id).addEventListener('change', build);
+window.__outfit = { ready: false };
+window.__rebuild = build;
+await build();
+let yaw = +(q.get('yaw') || 0.35), last = performance.now();
+const clock = new THREE.Clock();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if ($('spin').checked) yaw += dt * 0.5;
+  if (cur) {
+    cur.ch.o.rotation.y = yaw;
+    if (!SHOT) cur.ch.mixer.update(dt);
+    cur.ch.applyPost();
+    const t = clock.getElapsedTime();
+    for (const f of cur.ch.fx) f(dt, cur.ch, t);
+  }
+  renderer.render(scene, cam);
+  if (!SHOT) requestAnimationFrame(frame);
+}
+window.__frame = () => { last = performance.now(); frame(last + 16); };
+if (SHOT) { frame(performance.now()); window.__outfit.shot = true; } else requestAnimationFrame(frame);
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
+</script>
+</body>
+</html>
