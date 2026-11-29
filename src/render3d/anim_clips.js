@@ -226,7 +226,8 @@ export function createClipLayer(THREE, ch) {
 /** combat idles (the mixer's base clip in a fight, standing); classes not listed keep the library's */
 export const LR_COMBAT_IDLE = { wayfinder: 'LR_Bow_Ready', inkblade: 'LR_Dual_Idle', warden: 'LR_Sword_Ready' };
 export const LR_SIT = 'LR_Sit_Ground', LR_SIT_DOWN = 'LR_Sit_Down', LR_RIDE = 'LR_Mount_Sit';
-const WARDEN_ATTACK = { warden_shield_bash: 'LR_Shield_Bash', warden_sweeping_blow: 'LR_TwoHand_Sweep', warden_strike: 'LR_TwoHand_Overhead' };
+// the Warden's big cuts: the two-hand moves with the shield arm tucked by the hip (its shield stays on the forearm)
+const WARDEN_ATTACK = { warden_shield_bash: 'LR_Shield_Bash', warden_sweeping_blow: 'LR_Shield_Sweep', warden_strike: 'LR_Shield_Overhead' };
 const INK_ATTACK = { inkblade_nick: 'LR_Dagger_Stab', inkblade_spill: 'LR_Dagger_Combo3', inkblade_bleed_line: 'LR_Dagger_Combo1' };
 const INK_COMBO = ['LR_Dagger_Combo1', 'LR_Dagger_Combo2', 'LR_Dagger_Combo3'];
 /** the melee clip for a hero's blow (a.lrCombo carries the Inkblade's 3-hit chain); null: the anim kit's swing */

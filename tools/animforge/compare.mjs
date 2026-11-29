@@ -16,6 +16,8 @@ export const COMPARE = {
   LR_Sword_Slash: { cls: 'warden', ours: { base: 'LR_Sword_Ready' }, before: { base: 'Sword_Idle', kit: { attackT: 0 } } },
   LR_TwoHand_Overhead: { cls: 'warden', ours: { base: 'LR_Sword_Ready' }, before: { base: 'Sword_Idle', kit: { attackT: 0 } } },
   LR_TwoHand_Sweep: { cls: 'warden', ours: { base: 'LR_Sword_Ready' }, before: { base: 'Sword_Idle', kit: { attackT: 0 } } },
+  LR_Shield_Sweep: { cls: 'warden', ours: { base: 'LR_Sword_Ready' }, before: { base: 'Sword_Idle', kit: { attackT: 0 } } },
+  LR_Shield_Overhead: { cls: 'warden', ours: { base: 'LR_Sword_Ready' }, before: { base: 'Sword_Idle', kit: { attackT: 0 } } },
   LR_Dual_Idle: { cls: 'inkblade', before: { base: 'Crouch_Idle_Loop' } },
   LR_Dagger_Stab: { cls: 'inkblade', ours: { base: 'LR_Dual_Idle' }, before: { base: 'Crouch_Idle_Loop', kit: { attackT: 0 } } },
   LR_Dagger_Combo1: { cls: 'inkblade', ours: { base: 'LR_Dual_Idle' }, before: { base: 'Crouch_Idle_Loop', kit: { attackT: 0 } } },
