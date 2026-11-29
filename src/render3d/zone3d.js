@@ -27,7 +27,7 @@ import { buildPlaceWalls, buildDoorMouths, cutMat, doorAt, dressPlace } from './
 import { dungeonPlan, isPlaceZone } from '../render/dungeon_plan.js';
 import { buildRealm3d } from './realm3d.js';   // wave 3: the start realms' props, lava crossings and tide water
 import { buildMill3d, millTrough } from './mill3d.js';     // cap 35: the Millrace's code-built wheel, board, ledgers, chain, undercroft door
-import { stage2Decor, buildTerrace3d } from './terrace3d.js';   // cap 40: Keepers' Terrace and the Sealed Stacks' code-built props, the root knots
+import { stage2Decor, buildTerrace3d, buildStacksWet } from './terrace3d.js';   // cap 40: Keepers' Terrace and the Sealed Stacks' code-built props, the root knots
 import { poolCells, waterPlan, surfaceUniforms, patchSurface, buildFalls, tickWaterKit } from './water_kit.js';   // wave 7 water kit
 import { createGroundKit } from './ground_kit.js';   // wave 5 ground kit: hills, cobbles, grass, square dressing (desktop only)
 import { barkPart, lodCell, unLodCell, trunkFirst, trimOn, trimOff } from './lod_kit.js';   // wave 8: the horizon camera's level of detail (off for today's camera)
@@ -856,6 +856,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
   report(0.1);
   buildRealm3d(zone, group);       // wave 3 (src/render3d/realm3d.js): only a zone with realmProps, lava or tide
   { const mh = buildMill3d(zone, group); if (mh) for (const l of mh.lights) lamps.push(l); }
+  buildStacksWet(zone, group);     // s2polish (terrace3d.js): only a zone with wet3d (the Sealed Stacks): the wet floor, puddles, drip rings
   buildTerrace3d(zone, group);     // cap 40 (src/render3d/terrace3d.js): only a zone with rootGates (Keepers' Terrace): its root knots   // cap 35 (src/render3d/mill3d.js): only a zone with millProps (the Millrace, the Weir Works); their prop lights
   await step();
 

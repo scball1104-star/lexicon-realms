@@ -82,11 +82,15 @@ export const SS_MOBS = {
     loot: { junk: 'faded_ink_wisp', table: [{ item: 'ss_underreaders_slate', chance: 1.0, quest: 'kt_read_nothing_twice' }], gear: 'elite' } },
 };
 // the bosses on the Barrow Deep Halls' knobs (src/data/deep_halls.js DH_TUNE): a lone hero at level clears them
+// s2polish 2026-11-29, re-tuned with the cap 40 systems merged (qa/sim/stacks_times.mjs): a party of four had the
+// Shelver and the Underreader at 65 to 68 s, a few seconds over the party bot's 60 s floor, and the Blotter at 120 to
+// 152 s, twice the others. The Shelver and the Underreader get about a tenth more health, the Blotter (both halves) a
+// little less, so the three sit closer together with room above the floor.
 const SS_TUNE = {
-  ss_shelver: { hpMult: 1.0, dmgMult: 0.3 },
-  ss_blotter: { hpMult: 0.82, dmgMult: 0.28 },
-  ss_blotter_half: { hpMult: 0.82, dmgMult: 0.14 },   // the other half hits for half the Blotter (bf_torn on the first half the same): two halves, one Blotter's damage
-  ss_underreader: { hpMult: 1.06, dmgMult: 0.28 },
+  ss_shelver: { hpMult: 1.1, dmgMult: 0.3 },
+  ss_blotter: { hpMult: 0.72, dmgMult: 0.28 },
+  ss_blotter_half: { hpMult: 0.72, dmgMult: 0.14 },   // the other half hits for half the Blotter (bf_torn on the first half the same): two halves, one Blotter's damage
+  ss_underreader: { hpMult: 1.16, dmgMult: 0.28 },
 };
 export const SS_MOB_SPRITES = {
   ss_unread: { sprite: 'page_wraith', lq: 'page_wraith' },

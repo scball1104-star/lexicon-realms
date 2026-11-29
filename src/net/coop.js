@@ -225,7 +225,7 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
       { label: `${n} of ${MAX_PLAYERS}${hostSess && hostSess.watching ? (compact() ? ` +${hostSess.watching}` : `, ${hostSess.watching} watching`) : ''}`, id: 'net-bar-count' },
       talk.watchButton(),                 // wave 8 talk: only while someone watches (null otherwise)
       { label: 'Chat', id: 'net-bar-chat', on: () => talk.openTalk() },
-      { label: compact() ? 'End' : 'End game', id: 'net-bar-leave', cls: 'net-quiet', on: () => { if (confirmEnd()) endHosting('host_left'); } },
+      { label: compact() ? 'Leave' : 'Leave game', id: 'net-bar-leave', cls: 'net-quiet', on: () => { if (confirmEnd()) endHosting('host_left'); } },
     ]);
   }
   let endArmed = 0;
@@ -235,7 +235,7 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
     const t = typeof performance !== 'undefined' ? performance.now() : 0;
     if (t - endArmed < 4000) return true;
     endArmed = t;
-    ui.notify(`Press End game again to leave. ${n === 1 ? 'Your friend plays' : `Your ${n} friends play`} on, and the game moves to ${n === 1 ? 'them' : 'one of them'}.`, 4);   // netfix (draft)
+    ui.notify(`Press Leave game again to go. ${n === 1 ? 'Your friend plays' : `Your ${n} friends play`} on, and the game moves to ${n === 1 ? 'them' : 'one of them'}.`, 4);   // netfix (draft)
     return false;
   }
   function endHosting(reason, quiet = false) {

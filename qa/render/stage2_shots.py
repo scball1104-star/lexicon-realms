@@ -2,7 +2,10 @@
 brief stills (D:/LQOnline/stage2/BRIEF_cap40_terrace_stacks.md section 10), on the finished zone and dungeon.
 
     python tools/dev/serve.py --port 8838          (the lane's own server)
-    python qa/render/stage2_shots.py [--base http://127.0.0.1:8838/index.html] [--out <dir>] [--only terrace|stacks]
+    python qa/render/stage2_shots.py [--base http://127.0.0.1:8838/index.html] [--out <dir>] [--only terrace|stacks|polish]
+                                     [--prefix built_]
+--only polish takes the s2polish close-ups (the Stacks door, a Tender, the Stacks water) as <prefix>door.png, tender.png,
+water.png; --prefix replaces the leading 'built_' of every file name (e.g. before_ / after_).
 
 A Warden starts in the Terrace (?zone=), late afternoon (tod 0.62), desktop quality, 1600 x 900, photo-clean HUD; the
 Stacks by the real door in the terrace wall (W). Foes in shot are made passive for the photo only. The hero is raised to
@@ -34,7 +37,21 @@ SPEC = {
         {'name': 'built_stacks_2.png', 'tp': [38, 52], 'dev': {'pitch': 24, 'dist': 14, 'lift': 2.5}},     # the Unread Aisles
         {'name': 'built_stacks_3.png', 'tp': [39, 20], 'dev': {'pitch': 20, 'dist': 12, 'lift': 2.2}},     # the Seal Room
     ],
+    # s2polish close-ups (2026-11-29): the Stacks door in the terrace wall, a Tender in the Hour Garden, the water
+    'polish_terrace': [
+        {'name': 'built_door.png', 'tp': [75, 66], 'cam': [0, 14, 7]},
+        {'name': 'built_tender.png', 'tp': [57, 46], 'cam': [20, 18, 7], 'near': 'kt_tender'},
+    ],
+    'polish_stacks': [
+        {'name': 'built_water.png', 'tp': [26, 43], 'dev': {'pitch': 40, 'dist': 11, 'lift': 2.0}},
+        {'name': 'built_water_aisles.png', 'tp': [38, 52], 'dev': {'pitch': 24, 'dist': 14, 'lift': 2.5}},     # still 2's angle
+    ],
 }
+NEAR = '''(t) => { const R = window.__realms, me = R.world.get(R.playerId); let best = null, bd = 1e18;
+  for (const e of R.world.state.ents) { if (!e || e.kind !== 'mob' || e.zone !== me.zone || e.template !== t || e.dead) continue;
+    const d = (e.x - me.x) ** 2 + (e.y - me.y) ** 2; if (d < bd) { bd = d; best = e; } }
+  if (!best) return null; best.mx = 0; best.my = 0; best.x = me.x + 2 * 256; best.y = me.y - 256; return [best.x, best.y]; }'''
+PREFIX = 'built_'
 errors, notes, metrics = [], [], {}
 
 
@@ -78,13 +95,18 @@ def take(page, out, s, zone):
         page.evaluate(CAM, [None, 0, 0])
         page.evaluate(DEVCAM, s['dev'])
     page.evaluate('(c) => { window.__realms.view.photo = c ? { dx: 0, dz: 0, clean: true } : null; }', s.get('clean', True))
+    if s.get('near'):
+        metrics['near_' + s['near']] = page.evaluate(NEAR, s['near'])
     time.sleep(s.get('wait', 3.5))
     page.evaluate('() => { const d = window.__realms.dev; if (d) d.hp(99999); }')
     z = page.evaluate('(window.__realms.player() || {}).zone') or ''
     assert z.startswith(zone), f"{s['name']}: the hero is in {z}, not {zone}"
     page.evaluate('() => { const u = window.__realms.ui; if (u && u.clearLog) u.clearLog(); }')
     time.sleep(0.5)
-    path = os.path.join(out, s['name'])
+    name = s['name']
+    if name.startswith('built_'):
+        name = PREFIX + name[len('built_'):]
+    path = os.path.join(out, name)
     page.screenshot(path=path)
     notes.append(path)
     log('  shot', path)
@@ -110,7 +132,10 @@ def run(pw, base, out, only):
         if only in (None, 'terrace'):
             for s in SPEC['terrace']:
                 take(page, out, s, 'keepers_terrace')
-        if only in (None, 'stacks'):
+        if only == 'polish':
+            for s in SPEC['polish_terrace']:
+                take(page, out, s, 'keepers_terrace')
+        if only in (None, 'stacks', 'polish'):
             page.evaluate(CAM, [None, 0, 0]); page.evaluate(DEVCAM, None)
             page.evaluate(TP, [75, 64])
             time.sleep(1.5)
@@ -118,7 +143,7 @@ def run(pw, base, out, only):
             assert z and z.startswith('sealed_stacks'), f'walked into the Stacks: {z}'
             metrics['stacks_build_s'] = wait_ready(page)
             page.evaluate(PASSIVE, FOES)
-            for s in SPEC['stacks']:
+            for s in SPEC['polish_stacks' if only == 'polish' else 'stacks']:
                 take(page, out, s, 'sealed_stacks')
             page.evaluate(DEVCAM, None)
         metrics['info'] = page.evaluate('window.__realms.renderer.dev.info')
@@ -130,6 +155,8 @@ def main():
     out = sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else os.path.join(ROOT, 'qa', 'out', 'stage2')
     base = sys.argv[sys.argv.index('--base') + 1] if '--base' in sys.argv else 'http://127.0.0.1:8838/index.html'
     only = sys.argv[sys.argv.index('--only') + 1] if '--only' in sys.argv else None
+    global PREFIX
+    PREFIX = sys.argv[sys.argv.index('--prefix') + 1] if '--prefix' in sys.argv else 'built_'
     os.makedirs(out, exist_ok=True)
     ok = True
     try:
