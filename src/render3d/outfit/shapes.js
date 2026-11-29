@@ -16,6 +16,7 @@ import { SECT } from './body.js';
 import { bodySoup, clip, slice, paint, exportPiece, newId } from './soup.js';
 import { channelOf } from './material.js';
 import { lapOffsets } from './lap.js';
+import { pushRadii } from './push.js';
 
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -371,7 +372,10 @@ function ranges(open, gap = 0.5) {
 // (33.7% vs 33.5% in the hard poses), and the calf share and the tassets' hip skin each made poke-through worse. So
 // the defaults are outfit2's weights exactly, with no fold: lap, calf and tasset 'hip' stay here as switches for a
 // later pass (a real fix needs the shells and the body pressed consistently, or cloth simulation).
-export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true, tasset: 'old', calf: 0, calfFront: 0, calfLen: 0.65, lap: false, lapShells: ['trousers', 'torso'] };
+// outfit4 (2026-11-29): push (push.js) moves a skirt or tasset vertex that a raised thigh or a bent shin would swallow
+// straight out of that leg bone after skinning. It only ever moves cloth outwards, each layer to its own floor, so the robe's layers keep
+// their order (the lap fold's flaw) and nothing at rest or in a walk moves.
+export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true, tasset: 'old', calf: 0, calfFront: 0, calfLen: 0.65, lap: false, lapShells: ['trousers', 'torso'], push: true };
 function skirtSkin(A, v, side, d, { iP }) {
   const L = A.L;
   const follow = d.legFollow == null ? 1 : d.legFollow;
@@ -511,6 +515,8 @@ function skirtPiece(A, d) {
   for (const g of profRows) for (let q = 0; q < 3; q++) for (const v of g[q]) { const b = Math.floor((((v.a / (Math.PI * 2)) % 1 + 1) % 1) * 16) % 16; prof.r[q][b] = Math.max(prof.r[q][b], v.r); }
   // the lap fold (lap.js, outfit3): offsets that press the cloth onto a raised thigh
   if (SKIRT_SKIN.lap) { const Q = lapOffsets(A, out, { off: d.open === 'tassets' ? 0.04 : margin }); if (Q) out.Q = Array.from(Q); }   // tassets: just clear of the cuisses (0.022)
+  // the leg push-out (push.js, outfit4): each piece's floor over the thigh grows with its own rest offset
+  if (SKIRT_SKIN.push) { const R = pushRadii(A, out, { off: margin }); if (R) out.R = Array.from(R); }
   return { data: out, cover: new Set(), prof };
 }
 /** Make every triangle face the way its first corner's normal says (generated pieces only). */

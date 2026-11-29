@@ -15,6 +15,7 @@ import { buildPiece } from './shapes.js';
 import { joinPieces } from './soup.js';
 import { outfitMaterial } from './material.js';
 import { lapRig } from './lap.js';
+import { pushUniforms } from './push.js';
 
 const geoCache = new Map(), maskCache = new Map();
 const srcOf = new WeakMap();   // body mesh -> its unmasked geometry
@@ -69,6 +70,12 @@ function toBuffer(d) {
     g.setAttribute('aLapL', new THREE.Float32BufferAttribute(L, 3));
     g.setAttribute('aLapR', new THREE.Float32BufferAttribute(R, 3));
     g.setAttribute('aLapK', new THREE.Float32BufferAttribute(K, 1));
+  }
+  if (d.R) {   // the leg push-out floors (push.js): the thighs, the calves (two vec2: a missing vec4 would read w = 1)
+    const n = d.P.length / 3, T = new Float32Array(n * 2), C = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { T[i * 2] = d.R[i * 4]; T[i * 2 + 1] = d.R[i * 4 + 1]; C[i * 2] = d.R[i * 4 + 2]; C[i * 2 + 1] = d.R[i * 4 + 3]; }
+    g.setAttribute('aPushT', new THREE.Float32BufferAttribute(T, 2));
+    g.setAttribute('aPushC', new THREE.Float32BufferAttribute(C, 2));
   }
   g.setIndex(d.P.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(d.I, 1) : new THREE.Uint16BufferAttribute(d.I, 1));
   g.computeBoundingSphere();
@@ -143,6 +150,7 @@ export function buildOutfit(ch, outfit, body, base = 'male') {
     const mat = outfitMaterial(kind, { dyes: outfit.dyes, metal: outfit.metal, rim: outfit.rim });
     const rig = lapRig(A), U = mat.userData.outfit;   // the lap fold's bones and thigh axes (lap.js)
     U.uLapB.value.set(rig.bones[0], rig.bones[1], rig.bones[2]); U.uLapUL.value.fromArray(rig.axes[0].u); U.uLapUR.value.fromArray(rig.axes[1].u);
+    pushUniforms(A, U);   // the leg push-out's bones and axes (push.js)
     const m = new THREE.SkinnedMesh(geo, mat);
     m.name = 'outfit_' + kind;
     m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
