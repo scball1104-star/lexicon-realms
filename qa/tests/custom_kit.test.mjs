@@ -18,6 +18,9 @@ const src = (p) => fs.readFileSync(path.join(here, '..', '..', p), 'utf8');
 const GOLDEN = JSON.parse(fs.readFileSync(path.join(here, 'custom_kit_golden.json'), 'utf8'));
 const CLASSES = ['warden', 'mender', 'scribe', 'wayfinder', 'inkblade'];
 const JUNK = [null, 5, 'x', [], {}, { hair: 999, skin: -4, dye: 'red', mark: 2.7 }, { body: 1e9, eyes: NaN, build: -1, height: Infinity, trim: '3' }];
+// outfitforge (2026-11-28): heroes now also carry our own outfit (spec.outfit) and its key in the signature; the rest of
+// the spec (the pack parts, kept for ?outfit=0 and the townsfolk) is still exactly today's, which is what this freezes
+const today = (s) => { if (!s.outfit) return s; const o = { ...s }; delete o.outfit; o.sig = JSON.parse(o.sig)[0]; return o; };
 const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const inside = (r, W, H) => r.x >= 0 && r.y >= 0 && r.x + r.w <= W && r.y + r.h <= H;
 function memStorage() { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; }
@@ -29,8 +32,8 @@ export const tests = [
       let n = 0;
       for (const cls of CLASSES) for (let look = 0; look < 3; look++) for (const [k, eq0] of [['none', {}], ['starter', GOLDEN.STARTER[cls]], ['fine', GOLDEN.FINE]]) {
         const want = GOLDEN.specs[`${cls}|${look}|${k}`];
-        eq(JSON.stringify(heroSpec(cls, look, eq0, null)), want, `${cls} look ${look} ${k}`);
-        eq(JSON.stringify(heroSpec(cls, look, eq0, null, null)), want, `${cls} look ${look} ${k} (app null)`);
+        eq(JSON.stringify(today(heroSpec(cls, look, eq0, null))), want, `${cls} look ${look} ${k}`);
+        eq(JSON.stringify(today(heroSpec(cls, look, eq0, null, null))), want, `${cls} look ${look} ${k} (app null)`);
         n++;
       }
       eq(n, 45, 'combinations');

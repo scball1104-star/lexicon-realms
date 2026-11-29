@@ -1,0 +1,180 @@
+// Outfit clipping check: pose the base body through the game's animation clips and report every garment vertex that
+// sinks inside the body. Node only (no browser): the repo's own three.js skins the body and each garment piece on the
+// CPU exactly as the GPU does (bone world matrix x inverse bind, four weights).
+//
+//   node tools/outfitforge/clipcheck.mjs                 every class x tier, both bodies; report to D:/LQOnline/forge/outfit
+//   node tools/outfitforge/clipcheck.mjs --quick         three tiers, male body, 4 clips (what the qa test runs)
+//   node tools/outfitforge/clipcheck.mjs --out <dir>
+//
+// A garment vertex "sinks" when, in a pose, it is more than DEPTH inside the body (signed distance along the nearest
+// posed body vertex's normal) while it sat outside the body at rest (lips that tuck under a hem by design are not
+// counted). Prints CLIPCHECK_DONE: outfits=<n> worst=<mm> sunk=<pct> (machine-read sentinel).
+import fs from 'node:fs';
+import path from 'node:path';
+import * as THREE from '../../src/vendor/three/three.module.min.js';
+import { loadGltf } from './node_gltf.mjs';
+import { analyseBody } from '../../src/render3d/outfit/body.js';
+import { buildPiece } from '../../src/render3d/outfit/shapes.js';
+import { outfitFor } from '../../src/render3d/outfit/catalog.js';
+import { clipFor } from '../../src/render3d/hero.js';
+import { equipFor, TOOL_TIERS, CLASSES } from './looks.js';
+import { buildContent } from '../../src/data/maps/index.js';
+
+export const DEPTH = 0.008;   // 8 mm inside counts as sinking (the cloth shells sit 6 to 30 mm out at rest)
+export const CLIPS = ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sword_Attack', 'Sword_Idle', 'Spell_Simple_Shoot', 'Spell_Simple_Idle_Loop', 'Idle_Torch_Loop',
+  'Crouch_Idle_Loop', 'Crouch_Fwd_Loop', 'Jump_Loop', 'Jump_Start', 'Punch_Cross', 'Hit_Chest', 'Death01', 'Sitting_Idle_Loop', 'Dance_Loop', 'Pistol_Aim_Neutral'];
+const LIB_FILE = 'assets3d/ual/UAL_clips.glb';
+
+const bodies = new Map();
+async function body(base) {
+  if (bodies.has(base)) return bodies.get(base);
+  const g = await loadGltf(`assets3d/ubc/Superhero_${base === 'female' ? 'Female' : 'Male'}_FullBody.gltf`);
+  let sm = null;
+  g.scene.traverse((m) => { if (m.isSkinnedMesh && m.geometry.attributes.position.count > 5000) sm = m; });
+  const A = analyseBody(sm, base);
+  const mixer = new THREE.AnimationMixer(g.scene);
+  const pel = sm.skeleton.bones.find((b) => b.name === 'pelvis');
+  const out = { g, sm, A, mixer, pelvisLen: pel.position.length() };
+  bodies.set(base, out);
+  return out;
+}
+let LIB = null;
+async function lib() {
+  if (LIB) return LIB;
+  const g = await loadGltf(LIB_FILE);
+  let pel = null;
+  g.scene.traverse((b) => { if (b.name === 'pelvis') pel = b; });
+  LIB = new Map(g.animations.map((c) => [c.name, c]));
+  LIB.pelvisLen = pel ? pel.position.length() : 1;
+  return LIB;
+}
+
+/** Skin matrices for the current pose (bone world x inverse bind), flattened. */
+function boneMats(sm) {
+  const bs = sm.skeleton.bones, out = new Float32Array(bs.length * 16), m = new THREE.Matrix4();
+  bs.forEach((b, i) => { m.multiplyMatrices(b.matrixWorld, sm.skeleton.boneInverses[i]); out.set(m.elements, i * 16); });
+  return out;
+}
+function skin(P, J, W, M, i, out, normal = false) {
+  const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+  let ox = 0, oy = 0, oz = 0;
+  for (let k = 0; k < 4; k++) {
+    const w = W[i * 4 + k]; if (!w) continue;
+    const e = J[i * 4 + k] * 16;
+    if (normal) { ox += w * (M[e] * x + M[e + 4] * y + M[e + 8] * z); oy += w * (M[e + 1] * x + M[e + 5] * y + M[e + 9] * z); oz += w * (M[e + 2] * x + M[e + 6] * y + M[e + 10] * z); }
+    else { ox += w * (M[e] * x + M[e + 4] * y + M[e + 8] * z + M[e + 12]); oy += w * (M[e + 1] * x + M[e + 5] * y + M[e + 9] * z + M[e + 13]); oz += w * (M[e + 2] * x + M[e + 6] * y + M[e + 10] * z + M[e + 14]); }
+  }
+  out[0] = ox; out[1] = oy; out[2] = oz;
+  return out;
+}
+/** The posed body: positions, normals and a hash grid for nearest-vertex queries. */
+function posedBody(A, M) {
+  const n = A.count, P = new Float32Array(n * 3), N = new Float32Array(n * 3), t = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    skin(A.pos, A.j, A.w, M, i, t); P.set(t, i * 3);
+    skin(A.nrm, A.j, A.w, M, i, t, true); const l = Math.hypot(t[0], t[1], t[2]) || 1; N[i * 3] = t[0] / l; N[i * 3 + 1] = t[1] / l; N[i * 3 + 2] = t[2] / l;
+  }
+  const C = 0.05, grid = new Map(), key = (x, y, z) => `${Math.floor(x / C)},${Math.floor(y / C)},${Math.floor(z / C)}`;
+  for (let i = 0; i < n; i++) { const k = key(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); const l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]); }
+  const signed = (x, y, z) => {
+    const cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C);
+    let best = -1, bd = Infinity;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const l = grid.get(`${cx + dx},${cy + dy},${cz + dz}`); if (!l) continue;
+      for (const i of l) { const d = (P[i * 3] - x) ** 2 + (P[i * 3 + 1] - y) ** 2 + (P[i * 3 + 2] - z) ** 2; if (d < bd) { bd = d; best = i; } }
+    }
+    if (best < 0) return 1;   // far from the body: outside
+    return (x - P[best * 3]) * N[best * 3] + (y - P[best * 3 + 1]) * N[best * 3 + 1] + (z - P[best * 3 + 2]) * N[best * 3 + 2];
+  };
+  return { signed };
+}
+
+/** Check one outfit on one body. Returns { pieces: [{ shape, slot, verts, sunk, worst, clip }], verts, sunk, worst }. */
+export async function checkOutfit(base, outfit, { clips = CLIPS, samples = 4 } = {}) {
+  const B = await body(base), L = await lib();
+  const A = B.A;
+  const pieces = outfit.pieces.map((d) => ({ d, data: buildPiece(A, d).data }));
+  // which vertices sat outside the body at rest (bind pose)
+  const restM = new Float32Array(A.names.length * 16);
+  for (let i = 0; i < A.names.length; i++) restM.set(new THREE.Matrix4().elements, i * 16);
+  const rest = posedBody(A, restM);
+  for (const p of pieces) {
+    const n = p.data.P.length / 3;
+    p.out = new Uint8Array(n);
+    for (let i = 0; i < n; i++) p.out[i] = rest.signed(p.data.P[i * 3], p.data.P[i * 3 + 1], p.data.P[i * 3 + 2]) > -0.002 ? 1 : 0;
+    p.sunk = new Uint8Array(n); p.worst = 0; p.worstClip = null;
+  }
+  const t = [0, 0, 0];
+  for (const name of clips) {
+    const src = L.get(name);
+    if (!src) continue;
+    const clip = clipFor(L, name, B.pelvisLen);
+    B.mixer.stopAllAction();
+    const act = B.mixer.clipAction(clip); act.reset(); act.play();
+    for (let s = 0; s < samples; s++) {
+      B.mixer.setTime((clip.duration * (s + 0.5)) / samples);
+      B.g.scene.updateMatrixWorld(true);
+      const M = boneMats(B.sm);
+      const pb = posedBody(A, M);
+      for (const p of pieces) {
+        const D = p.data, n = D.P.length / 3;
+        for (let i = 0; i < n; i++) {
+          if (!p.out[i]) continue;
+          skin(D.P, D.J, D.W, M, i, t);
+          const sd = pb.signed(t[0], t[1], t[2]);
+          if (sd < -DEPTH) { p.sunk[i] = 1; if (-sd > p.worst) { p.worst = -sd; p.worstClip = name; } }
+        }
+      }
+    }
+    B.mixer.uncacheClip(clip);
+  }
+  let verts = 0, sunk = 0, worst = 0;
+  const rows = pieces.map((p) => {
+    const n = p.out.reduce((a, b) => a + b, 0), k = p.sunk.reduce((a, b) => a + b, 0);
+    verts += n; sunk += k; worst = Math.max(worst, p.worst);
+    return { shape: p.d.shape, slot: p.d.slot, mat: p.d.mat, verts: n, sunk: k, pct: n ? +(100 * k / n).toFixed(2) : 0, worstMm: +(p.worst * 1000).toFixed(1), clip: p.worstClip };
+  });
+  return { pieces: rows, verts, sunk, pct: verts ? +(100 * sunk / verts).toFixed(2) : 0, worstMm: +(worst * 1000).toFixed(1) };
+}
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const quick = argv.includes('--quick');
+  const outDir = argv.includes('--out') ? argv[argv.indexOf('--out') + 1] : 'D:/LQOnline/forge/outfit';
+  const items = buildContent().items;
+  const tiers = quick ? ['starter', 'band3', 'raid'] : TOOL_TIERS;
+  const bases = quick ? ['male'] : ['male', 'female'];
+  const clips = quick ? ['Walk_Loop', 'Jog_Fwd_Loop', 'Sword_Attack', 'Crouch_Idle_Loop'] : CLIPS;
+  const report = [];
+  const t0 = Date.now();
+  for (const base of bases) for (const cls of CLASSES) for (const tier of tiers) {
+    const o = outfitFor({ cls, base, equip: equipFor(cls, tier, items), items, lk: {} });
+    const r = await checkOutfit(base, o, { clips });
+    report.push({ base, cls, tier, ...r });
+    console.log(`  ${base.padEnd(6)} ${cls.padEnd(9)} ${tier.padEnd(8)} verts ${String(r.verts).padStart(6)} sunk ${String(r.sunk).padStart(5)} (${r.pct}%) worst ${r.worstMm} mm`);
+  }
+  const worst = report.reduce((m, r) => Math.max(m, r.worstMm), 0);
+  const tv = report.reduce((s, r) => s + r.verts, 0), ts = report.reduce((s, r) => s + r.sunk, 0);
+  // the worst pieces across every outfit
+  const byPiece = new Map();
+  for (const r of report) for (const p of r.pieces) {
+    const k = `${p.slot}/${p.shape}/${p.mat}`;
+    const e = byPiece.get(k) || { piece: k, verts: 0, sunk: 0, worstMm: 0, clip: null, where: null };
+    e.verts += p.verts; e.sunk += p.sunk; if (p.worstMm > e.worstMm) { e.worstMm = p.worstMm; e.clip = p.clip; e.where = `${r.base} ${r.cls} ${r.tier}`; }
+    byPiece.set(k, e);
+  }
+  const pieces = [...byPiece.values()].map((e) => ({ ...e, pct: e.verts ? +(100 * e.sunk / e.verts).toFixed(2) : 0 })).sort((a, b) => b.pct - a.pct);
+  fs.mkdirSync(outDir, { recursive: true });
+  const stamp = new Date().toISOString();
+  fs.writeFileSync(path.join(outDir, quick ? 'clip_report_quick.json' : 'clip_report.json'), JSON.stringify({ stamp, depthMm: DEPTH * 1000, clips, samples: 4, worstMm: worst, sunkPct: +(100 * ts / tv).toFixed(2), pieces, outfits: report }, null, 1));
+  const md = [`# Outfit clipping report`, '', `Run ${stamp} (UTC). ${report.length} outfits (${bases.join(', ')} body; ${CLASSES.length} classes x ${tiers.length} tiers), ${clips.length} clips x 4 poses each.`,
+    `A vertex counts as sunk when it is more than ${DEPTH * 1000} mm inside the posed body and was outside it at rest.`, '',
+    `Overall: ${ts} of ${tv} garment vertex checks sunk at least once (${(100 * ts / tv).toFixed(2)}%), worst depth ${worst} mm.`, '',
+    '## Worst pieces (share of their vertices that sink in some pose)', '', '| piece | sunk % | worst mm | clip | outfit |', '|---|---|---|---|---|',
+    ...pieces.slice(0, 20).map((p) => `| ${p.piece} | ${p.pct} | ${p.worstMm} | ${p.clip || ''} | ${p.where || ''} |`), '',
+    '## Outfits', '', '| body | class | tier | verts | sunk % | worst mm |', '|---|---|---|---|---|---|',
+    ...report.map((r) => `| ${r.base} | ${r.cls} | ${r.tier} | ${r.verts} | ${r.pct} | ${r.worstMm} |`)].join('\n');
+  fs.writeFileSync(path.join(outDir, quick ? 'clip_report_quick.md' : 'clip_report.md'), md + '\n');
+  console.log(`CLIPCHECK_DONE: outfits=${report.length} worst=${worst} sunk=${(100 * ts / tv).toFixed(2)} secs=${((Date.now() - t0) / 1000).toFixed(0)}`);
+}
+if (process.argv[1] && process.argv[1].endsWith('clipcheck.mjs')) main().catch((e) => { console.log('CLIPCHECK_DONE: outfits=0 worst=-1 sunk=-1 error', e && e.stack); process.exit(1); });

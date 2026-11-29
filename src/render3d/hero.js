@@ -10,6 +10,7 @@
 //   ch.post: [fn(ch)] after-animation fixes (cape re-shape, upright staff), ch.fx: [fn(dt, ch)] per-frame effects
 import * as THREE from '../vendor/three/three.module.min.js';
 import * as SkeletonUtils from '../vendor/three/addons/utils/SkeletonUtils.js';
+import { buildOutfit } from './outfit/index.js';
 
 export const BASES = {
   male: { url: 'ubc/Superhero_Male_FullBody.gltf', body: 'SuperHero_Male' },
@@ -55,27 +56,46 @@ function rebind(piece, bones) {
 }
 
 // ---------- dye and glow: one shader hook on the pack's own PBR material ----------
-export function dyeMaterial(mat, { hue = 0, sat = 1, val = 1, tint = null, metalGlow = null, rim = null } = {}) {
-  const U = {
-    uHue: { value: hue }, uSat: { value: sat }, uVal: { value: val },
-    uGlow: { value: new THREE.Color(metalGlow ? metalGlow[0] : '#000').multiplyScalar(metalGlow ? metalGlow[1] : 0) },
-    uRim: { value: new THREE.Color(rim ? rim[0] : '#000').multiplyScalar(rim ? rim[1] : 0) }, uRimPow: { value: rim ? (rim[2] || 2.5) : 2.5 },
-  };
-  if (tint) mat.color.multiply(new THREE.Color(tint));
-  mat.userData.dye = U;
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+// The 2026-11-28 dye bug: every dyed material used the program key 'lr_dye' and its hook copied a snapshot of its
+// uniforms, so (1) a re-dye of a material that already had a program kept the old colour until some later rebuild
+// (a shadow or light change) suddenly showed the new one, and (2) the branchless rgb->hsv (step/mix with a 1e-10 guard)
+// compiled to different hues in the shadows-on and shadows-off programs on the Intel GPU, so a runtime rebuild turned
+// some dyed cloth from teal to purple. Now: the hook reads the material's OWN live uniforms (mat.userData.dye) at every
+// compile, a re-dye writes into those same objects, the hsv code is the plain max/min form, and the program key is
+// a hash of the hook code (it changes when the code does, never with the dye). qa/tests/outfit_dye.test.mjs.
+export const DYE_GLSL = `
       uniform float uHue, uSat, uVal; uniform vec3 uGlow, uRim; uniform float uRimPow;
-      vec3 lr_rgb2hsv(vec3 c){ vec4 K = vec4(0.0,-1.0/3.0,2.0/3.0,-1.0); vec4 p = mix(vec4(c.bg,K.wz), vec4(c.gb,K.xy), step(c.b,c.g)); vec4 q = mix(vec4(p.xyw,c.r), vec4(c.r,p.yzx), step(p.x,c.r)); float d = q.x - min(q.w,q.y); float e = 1.0e-10; return vec3(abs(q.z + (q.w - q.y)/(6.0*d+e)), d/(q.x+e), q.x); }
-      vec3 lr_hsv2rgb(vec3 c){ vec4 K = vec4(1.0,2.0/3.0,1.0/3.0,3.0); vec3 p = abs(fract(c.xxx + K.xyz)*6.0 - K.www); return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-      { vec3 h = lr_rgb2hsv(max(diffuseColor.rgb, 0.0)); h.x = fract(h.x + uHue); h.y = clamp(h.y * uSat, 0.0, 1.0); h.z *= uVal; diffuseColor.rgb = lr_hsv2rgb(h); }`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      vec3 lr_rgb2hsv(vec3 c){ float mx = max(c.r, max(c.g, c.b)); float mn = min(c.r, min(c.g, c.b)); float d = mx - mn; float h = 0.0;
+        if (d > 1.0e-5) { if (mx == c.r) h = (c.g - c.b) / d; else if (mx == c.g) h = 2.0 + (c.b - c.r) / d; else h = 4.0 + (c.r - c.g) / d; h = fract(h / 6.0 + 1.0); }
+        return vec3(h, mx > 1.0e-5 ? d / mx : 0.0, mx); }
+      vec3 lr_hsv2rgb(vec3 c){ vec4 K = vec4(1.0,2.0/3.0,1.0/3.0,3.0); vec3 p = abs(fract(c.xxx + K.xyz)*6.0 - K.www); return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y); }`;
+const DYE_COLOR = `
+      { vec3 h = lr_rgb2hsv(max(diffuseColor.rgb, 0.0)); h.x = fract(h.x + uHue); h.y = clamp(h.y * uSat, 0.0, 1.0); h.z *= uVal; diffuseColor.rgb = lr_hsv2rgb(h); }`;
+const DYE_EMIT = `
       totalEmissiveRadiance += uGlow * smoothstep(0.35, 0.8, metalnessFactor);
-      { float fr = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), uRimPow); totalEmissiveRadiance += uRim * fr; }`);
+      { float fr = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), uRimPow); totalEmissiveRadiance += uRim * fr; }`;
+const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+export const DYE_PROGRAM_KEY = 'lr_dye_' + hashStr(DYE_GLSL + DYE_COLOR + DYE_EMIT);
+function dyeValues(U, { hue = 0, sat = 1, val = 1, metalGlow = null, rim = null }) {
+  U.uHue.value = hue; U.uSat.value = sat; U.uVal.value = val;
+  U.uGlow.value.set(metalGlow ? metalGlow[0] : '#000').multiplyScalar(metalGlow ? metalGlow[1] : 0);
+  U.uRim.value.set(rim ? rim[0] : '#000').multiplyScalar(rim ? rim[1] : 0); U.uRimPow.value = rim ? (rim[2] || 2.5) : 2.5;
+}
+export function dyeMaterial(mat, opts = {}) {
+  if (opts.tint) mat.color.multiply(new THREE.Color(opts.tint));
+  // a material dyed before keeps its uniform objects: the new values show at once, with no rebuild
+  if (mat.userData.dye && mat.userData.dyeHook) { dyeValues(mat.userData.dye, opts); return mat; }
+  const U = { uHue: { value: 0 }, uSat: { value: 1 }, uVal: { value: 1 }, uGlow: { value: new THREE.Color(0, 0, 0) }, uRim: { value: new THREE.Color(0, 0, 0) }, uRimPow: { value: 2.5 } };
+  dyeValues(U, opts);
+  mat.userData.dye = U;
+  mat.userData.dyeHook = true;
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, mat.userData.dye);   // this material's own, live uniforms (never a snapshot, never another's)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + DYE_GLSL)
+      .replace('#include <color_fragment>', '#include <color_fragment>' + DYE_COLOR)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + DYE_EMIT);
   };
-  mat.customProgramCacheKey = () => 'lr_dye';
+  mat.customProgramCacheKey = () => DYE_PROGRAM_KEY;
   mat.needsUpdate = true;
   return mat;
 }
@@ -114,7 +134,8 @@ export async function assemble(L, spec = {}) {
   const urls = [];
   if (spec.hair) urls.push(['hair', `hair/${spec.hair}.gltf`]);
   if (spec.beard) urls.push(['beard', `hair/${spec.beard}.gltf`]);
-  for (const [slot, file] of Object.entries(parts)) if (file) urls.push([slot, `mco/${file}.gltf`]);
+  // our own outfits (src/render3d/outfit): no pack parts, the garments are built on the body below
+  if (!spec.outfit) for (const [slot, file] of Object.entries(parts)) if (file) urls.push([slot, `mco/${file}.gltf`]);
   const loaded = await Promise.all(urls.map(([, u]) => L.gltf(u)));
   const maps = {};
   await Promise.all(Object.entries(spec.map || {}).map(async ([slot, u]) => { maps[slot] = await L.tex(u); }));
@@ -123,10 +144,10 @@ export async function assemble(L, spec = {}) {
   const bones = {};
   o.traverse((b) => { if (b.isBone) bones[b.name] = b; });
   const arm = o.getObjectByName('Armature') || o;
-  const covered = new Set(Object.entries(parts).filter(([k, v]) => v && COVER[k]).map(([k]) => COVER[k]));
+  const covered = spec.outfit ? new Set() : new Set(Object.entries(parts).filter(([k, v]) => v && COVER[k]).map(([k]) => COVER[k]));
   const own = [];
   o.traverse((m) => { if (m.isSkinnedMesh) own.push(m); });
-  for (const m of own) if (m.name === B.body || (m.parent && m.parent.name === B.body)) maskBody(m, covered, `${spec.base}|${[...covered].sort().join(',')}`);
+  if (!spec.outfit) for (const m of own) if (m.name === B.body || (m.parent && m.parent.name === B.body)) maskBody(m, covered, `${spec.base}|${[...covered].sort().join(',')}`);
   const meshes = { base: own };
   urls.forEach(([slot], i) => {
     const src = loaded[i].scene.getObjectByName('Armature') || loaded[i].scene;
@@ -156,6 +177,11 @@ export async function assemble(L, spec = {}) {
   }
   const mixer = new THREE.AnimationMixer(o);
   const ch = { o, bones, mixer, meshes, mats, post: [], fx: [], spec, lib };
+  if (spec.outfit) {
+    const body = own.find((m) => m.name === B.body || (m.parent && m.parent.name === B.body));
+    const of = buildOutfit(ch, spec.outfit, body, spec.base || 'male');
+    for (const m of of.mats) mats.push(m);
+  }
   ch.pelvisLen = bones.pelvis.position.length();
   ch.clip = (name) => clipFor(lib, name, ch.pelvisLen);
   ch.applyPost = () => { if (!ch.post.length) return; o.updateMatrixWorld(true); for (const f of ch.post) f(ch); };
@@ -212,7 +238,7 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
           ab.copy(Bp).sub(A); ap.copy(p).sub(A);
           const h = THREE.MathUtils.clamp(ap.dot(ab) / ab.lengthSq(), 0, 1);
           c.copy(A).addScaledVector(ab, h); tmp.copy(p).sub(c);
-          const dd = tmp.length(), rr = r + 0.03;
+          const dd = tmp.length(), rr = r + 0.03 + (a === 'spine_01' ? 0 : ch.capeBulk || 0);   // a robe or coat under it: hang clear
           if (dd < rr) { if (dd < 1e-4) tmp.copy(back); else tmp.multiplyScalar(1 / dd); p.copy(c).addScaledVector(tmp, rr); }
         }
       }

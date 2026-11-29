@@ -1,0 +1,446 @@
+// Outfit shapes: every garment piece, built from the body analysis (body.js) with the soup core (soup.js).
+//
+// Two families:
+//   shell pieces   the body's own surface, cut by fields (keep where every field >= 0), pushed out along the welded
+//                  normals by an offset (by band, for layered plates), trims and stitching along the cut edges, a lip
+//                  down to the body on every open edge. Skin weights are the body's (interpolated on the cut lines).
+//   ring pieces    generated round the trunk from the body's cross-sections: skirts, robes, coat tails, tabards,
+//                  tassets (hips, analytic pelvis/thigh weights), belts and collars (nearest-body weights), buckles and
+//                  emblems (rigid on the nearest body point).
+//
+//   buildPiece(A, def) -> { mat, data: { P, N, J, W, D, I }, cover: Set(body vertex) }
+// def: one entry of an outfit (catalog.js): { shape, mat, ...params }. Params are fractions or metres relative to the
+// body's landmarks (A.L), so the same def fits both bases.
+import * as THREE from '../../vendor/three/three.module.min.js';
+import { SECT } from './body.js';
+import { bodySoup, clip, slice, paint, exportPiece, newId } from './soup.js';
+import { channelOf } from './material.js';
+
+const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const hash3 = (p) => { const s = Math.sin(p[0] * 127.1 + p[1] * 311.7 + p[2] * 74.7) * 43758.5453; return s - Math.floor(s); };
+
+// ---------------------------------------------------------------- fields (corner -> metres, keep >= 0)
+const F = {
+  below: (h) => (c) => h - c.p[1],
+  above: (h) => (c) => c.p[1] - h,
+  axBelow: (x) => (c) => x - Math.abs(c.p[0]),
+  axAbove: (x) => (c) => Math.abs(c.p[0]) - x,
+  front: (z) => (c) => c.p[2] - z,
+  back: (z) => (c) => z - c.p[2],
+  sphere: (cx, cy, cz, r) => (c) => r - Math.hypot(Math.abs(c.p[0]) - cx, c.p[1] - cy, c.p[2] - cz),
+  union: (f, g) => (c) => Math.max(f(c), g(c)),
+  inter: (f, g) => (c) => Math.min(f(c), g(c)),
+  not: (f) => (c) => -f(c),
+  band: (dir, d0, w, mirror = false) => (c) => { const x = mirror ? Math.abs(c.p[0]) : c.p[0]; return w / 2 - Math.abs(x * dir[0] + c.p[1] * dir[1] + c.p[2] * dir[2] - d0); },
+};
+export { F };
+
+/** The torso clear of the head and the arms: keep a neckline (crew, v, high, bare) and sleeves to a fraction of the arm. */
+function neckField(A, neck = 'crew') {
+  const L = A.L;
+  const y0 = neck === 'high' ? L.neck + 0.05 : neck === 'bare' ? L.armY - 0.01 : L.neck - 0.035;
+  const vDepth = neck === 'v' ? 0.11 : neck === 'scoop' ? 0.06 : 0;
+  return (c) => {
+    const ax = Math.abs(c.p[0]);
+    const cut = y0 - vDepth * sm(-0.02, 0.06, c.p[2]) * Math.max(0, 1 - ax / 0.09) - c.p[1];
+    return Math.max(cut, ax - (neck === 'bare' ? L.shoulderX * 0.7 : 0.13));
+  };
+}
+/** Clear of the arms: the shoulder-joint width only near arm height (wide hips below stay in). */
+const noArms = (L, k = 0.8) => (c) => Math.max(L.shoulderX * k - Math.abs(c.p[0]), (L.armY - 0.1) - c.p[1]);
+const armX = (L, f) => L.shoulderX + (L.wristX - L.shoulderX) * f;
+const legY = (L, f) => L.crotch - (L.crotch - (L.ankle + 0.04)) * f;   // 0 = crotch, 1 = ankle
+
+// ---------------------------------------------------------------- shell pieces
+/** The fields, trim edges and offsets of each shell shape. Returns { fields: [{ f, trim }], off(c, band), bands } */
+const SHELL = {
+  // shirt / tunic / jerkin / robe top / coat body: torso with sleeves; hem a fraction down the legs (0 crotch, 1 ankle)
+  torso(A, d) {
+    const L = A.L;
+    const hemY = d.hem == null ? L.pelvis - 0.06 : d.hem < 0 ? lerp(L.pelvis, L.waist, -d.hem) : legY(L, d.hem);
+    const sleeve = d.sleeve == null ? 1 : d.sleeve;
+    const fields = [
+      { f: F.above(hemY), trim: d.trimHem !== false },
+      { f: neckField(A, d.neck), trim: d.trimNeck !== false },
+      { f: sleeve <= 0 ? F.axBelow(L.shoulderX * 0.82) : F.axBelow(armX(L, Math.min(sleeve, 0.97))), trim: d.trimSleeve !== false },
+    ];
+    if (d.open) fields.push({ f: (c) => Math.max(Math.abs(c.p[0]) - d.open, -c.p[2] + 0.02, c.p[1] - (d.openTop || L.chest)), trim: true });
+    return { fields, off: d.off || 0.008 };
+  },
+  // breastplate / cuirass: chest to waist, stops at the arm holes; the front bulges
+  cuirass(A, d) {
+    const L = A.L;
+    const fields = [
+      { f: F.above(lerp(L.pelvis, L.waist, d.low == null ? 0.6 : d.low)), trim: true },
+      { f: neckField(A, d.neck || 'crew'), trim: true },
+      { f: (c) => (L.shoulderX * 0.78 - Math.abs(c.p[0])) + Math.max(0, c.p[1] - L.armY) * 0.6, trim: true },
+    ];
+    const base = d.off || 0.026;
+    return { fields, off: (c) => base + 0.014 * Math.max(0, c.n[2]) * sm(L.waist, L.chest, c.p[1]) };
+  },
+  // lames / faulds: horizontal plate bands that overlap downward
+  lames(A, d) {
+    const L = A.L;
+    const top = lerp(L.pelvis, L.waist, d.top == null ? 0.7 : d.top), bot = d.bot == null ? L.pelvis - 0.1 : legY(L, d.bot);
+    const n = d.n || 3, h = (top - bot) / n;
+    const fields = [{ f: F.above(bot), trim: true }, { f: F.below(top), trim: false }, { f: noArms(L, 0.8), trim: false }];
+    const base = d.off || 0.03;
+    return { fields, off: (c, band) => base + 0.012 * Math.max(0, Math.min(1, (top - band * h - c.p[1]) / h)),
+      bands: { f: (c) => c.p[1], cuts: Array.from({ length: n - 1 }, (_, i) => top - (i + 1) * h), of: (y) => Math.max(0, Math.min(n - 1, Math.floor((top - y) / h))) } };
+  },
+  trousers(A, d) {
+    const L = A.L;
+    const bottom = legY(L, d.len == null ? 1 : d.len);
+    const fields = [{ f: F.below(lerp(L.pelvis, L.waist, d.rise == null ? 0.7 : d.rise)), trim: !!d.front }, { f: F.above(bottom), trim: d.trimHem !== false }, { f: noArms(L, 0.9), trim: false }];
+    if (d.front) fields.push({ f: F.front(L.calfZ + 0.01), trim: true });   // cuisses: the thigh's front only
+    return { fields, off: d.off || 0.007 };
+  },
+  boots(A, d) {
+    const L = A.L;
+    const top = lerp(L.ankle + 0.06, L.knee - 0.02, d.top == null ? 0.6 : d.top);
+    const fields = [{ f: F.below(top), trim: true }, { f: noArms(L, 0.9), trim: false }];
+    const base = d.off || 0.012, cuff = d.cuff || 0;
+    // the foot: rounder and fuller towards the toe, so a boot never shows toes
+    return { fields, off: (c) => base + (cuff ? cuff * sm(top - 0.05, top - 0.02, c.p[1]) : 0) + 0.008 * sm(L.ankle + 0.02, L.floor, c.p[1]) + 0.014 * sm(L.ankle + 0.03, L.ankle - 0.02, c.p[1]) * sm(0.0, 0.12, c.p[2]) };
+  },
+  gloves(A, d) {
+    const L = A.L;
+    const cuffX = L.wristX - (d.cuff == null ? 0.04 : d.cuff);
+    const base = d.off || 0.004;
+    const flare = d.flare || 0;
+    return { fields: [{ f: F.axAbove(cuffX), trim: true }], off: (c) => base + flare * sm(L.wristX - 0.005, cuffX, Math.abs(c.p[0])) * (Math.abs(c.p[0]) < L.wristX + 0.01 ? 1 : 0) };
+  },
+  bracers(A, d) {
+    const L = A.L;
+    const x0 = lerp(L.elbowX, L.wristX, d.from == null ? 0.18 : d.from), x1 = lerp(L.elbowX, L.wristX, d.to == null ? 0.98 : d.to);
+    const base = d.off || 0.016;
+    return { fields: [{ f: F.axAbove(x0), trim: true }, { f: F.axBelow(x1), trim: true }], off: (c) => base + 0.006 * sm(x0, x1, Math.abs(c.p[0])) };
+  },
+  greaves(A, d) {
+    const L = A.L;
+    const top = L.knee - 0.04, bot = L.ankle + 0.07;
+    return { fields: [{ f: F.below(top), trim: true }, { f: F.above(bot), trim: true }, { f: F.front(L.calfZ - (d.wrap || 0.0)), trim: true }, { f: noArms(L, 0.9), trim: false }],
+      off: d.off || 0.022 };
+  },
+  kneecop(A, d) {
+    const L = A.L;
+    return { fields: [{ f: F.sphere(L.legX, L.knee + 0.01, L.calfZ + 0.06, d.r || 0.075), trim: true }], off: d.off || 0.03 };
+  },
+  pauldron(A, d) {
+    const L = A.L;
+    const r = d.r || 0.13, n = d.lames || 1;
+    const cx = L.shoulderX + 0.02, cy = L.armY + 0.02;
+    const fields = [{ f: F.sphere(cx, cy, L.armZ, r), trim: true }, { f: F.above(L.armY - (d.drop || 0.03)), trim: true }, { f: F.axAbove(L.shoulderX - 0.05), trim: true }];
+    const base = d.off || 0.04;
+    if (n <= 1) return { fields, off: (c) => base + 0.02 * sm(cx + r, cx, Math.abs(c.p[0])) };
+    // lames down the arm: each one steps out from the one above
+    const h = r / n;
+    return { fields, off: (c, band) => base + 0.012 * band + 0.01 * sm(cx + r, cx, Math.abs(c.p[0])),
+      bands: { f: (c) => Math.abs(c.p[0]), cuts: Array.from({ length: n - 1 }, (_, i) => cx + (i + 1) * h * 0.7), of: (x) => Math.max(0, Math.min(n - 1, Math.floor((x - cx) / (h * 0.7)))) } };
+  },
+  hood(A, d) {
+    const L = A.L;
+    const eyeY = L.head + 0.075, faceZ = 0.02;
+    const face = (c) => { const e = Math.hypot(c.p[0] / (d.faceW || 0.075), (c.p[1] - eyeY) / (d.faceH || 0.1)); return Math.max((e - 1) * 0.08, faceZ - c.p[2]); };
+    const shoulders = (c) => Math.min(c.p[1] - (L.armY + (d.drape == null ? 0.0 : -d.drape)), L.shoulderX + 0.05 - Math.abs(c.p[0]));
+    const head = (c) => Math.min(c.p[1] - (L.neck - 0.04), 0.16 - Math.abs(c.p[0]));
+    const base = d.off || 0.026;
+    // full at the back of the head and the crown, a soft point behind (peak), loose round the neck
+    return { fields: [{ f: F.union(head, shoulders), trim: true }, { f: face, trim: true }],
+      off: (c) => base + 0.022 * sm(0.0, -0.08, c.p[2]) * sm(L.neck, L.head + 0.08, c.p[1]) + 0.012 * sm(L.head + 0.04, L.top, c.p[1])
+        + (d.peak ? 0.04 * sm(L.head + 0.08, L.top, c.p[1]) * sm(0.0, -0.1, c.p[2]) : 0) + 0.018 * sm(L.head, L.neck - 0.03, c.p[1]) * (c.p[1] > L.armY ? 1 : 0) };
+  },
+  cap(A, d) {
+    const L = A.L;
+    return { fields: [{ f: (c) => c.p[1] - (L.head + (d.brow == null ? 0.135 : d.brow)) + Math.max(0, -c.p[2]) * 0.6, trim: true }], off: d.off || 0.012 };
+  },
+  mask(A, d) {
+    const L = A.L;
+    return { fields: [{ f: F.below(L.head + 0.055), trim: true }, { f: F.above(L.neck - 0.05), trim: true }, { f: F.front(-0.03), trim: false }, { f: F.axBelow(0.16), trim: false }], off: d.off || 0.01 };
+  },
+  // a mantle over the shoulders and upper chest (fur, cloth or mail)
+  mantle(A, d) {
+    const L = A.L;
+    const low = L.armY - (d.drop == null ? 0.12 : d.drop);
+    return { fields: [{ f: F.above(low), trim: true }, { f: F.axBelow(L.shoulderX + Math.min(0.03, d.wide == null ? 0.03 : d.wide)), trim: true }, { f: neckField(A, 'high'), trim: true }],
+      off: (c) => (d.off || 0.03) + 0.015 * sm(low, low + 0.08, c.p[1]) };
+  },
+  // a band across the torso: belt (level), sash and strap (diagonal), bandolier
+  strap(A, d) {
+    const L = A.L;
+    const y = d.y == null ? lerp(L.pelvis, L.waist, 0.55) : d.y === 'chest' ? L.chest : d.y;
+    const tilt = d.tilt || 0;
+    const dir = [Math.sin(tilt), Math.cos(tilt), 0];
+    const fields = [{ f: (c) => (d.w || 0.05) / 2 - Math.abs(c.p[0] * dir[0] + (c.p[1] - y) * dir[1]), trim: d.trimEdge !== false },
+      { f: noArms(L, d.tilt ? 0.95 : 0.85), trim: false }];
+    if (d.mirror) fields[0] = { f: (c) => (d.w || 0.05) / 2 - Math.abs(Math.abs(c.p[0]) * dir[0] + (c.p[1] - y) * dir[1]), trim: d.trimEdge !== false };
+    if (d.y !== undefined && d.tilt) fields.push({ f: (c) => c.p[1] - L.crotch, trim: false });
+    return { fields, off: d.off || 0.024 };
+  },
+  // a front (and back) panel of the torso: tabard top, scarf ends
+  panel(A, d) {
+    const L = A.L;
+    const w = d.w || 0.1;
+    return { fields: [{ f: F.axBelow(w), trim: true }, { f: neckField(A, d.neck || 'crew'), trim: true }, { f: F.above(d.low == null ? L.pelvis - 0.05 : d.low), trim: false },
+      ...(d.back ? [] : [{ f: F.front(0.0), trim: false }])], off: d.off || 0.02 };
+  },
+};
+
+function shellPiece(A, d) {
+  const sh = SHELL[d.shape](A, d);
+  // each field on every body vertex once: a triangle wholly outside any field never enters the soup
+  const n = A.count, vals = sh.fields.map(() => new Float32Array(n));
+  const tmp = { p: [0, 0, 0], n: [0, 0, 0] };
+  for (let v = 0; v < n; v++) {
+    tmp.p[0] = A.pos[v * 3]; tmp.p[1] = A.pos[v * 3 + 1]; tmp.p[2] = A.pos[v * 3 + 2];
+    tmp.n[0] = A.nrm[v * 3]; tmp.n[1] = A.nrm[v * 3 + 1]; tmp.n[2] = A.nrm[v * 3 + 2];
+    for (let i = 0; i < vals.length; i++) vals[i][v] = sh.fields[i].f(tmp);
+  }
+  const S = bodySoup(A, (a, b, c) => vals.every((x) => x[a] >= 0 || x[b] >= 0 || x[c] >= 0));
+  sh.fields.forEach((fl, i) => clip(S, fl.f, `f${i}`));
+  const off = typeof sh.off === 'function' ? sh.off : () => sh.off;
+  // trims along the cut edges (and stitching inside them), crisp because the soup is cut at the band's edge
+  const edgeFs = sh.fields.filter((x) => x.trim).map((x) => x.f);
+  const edge = edgeFs.length ? (c) => { let m = 9; for (let i = 0; i < edgeFs.length; i++) { const v = edgeFs[i](c); if (v < m) m = v; } return m; } : () => 9;
+  const tw = d.trim == null ? 0.018 : d.trim;
+  const C = (role) => channelOf(d.slot, role);
+  const baseCh = C(d.ch || 'primary');
+  if (tw > 0 && edgeFs.length) {
+    slice(S, edge, tw, 'trim');
+    if (d.stitch !== false) slice(S, edge, tw + 0.006, 'stitch');
+  }
+  if (sh.bands) for (let i = 0; i < sh.bands.cuts.length; i++) slice(S, sh.bands.f, sh.bands.cuts[i], 'band' + i);
+  paint(S, (t, c) => {
+    const e = edge({ p: c.p });
+    t.ch = tw > 0 && e < tw ? C(d.trimCh || 'trim') : tw > 0 && d.stitch !== false && e < tw + 0.006 ? C('stitch') : baseCh;
+    if (sh.bands) t.band = sh.bands.of(sh.bands.f({ p: c.p }));
+  });
+  const L = A.L;
+  const wear = (c, ch) => {
+    const dirt = sm(L.floor + 0.5, L.floor, c.p[1]) * 0.8;
+    const e = edge(c);
+    const rub = (ch === C('trim') ? 0.15 : 0) + 0.25 * sm(0.03, 0, e);
+    return Math.min(1, (dirt + rub) * (0.6 + 0.8 * hash3(c.p)) * (d.wear == null ? 1 : d.wear));
+  };
+  const data = exportPiece(S, { off, wear, inset: 0.004, lip: d.lip !== false });
+  // a pauldron is a rigid shell: it rides the upper arm and collarbone of its side, not the skin that folds under it
+  // when the arm comes up (the clipping check's worst case was arms forward: aiming, punching)
+  if (d.shape === 'pauldron') {
+    const ids = { l: [A.bone('upperarm_l'), A.bone('clavicle_l')], r: [A.bone('upperarm_r'), A.bone('clavicle_r')] };
+    for (let i = 0; i < data.P.length / 3; i++) {
+      const x = data.P[i * 3], [ua, cl] = ids[x >= 0 ? 'l' : 'r'];
+      const k = 0.15 + 0.5 * sm(L.shoulderX - 0.02, L.shoulderX + 0.12, Math.abs(x));
+      data.J.splice(i * 4, 4, ua, cl, 0, 0); data.W.splice(i * 4, 4, k, 1 - k, 0, 0);
+    }
+  }
+  // the body under this piece (all its fields well inside) is hidden: cut from the body mesh, less to draw and no skin
+  // poking through
+  const cover = new Set();
+  if (d.cover !== false) {
+    const m = d.coverMargin || 0.022;
+    for (let v = 0; v < n; v++) if (vals.every((x) => x[v] >= m)) cover.add(v);
+  }
+  // nominal offset (the hidden-layer cull in index.js keeps a piece only where nothing sits further out)
+  const first = S.tris[0];
+  const nominal = first ? off(first.c[0], 0) : 0;
+  return { data, cover, nominal };
+}
+
+// ---------------------------------------------------------------- ring pieces
+function nearestSkin(A, p, k = 3) {
+  const best = [];
+  for (let v = 0; v < A.count; v++) {
+    const d = (A.pos[v * 3] - p[0]) ** 2 + (A.pos[v * 3 + 1] - p[1]) ** 2 + (A.pos[v * 3 + 2] - p[2]) ** 2;
+    if (best.length < k || d < best[best.length - 1][0]) { best.push([d, v]); best.sort((a, b) => a[0] - b[0]); if (best.length > k) best.pop(); }
+  }
+  const m = new Map();
+  for (const [d, v] of best) { const wt = 1 / (Math.sqrt(d) + 0.01); for (let q = 0; q < 4; q++) { const w = A.w[v * 4 + q]; if (w > 0) m.set(A.j[v * 4 + q], (m.get(A.j[v * 4 + q]) || 0) + w * wt); } }
+  const top = [...m].sort((a, b) => b[1] - a[1]).slice(0, 4), s = top.reduce((q, e) => q + e[1], 0) || 1;
+  const j = [0, 0, 0, 0], w = [0, 0, 0, 0];
+  top.forEach((e, i) => { j[i] = e[0]; w[i] = e[1] / s; });
+  return { j, w };
+}
+function sectAt(A, y, theta, xMax) {
+  const s = A.section(y, 0.02, xMax);
+  const f = ((theta / (Math.PI * 2)) % 1 + 1) % 1 * SECT, k0 = Math.floor(f) % SECT, k1 = (k0 + 1) % SECT, t = f - Math.floor(f);
+  return { r: lerp(s.r[k0], s.r[k1], t), cz: s.cz };
+}
+/** angle ranges a skirt covers: closed, open at the front, tails (back), panels (front + back), split (side slits) */
+function ranges(open, gap = 0.5) {
+  const P = Math.PI;
+  if (open === 'front') return [[gap, 2 * P - gap]];
+  if (open === 'tails') return [[P - 1.25, P + 1.25]];
+  if (open === 'panels') return [[-gap, gap], [P - gap, P + gap]];
+  if (open === 'split') return [[0.18, P * 0.5 - 0.06], [P * 0.5 + 0.06, P * 1.5 - 0.06], [P * 1.5 + 0.06, 2 * P - 0.18]];
+  if (open === 'sides') return [[-P * 0.5 + 0.05, P * 0.5 - 0.05], [P * 0.5 + 0.05, P * 1.5 - 0.05]];
+  if (open === 'tassets') return [[0.12, 1.05], [-1.05, -0.12]];   // two plates over the front of the thighs
+  return null;   // closed
+}
+/** A skirt-like loft round the hips: robe, tunic skirt, coat tails, tabard flaps, tassets. */
+function skirtPiece(A, d) {
+  const L = A.L;
+  const top = d.top == null ? lerp(L.pelvis, L.waist, 0.5) : d.top;
+  const bottom = legY(L, d.len == null ? 0.5 : d.len);
+  const rows = Math.max(4, Math.round((top - bottom) / 0.06));
+  const rg = ranges(d.open, d.gap);
+  const cols = [];
+  if (!rg) for (let k = 0; k <= 36; k++) cols.push((k / 36) * Math.PI * 2);
+  const segs = rg ? rg.map(([a0, a1]) => { const n = Math.max(3, Math.round((a1 - a0) / (Math.PI * 2 / 36))); return Array.from({ length: n + 1 }, (_, i) => a0 + (a1 - a0) * i / n); }) : [cols];
+  const xMax = 0.6;   // the skirt's rows are all below the arms: the whole width (hips, both legs)
+  const iP = A.bone('pelvis'), iL = A.bone('thigh_l'), iR = A.bone('thigh_r');
+  const flare = d.flare == null ? 0.08 : d.flare, margin = d.off || 0.014, th = d.thick || 0.006;
+  const out = { P: [], N: [], J: [], W: [], D: [], I: [] };
+  const topS = A.section(top, 0.02, xMax);
+  const cz0 = topS.cz;
+  const bandH = d.bands ? (top - bottom) / d.bands : 0;
+  for (const angs of segs) {
+    const W = angs.length;
+    const grid = [];
+    let prev = null;
+    for (let i = 0; i <= rows; i++) {
+      const t = i / rows, y = lerp(top, bottom, t);
+      const row = [];
+      for (let k = 0; k < W; k++) {
+        const th0 = angs[k];
+        const s = sectAt(A, Math.max(y, L.floor + 0.02), th0, xMax);
+        let r = s.r + margin + 0.035 * sm(0.15, 1, t) + flare * Math.pow(t, 1.4);
+        if (prev) r = Math.max(r, prev[k].r);   // never narrower below (the hem hangs clear of the knee gap)
+        const step = bandH ? 0.012 * (((top - y) / bandH) % 1) : 0;
+        const cz = lerp(cz0, s.cz, 0.3);
+        row.push({ r: r + step, y, x: Math.sin(th0) * (r + step), z: cz + Math.cos(th0) * (r + step), a: th0, t });
+      }
+      grid.push(row); prev = row;
+    }
+    // weights: the hips at the waist, more and more the thigh on that side further down (a skirt column over the
+    // left thigh swings with it; the middle front and back share both), so a stride does not run through the cloth
+    const skinOf = (v) => {
+      const a = sm(0.0, 0.6, v.t) * (d.legFollow == null ? 0.95 : d.legFollow);
+      const side = sm(-0.45, 0.45, Math.sin(v.a));   // 1 = left (+x)
+      return { j: [iP, iL, iR, 0], w: [1 - a, a * side, a * (1 - side), 0] };
+    };
+    const base = out.P.length / 3;
+    // outer, then inner (reversed), then the hem lip
+    for (const wall of [0, 1]) {
+      for (let i = 0; i <= rows; i++) for (let k = 0; k < W; k++) {
+        const v = grid[i][k];
+        const nx = Math.sin(v.a), nz = Math.cos(v.a);
+        const slope = i > 0 ? (grid[i][k].r - grid[i - 1][k].r) / (grid[i - 1][k].y - grid[i][k].y + 1e-6) : 0;
+        const n = new THREE.Vector3(nx, slope * 0.6, nz).normalize();
+        const o = wall ? -th : 0;
+        out.P.push(v.x + nx * o, v.y, v.z + nz * o);
+        out.N.push(wall ? -n.x : n.x, wall ? -n.y : n.y, wall ? -n.z : n.z);
+        const sk = skinOf(v); out.J.push(...sk.j); out.W.push(...sk.w);
+        const hem = (top - v.y) > (top - bottom) - (d.trim == null ? 0.03 : d.trim);
+        const ch = hem ? channelOf(d.slot, d.trimCh || 'trim') : channelOf(d.slot, d.ch || 'primary');
+        out.D.push(ch, Math.min(1, sm(0.6, 1, v.t) * 0.7 * (0.6 + 0.8 * hash3([v.x, v.y, v.z]))));
+      }
+    }
+    const idx = (wall, i, k) => base + wall * (rows + 1) * W + i * W + k;
+    for (let i = 0; i < rows; i++) for (let k = 0; k < W - 1; k++) {
+      // outer faces out: (i,k) (i+1,k) (i+1,k+1) winding checked against +radial
+      out.I.push(idx(0, i, k), idx(0, i + 1, k), idx(0, i + 1, k + 1), idx(0, i, k), idx(0, i + 1, k + 1), idx(0, i, k + 1));
+      out.I.push(idx(1, i, k), idx(1, i + 1, k + 1), idx(1, i + 1, k), idx(1, i, k), idx(1, i, k + 1), idx(1, i + 1, k + 1));
+    }
+    // hem and open side edges: quads between the walls
+    const lip = (a0, a1, b0, b1, n) => {
+      const q = out.P.length / 3;
+      for (const id of [a0, a1, b1, b0]) { out.P.push(out.P[id * 3], out.P[id * 3 + 1], out.P[id * 3 + 2]); out.N.push(...n); out.J.push(...out.J.slice(id * 4, id * 4 + 4)); out.W.push(...out.W.slice(id * 4, id * 4 + 4)); out.D.push(out.D[id * 2], out.D[id * 2 + 1]); }
+      out.I.push(q, q + 1, q + 2, q, q + 2, q + 3, q, q + 2, q + 1, q, q + 3, q + 2);   // both faces (tiny)
+    };
+    for (let k = 0; k < W - 1; k++) lip(idx(0, rows, k), idx(0, rows, k + 1), idx(1, rows, k), idx(1, rows, k + 1), [0, -1, 0]);
+    if (rg) for (let i = 0; i < rows; i++) for (const k of [0, W - 1]) lip(idx(0, i, k), idx(0, i + 1, k), idx(1, i, k), idx(1, i + 1, k), [Math.cos(angs[k]), 0, -Math.sin(angs[k])]);
+  }
+  fixWinding(out, (i) => [out.N[i * 3], out.N[i * 3 + 1], out.N[i * 3 + 2]]);
+  return { data: out, cover: new Set() };
+}
+/** Make every triangle face the way its first corner's normal says (generated pieces only). */
+function fixWinding(o, nOf) {
+  for (let t = 0; t < o.I.length; t += 3) {
+    const a = o.I[t], b = o.I[t + 1], c = o.I[t + 2];
+    const ax = o.P[a * 3], ay = o.P[a * 3 + 1], az = o.P[a * 3 + 2];
+    const e1 = [o.P[b * 3] - ax, o.P[b * 3 + 1] - ay, o.P[b * 3 + 2] - az], e2 = [o.P[c * 3] - ax, o.P[c * 3 + 1] - ay, o.P[c * 3 + 2] - az];
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const m = nOf(a);
+    if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < 0) { o.I[t + 1] = c; o.I[t + 2] = b; }
+  }
+}
+/** A closed ring with a profile, fitted to the trunk at height y: belts, collars, cuffs on the neck. */
+function ringPiece(A, d) {
+  const L = A.L;
+  const y0 = d.y === 'neck' ? L.neck - 0.05 : d.y == null ? lerp(L.pelvis, L.waist, 0.55) : d.y;
+  const xMax = d.y === 'neck' ? 0.12 : y0 < L.armY - 0.1 ? 0.6 : L.shoulderX * 0.85;
+  const prof = d.profile || [[0, -0.025], [0.012, -0.025], [0.012, 0.025], [0, 0.025]];
+  const out = { P: [], N: [], J: [], W: [], D: [], I: [] };
+  const K = 40;
+  const base0 = (d.off || 0.024) - 0.012;
+  const skinCache = [];
+  for (let s = 0; s < prof.length - 1; s++) {
+    const [r0, h0] = prof[s], [r1, h1] = prof[s + 1];
+    const base = out.P.length / 3;
+    for (let k = 0; k <= K; k++) {
+      const a = (k / K) * Math.PI * 2;
+      for (const [dr, dh] of [[r0, h0], [r1, h1]]) {
+        const y = y0 + dh;
+        const sc = sectAt(A, y, a, xMax);
+        const r = sc.r + base0 + dr;
+        const p = [Math.sin(a) * r, y, sc.cz + Math.cos(a) * r];
+        // face: perpendicular to the profile segment, outward
+        const tn = [r1 - r0, h1 - h0], nl = Math.hypot(tn[0], tn[1]) || 1;
+        const nr = tn[1] / nl, ny = -tn[0] / nl;
+        out.P.push(...p); out.N.push(Math.sin(a) * nr, ny, Math.cos(a) * nr);
+        if (!skinCache[k]) skinCache[k] = nearestSkin(A, [Math.sin(a) * sc.r, y0, sc.cz + Math.cos(a) * sc.r], 4);
+        out.J.push(...skinCache[k].j); out.W.push(...skinCache[k].w);
+        out.D.push(channelOf(d.slot, (d.chs && d.chs[s]) || d.ch || 'secondary'), 0.2 * hash3(p));
+      }
+    }
+    for (let k = 0; k < K; k++) { const a = base + k * 2; out.I.push(a, a + 2, a + 3, a, a + 3, a + 1); }
+  }
+  fixWinding(out, (i) => [out.N[i * 3], out.N[i * 3 + 1], out.N[i * 3 + 2]]);
+  return { data: out, cover: new Set() };
+}
+/** A rigid fitting on the body surface: buckle (box), emblem (an extruded sigil), stud. */
+const SIGILS = {
+  shield: [[0, 0.04], [0.032, 0.03], [0.03, -0.01], [0, -0.045], [-0.03, -0.01], [-0.032, 0.03]],
+  bell: [[0, 0.042], [0.014, 0.032], [0.02, 0.0], [0.034, -0.03], [-0.034, -0.03], [-0.02, 0.0], [-0.014, 0.032]],
+  nib: [[0, 0.045], [0.018, 0.012], [0.008, -0.04], [0, -0.03], [-0.008, -0.04], [-0.018, 0.012]],
+  star: Array.from({ length: 10 }, (_, i) => { const a = i / 10 * Math.PI * 2, r = i % 2 ? 0.016 : 0.042; return [Math.sin(a) * r, Math.cos(a) * r]; }),
+  crescent: [[0.0, 0.042], [0.026, 0.02], [0.03, -0.01], [0.012, -0.04], [0.016, -0.008], [0.01, 0.02]],
+  lamp: [[0, 0.044], [0.012, 0.03], [0.026, 0.0], [0.016, -0.034], [-0.016, -0.034], [-0.026, 0.0], [-0.012, 0.03]],
+};
+function fittingPiece(A, d) {
+  const L = A.L;
+  let geo;
+  if (d.shape === 'emblem') {
+    const pts = SIGILS[d.sigil || 'shield'];
+    const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x * (d.size || 1), y * (d.size || 1)) : s.moveTo(x * (d.size || 1), y * (d.size || 1))));
+    geo = new THREE.ExtrudeGeometry(s, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1 });
+  } else geo = new THREE.BoxGeometry(d.w || 0.06, d.h || 0.05, d.dz || 0.012);
+  geo = geo.index ? geo.toNonIndexed() : geo;
+  geo.computeVertexNormals();
+  const y = d.y === 'chest' ? L.chest + 0.03 : d.y === 'belt' ? lerp(L.pelvis, L.waist, 0.55) : d.y == null ? L.chest : d.y;
+  const ang = d.a || 0;
+  const sc = sectAt(A, y, ang, ang ? 0.6 : 0.1);
+  const rr = sc.r + (d.off || 0.03);
+  const p0 = [Math.sin(ang) * rr, y, sc.cz + Math.cos(ang) * rr];
+  const sk = nearestSkin(A, [Math.sin(ang) * sc.r, y, sc.cz + Math.cos(ang) * sc.r], 3);
+  if (ang) { const q = new THREE.Matrix4().makeRotationY(ang); geo.applyMatrix4(q); }
+  const out = { P: [], N: [], J: [], W: [], D: [], I: [] };
+  geo.computeVertexNormals();
+  const P = geo.attributes.position, N = geo.attributes.normal;
+  for (let i = 0; i < P.count; i++) {
+    out.P.push(P.getX(i) + p0[0], P.getY(i) + p0[1], P.getZ(i) + p0[2]); out.N.push(N.getX(i), N.getY(i), N.getZ(i));
+    out.J.push(...sk.j); out.W.push(...sk.w); out.D.push(channelOf(d.slot, d.ch || 'metal'), 0.1); out.I.push(i);
+  }
+  return { data: out, cover: new Set() };
+}
+
+export function buildPiece(A, d) {
+  if (SHELL[d.shape]) return shellPiece(A, d);
+  if (d.shape === 'skirt') return skirtPiece(A, d);
+  if (d.shape === 'ring') return ringPiece(A, d);
+  if (d.shape === 'emblem' || d.shape === 'buckle') return fittingPiece(A, d);
+  throw new Error('outfit: unknown shape ' + d.shape);
+}
+export const SHAPES = [...Object.keys(SHELL), 'skirt', 'ring', 'emblem', 'buckle'];
+export { newId };
