@@ -16,7 +16,8 @@
 //                    never a one-shot. Frenzy at 300 s. The sealed grate behind it stays shut whatever happens.
 //   drops            magic pieces ilvl 38 from the way in (8% from any foe in a Stacks copy); a rare ilvl 39 from the
 //                    Shelver and the Blotter; a rare ilvl 40 and the legendary roll from the Underreader; the chest, the
-//                    daily chest (55 minutes of XP, ilvl 40). Crafting Patterns: none (professions stop at 150 today)
+//                    daily chest (55 minutes of XP, ilvl 40). Crafting Patterns: one per craft across the three bosses,
+//                    with the Stacks' materials (src/data/professions3.js BOSS_DROPS3, the Grandmaster rank)
 //   quests           #10 Under the Hour Garden (38), #11 Read Nothing Twice (40), #12 Back to Mael (40), XP by the zone's
 //                    formula (terrace_quests.js ktQuestXp): 3,220, 12,230 and 4,220, the 19,670 the zone file left for them
 //

@@ -13,9 +13,11 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { radial } from './textures.js';
 
 const ORE = { gather_tin: ['#b8c4cc', '#ffffff'], gather_iron: ['#c98a5a', '#ffcf9a'], gather_ink: ['#7a4cff', '#c9a8ff'],
-  gather_lampsilver: ['#e8ecd0', '#ffffff'], gather_ember: ['#ff6a30', '#ffd0a0'] };
+  gather_lampsilver: ['#e8ecd0', '#ffffff'], gather_ember: ['#ff6a30', '#ffd0a0'],
+  gather_riverlode: ['#5ac0d8', '#d8fbff'], gather_keepstone: ['#e8d8a0', '#fff8e0'] };   // Grandmaster (src/data/professions3.js)
 const HERB = { gather_wayleaf: ['#6ab040', '#c8f090'], gather_mallow: ['#d070c0', '#ffc8f0'], gather_gloamcap: ['#3a70d0', '#a0e0ff'],
-  gather_inkthorn: ['#3a3050', '#a890ff'], gather_moorstar: ['#e0b830', '#fff0a0'] };
+  gather_inkthorn: ['#3a3050', '#a890ff'], gather_moorstar: ['#e0b830', '#fff0a0'],
+  gather_millwort: ['#4ab888', '#c0ffe0'], gather_hourwort: ['#a070d8', '#f0d8ff'] };
 const GLINT = new THREE.SpriteMaterial({ map: radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), color: '#fff6d0', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
 const ROCK = new THREE.MeshStandardMaterial({ color: '#6d6a66', roughness: 0.95, flatShading: true });
 const LEAF = new THREE.MeshStandardMaterial({ color: '#3e7a2e', roughness: 0.9, flatShading: true });

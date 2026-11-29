@@ -9,7 +9,8 @@
 //                       under half health; at half it yells and two weir-rats drop from the race; frenzy at 300 s. A
 //                       lone hero hit by the sweep takes a light hit (soloHit): it costs time, never a one-shot.
 //   drops               four named magic pieces at ilvl 34 from the way in (8% from any foe in a Weir Works copy), six rares
-//                       at ilvl 35 from the Keeper (src/sim/dloot.js picks one the killer can use), the chest, the daily chest
+//                       at ilvl 35 from the Keeper (src/sim/dloot.js picks one the killer can use), the chest, the daily chest;
+//                       the five crafts' Patterns and the cave's materials (src/data/professions3.js BOSS_DROPS3, Grandmaster)
 //   quests              #10 Down the Undershot (33) and #11 The Wheel Still Turns (35), XP by the zone's formula
 //                       (millrace_quests.js mrQuestXp): 3,030 and 8,380, the 11,410 the zone lane left for the cave chain
 //   Ferrick             hurt in the Wet Gallery (a cave npc, until #11 is handed in); then at the mill door, for good

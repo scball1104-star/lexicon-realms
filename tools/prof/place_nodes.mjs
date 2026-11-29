@@ -8,10 +8,14 @@
 // Rules: a walkable tile reachable on foot from the town, not on a road, plaza, sand or water, not in a safe area, not
 // near a door, join, lantern, npc, quest node or foe spawn. Ore wants rock or cliff close by; herbs want open grass,
 // heath or bracken. Points are spread out (farthest point first) with a fixed seed: the output is stable.
+//
+// Grandmaster (lane prof3, 2026-11-29): the Millrace and Keepers' Terrace are zones of their own, not world regions.
+// Their points are the zone's own tiles, reached from the zone's arrival, with the same rules (and clear of the
+// Terrace's root gates, its camps and their chimes). The world regions come out exactly as before.
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { REGIONS, WORLD } from '../../src/data/maps/index.js';
+import { REGIONS, WORLD, ZONES } from '../../src/data/maps/index.js';
 import { toWorld } from '../../src/data/maps/layout.js';
 import { reach } from '../maps/kit.mjs';
 import { hashSeed } from '../../src/sim/rng.js';
@@ -19,6 +23,7 @@ import { hashSeed } from '../../src/sim/rng.js';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, '..', '..', 'src', 'data', 'prof_nodes.js');
 const AREAS = ['valley', 'downs', 'moor'];
+const ZONE_AREAS = ['millrace', 'keepers_terrace'];
 const PER_KIND = 30;
 const HERB_GROUND = new Set(['grass', 'tallgrass', 'moss', 'x1_moor_turf', 'x1_heath', 'x1_bracken']);
 const ORE_GROUND = new Set(['grass', 'tallgrass', 'moss', 'x1_moor_turf', 'x1_heath', 'x1_bracken', 'x1_drystone', 'x1_peat']);
@@ -83,12 +88,54 @@ function spread(list, n, seed, avoid = []) {
   return pass(lo);
 }
 
+// ---------------------------------------------------------------- zones of their own (the same rules, the zone's tiles)
+function zoneCandidates(Z, kind) {
+  const zSeen = reach(Z, Z.arrival[0], Z.arrival[1]);
+  const zWalk = (x, y) => x >= 0 && y >= 0 && x < Z.w && y < Z.h && Z.collision[y][x] === '.';
+  const outs = [];
+  for (const j of Z.joins || []) outs.push([j.x + ((j.w || 1) >> 1), j.y + ((j.h || 1) >> 1), 6]);
+  for (const d of Z.doors || []) outs.push([d.x + 1, d.y, 7]);
+  for (const l of Z.lanterns || []) outs.push([l.x, l.y, 5]);
+  for (const n of Z.npcs || []) outs.push([n.x, n.y, 5]);
+  for (const n of Z.nodes || []) outs.push([n.x, n.y, 4]);
+  for (const s of Z.secrets || []) if (s.chest) outs.push([s.chest.x, s.chest.y, 4]);
+  for (const s of Z.spawns || []) outs.push([s.x, s.y, 2]);
+  for (const c of Z.camps || []) outs.push([c.x, c.y, 4]);
+  for (const h of Z.hooks || []) if (h.x != null) outs.push([h.x, h.y, 4]);
+  for (const s of Z.signs || []) if (s.x != null) outs.push([s.x, s.y, 3]);
+  for (const g of Z.rootGates || []) { for (const [x, y] of g.cells) outs.push([x, y, 3]); if (g.chime) outs.push([g.chime[0], g.chime[1], 3]); }
+  const safe = (Z.areas || []).filter((a) => a.safe);
+  const out = [];
+  for (let y = 3; y < Z.h - 3; y++) for (let x = 3; x < Z.w - 3; x++) {
+    if (!zWalk(x, y) || zSeen[y * Z.w + x] !== 1) continue;
+    if (safe.some((a) => x >= a.x - 2 && y >= a.y - 2 && x < a.x + a.w + 2 && y < a.y + a.h + 2)) continue;
+    if (outs.some(([px, py, r]) => Math.abs(px - x) <= r && Math.abs(py - y) <= r)) continue;
+    const ground = Z.legend[Z.ground[y][x]] || Z.under;
+    let open = 0, rock = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (zWalk(x + dx, y + dy)) open++;
+    if (open < 7) continue;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (!zWalk(x + dx, y + dy) && Z.collision[y + dy] && Z.collision[y + dy][x + dx] !== '~') rock++;
+    if (kind === 'ore') { if (!ORE_GROUND.has(ground) || rock < 5) continue; }
+    else if (!HERB_GROUND.has(ground) || rock > 10) continue;
+    out.push([x, y]);
+  }
+  return out;
+}
+
 const result = {};
 for (const area of AREAS) {
   const ore = spread(candidates(area, 'ore'), PER_KIND, `${area}:ore`);
   const herb = spread(candidates(area, 'herb'), PER_KIND, `${area}:herb`, ore);
   result[area] = { ore: ore.map(([x, y]) => [x, y]), herb: herb.map(([x, y]) => [x, y]) };
   console.log(`${area}: ore ${ore.length} (of ${candidates(area, 'ore').length} candidates), herb ${herb.length} (of ${candidates(area, 'herb').length})`);
+}
+for (const id of ZONE_AREAS) {
+  const Z = ZONES[id];
+  const oreC = zoneCandidates(Z, 'ore'), herbC = zoneCandidates(Z, 'herb');
+  const ore = spread(oreC, PER_KIND, `${id}:ore`);
+  const herb = spread(herbC, PER_KIND, `${id}:herb`, ore);
+  result[id] = { ore: ore.map(([x, y]) => [x, y]), herb: herb.map(([x, y]) => [x, y]) };
+  console.log(`${id} (zone): ore ${ore.length} (of ${oreC.length} candidates), herb ${herb.length} (of ${herbC.length})`);
 }
 if (!process.argv.includes('--check')) {
   const body = Object.entries(result).map(([a, k]) => `  ${a}: {\n    ore: ${JSON.stringify(k.ore)},\n    herb: ${JSON.stringify(k.herb)},\n  },`).join('\n');

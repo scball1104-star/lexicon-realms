@@ -8,20 +8,33 @@
 // Two primary professions a hero; Cooking and First Aid do not count. Nodes are shared, first to finish the cast gets
 // it (brief call 3, recommended). Crafted gear stays below dungeon gear (call 4, recommended): blues at most the band's
 // level less one, boss Pattern yellows one item level under the dungeon's rares and one stat lighter.
+// Grandmaster (lane prof3, src/data/professions3.js): a sixth rank, 150 to 225, at hero level 35 for 800 gold; tier 6 in the
+// Millrace and tier 7 on Keepers' Terrace (zones of their own), Patterns in the Weir Works and the Sealed Stacks.
 import { NODE_POINTS } from './prof_nodes.js';
 import { WEAPON_TYPES, ARMOR_TYPES, weaponDamage, armorValue, itemValue, reqLevel, iconFor } from './items.js';
 import { toWorld, isRegion } from './maps/layout.js';
 import { PROFESSIONS2, PROF_ORDER_ALL, MATS2, cons2, FOOD2, BANDAGES2, BAGS2, RECIPES2, FREE2, SKIN, CLOTH, MEAT_FALLBACK, MEAT2, FISH,
   PROF_NPCS2, TRAINERS2, PROF_NPC_SPOTS2, BOSS_DROPS2 } from './professions2.js';
+import { RANKS3, MATS3, cons3, FOOD3, BANDAGES3, BAGS3, RECIPES3, NODE_KINDS3, NODE_AREAS3, SKIN_TIERS3, CLOTH_TIERS3, MEAT_TIERS3,
+  WORLD_PATTERN_BANDS3, FISH_AREAS3, FISH_BANDS3, BOSS_DROPS3 } from './professions3.js';
 
-export const SKILL_MAX = 150;
-/** Five ranks of 30 (cap, hero level to train, trainer gold). Rank n needs rank n - 1. */
+// the Grandmaster rank (src/data/professions3.js, lane prof3): the drop tables of step 2 run on into the 30 to 40 lands.
+// Changed in place so every reader of professions2.js (src/ui/prof_ui.js) sees the same tables.
+SKIN.tiers.push(...SKIN_TIERS3);
+CLOTH.tiers.push(...CLOTH_TIERS3);
+MEAT_FALLBACK.tiers.push(...MEAT_TIERS3);
+Object.assign(FISH.areas, FISH_AREAS3);
+FISH.bands.splice(FISH.bands.length - 1, 1, ...FISH_BANDS3);    // the last band (99, ember) becomes ember to 30, then the new waters
+
+export const SKILL_MAX = 225;
+/** Five ranks of 30 (cap, hero level to train, trainer gold), then Grandmaster to 225 (professions3.js). Rank n needs rank n - 1. */
 export const RANKS = [
   { id: 'novice', name: 'Novice', cap: 30, level: 1, gold: 1 },
   { id: 'apprentice', name: 'Apprentice', cap: 60, level: 6, gold: 15 },
   { id: 'journeyman', name: 'Journeyman', cap: 90, level: 12, gold: 50 },
   { id: 'expert', name: 'Expert', cap: 120, level: 18, gold: 120 },
   { id: 'master', name: 'Master', cap: 150, level: 24, gold: 300 },
+  ...RANKS3,
 ];
 export const PRIMARY_MAX = 2;
 
@@ -98,6 +111,7 @@ const MATS = [
   ['mist_wolf_haunch', 'Mist Wolf Haunch', 3, 3, ['meat', '#7a5868', '#d0b0c8'], 'Cold meat with a faint mist on it.'],
   ['boar_shank', 'Boar Shank', 3, 3, ['meat', '#a05030', '#f0b080'], 'A big shank from a gorse boar.'],
   ...MATS2,                                   // build step 2 (professions2.js)
+  ...MATS3,                                   // Grandmaster (professions3.js)
 ];
 
 // ---------------------------------------------------------------- consumables
@@ -156,6 +170,7 @@ const CONS = [
     ['heavy_mallow_poultice', 'Heavy Mallow Poultice', 4, 0.28, 12, '#f0c0e8'], ['gloam_dressing', 'Gloam Dressing', 5, 0.32, 14, '#a0c8f0'],
     ['heavy_gloam_dressing', 'Heavy Gloam Dressing', 6, 0.36, 17, '#b8d8ff'], ['inkthorn_dressing', 'Inkthorn Dressing', 8, 0.4, 20, '#c0a8e8'],
     ...BANDAGES2,                             // build step 2
+    ...BANDAGES3,                             // Grandmaster
   ].map(([id, name, value, k, lvl, col]) => [id, name, value, ['bandage', col, '#ffffff'],
     { kind: 'prof_aura', slot: 'bandage', aura: aura('prof_bandage', name, id, 6, [], { period: 1, tick: [{ type: 'heal', to: 'holder', pctMaxHp: k / 6, canCrit: false }] }), cooldown: 60, group: 'bandage' },
     `Heals ${pct(k)} of your health over 6 sec. Works in combat.`, lvl]),
@@ -163,7 +178,8 @@ const CONS = [
 // Cooking: food. `rest` = health a second while you sit and eat (as the Honey Roll); `fed` = Well Fed for 30 min after
 // Well Fed in flat points by the food's tier (polish 2026-11-22): a food with a value in the hp column gives Stamina, one in
 // the dmg column the main stat; 1 point below level 6, 2 below 13, 3 from there (the brief's "+3 Stamina and +3 main stat")
-const fedTier = (lvl) => (lvl < 6 ? 1 : lvl < 13 ? 2 : 3);
+// (Grandmaster, professions3.js: 4 points from level 32, the 30 to 40 band's step)
+const fedTier = (lvl) => (lvl < 6 ? 1 : lvl < 13 ? 2 : lvl < 32 ? 3 : 4);
 const fed = (id, hp, dmg, lvl) => aura('prof_food', 'Well Fed', id, 1800, [...(hp ? STA(fedTier(lvl)) : []), ...(dmg ? MAIN(fedTier(lvl)) : [])], { recalc: true });
 const FOOD = [
   // [id, name, value, art colours, rest, hp, dmg, reqLevel]
@@ -186,6 +202,7 @@ const FOOD = [
   ['lantern_feast', 'Lantern Feast', 8, ['#d0a030', '#fff0c0'], 0.22, 0.06, 0.03, 18],
   ['watchmans_breakfast', 'Watchman\'s Breakfast', 8, ['#c08040', '#fff0d0'], 0.22, 0.05, 0.04, 19],
   ...FOOD2,                                   // build step 2: fish and the 20 to 30 meats
+  ...FOOD3,                                   // Grandmaster: the Millrace and the Terrace
 ];
 for (const [id, name, value, [c1, c2], rest, hp, dmg, lvl] of FOOD) {
   const parts = [];
@@ -195,6 +212,7 @@ for (const [id, name, value, [c1, c2], rest, hp, dmg, lvl] of FOOD) {
   CONS.push([id, name, value, [rest >= 0.2 ? 'feast' : 'food', c1, c2], { kind: 'prof_aura', slot: 'food', rest, ooc: true, aura: hp || dmg ? fed(id, hp, dmg, lvl) : null, cooldown: 0, group: 'food' }, text, lvl]);
 }
 CONS.push(...cons2({ aura, DMG, HP, pct }));    // build step 2: armor patches, scrolls, the Ember Whetstone
+CONS.push(...cons3({ aura, DMG, HP, MAIN }));   // Grandmaster: potions, elixirs, flasks, whetstones, patches, scrolls
 
 // ---------------------------------------------------------------- crafted gear
 // Gear built with items.js's formulas (the same as every drop). Crafted blues: the band's fixed stats (two, the top of a
@@ -327,7 +345,8 @@ export const RECIPES_BY_PROF = {
 };
 // build step 2 (professions2.js): the new crafts' lists, and the step 1 crafts on to 150. A row's makes is an item id,
 // { item, qty }, { gear: [...] } (built here with gear()) or { bag: id }; extra { letters } marks a glyph made to order.
-for (const [prof, rows] of Object.entries(RECIPES2)) {
+// Grandmaster (professions3.js): every craft on to 225, the same row shape.
+for (const [prof, rows] of [...Object.entries(RECIPES2), ...Object.entries(RECIPES3)]) {
   const list = RECIPES_BY_PROF[prof] || (RECIPES_BY_PROF[prof] = []);
   for (const [id, name, skill, makes, reagents, source = 'trainer', extra = {}] of rows) {
     const m = makes && makes.gear ? gear(...makes.gear) : makes && makes.bag ? X(makes.bag, 1) : makes;
@@ -367,12 +386,15 @@ export const NODE_KINDS = {
   gloamcap: { id: 'gloamcap', name: 'Gloamcap', prof: 'herbalism', kind: 'herb', skill: 60, item: 'gloamcap', rare: 'starseed', sprite: 'gather_gloamcap', color: '#80c0ff' },
   inkthorn: { id: 'inkthorn', name: 'Inkthorn', prof: 'herbalism', kind: 'herb', skill: 90, item: 'inkthorn', rare: 'starseed', sprite: 'gather_inkthorn', color: '#8a7ad0' },
   moorstar: { id: 'moorstar', name: 'Moorstar', prof: 'herbalism', kind: 'herb', skill: 120, item: 'moorstar', rare: 'starseed', sprite: 'gather_moorstar', color: '#ffe060' },
+  ...NODE_KINDS3,                             // Grandmaster: tier 6 in the Millrace, tier 7 on Keepers' Terrace (skill 150, 185)
 };
-/** What each area grows (the 20 to 30 lands, with Lampsilver, Inkthorn, Embersteel and Moorstar, are not built yet). */
+/** What each area grows (the 20 to 30 lands, with Lampsilver, Inkthorn, Embersteel and Moorstar, are not built yet).
+ *  An area with `zone` is a zone of its own (the Millrace, Keepers' Terrace): its points are that zone's tiles. */
 export const NODE_AREAS = {
   valley: { ore: 'tin_vein', herb: 'wayleaf', level: 3 },
   downs: { ore: 'iron_vein', herb: 'hedge_mallow', level: 9 },
   moor: { ore: 'inkstone_vein', herb: 'gloamcap', level: 16 },
+  ...NODE_AREAS3,
 };
 export const YIELD = { qtyWeights: [[1, 0.25], [2, 0.25], [3, 0.5]], stone: 0.3, sand: 0.2, rare: 0.03 };
 
@@ -407,7 +429,7 @@ export const MEAT_DROPS = {
 };
 /** A foe of the band drops a world Pattern now and then (any hero; the Pattern says who can learn it). */
 export const WORLD_PATTERN_CHANCE = 0.004;
-export const WORLD_PATTERN_BANDS = [[1, 7], [6, 13], [12, 20], [18, 26], [24, 30]];   // Pattern skill 0-29, 30-59, 60-89, 90-119, 120+
+export const WORLD_PATTERN_BANDS = [[1, 7], [6, 13], [12, 20], [18, 26], [24, 30], ...WORLD_PATTERN_BANDS3];   // Pattern skill 0-29, 30-59, 60-89, 90-119, 120-149, 150-179, 180-209, 210+
 /** Dungeon bosses: each boss of the dungeon may drop the dungeon's Patterns (one per crafting profession) and its materials. */
 export const BOSS_DROPS = {
   barrow: { patterns: ['tally_iron_hauberk', 'elixir_of_the_uncounted'], patternChance: 0.12, mats: [['tally_iron', 0.5, 1, 2], ['undying_wick', 0.5, 1, 2]] },
@@ -419,6 +441,8 @@ for (const [id, d] of Object.entries(BOSS_DROPS2)) {
   const cur = BOSS_DROPS[id];
   BOSS_DROPS[id] = cur ? { ...cur, patterns: [...cur.patterns, ...d.patterns], patternChance: 0.16, mats: [...cur.mats, ...d.mats] } : { patternChance: 0.2, ...d };
 }
+// Grandmaster (professions3.js): the Weir Works and the Sealed Stacks, five crafts' Patterns each
+Object.assign(BOSS_DROPS, BOSS_DROPS3);
 
 // ---------------------------------------------------------------- items for content.items
 function mkItems() {
@@ -431,7 +455,7 @@ function mkItems() {
     out[id] = { id, name, rarity: 'common', kind: use ? 'consumable' : 'material', slot: null, stack: 20, value, price: value * 4, level: lvl || 1, reqLevel: lvl || 1,
       classes: null, use, bagSlots: 0, stats: {}, icon: `pi_${id}`, art, text };
   }
-  for (const [id, name, slots, value, art, text] of BAGS2) {
+  for (const [id, name, slots, value, art, text] of [...BAGS2, ...BAGS3]) {
     out[id] = { id, name, rarity: slots >= 12 ? 'magic' : 'common', kind: 'bag', slot: null, stack: 1, value, level: 1, reqLevel: 1, classes: null, use: null,
       bagSlots: slots, stats: {}, icon: `pi_${id}`, art, text: `${text} ${slots} slots.` };
   }
@@ -459,9 +483,11 @@ export function nodePools(worldId) {
   const pools = {};
   for (const [area, kinds] of Object.entries(NODE_POINTS)) {
     const def = NODE_AREAS[area];
-    if (!def || !isRegion(area)) continue;
+    if (!def || (!def.zone && !isRegion(area))) continue;
     for (const kind of ['ore', 'herb']) {
-      pools[`${area}:${kind}`] = { area, kind, node: def[kind], level: def.level, zone: worldId, points: (kinds[kind] || []).map(([x, y]) => toWorld(area, x, y)) };
+      // a world region's points move into world tiles; a zone of its own (the Millrace, the Terrace) keeps its tiles
+      const points = (kinds[kind] || []).map(([x, y]) => (def.zone ? [x, y] : toWorld(area, x, y)));
+      pools[`${area}:${kind}`] = { area, kind, node: def[kind], level: def.level, zone: def.zone || worldId, points };
     }
   }
   return pools;
