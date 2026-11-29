@@ -12,6 +12,12 @@
 // Grandmaster (lane prof3, 2026-11-29): the Millrace and Keepers' Terrace are zones of their own, not world regions.
 // Their points are the zone's own tiles, reached from the zone's arrival, with the same rules (and clear of the
 // Terrace's root gates, its camps and their chimes). The world regions come out exactly as before.
+//
+// The 20 to 30 lands (lane nodes, 2026-11-29): Larchhill (20 to 25) grows Lampsilver and Inkthorn (skill 90), Drovers'
+// Reach (25 to 30) Embersteel and Moorstar (120). They are big zones (1088 x 704 tiles, a dozen named places), so their
+// points are spread per named place, PER_AREA of each kind in every place that is not safe, not one 30 for the whole
+// zone. They also keep clear of the people, foes and boards the game adds at run time (buildContent's spawns). The
+// world regions and the two Grandmaster zones come out exactly as before.
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -19,11 +25,14 @@ import { REGIONS, WORLD, ZONES } from '../../src/data/maps/index.js';
 import { toWorld } from '../../src/data/maps/layout.js';
 import { reach } from '../maps/kit.mjs';
 import { hashSeed } from '../../src/sim/rng.js';
+import { buildContent } from '../../src/data/maps/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, '..', '..', 'src', 'data', 'prof_nodes.js');
 const AREAS = ['valley', 'downs', 'moor'];
 const ZONE_AREAS = ['millrace', 'keepers_terrace'];
+const BIG_ZONES = ['larchhill', 'drovers_reach'];
+const PER_AREA = 6;
 const PER_KIND = 30;
 const HERB_GROUND = new Set(['grass', 'tallgrass', 'moss', 'x1_moor_turf', 'x1_heath', 'x1_bracken']);
 const ORE_GROUND = new Set(['grass', 'tallgrass', 'moss', 'x1_moor_turf', 'x1_heath', 'x1_bracken', 'x1_drystone', 'x1_peat']);
@@ -89,7 +98,7 @@ function spread(list, n, seed, avoid = []) {
 }
 
 // ---------------------------------------------------------------- zones of their own (the same rules, the zone's tiles)
-function zoneCandidates(Z, kind) {
+function zoneCandidates(Z, kind, extraOuts = []) {
   const zSeen = reach(Z, Z.arrival[0], Z.arrival[1]);
   const zWalk = (x, y) => x >= 0 && y >= 0 && x < Z.w && y < Z.h && Z.collision[y][x] === '.';
   const outs = [];
@@ -104,6 +113,7 @@ function zoneCandidates(Z, kind) {
   for (const h of Z.hooks || []) if (h.x != null) outs.push([h.x, h.y, 4]);
   for (const s of Z.signs || []) if (s.x != null) outs.push([s.x, s.y, 3]);
   for (const g of Z.rootGates || []) { for (const [x, y] of g.cells) outs.push([x, y, 3]); if (g.chime) outs.push([g.chime[0], g.chime[1], 3]); }
+  outs.push(...extraOuts);
   const safe = (Z.areas || []).filter((a) => a.safe);
   const out = [];
   for (let y = 3; y < Z.h - 3; y++) for (let x = 3; x < Z.w - 3; x++) {
@@ -136,6 +146,23 @@ for (const id of ZONE_AREAS) {
   const herb = spread(herbC, PER_KIND, `${id}:herb`, ore);
   result[id] = { ore: ore.map(([x, y]) => [x, y]), herb: herb.map(([x, y]) => [x, y]) };
   console.log(`${id} (zone): ore ${ore.length} (of ${oreC.length} candidates), herb ${herb.length} (of ${herbC.length})`);
+}
+// big zones: per named place (not safe), clear of the run-time spawns too (people 5 tiles, foes 3)
+const C = buildContent();
+for (const id of BIG_ZONES) {
+  const Z = ZONES[id];
+  const extra = [...C.spawns, ...(C.nightSpawns || [])].filter((s) => s.zone === id).map((s) => [s.x, s.y, s.npc ? 5 : 3]);
+  const oreC = zoneCandidates(Z, 'ore', extra), herbC = zoneCandidates(Z, 'herb', extra);
+  const inA = (a) => ([x, y]) => x >= a.x + 2 && y >= a.y + 2 && x < a.x + a.w - 2 && y < a.y + a.h - 2;
+  const ore = [], herb = [], notes = [];
+  for (const a of (Z.areas || []).filter((q) => !q.safe)) {
+    const o = spread(oreC.filter(inA(a)), PER_AREA, `${id}:${a.id}:ore`);
+    const h = spread(herbC.filter(inA(a)), PER_AREA, `${id}:${a.id}:herb`, o);
+    ore.push(...o); herb.push(...h);
+    notes.push(`${a.id} ${o.length}/${h.length}`);
+  }
+  result[id] = { ore: ore.map(([x, y]) => [x, y]), herb: herb.map(([x, y]) => [x, y]) };
+  console.log(`${id} (big zone): ore ${ore.length} (of ${oreC.length} candidates), herb ${herb.length} (of ${herbC.length}); per place ore/herb: ${notes.join(', ')}`);
 }
 if (!process.argv.includes('--check')) {
   const body = Object.entries(result).map(([a, k]) => `  ${a}: {\n    ore: ${JSON.stringify(k.ore)},\n    herb: ${JSON.stringify(k.herb)},\n  },`).join('\n');

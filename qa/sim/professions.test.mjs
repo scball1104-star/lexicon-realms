@@ -96,18 +96,20 @@ export const tests = [
     fn() {
       const C = content();
       let pts = 0;
-      // three world regions, and (Grandmaster) the Millrace and Keepers' Terrace, zones of their own
+      // three world regions, and (Grandmaster) the Millrace and Keepers' Terrace, zones of their own; (lane nodes) the
+      // big 20 to 30 zones, Larchhill (12 places) and Drovers' Reach (11), take 6 a kind in each named place
+      const BIG = { larchhill: 72, drovers_reach: 66 };
       for (const pool of Object.values(C.professions.pools)) {
         const Z = C.zones[pool.zone];
         const seen = reach(Z, Z.arrival[0], Z.arrival[1]);
-        eq(pool.points.length, 30, `${pool.area} ${pool.kind}`);
+        eq(pool.points.length, BIG[pool.area] || 30, `${pool.area} ${pool.kind}`);
         for (const [x, y] of pool.points) { assert(Z.collision[y][x] === '.' && seen[y * Z.w + x] === 1, `${pool.area} ${pool.kind} ${x},${y}`); pts++; }
       }
-      eq(pts, 300, 'spawn points');
-      eq(Object.keys(NODE_POINTS).length, 5, 'five areas');
+      eq(pts, 300 + 2 * (72 + 66), 'spawn points');
+      eq(Object.keys(NODE_POINTS).length, 7, 'seven areas');
       const w = world();
-      eq(nodes(w).length, 100, 'a third up');
-      for (const pool of Object.keys(C.professions.pools)) eq(nodes(w, (e) => e.node.gather.pool === pool).length, 10, pool);
+      eq(nodes(w).length, 100 + 2 * (24 + 22), 'a third up');
+      for (const [id, pool] of Object.entries(C.professions.pools)) eq(nodes(w, (e) => e.node.gather.pool === id).length, Math.round(pool.points.length / 3), id);
       eq(nodeColor(1, 1), 'orange'); eq(nodeColor(26, 1), 'yellow'); eq(nodeColor(51, 1), 'green'); eq(nodeColor(76, 1), 'gray'); eq(nodeColor(29, 30), 'red');
       eq(recipeColor(9, 0), 'orange'); eq(recipeColor(10, 0), 'yellow'); eq(recipeColor(20, 0), 'green'); eq(recipeColor(30, 0), 'gray');
     },
