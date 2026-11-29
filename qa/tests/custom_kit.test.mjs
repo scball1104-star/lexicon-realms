@@ -146,7 +146,9 @@ export const tests = [
       assert(/c\.app \? \{ app: c\.app \}/.test(main) && /app: s\.app \|\| c\.app/.test(main), 'main.js specFor passes app (new hero and full restore)');
       assert(/heroBlob = \(c\) => \(\{[^)]*app: c\.app/.test(coop), 'co-op: the guest sends its app');
       assert(/app: hero\.app && typeof hero\.app === 'object'/.test(coop), 'co-op: the host takes the friend\'s app');
-      eq((input.match(/e\.mirror|o\.mirror/g) || []).length, 3, 'input: the mirror is used like the chest (target, tap, F)');
+      // wdoorux: one usable() helper (node, chest, mirror, word door slab and letters, riddle stone) at the three spots
+      assert(/export const usable = [^;]*o\.mirror/.test(input), 'input: usable() takes the mirror like the chest');
+      eq((input.match(/usable\([eo]\)/g) || []).length, 3, 'input: the mirror is used like the chest (target, tap, F)');
       assert(/heroSpec\(e\.cls, e\.look, e\.equip, items, e\.app\)/.test(src('src/render3d/actors.js')), 'actors.js builds with the app');
       assert(/await finishApp\(L, ch, spec\)/.test(src('src/render3d/actors.js')), 'actors.js finishes kit bodies');
       assert(/if \(e\.mirror\) return mirrorItems/.test(src('src/render/objects.js')), '2D draws the mirror');

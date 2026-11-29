@@ -58,6 +58,7 @@ import { markPage } from './page_marks.js';   // wave 9 fixes: the co-op bar ste
 import { createDlootUI } from './dloot_ui.js';   // wave 10 dloot: the drop's columns, tags, banner and card
 import { createBossHud, bossFrameRect } from './boss_hud.js';   // wave 10 dbosses: the boss fight call-out
 import { NEWS } from '../data/news.js';   // the welcome screen's New this week card (title.js)
+import { createDoorHint, doorHintLine } from './wdoor_marks.js';   // wdoorux: a line at a shut word door
 
 const SIDE = ['character', 'bags'];
 const CENTER = ['talents', 'quests', 'map', 'menu', 'help', 'prof', 'glyphs'];
@@ -110,6 +111,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   nameInput.addEventListener('blur', () => { st.nameFocus = false; });
 
   const toast = (text, secs = 2.5) => { st.toast = { text, until: st.now + secs }; };
+  const doorHint = createDoorHint({ every: 60000 });   // wdoorux: once per door per copy, again after 60 s
   // an HTML panel over the canvas (src/net/netui.js, data-overlay) owns its own keys and clicks
   const overlayEv = (ev) => !!(ev && ev.target && ev.target.closest && ev.target.closest('[data-overlay]'));
   const say = (ch, text, extra = null) => { log.push(extra ? { ch, text, ...extra } : { ch, text }); if (log.length > 200) log.splice(0, log.length - 200); st.chatScroll = 0; };
@@ -516,6 +518,11 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (demoExtra) m = applyDemo(m);
       lastModel = m;
       setWornEquip(m.equip);
+      // wdoorux: walking up to a shut word door says what it is and how to use it (the map draws it shut too)
+      if (m.minimap && m.minimap.wdoors && m.minimap.wdoors.length && !st.wdoor) {
+        const meE = snap.entities.find((e) => e.id === playerId);
+        if (meE && !meE.dead && doorHint.check(meE, m.minimap.wdoors, t * 1000)) toast(doorHintLine(!!st.metrics.touch, keyLabel(effectiveBinds(options.binds).interact)), 5);
+      }
       st.openMenu = [...st.open].pop() || null;
       playtest.frame(t * 1000, { playing: playerId != null && !!m.player, inCombat: !!(m.player && (m.player.inCombat || m.player.dead)), busy: st.open.size > 0 || !!st.dialog || !!backupUi.isOpen || photoUi.on });   // playtest lane
       if (photoUi.on && photoUi.draw(ctx, L, regions, m)) { st.regions = regions; return; }   // wave 8 photo: the HUD steps aside
