@@ -399,6 +399,29 @@ export function upright(ch, sock, tilt = 0) {
   });
 }
 
+// ---------- outfit6: the off-hand stowed in the chair sit ----------
+// The library's chair sit (Sitting_Idle_Loop, and Sitting_Enter on the way down) rests the left forearm on the thigh, so
+// a shield socketed on lowerarm_l passes through the lap and the tabard over it. That sit is the Lantern Kite flight
+// and the chair-sit fallback (actors.js heroAnim). While a hero is in it and not fighting or casting, the off-hand
+// prop (shield, off dagger, book, bell) is hidden; it is back the frame the clip changes (stand, land) or a fight
+// starts. Only the prop meshes inside the socket are hidden, never the socket itself, so this never fights the emote
+// kit's weapons-away stow (emote_kit.js stow), which hides the sockets. LR_Sit_Ground and LR_Mount_Sit clear the
+// tabard (outfit5 stills) and keep the shield.
+export const SEAT_CLIPS = new Set(['Sitting_Idle_Loop', 'Sitting_Enter']);
+/** true when the off-hand should be stowed: the body is in the chair sit and the hero is not fighting or casting */
+export function seatStowWanted(clipName, e = null) {
+  if (!SEAT_CLIPS.has(clipName)) return false;
+  return !(e && (e.inCombat || e.autoOn || e.cast));
+}
+/** hide (on) or show the off-hand props dress() put on this body; cheap to call every frame (a flag guards it) */
+export function seatStow(ch, on) {
+  on = !!on;
+  if (!ch || !!ch.seatStowed === on) return false;
+  ch.seatStowed = on;
+  for (const s of ch.offHand || []) for (const c of s.children) c.visible = !on;
+  return true;
+}
+
 /** Weapons, helm, cape and rare effects onto an assembled body. Returns the light requests and the swing blade.
  *  opts.low (Low quality): a worn skill legendary is a flat orange tint, its idle tell still (legend_kit.js). */
 export async function dress(L, ch, spec, layer, { low = false } = {}) {
@@ -446,18 +469,20 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
   }
   if (off) {
     const gc = glowOf(off);
+    let os = null;   // outfit6: the off-hand's socket (seatStow hides what it holds in the chair sit)
     if (off.kind === 'shield') {
       const sh = await propMesh(L, 'Shield_Wooden', off.rank === 0 ? {} : off.rank === 1 ? { dye: { hue: 0.03, sat: 0.45, val: 0.7 } } : { dye: { hue: 0.0, sat: 0.85, val: 0.72, ...edge(gc, 0.22) } });
       sh.scale.setScalar(off.rank === 0 ? 1.0 : 1.18);
-      const s = ch.socket('lowerarm_l', { pos: [0.0, 0.16, 0.0] }); s.add(sh);
+      os = ch.socket('lowerarm_l', { pos: [0.0, 0.16, 0.0] }); os.add(sh);
     } else if (off.kind === 'dagger') {
-      wield(ch, dagger({ glow: gc }), 'L');
+      os = wield(ch, dagger({ glow: gc }), 'L');
     } else if (off.kind === 'book') {
       const bk = await propMesh(L, 'Book_7', { dye: { hue: 0.0, sat: 0.6, val: 0.7, ...edge(gc, 0.25) } }); bk.scale.setScalar(1.25);
-      wield(ch, bk, 'R', { pos: [0.02, 0.1, -0.06], rot: [0, 0, Math.PI / 2] });
+      os = wield(ch, bk, 'R', { pos: [0.02, 0.1, -0.06], rot: [0, 0, Math.PI / 2] });
     } else if (off.kind === 'bell') {
-      wield(ch, handBell({ glow: gc }), 'R', { pos: [0.03, 0.08, 0.03], rot: [0, 0, 0] });
+      os = wield(ch, handBell({ glow: gc }), 'R', { pos: [0.03, 0.08, 0.03], rot: [0, 0, 0] });
     }
+    if (os) { os.userData.offHand = true; (ch.offHand || (ch.offHand = [])).push(os); }
   }
   if (spec.helm) {
     const h = spec.helm;

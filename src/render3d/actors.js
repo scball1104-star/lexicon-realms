@@ -10,7 +10,7 @@
 //   A.at(id, 'feet'|'chest'|'hand'|'head') -> Vector3 | null      A.list() -> [actor]
 import * as THREE from '../vendor/three/three.module.min.js';
 import { assemble } from './hero.js';
-import { heroSpec, npcSpec, dress } from './gear.js';
+import { heroSpec, npcSpec, dress, seatStow, seatStowWanted } from './gear.js';
 import { finishApp, mirrorProp } from './custom_kit.js';   // wave 6: the customization kit (a hero's own `app`) and the mirror
 import { createCreature } from './creatures.js';
 import { radial } from './textures.js';
@@ -458,6 +458,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         // the library's sit is a chair sit: on open ground the body drops to sit on the grass
         const sy = b.anim.name === 'Sitting_Idle_Loop' ? -0.42 * (b.spec.scale || 1) : 0;
         b.ch.o.position.y += (sy - b.ch.o.position.y) * Math.min(1, dt * 8);
+        seatStow(b.ch, seatStowWanted(b.anim.name, e));   // outfit6: the off-hand away in the chair sit (kite, chair fallback)
         emotes.pose(a, e, b, now, fdt);    // wave 7 anim: wave, cheer, the hop, weapons away, the townsfolk at work
         if (rider.pose(a, now) == null && b.ch.o.rotation.x) b.ch.o.rotation.x = 0;   // mounts: seat, legs, reins, the bounce
         if (b.ch.cape) b.ch.cape.state.flare = moving ? 0.55 : 0.15;
