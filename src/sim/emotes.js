@@ -5,20 +5,20 @@
 //
 //   const EM = createEmotes({ state, emit, mounted })   mounted(e) -> bool (riding a mount)
 //   EM.handles(t)              'emote'
-//   EM.command(e, cmd)         { t: 'emote', id: 'jump' | 'wave' | 'cheer' | 'dance' }: sets e.emote = { id, tick }
+//   EM.command(e, cmd)         { t: 'emote', id: 'jump' | 'wave' | 'cheer' | 'dance' | 'bow' | 'laugh' }: sets e.emote = { id, tick }
 //   EM.tickPlayer(e)           ends it: moving, combat or a cast (not a jump), death, a mount, sitting, work, or its time is up
 //   EM.publicOf(e)             snapshot field: emote ({ id, tick } | null)
 //
 // Rejects (cmd_reject reason): bad_emote, combat (not a jump), mounted, cooldown (a jump within 0.8 s of the last), busy.
 
-export const EMOTE_IDS = ['jump', 'wave', 'cheer', 'dance'];
+export const EMOTE_IDS = ['jump', 'wave', 'cheer', 'dance', 'bow', 'laugh'];   // bow, laugh: animforge 2026-11-28 (chat only)
 export const JUMP_COOLDOWN_TICKS = 16;            // 0.8 s at 20 Hz
 // how long each lasts in ticks (null: until the hero moves): the renderer's own timings fit inside these
-export const EMOTE_TICKS = { jump: 18, wave: 50, cheer: 40, dance: null };
+export const EMOTE_TICKS = { jump: 18, wave: 50, cheer: 40, dance: null, bow: 46, laugh: 40 };
 
-/** `/wave`, `/cheer`, `/sit`, `/dance`, `/jump` typed in party chat -> the command to send, or null for plain chat. */
+/** `/wave`, `/cheer`, `/sit`, `/dance`, `/jump`, `/bow`, `/laugh` typed in party chat -> the command to send, or null for plain chat. */
 export function emoteFromChat(text) {
-  const m = /^\s*\/(wave|cheer|sit|dance|jump)\s*$/i.exec(String(text == null ? '' : text));
+  const m = /^\s*\/(wave|cheer|sit|dance|jump|bow|laugh)\s*$/i.exec(String(text == null ? '' : text));
   if (!m) return null;
   const id = m[1].toLowerCase();
   return id === 'sit' ? { t: 'sit' } : { t: 'emote', id };

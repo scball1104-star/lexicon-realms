@@ -21,6 +21,7 @@ three.js r170 (MIT) is vendored separately in `src/vendor/three/` with its licen
 | `village/` | Medieval Village MegaKit (Quaternius, free tier) | CC0 1.0 | `D:\LQOnline\vendor_itch\x\Medieval Village MegaKit` |
 | `nature/` | Stylized Nature MegaKit (Quaternius, free tier) | CC0 1.0 | `D:\LQOnline\vendor_itch\x\Stylized Nature MegaKit` |
 | `ual/` | Universal Animation Library (Quaternius, free tier) | CC0 1.0 | `D:\LQOnline\vendor_itch\x\Universal Animation Library` |
+| `anim/` | AnimForge: Lexicon Realms' own clips, made in code (tools/animforge, 2026-11-28) on the Universal Base Characters rig | original work, CC0 1.0 | `tools/animforge/clips/*.mjs` |
 | `animals/` | Quaternius Animated Animal Pack via poly.pizza | CC0 1.0 | `D:\LQOnline\mockups3d_b\vendor\quaternius_polypizza` |
 | `monsters/` | Quaternius Ultimate Monsters Bundle via poly.pizza | CC0 1.0 | `D:\LQOnline\mockups3d_b\vendor\quaternius_polypizza` |
 | `dungeon/` | Fantasy Props MegaKit (Quaternius, free tier): dungeon props | CC0 1.0 | `D:\LQOnline\vendor_itch\x\Fantasy Props MegaKit` |
@@ -280,6 +281,7 @@ Total size: 25.5 MB in 302 files.
 | `tex/T_WoodTrim_BaseColor.jpg` | Medieval Village MegaKit (Quaternius, free tier) | CC0 1.0 |
 | `tex/T_WoodTrim_Normal.jpg` | Medieval Village MegaKit (Quaternius, free tier) | CC0 1.0 |
 | `tex/T_WoodTrim_Roughness.jpg` | Medieval Village MegaKit (Quaternius, free tier) | CC0 1.0 |
+| `anim/lr_clips.json` | AnimForge (our own, tools/animforge) | original work, CC0 1.0 |
 | `ual/UAL_clips.glb` | Universal Animation Library (Quaternius, free tier) | CC0 1.0 |
 | `ubc/Superhero_Female_FullBody.bin` | Universal Base Characters (Quaternius, free tier) | CC0 1.0 |
 | `ubc/Superhero_Female_FullBody.gltf` | Universal Base Characters (Quaternius, free tier) | CC0 1.0 |

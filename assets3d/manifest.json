@@ -1,7 +1,8 @@
 {
 "v": 1,
-"bytes": 26735219,
+"bytes": 26866662,
 "files": [
+"anim/lr_clips.json",
 "animals/Deer.glb",
 "animals/Horse.glb",
 "animals/Stag.glb",

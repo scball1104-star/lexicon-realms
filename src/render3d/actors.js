@@ -17,6 +17,8 @@ import { radial } from './textures.js';
 import { gatherLook, animateGather, gatherPick, workClip } from './gather3d.js';
 import { createRider, createYard } from './mount3d.js';
 import { createAnimKit } from './anim_kit.js';   // heroes' combat moments over the clips (approved 2026-11-23)
+// animforge (2026-11-28): our own clips (tools/animforge) over the library: bow, shield, daggers, casts, hits, emotes
+import { createClipLayer, LR_COMBAT_IDLE, LR_SIT, LR_RIDE, attackClipFor, castClipFor, releaseClipFor, hitClipFor } from './anim_clips.js';
 import { groundY } from './ground_plan.js';   // wave 5 ground kit: the visible ground height
 import { wordDoorLook, letterStoneLook } from './worddoor3d.js';   // wave 8 glyphdoor: word doors
 import { riddleStoneLook } from './riddle3d.js';   // wave 9 riddles
@@ -168,7 +170,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     if (e.kind === 'player' || e.kind === 'npc') {
       const spec = e.kind === 'player' ? heroSpec(e.cls, e.look, e.equip, items, e.app) : npcSpec(e.template, e.sprite);
       const ch = await assemble(L, spec);
-      if (e.kind === 'player') ch.anim = createAnimKit(THREE, ch, { cls: spec.cls });   // before anything moves the bones
+      if (e.kind === 'player') { ch.anim = createAnimKit(THREE, ch, { cls: spec.cls }); ch.lr = createClipLayer(THREE, ch); }   // before anything moves the bones
       else if (emotes.npcKit(e)) ch.npcKit = createAnimKit(THREE, ch, { cls: 'warden' });   // wave 7 anim: work loops, a look round
       const local = new THREE.Group();   // per-body world-space extras (cape, trails)
       const dressed = await dress(L, ch, spec, local, { low: !!quality.low });
@@ -265,8 +267,75 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     ks.attackT = cls === 'wayfinder' ? null : h.attackT0; ks.shotT = cls === 'wayfinder' ? h.shotT0 : null;
     ks.castT = a.kitCastT; ks.castDur = castDur || 2; ks.releaseT = c ? null : h.releaseT0;
     ks.hurtT = h.hurtT0; ks.hurtK = 1; ks.deadT = e.dead ? (h.deathT0 != null && now - h.deathT0 < 30 ? h.deathT0 : now - 5) : null;
+    lrMoments(a, e, ks, h, now, dt, moving);
     a.kitW = a.body.ch.anim.overlay(dt, ks);
   }
+  /** animforge: our clips for the swing, the draw and loose, the cast and release, the block and the hit, played by
+   *  the clip layer (anim_clips.js) over the mixer; each moment it plays is taken out of the anim kit's state, so the kit
+   *  keeps only what we have no clip for (and the death fall). A clip that failed to load: the kit's move, as today. */
+  function lrMoments(a, e, ks, h, now, dt, moving) {
+    const Y = a.body.ch.lr, cls = e.cls;
+    if (!Y) return;
+    if (ks.deadT != null || e.sitting || rider.riding(a) || e.flight) { if (Y.name) Y.stop(0.12); a.lrShield = false; Y.update(dt, moving); return; }
+    // a blow: by class and ability (the hint comes 0.14 s before the sim's hit; the clip's contact is at 0.30 s)
+    if (h.attackT0 != null && h.attackT0 !== a.lrAtk && now - h.attackT0 < 0.3) {
+      a.lrAtk = h.attackT0;
+      const n = attackClipFor(cls, h.attackAbility, a, now);
+      a.lrAtkOn = !!(n && Y.play(n, { at: Math.max(0, now - h.attackT0), restart: true, fade: 0.06 }));
+    }
+    if (a.lrAtkOn && ks.attackT != null) ks.attackT = null;
+    // the cast bar (or a channel): the draw, the gather; then the release, or the quick spell
+    const c = e.cast, ckey = c ? c.startTick + ':' + c.ability : null;
+    if (ckey !== a.lrCastKey) {
+      a.lrCastKey = ckey;
+      if (c) { const n = castClipFor(cls, c.kind); a.lrCastOn = !!(n && Y.play(n, { fade: 0.12, hold: n === 'LR_Bow_Draw' })); a.lrCastName = a.lrCastOn ? n : null; a.lrCastEnd = null; }
+      else if (a.lrCastOn) a.lrCastEnd = now;
+    }
+    if (c && a.lrCastName === 'LR_Bow_Draw' && Y.name === 'LR_Bow_Draw' && Y.time > 0.56) Y.play('LR_Bow_Hold', { fade: 0.08 });
+    const rk = cls === 'wayfinder' ? 'shotT0' : 'releaseT0';
+    if (h[rk] != null && h[rk] !== a['lr_' + rk] && now - h[rk] < 0.3) {
+      a['lr_' + rk] = h[rk];
+      const afterCast = a.lrCastOn && (c || (a.lrCastEnd != null && now - a.lrCastEnd < 0.5));
+      const n = releaseClipFor(cls, !!afterCast);
+      if (n && Y.play(n, { fade: 0.05, restart: true })) a.lrRelT = now;
+      if (!c) a.lrCastOn = false;
+    } else if (!c && a.lrCastOn && a.lrCastEnd != null && now - a.lrCastEnd > 0.5) { a.lrCastOn = false; Y.stop(0.2); }   // cancelled
+    if (a.lrCastOn || (a.lrRelT != null && now - a.lrRelT < 1)) { ks.castT = null; ks.releaseT = null; ks.shotT = null; }
+    // the Warden's shield: up while Oath of Iron holds (standing); a blow from the front lands on it
+    if (cls === 'warden') {
+      const oath = !moving && (e.auras || []).some((x) => x.id === 'warden_oath_of_iron');
+      if (oath && !a.lrShield && !Y.name) { a.lrShield = true; Y.play('LR_Shield_Raise', { fade: 0.08, hold: true }); }
+      if (a.lrShield && Y.name === 'LR_Shield_Raise' && Y.time > 0.3) Y.play('LR_Shield_Hold', { fade: 0.1 });
+      if (a.lrShield && !Y.name) Y.play('LR_Shield_Hold', { fade: 0.15 });
+      if (!oath && a.lrShield) { a.lrShield = false; if (/^LR_Shield_(Raise|Hold)$/.test(Y.name || '')) Y.stop(0.25); }
+    }
+    // a hit: from the side the blow came (the nearest foe that swung), added over whatever plays
+    if (h.hurtT0 != null && h.hurtT0 !== a.lrHurt && now >= h.hurtT0 && now - h.hurtT0 < 0.3) {
+      a.lrHurt = h.hurtT0;
+      const rel = blowFrom(a, now);
+      const front = Math.abs(Math.atan2(Math.sin(rel), Math.cos(rel))) < Math.PI / 3;
+      if (cls === 'warden' && a.lrShield && front && Y.play('LR_Shield_Impact', { fade: 0.04, restart: true })) a.lrHurtOn = true;
+      else a.lrHurtOn = Y.add(hitClipFor(rel), { k: 1 });
+    }
+    if (a.lrHurtOn && ks.hurtT != null) ks.hurtT = null;
+    if (a.lrShield && Y.name === 'LR_Shield_Impact' && Y.time > 0.45) Y.play('LR_Shield_Hold', { fade: 0.08 });
+    Y.update(dt, moving);
+  }
+  /** the yaw of the blow on a hero relative to its facing: the nearest foe within 6 m that swung in the last 0.6 s
+   *  (or else the nearest foe); 0 (the front) when no foe is near */
+  function blowFrom(a, now) {
+    let best = null, bd = 1e9;
+    for (const o of actors.values()) {
+      if (!o.root || o.kind !== 'mob') continue;
+      const dx = o.root.position.x - a.root.position.x, dz = o.root.position.z - a.root.position.z, d = dx * dx + dz * dz;
+      if (d > 36) continue;
+      const hh = fxNow && fxNow.hints(o.id), swung = hh && hh.attackT0 != null && now - hh.attackT0 < 0.6;
+      const score = d - (swung ? 100 : 0);
+      if (score < bd) { bd = score; best = [dx, dz]; }
+    }
+    return best ? Math.atan2(best[0], best[1]) - a.root.rotation.y : 0;
+  }
+  let fxNow = null;
 
   function heroAnim(a, e, st) {
     const b = a.body, an = b.anim, now = st.t, cls = e.cls;
@@ -278,7 +347,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     if (an.name === 'Death01') an.endOne();
     const stealth = (e.auras || []).some((x) => /stealth|fade/.test(String(x.id)));
     if (e.flight) { an.endOne(); an.play('Sitting_Idle_Loop', { now }); return; }   // big world: riding the Lantern Kite
-    if (rider.riding(a)) { an.endOne(); an.play('Sitting_Idle_Loop', { now, fade: 0.25 }); return; }   // mounts: in the saddle
+    if (rider.riding(a)) { an.endOne(); if (!(kit && an.play(LR_RIDE, { now, fade: 0.25 }))) an.play('Sitting_Idle_Loop', { now, fade: 0.25 }); return; }   // mounts: in the saddle (animforge seat, else the chair sit)
     if (st.moving) {
       an.endOne();
       if (stealth) an.play('Crouch_Fwd_Loop', { ts: Math.max(0.7, st.speed / 2.2) });
@@ -291,8 +360,11 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     if (kit) {
       // swings, casts, shots and hits are the anim kit's (overlay after the mixer); the clips keep idle, walk and run
       { const wc = workClip(e); if (wc) { if (wc.loop) an.play(wc.name, { now }); else if (!an.busy(now)) an.play(wc.name, { once: true, ts: wc.ts, now, fade: 0.12 }); return; } }
-      if (e.sitting) { an.play('Sitting_Idle_Loop', { now }); return; }
-      an.play(stealth ? 'Crouch_Idle_Loop' : (e.inCombat || e.autoOn || e.cast) ? CLASS_COMBAT[cls] || 'Idle_Loop' : CLASS_IDLE[cls] || 'Idle_Loop', { now });
+      if (e.sitting) { if (!an.play(LR_SIT, { now })) an.play('Sitting_Idle_Loop', { now }); return; }   // animforge: a sit on the ground
+      const fight = (e.inCombat || e.autoOn || e.cast);
+      // animforge combat idles (bow ready, sword and shield, two daggers); the library's when a clip is missing
+      if (!stealth && fight && LR_COMBAT_IDLE[cls] && an.play(LR_COMBAT_IDLE[cls], { now })) return;
+      an.play(stealth ? 'Crouch_Idle_Loop' : fight ? CLASS_COMBAT[cls] || 'Idle_Loop' : CLASS_IDLE[cls] || 'Idle_Loop', { now });
       return;
     }
     if (fresh('attackT0') || fresh('shotT0')) {
@@ -314,6 +386,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
   }
 
   function sync(prevSnap, snap, alpha, zoneId, now, dt, fx, focus = null, reach = 40, inView = null) {
+    fxNow = fx;   // animforge: which foe swung (the side a hit comes from)
     const prevById = new Map((prevSnap ? prevSnap.entities : []).map((e) => [e.id, e]));
     const seen = new Set();
     for (const e of snap.entities) {

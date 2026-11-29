@@ -5,9 +5,11 @@
 //   await L.gltf('village/Wall_Plaster_Straight.gltf')  -> the loaded glTF (cached; materials of static kits shared)
 //   await L.tex('tex/T_Ranger_3_BaseColor.jpg')          -> THREE.Texture (sRGB, flipY false, cached)
 //   await L.clips()                                       -> Map(name -> AnimationClip) of the Universal Animation Library
+//                                                            plus our own LR_* clips (animforge; absent if that file fails)
 //   L.progress                                            -> { done, total, failed: [urls] }
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
+import { decodeClips } from './anim_clips.js';   // animforge: our own clips (assets3d/anim/lr_clips.json), joined to the library
 
 THREE.Cache.enabled = true;   // one download and one decode per texture, however many glTF files point at it
 
@@ -62,11 +64,14 @@ export function createLoader(base = 'assets3d/') {
   let clipsP = null;
   function clips() {
     if (!clipsP) {
-      clipsP = gltf('ual/UAL_clips.glb', { shareMaterials: false }).then((g) => {
+      const ours = typeof fetch === 'function' && !/[?&]lrclips=0(&|$)/.test(typeof location !== 'undefined' ? location.search : '') ? fetch(base + 'anim/lr_clips.json').then((r) => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null);
+      clipsP = gltf('ual/UAL_clips.glb', { shareMaterials: false }).then(async (g) => {
         let pel = null;
         g.scene.traverse((b) => { if (b.name === 'pelvis') pel = b; });
         const m = new Map(g.animations.map((c) => [c.name, c]));
         m.pelvisLen = pel ? pel.position.length() : 1;
+        // animforge: our clips join the library (never replacing a library name); ?lrclips=0 leaves them out
+        try { const J = await ours; if (J) for (const [k, c] of decodeClips(THREE, J, m.pelvisLen)) if (!m.has(k)) m.set(k, c); } catch (e) { /* today's moves */ }
         return m;
       });
     }
