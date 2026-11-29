@@ -113,7 +113,7 @@ export function heroSpec(cls, look, equip = {}, items = null, app = null) {
   if (OUTFITS_ON) {
     // our own outfit: every armor slot's item picks its piece and tier (src/render3d/outfit/catalog.js)
     const dyeApp = a ? { dye: DYES[a.dye] && DYES[a.dye].hex, trim: DYES[a.trim] && DYES[a.trim].hex } : null;
-    spec.outfit = outfitFor({ cls: C, base: lk.base, equip, items, lk, app: dyeApp });
+    spec.outfit = outfitFor({ cls: C, base: lk.base, equip, items, lk, app: dyeApp, helmed: !!helm });
     spec.sig = JSON.stringify([spec.sig, spec.outfit.key]);
   }
   if (a) {     // the kit's finish (custom_kit.js) tones the skin, so no tint; height is the body's scale
@@ -284,12 +284,14 @@ export function dagger({ len = 0.46, glow = null, steel = '#c2c8cf' } = {}) {
 }
 export function bow({ h = 1.32, wood = '#6b4527', glow = null } = {}) {
   const g = new THREE.Group(); const half = h / 2; const pts = [];
-  for (let i = 0; i <= 16; i++) { const t = i / 16 * 2 - 1; const y = t * half; const a = Math.abs(t); pts.push(new THREE.Vector3(0, y, 0.16 * (1 - a * a) - (a > 0.82 ? (a - 0.82) * 0.5 : 0))); }
+  // the grip sits at the origin (the hand socket): the belly used to bow 16 cm forward of it, so the bow floated in
+  // front of the fist; now the limbs sweep back from the grip to the tips and the string runs behind the hand
+  for (let i = 0; i <= 16; i++) { const t = i / 16 * 2 - 1; const y = t * half; const a = Math.abs(t); pts.push(new THREE.Vector3(0, y, 0.16 * (1 - a * a) - (a > 0.82 ? (a - 0.82) * 0.5 : 0) - 0.16)); }
   const curve = new THREE.CatmullRomCurve3(pts);
   const limbMat = M.wood(wood);
   if (glow) { limbMat.emissive = new THREE.Color(glow); limbMat.emissiveIntensity = 0.12; }
   g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.016, 6), limbMat));
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.16, 8), M.leather('#2b1d14')); grip.position.z = 0.16; g.add(grip);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.16, 8), M.leather('#2b1d14')); g.add(grip);
   const top = curve.getPointAt(1), bot = curve.getPointAt(0);
   const d = bot.clone().sub(top);
   const str = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, d.length(), 4), new THREE.MeshBasicMaterial({ color: glow || '#d9d2c0' }));

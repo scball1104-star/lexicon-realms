@@ -5,6 +5,11 @@
 //   node tools/outfitforge/clipcheck.mjs                 every class x tier, both bodies; report to D:/LQOnline/forge/outfit
 //   node tools/outfitforge/clipcheck.mjs --quick         three tiers, male body, 4 clips (what the qa test runs)
 //   node tools/outfitforge/clipcheck.mjs --out <dir>
+//   node tools/outfitforge/clipcheck.mjs --hard          only the hard poses (crouch, sit, death, big swings), every outfit
+//
+// outfit2 (2026-11-29): the game's own clips (assets3d/anim/lr_clips.json: sitting, the big two-hand and shield swings,
+// the staff and book big casts, the dagger finisher, the jump) are posed too, and every report splits the sinking by
+// pose group (crouch, sit, death, swing, move) for the skirts and tassets and for everything.
 //
 // A garment vertex "sinks" when, in a pose, it is more than DEPTH inside the body (signed distance along the nearest
 // posed body vertex's normal) while it sat outside the body at rest (lips that tuck under a hem by design are not
@@ -19,10 +24,18 @@ import { outfitFor } from '../../src/render3d/outfit/catalog.js';
 import { clipFor } from '../../src/render3d/hero.js';
 import { equipFor, TOOL_TIERS, CLASSES } from './looks.js';
 import { buildContent } from '../../src/data/maps/index.js';
+import { decodeClips } from '../../src/render3d/anim_clips.js';
+import { ROOT } from './node_gltf.mjs';
 
 export const DEPTH = 0.008;   // 8 mm inside counts as sinking (the cloth shells sit 6 to 30 mm out at rest)
 export const CLIPS = ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sword_Attack', 'Sword_Idle', 'Spell_Simple_Shoot', 'Spell_Simple_Idle_Loop', 'Idle_Torch_Loop',
-  'Crouch_Idle_Loop', 'Crouch_Fwd_Loop', 'Jump_Loop', 'Jump_Start', 'Punch_Cross', 'Hit_Chest', 'Death01', 'Sitting_Idle_Loop', 'Dance_Loop', 'Pistol_Aim_Neutral'];
+  'Crouch_Idle_Loop', 'Crouch_Fwd_Loop', 'Jump_Loop', 'Jump_Start', 'Punch_Cross', 'Hit_Chest', 'Death01', 'Sitting_Idle_Loop', 'Dance_Loop', 'Pistol_Aim_Neutral',
+  // the game's own (animforge): sitting and mounted, the big swings and casts
+  'LR_Sit_Down', 'LR_Sit_Ground', 'LR_Mount_Sit', 'LR_Sword_Slash', 'LR_TwoHand_Overhead', 'LR_TwoHand_Sweep', 'LR_Shield_Overhead', 'LR_Shield_Sweep',
+  'LR_Staff_Big', 'LR_Book_Big', 'LR_Dagger_Combo3', 'LR_Jump'];
+export const HARD = CLIPS.filter((c) => /Crouch|Sit|Death|Sword_Attack|Slash|Overhead|Sweep|_Big|Combo3/.test(c));
+export const groupOf = (c) => (/Crouch/.test(c) ? 'crouch' : /Sit/.test(c) ? 'sit' : /Death/.test(c) ? 'death' : /Sword_Attack|Slash|Overhead|Sweep|_Big|Combo|Punch/.test(c) ? 'swing' : 'move');
+export const GROUPS = ['move', 'swing', 'crouch', 'sit', 'death'];
 const LIB_FILE = 'assets3d/ual/UAL_clips.glb';
 
 const bodies = new Map();
@@ -46,6 +59,11 @@ async function lib() {
   g.scene.traverse((b) => { if (b.name === 'pelvis') pel = b; });
   LIB = new Map(g.animations.map((c) => [c.name, c]));
   LIB.pelvisLen = pel ? pel.position.length() : 1;
+  // the game's own clips, joined as the loader joins them (additive hit reacts left out: they ride on a pose)
+  try {
+    const J = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets3d/anim/lr_clips.json'), 'utf8'));
+    for (const [n, c] of decodeClips(THREE, J, LIB.pelvisLen)) if (!c.userData.add) LIB.set(n, c);
+  } catch (e) { /* no file: the library's clips only */ }
   return LIB;
 }
 
@@ -90,7 +108,7 @@ function posedBody(A, M) {
 }
 
 /** Check one outfit on one body. Returns { pieces: [{ shape, slot, verts, sunk, worst, clip }], verts, sunk, worst }. */
-export async function checkOutfit(base, outfit, { clips = CLIPS, samples = 4 } = {}) {
+export async function checkOutfit(base, outfit, { clips = CLIPS, samples = 4, onSunk = null } = {}) {
   const B = await body(base), L = await lib();
   const A = B.A;
   const pieces = outfit.pieces.map((d) => ({ d, data: buildPiece(A, d).data }));
@@ -103,6 +121,7 @@ export async function checkOutfit(base, outfit, { clips = CLIPS, samples = 4 } =
     p.out = new Uint8Array(n);
     for (let i = 0; i < n; i++) p.out[i] = rest.signed(p.data.P[i * 3], p.data.P[i * 3 + 1], p.data.P[i * 3 + 2]) > -0.002 ? 1 : 0;
     p.sunk = new Uint8Array(n); p.worst = 0; p.worstClip = null;
+    p.byGroup = Object.fromEntries(GROUPS.map((gname) => [gname, new Uint8Array(n)]));
   }
   const t = [0, 0, 0];
   for (const name of clips) {
@@ -122,36 +141,44 @@ export async function checkOutfit(base, outfit, { clips = CLIPS, samples = 4 } =
           if (!p.out[i]) continue;
           skin(D.P, D.J, D.W, M, i, t);
           const sd = pb.signed(t[0], t[1], t[2]);
-          if (sd < -DEPTH) { p.sunk[i] = 1; if (-sd > p.worst) { p.worst = -sd; p.worstClip = name; } }
+          if (sd < -DEPTH) { if (onSunk) onSunk(p.d, p.data, i, name, -sd); p.sunk[i] = 1; p.byGroup[groupOf(name)][i] = 1; if (-sd > p.worst) { p.worst = -sd; p.worstClip = name; } }
         }
       }
     }
     B.mixer.uncacheClip(clip);
   }
   let verts = 0, sunk = 0, worst = 0;
+  const groups = Object.fromEntries(GROUPS.map((gname) => [gname, { all: 0, skirt: 0 }]));
+  let skirtVerts = 0;
   const rows = pieces.map((p) => {
     const n = p.out.reduce((a, b) => a + b, 0), k = p.sunk.reduce((a, b) => a + b, 0);
     verts += n; sunk += k; worst = Math.max(worst, p.worst);
-    return { shape: p.d.shape, slot: p.d.slot, mat: p.d.mat, verts: n, sunk: k, pct: n ? +(100 * k / n).toFixed(2) : 0, worstMm: +(p.worst * 1000).toFixed(1), clip: p.worstClip };
+    const isSkirt = p.d.shape === 'skirt';
+    if (isSkirt) skirtVerts += n;
+    const byGroup = {};
+    for (const gname of GROUPS) { const c = p.byGroup[gname].reduce((a, b) => a + b, 0); byGroup[gname] = c; groups[gname].all += c; if (isSkirt) groups[gname].skirt += c; }
+    return { shape: p.d.shape, slot: p.d.slot, mat: p.d.mat, open: p.d.open || null, verts: n, sunk: k, pct: n ? +(100 * k / n).toFixed(2) : 0, worstMm: +(p.worst * 1000).toFixed(1), clip: p.worstClip, byGroup };
   });
-  return { pieces: rows, verts, sunk, pct: verts ? +(100 * sunk / verts).toFixed(2) : 0, worstMm: +(worst * 1000).toFixed(1) };
+  return { pieces: rows, verts, sunk, pct: verts ? +(100 * sunk / verts).toFixed(2) : 0, worstMm: +(worst * 1000).toFixed(1), groups, skirtVerts };
 }
 
 async function main() {
   const argv = process.argv.slice(2);
-  const quick = argv.includes('--quick');
+  const quick = argv.includes('--quick'), hard = argv.includes('--hard');
   const outDir = argv.includes('--out') ? argv[argv.indexOf('--out') + 1] : 'D:/LQOnline/forge/outfit';
   const items = buildContent().items;
   const tiers = quick ? ['starter', 'band3', 'raid'] : TOOL_TIERS;
   const bases = quick ? ['male'] : ['male', 'female'];
-  const clips = quick ? ['Walk_Loop', 'Jog_Fwd_Loop', 'Sword_Attack', 'Crouch_Idle_Loop'] : CLIPS;
+  const clips = quick ? ['Walk_Loop', 'Jog_Fwd_Loop', 'Sword_Attack', 'Crouch_Idle_Loop'] : hard ? HARD : CLIPS;
+  const tag = quick ? '_quick' : hard ? '_hard' : '';
   const report = [];
   const t0 = Date.now();
   for (const base of bases) for (const cls of CLASSES) for (const tier of tiers) {
     const o = outfitFor({ cls, base, equip: equipFor(cls, tier, items), items, lk: {} });
     const r = await checkOutfit(base, o, { clips });
     report.push({ base, cls, tier, ...r });
-    console.log(`  ${base.padEnd(6)} ${cls.padEnd(9)} ${tier.padEnd(8)} verts ${String(r.verts).padStart(6)} sunk ${String(r.sunk).padStart(5)} (${r.pct}%) worst ${r.worstMm} mm`);
+    const sk = r.skirtVerts ? GROUPS.map((gname) => `${gname} ${(100 * r.groups[gname].skirt / r.skirtVerts).toFixed(0)}`).join(' ') : '-';
+    console.log(`  ${base.padEnd(6)} ${cls.padEnd(9)} ${tier.padEnd(8)} verts ${String(r.verts).padStart(6)} sunk ${String(r.sunk).padStart(5)} (${r.pct}%) worst ${r.worstMm} mm | skirts % ${sk}`);
   }
   const worst = report.reduce((m, r) => Math.max(m, r.worstMm), 0);
   const tv = report.reduce((s, r) => s + r.verts, 0), ts = report.reduce((s, r) => s + r.sunk, 0);
@@ -163,18 +190,26 @@ async function main() {
     e.verts += p.verts; e.sunk += p.sunk; if (p.worstMm > e.worstMm) { e.worstMm = p.worstMm; e.clip = p.clip; e.where = `${r.base} ${r.cls} ${r.tier}`; }
     byPiece.set(k, e);
   }
+  // by pose group: every garment vertex, and the skirts and tassets alone
+  const gsum = Object.fromEntries(GROUPS.map((gname) => [gname, { all: 0, skirt: 0 }]));
+  let sv = 0;
+  for (const r of report) { sv += r.skirtVerts; for (const gname of GROUPS) { gsum[gname].all += r.groups[gname].all; gsum[gname].skirt += r.groups[gname].skirt; } }
+  const groupPct = Object.fromEntries(GROUPS.map((gname) => [gname, { all: +(100 * gsum[gname].all / tv).toFixed(2), skirt: sv ? +(100 * gsum[gname].skirt / sv).toFixed(2) : 0 }]));
   const pieces = [...byPiece.values()].map((e) => ({ ...e, pct: e.verts ? +(100 * e.sunk / e.verts).toFixed(2) : 0 })).sort((a, b) => b.pct - a.pct);
   fs.mkdirSync(outDir, { recursive: true });
   const stamp = new Date().toISOString();
-  fs.writeFileSync(path.join(outDir, quick ? 'clip_report_quick.json' : 'clip_report.json'), JSON.stringify({ stamp, depthMm: DEPTH * 1000, clips, samples: 4, worstMm: worst, sunkPct: +(100 * ts / tv).toFixed(2), pieces, outfits: report }, null, 1));
+  fs.writeFileSync(path.join(outDir, `clip_report${tag}.json`), JSON.stringify({ stamp, depthMm: DEPTH * 1000, clips, samples: 4, worstMm: worst, sunkPct: +(100 * ts / tv).toFixed(2), groupPct, pieces, outfits: report }, null, 1));
   const md = [`# Outfit clipping report`, '', `Run ${stamp} (UTC). ${report.length} outfits (${bases.join(', ')} body; ${CLASSES.length} classes x ${tiers.length} tiers), ${clips.length} clips x 4 poses each.`,
     `A vertex counts as sunk when it is more than ${DEPTH * 1000} mm inside the posed body and was outside it at rest.`, '',
     `Overall: ${ts} of ${tv} garment vertex checks sunk at least once (${(100 * ts / tv).toFixed(2)}%), worst depth ${worst} mm.`, '',
+    '## By pose group (share of vertices that sink in some pose of the group)', '', '| group | all garments % | skirts and tassets % |', '|---|---|---|',
+    ...GROUPS.map((gname) => `| ${gname} | ${groupPct[gname].all} | ${groupPct[gname].skirt} |`), '',
     '## Worst pieces (share of their vertices that sink in some pose)', '', '| piece | sunk % | worst mm | clip | outfit |', '|---|---|---|---|---|',
     ...pieces.slice(0, 20).map((p) => `| ${p.piece} | ${p.pct} | ${p.worstMm} | ${p.clip || ''} | ${p.where || ''} |`), '',
     '## Outfits', '', '| body | class | tier | verts | sunk % | worst mm |', '|---|---|---|---|---|---|',
     ...report.map((r) => `| ${r.base} | ${r.cls} | ${r.tier} | ${r.verts} | ${r.pct} | ${r.worstMm} |`)].join('\n');
-  fs.writeFileSync(path.join(outDir, quick ? 'clip_report_quick.md' : 'clip_report.md'), md + '\n');
+  fs.writeFileSync(path.join(outDir, `clip_report${tag}.md`), md + '\n');
+  console.log('  by group (all / skirts %): ' + GROUPS.map((gname) => `${gname} ${groupPct[gname].all}/${groupPct[gname].skirt}`).join('  '));
   console.log(`CLIPCHECK_DONE: outfits=${report.length} worst=${worst} sunk=${(100 * ts / tv).toFixed(2)} secs=${((Date.now() - t0) / 1000).toFixed(0)}`);
 }
 if (process.argv[1] && process.argv[1].endsWith('clipcheck.mjs')) main().catch((e) => { console.log('CLIPCHECK_DONE: outfits=0 worst=-1 sunk=-1 error', e && e.stack); process.exit(1); });

@@ -156,21 +156,33 @@ export function exportPiece(S, { off = () => 0.01, wear = () => 0, lip = true, i
     let i = index.get(k);
     if (i === undefined) {
       const o = off(c, band);
-      i = put([c.p[0] + c.n[0] * o, c.p[1] + c.n[1] * o, c.p[2] + c.n[2] * o], c.n, c, ch, wear(c, ch), true);
+      i = put([c.p[0] + c.n[0] * o, c.p[1] + c.n[1] * o, c.p[2] + c.n[2] * o], c.n, c, ch, wear(c, ch, band), true);
       index.set(k, i);
     }
     return i;
   };
   for (const t of S.tris) I.push(at(t.c[0], t.band, t.ch), at(t.c[1], t.band, t.ch), at(t.c[2], t.band, t.ch));
   const pOf = (c, o) => [c.p[0] + c.n[0] * o, c.p[1] + c.n[1] * o, c.p[2] + c.n[2] * o];
-  const quad = (a0, b0, b1, a1, ca, cb, ch, wr, toward) => {
+  // outfit2: the step and lip faces share their corners with the next segment along the same edge (normals averaged
+  // at the end), instead of four vertices of their own per segment: a strap or a sole cut round a dense foot used to
+  // double the piece's vertex count
+  const shared = new Map(), sharedIdx = [];
+  const sput = (key, p, n, c, ch, wr) => {
+    if (key == null) return put(p, n, c, ch, wr);
+    let i = shared.get(key);
+    if (i === undefined) { i = put(p, n, c, ch, wr); shared.set(key, i); sharedIdx.push(i); return i; }
+    N[i * 3] += n[0]; N[i * 3 + 1] += n[1]; N[i * 3 + 2] += n[2];
+    return i;
+  };
+  const quad = (a0, b0, b1, a1, ca, cb, ch, wr, toward, keys = null) => {
     // a0 b0: the outer edge, a1 b1: the inner one; face it towards `toward`
     const e1 = [b0[0] - a0[0], b0[1] - a0[1], b0[2] - a0[2]], e2 = [a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]];
     let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
     const l = Math.hypot(...n) || 1; n = n.map((x) => x / l);
     const flip = n[0] * toward[0] + n[1] * toward[1] + n[2] * toward[2] < 0;
     if (flip) n = n.map((x) => -x);
-    const i0 = put(a0, n, ca, ch, wr), i1 = put(b0, n, cb, ch, wr), i2 = put(b1, n, cb, ch, wr), i3 = put(a1, n, ca, ch, wr);
+    const k = keys || [null, null, null, null];
+    const i0 = sput(k[0], a0, n, ca, ch, wr), i1 = sput(k[1], b0, n, cb, ch, wr), i2 = sput(k[2], b1, n, cb, ch, wr), i3 = sput(k[3], a1, n, ca, ch, wr);
     if (!flip) I.push(i0, i1, i2, i0, i2, i3); else I.push(i0, i2, i1, i0, i3, i2);
   };
   for (const s of S.segs) {
@@ -181,16 +193,21 @@ export function exportPiece(S, { off = () => 0.01, wear = () => 0, lip = true, i
       const o = (c) => off(c, s.A.band), cA = centroid(s.A);
       const toward = [mid[0] - cA[0], mid[1] - cA[1], mid[2] - cA[2]];
       const ch = lipCh == null ? s.A.ch : lipCh;
-      quad(pOf(s.a, o(s.a)), pOf(s.b, o(s.b)), pOf(s.b, -inset), pOf(s.a, -inset), s.a, s.b, ch, wear(s.a, ch), toward);
+      const t = `L${s.A.band}|${ch}|`;
+      quad(pOf(s.a, o(s.a)), pOf(s.b, o(s.b)), pOf(s.b, -inset), pOf(s.a, -inset), s.a, s.b, ch, wear(s.a, ch), toward,
+        [t + s.a.id + 'o', t + s.b.id + 'o', t + s.b.id + 'i', t + s.a.id + 'i']);
     } else if (s.A.band !== s.B.band) {
       const oa = off(s.a, s.A.band), ob = off(s.a, s.B.band);
       const hi = oa >= ob ? s.A : s.B, lo = hi === s.A ? s.B : s.A;
       if (Math.abs(oa - ob) < 1e-4) continue;
       const cl = centroid(lo);
       const toward = [cl[0] - mid[0], cl[1] - mid[1], cl[2] - mid[2]];
-      quad(pOf(s.a, off(s.a, hi.band)), pOf(s.b, off(s.b, hi.band)), pOf(s.b, off(s.b, lo.band)), pOf(s.a, off(s.a, lo.band)), s.a, s.b, hi.ch, wear(s.a, hi.ch), toward);
+      const t = `S${hi.band}|${lo.band}|${hi.ch}|`;
+      quad(pOf(s.a, off(s.a, hi.band)), pOf(s.b, off(s.b, hi.band)), pOf(s.b, off(s.b, lo.band)), pOf(s.a, off(s.a, lo.band)), s.a, s.b, hi.ch, wear(s.a, hi.ch, hi.band), toward,
+        [t + s.a.id + 'h', t + s.b.id + 'h', t + s.b.id + 'l', t + s.a.id + 'l']);
     }
   }
+  for (const i of sharedIdx) { const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1; N[i * 3] /= l; N[i * 3 + 1] /= l; N[i * 3 + 2] /= l; }
   return { P, N, J, W, D, I, V };
 }
 

@@ -19,15 +19,17 @@ const geoCache = new Map(), maskCache = new Map();
 const srcOf = new WeakMap();   // body mesh -> its unmasked geometry
 
 const pieceCache = new Map();   // base|piece def -> built piece (every outfit with the same piece shares it)
+const pieceOf = (A, d, key) => {
+  const k = key + '|' + JSON.stringify(d);
+  let r = pieceCache.get(k);
+  if (!r) { r = buildPiece(A, d); pieceCache.set(k, r); }
+  return r;
+};
 export function outfitGeometry(A, pieces, key = '') {
-  const built = pieces.map((d) => {
-    const k = key + '|' + JSON.stringify(d);
-    let r = pieceCache.get(k);
-    if (!r) { r = buildPiece(A, d); pieceCache.set(k, r); }
-    return { d, r };
-  });
+  const built = pieces.map((d) => ({ d, r: pieceOf(A, d, key) }));
   const cover = new Set();
   for (const { d, r } of built) if (d.cover !== false && !d.sheer) for (const v of r.cover) cover.add(v);
+  const skirts = built.filter((b) => b.r.prof).map((b) => b.r.prof);
   // a shell under another shell that sits clearly further out is culled there (the mail under a cuirass, a shirt
   // under a tunic): fewer triangles, nothing that could show through
   const hiddenFor = (i) => {
@@ -50,7 +52,7 @@ export function outfitGeometry(A, pieces, key = '') {
   });
   const out = new Map();
   for (const [k, e] of byKind) out.set(k, joinPieces(e.list, e.hidden));
-  return { kinds: out, cover };
+  return { kinds: out, cover, skirts };
 }
 
 function toBuffer(d) {
@@ -78,13 +80,52 @@ function maskedBody(A, srcGeo, cover, key) {
   return g;
 }
 
+// ---------- off the frame (outfit2, 2026-11-29) ----------
+// A new outfit was built in one go inside assemble: 100 to 250 ms of geometry on the main thread, a visible hitch when
+// a hero changed gear (or a new hero walked into view). prepareOutfit builds the same caches a piece at a time and
+// gives the frame back whenever a slice has run past its budget, so buildOutfit afterwards only finds cached work.
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+const yieldFrame = () => new Promise((res) => {
+  if (typeof scheduler !== 'undefined' && scheduler.yield) scheduler.yield().then(res, res);
+  else setTimeout(res, 0);
+});
+export const SLICE_MS = 6;
+/** Build an outfit's pieces, merged geometry and masked body into the caches in slices (await it before buildOutfit).
+ *  Returns { slices, longest } (ms of the longest slice), for the hitch check. */
+export async function prepareOutfit(body, outfit, base = 'male', { budget = SLICE_MS } = {}) {
+  const gk = base + '|' + outfit.shapeKey;
+  if (geoCache.has(gk) && maskCache.has(gk)) return { slices: 0, longest: 0 };
+  let t0 = now(), slices = 1, longest = 0;
+  const tick = async () => {
+    const dt = now() - t0;
+    if (dt < budget) return;
+    longest = Math.max(longest, dt); slices++;
+    await yieldFrame();
+    t0 = now();
+  };
+  const A = analyseBody(body, base);
+  await tick();
+  for (const d of outfit.pieces) { pieceOf(A, d, base); await tick(); }
+  if (!geoCache.has(gk)) {
+    const { kinds, cover, skirts } = outfitGeometry(A, outfit.pieces, base);   // every piece cached: the join only
+    await tick();
+    const geos = new Map();
+    for (const [k, d] of kinds) { geos.set(k, toBuffer(d)); await tick(); }
+    if (!geoCache.has(gk)) geoCache.set(gk, { geos, cover, skirts });
+  }
+  if (!srcOf.has(body)) srcOf.set(body, body.geometry);
+  maskedBody(A, srcOf.get(body), geoCache.get(gk).cover, gk);
+  longest = Math.max(longest, now() - t0);
+  return { slices, longest };
+}
+
 export function buildOutfit(ch, outfit, body, base = 'male') {
   const A = analyseBody(body, base);
   const gk = base + '|' + outfit.shapeKey;
   let G = geoCache.get(gk);
   if (!G) {
-    const { kinds, cover } = outfitGeometry(A, outfit.pieces, base);
-    G = { geos: new Map([...kinds].map(([k, d]) => [k, toBuffer(d)])), cover };
+    const { kinds, cover, skirts } = outfitGeometry(A, outfit.pieces, base);
+    G = { geos: new Map([...kinds].map(([k, d]) => [k, toBuffer(d)])), cover, skirts };
     geoCache.set(gk, G);
   }
   if (!srcOf.has(body)) srcOf.set(body, body.geometry);
@@ -100,8 +141,9 @@ export function buildOutfit(ch, outfit, body, base = 'male') {
     meshes.push(m); mats.push(mat);
   }
   ch.outfit = { meshes, mats, spec: outfit };
-  // how far skirts stand out from the hips (hero.js addCape hangs the cape clear of them)
-  ch.capeBulk = Math.max(0, ...outfit.pieces.filter((d) => d.shape === 'skirt').map((d) => (d.off || 0.014) + 0.035 + (d.flare == null ? 0.08 : d.flare) * 0.8));
+  // the skirts' outlines (hero.js addCape hangs the cape just clear of them, outfit2: it used to swell every leg
+  // capsule by the widest hem, so the cape flared out sideways over robes), relative to the pelvis joint
+  ch.capeSkirts = G.skirts.map((p) => ({ ...p, pelvisY: A.bind.pelvis[1], pelvisZ: A.bind.pelvis[2] }));
   if (outfit.glowing) ch.fx.push((dt, c, t) => { for (const m of mats) m.userData.outfit.uTime.value = t; });
   return ch.outfit;
 }

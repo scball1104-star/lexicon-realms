@@ -101,15 +101,33 @@ const SHELL = {
     const top = lerp(L.ankle + 0.06, L.knee - 0.02, d.top == null ? 0.6 : d.top);
     const fields = [{ f: F.below(top), trim: true }, { f: noArms(L, 0.9), trim: false }];
     const base = d.off || 0.012, cuff = d.cuff || 0;
+    // outfit2: a boot is not a smooth shell any more. A sole welt round the foot (stepped out, dark and scuffed), an
+    // ankle strap (trim, stepped out), a second strap up the shin on tall boots, and the turned cuff at the top
+    const sole = L.floor + (d.sole == null ? 0.026 : d.sole);
+    const s1 = L.ankle + 0.03, s2 = s1 + 0.022, strap = d.strap !== false && top - s2 > 0.025;
+    const s3 = lerp(s2, top, 0.55), s4 = s3 + 0.02, shin = strap && d.shin !== false && top - s4 > 0.04;
+    const cuts = [sole, ...(strap ? [s1, s2] : []), ...(shin ? [s3, s4] : [])];
+    const of = (y) => (y < sole ? 1 : strap && y >= s1 && y < s2 ? 2 : shin && y >= s3 && y < s4 ? 2 : 0);
+    const step = [0, 0.005, 0.0045];
     // the foot: rounder and fuller towards the toe, so a boot never shows toes
-    return { fields, off: (c) => base + (cuff ? cuff * sm(top - 0.05, top - 0.02, c.p[1]) : 0) + 0.008 * sm(L.ankle + 0.02, L.floor, c.p[1]) + 0.014 * sm(L.ankle + 0.03, L.ankle - 0.02, c.p[1]) * sm(0.0, 0.12, c.p[2]) };
+    return { fields, off: (c, band = 0) => base + step[band] + (cuff ? cuff * sm(top - 0.05, top - 0.02, c.p[1]) : 0) + 0.008 * sm(L.ankle + 0.02, L.floor, c.p[1]) + 0.014 * sm(L.ankle + 0.03, L.ankle - 0.02, c.p[1]) * sm(0.0, 0.12, c.p[2]),
+      bands: { f: (c) => c.p[1], cuts, of, ch: (b) => (b === 2 ? d.strapCh || 'trim' : null), dirt: (b) => (b === 1 ? 0.85 : 0) } };
   },
   gloves(A, d) {
     const L = A.L;
     const cuffX = L.wristX - (d.cuff == null ? 0.04 : d.cuff);
     const base = d.off || 0.004;
     const flare = d.flare || 0;
-    return { fields: [{ f: F.axAbove(cuffX), trim: true }], off: (c) => base + flare * sm(L.wristX - 0.005, cuffX, Math.abs(c.p[0])) * (Math.abs(c.p[0]) < L.wristX + 0.01 ? 1 : 0) };
+    // outfit2: the cuff steps out over the glove at the wrist, a strap (trim) closes the wrist; plate gauntlets add
+    // two lames across the back of the hand, each stepped out from the one before
+    const w = L.wristX, plate = d.mat === 'plate', long = (d.cuff == null ? 0.04 : d.cuff) > 0.02;
+    // (plate: the lames instead of a strap; no strap under a bracer either; every cut costs a ring of step faces)
+    const sA = long ? w + 0.012 : w + 0.006, sB = sA + 0.014, strap = d.strap !== false && !plate;
+    const cuts = [...(long ? [w - 0.004] : []), ...(strap ? [sA, sB] : []), ...(plate ? [w + 0.03, w + 0.06] : [])];
+    const of = (x) => (long && x < w - 0.004 ? 1 : strap && x >= sA && x < sB ? 2 : plate && x >= w + 0.03 && x < w + 0.06 ? 3 : plate && x >= w + 0.06 ? 4 : 0);
+    const step = [0, 0.004, 0.003, 0.004, 0.0025];
+    return { fields: [{ f: F.axAbove(cuffX), trim: true }], off: (c, band = 0) => base + step[band] + flare * sm(L.wristX - 0.005, cuffX, Math.abs(c.p[0])) * (Math.abs(c.p[0]) < L.wristX + 0.01 ? 1 : 0),
+      bands: { f: (c) => Math.abs(c.p[0]), cuts, of, ch: (b) => (b === 2 ? d.strapCh || 'trim' : null) } };
   },
   bracers(A, d) {
     const L = A.L;
@@ -146,10 +164,34 @@ const SHELL = {
     const shoulders = (c) => Math.min(c.p[1] - (L.armY + (d.drape == null ? 0.0 : -d.drape)), L.shoulderX + 0.05 - Math.abs(c.p[0]));
     const head = (c) => Math.min(c.p[1] - (L.neck - 0.04), 0.16 - Math.abs(c.p[0]));
     const base = d.off || 0.026;
-    // full at the back of the head and the crown, a soft point behind (peak), loose round the neck
+    // outfit2: the first pass followed the skull and read as a tight cap. Now the cloth falls from the widest part of
+    // the head straight down to the shoulders (the neck is filled out to a hull of the head's own outline, widening a
+    // little towards the shoulders), the back is baggy, the crown full, and the brim stands forward of the face so
+    // the opening is a deep frame with the face in its shadow. A mail coif (d.coif) keeps closer to the head.
+    const coif = !!d.coif, k = coif ? 0.5 : 1, vol = d.vol == null ? 1 : d.vol;
+    // the head's outline: the widest of a few sections from the eyes up (the back of the skull bulges above them)
+    const hsA = A.section(eyeY, 0.025, 0.16), hsB = A.section(eyeY + 0.04, 0.025, 0.16), cz = hsA.cz;
+    const hr = hsA.r.map((r, i) => Math.max(r, hsB.r[i]));
+    const rAt = (th) => { const f = ((th / (Math.PI * 2)) % 1 + 1) % 1 * SECT, k0 = Math.floor(f) % SECT; return lerp(hr[k0], hr[(k0 + 1) % SECT], f - Math.floor(f)); };
+    const chinY = L.head - 0.005, fill0 = eyeY + 0.06, fill1 = eyeY - 0.04;   // the fill starts under the skull's bulge
+    const hull = (c) => {
+      if (c.p[1] >= fill0) return 0;
+      const x = c.p[0], z = c.p[2] - cz, th = Math.atan2(x, z), rho = Math.hypot(x, z);
+      const front = sm(0.9, 0.0, Math.abs(th));   // 1 straight ahead: the throat is filled less than the back of the neck
+      // the hood's own outer surface over the skull (its baggy back and peak too), carried straight down
+      const bag = vol * k * (0.036 + (d.peak ? 0.03 : 0)) * sm(0.0, -0.09, c.p[2]) + vol * k * 0.012;
+      const R = (rAt(th) + bag) * (1 - 0.22 * front) * (1 + (coif ? 0.05 : 0.1) * sm(chinY, L.armY, c.p[1]));
+      return Math.max(0, R - rho) * sm(fill0, fill1, c.p[1]);
+    };
     return { fields: [{ f: F.union(head, shoulders), trim: true }, { f: face, trim: true }],
-      off: (c) => base + 0.022 * sm(0.0, -0.08, c.p[2]) * sm(L.neck, L.head + 0.08, c.p[1]) + 0.012 * sm(L.head + 0.04, L.top, c.p[1])
-        + (d.peak ? 0.04 * sm(L.head + 0.08, L.top, c.p[1]) * sm(0.0, -0.1, c.p[2]) : 0) + 0.018 * sm(L.head, L.neck - 0.03, c.p[1]) * (c.p[1] > L.armY ? 1 : 0) };
+      // the volume over the skull, and under it the larger of that and the fall to the hull (never both)
+      off: (c) => {
+        const v = vol * k * (0.036 * sm(0.0, -0.09, c.p[2]) * sm(L.neck - 0.02, L.head + 0.1, c.p[1]) + 0.016 * sm(L.head + 0.04, L.top, c.p[1]) + 0.012 * sm(0.05, 0.13, Math.abs(c.p[0])) * (c.p[1] > L.head ? 1 : 0))
+          + (d.peak ? 0.055 * k * sm(L.head + 0.08, L.top, c.p[1]) * sm(0.0, -0.1, c.p[2]) : 0)
+          + 0.012 * sm(L.head, L.neck - 0.03, c.p[1]) * (c.p[1] > L.armY ? 1 : 0);
+        return base + Math.max(v, hull(c)) + vol * k * 0.03 * sm(0.04, 0.0, face(c)) * sm(-0.02, 0.05, c.p[2]) * (c.p[1] > L.head - 0.03 ? 1 : 0);
+      },
+      lipCh: d.lipCh || 'secondary', nominal: 0.09 };
   },
   cap(A, d) {
     const L = A.L;
@@ -214,16 +256,21 @@ function shellPiece(A, d) {
   paint(S, (t, c) => {
     const e = edge({ p: c.p });
     t.ch = tw > 0 && e < tw ? C(d.trimCh || 'trim') : tw > 0 && d.stitch !== false && e < tw + 0.006 ? C('stitch') : baseCh;
-    if (sh.bands) t.band = sh.bands.of(sh.bands.f({ p: c.p }));
+    if (sh.bands) {
+      t.band = sh.bands.of(sh.bands.f({ p: c.p }));
+      const r = sh.bands.ch ? sh.bands.ch(t.band) : null;   // a band of its own colour (a strap), never over a trim edge
+      if (r && t.ch === baseCh) t.ch = C(r);
+    }
   });
   const L = A.L;
-  const wear = (c, ch) => {
+  const bandDirt = sh.bands && sh.bands.dirt ? sh.bands.dirt : () => 0;
+  const wear = (c, ch, band = 0) => {
     const dirt = sm(L.floor + 0.5, L.floor, c.p[1]) * 0.8;
     const e = edge(c);
     const rub = (ch === C('trim') ? 0.15 : 0) + 0.25 * sm(0.03, 0, e);
-    return Math.min(1, (dirt + rub) * (0.6 + 0.8 * hash3(c.p)) * (d.wear == null ? 1 : d.wear));
+    return Math.min(1, Math.max(bandDirt(band), (dirt + rub) * (0.6 + 0.8 * hash3(c.p)) * (d.wear == null ? 1 : d.wear)));
   };
-  const data = exportPiece(S, { off, wear, inset: 0.004, lip: d.lip !== false });
+  const data = exportPiece(S, { off, wear, inset: 0.004, lip: d.lip !== false, lipCh: sh.lipCh ? C(sh.lipCh) : null });
   // a pauldron is a rigid shell: it rides the upper arm and collarbone of its side, not the skin that folds under it
   // when the arm comes up (the clipping check's worst case was arms forward: aiming, punching)
   if (d.shape === 'pauldron') {
@@ -243,17 +290,41 @@ function shellPiece(A, d) {
   }
   // nominal offset (the hidden-layer cull in index.js keeps a piece only where nothing sits further out)
   const first = S.tris[0];
-  const nominal = first ? off(first.c[0], 0) : 0;
+  // (a hood is the outermost layer wherever it is: the first pass's nominal came from a corner on the crown, so a
+  // mantle's high collar culled the hood off the neck and the hood read as a cap on a stalk)
+  const nominal = sh.nominal != null ? sh.nominal : first ? off(first.c[0], 0) : 0;
   return { data, cover, nominal };
 }
 
 // ---------------------------------------------------------------- ring pieces
-function nearestSkin(A, p, k = 3) {
+// body vertices sorted by height (outfit2: nearestSkin looked at every vertex for every query; the skirts now ask
+// once per grid point, so it searches a height window first and the whole body only if that comes up short)
+function byHeight(A) {
+  if (A._byY) return A._byY;
+  const ix = Array.from({ length: A.count }, (_, i) => i).sort((a, b) => A.pos[a * 3 + 1] - A.pos[b * 3 + 1]);
+  A._byY = { ix: Int32Array.from(ix), y: Float32Array.from(ix.map((i) => A.pos[i * 3 + 1])) };
+  return A._byY;
+}
+function nearestSkin(A, p, k = 3, win = 0.08) {
+  const H = byHeight(A);
+  let lo = 0, hi = H.y.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (H.y[m] < p[1] - win) lo = m + 1; else hi = m; }
   const best = [];
+  for (let q = lo; q < H.y.length && H.y[q] <= p[1] + win; q++) {
+    const v = H.ix[q];
+    const d = (A.pos[v * 3] - p[0]) ** 2 + (A.pos[v * 3 + 1] - p[1]) ** 2 + (A.pos[v * 3 + 2] - p[2]) ** 2;
+    if (best.length < k || d < best[best.length - 1][0]) { best.push([d, v]); best.sort((a, b) => a[0] - b[0]); if (best.length > k) best.pop(); }
+  }
+  // the window is enough when it found k points nearer than its own half-height
+  if (best.length === k && best[k - 1][0] <= win * win) return skinOfBest(A, best);
+  best.length = 0;
   for (let v = 0; v < A.count; v++) {
     const d = (A.pos[v * 3] - p[0]) ** 2 + (A.pos[v * 3 + 1] - p[1]) ** 2 + (A.pos[v * 3 + 2] - p[2]) ** 2;
     if (best.length < k || d < best[best.length - 1][0]) { best.push([d, v]); best.sort((a, b) => a[0] - b[0]); if (best.length > k) best.pop(); }
   }
+  return skinOfBest(A, best);
+}
+function skinOfBest(A, best) {
   const m = new Map();
   for (const [d, v] of best) { const wt = 1 / (Math.sqrt(d) + 0.01); for (let q = 0; q < 4; q++) { const w = A.w[v * 4 + q]; if (w > 0) m.set(A.j[v * 4 + q], (m.get(A.j[v * 4 + q]) || 0) + w * wt); } }
   const top = [...m].sort((a, b) => b[1] - a[1]).slice(0, 4), s = top.reduce((q, e) => q + e[1], 0) || 1;
@@ -277,6 +348,41 @@ function ranges(open, gap = 0.5) {
   if (open === 'tassets') return [[0.12, 1.05], [-1.05, -0.12]];   // two plates over the front of the thighs
   return null;   // closed
 }
+// ---------------------------------------------------------------- skirt skinning (outfit2)
+// The first pass weighted a skirt column to the pelvis at the waist and more and more to the thigh on its side lower
+// down (the same smooth blend for every column). In a crouch, a sit, a fall or a big swing the thighs turn 60 to 100
+// degrees, and a vertex half on the pelvis and half on the thigh lands on the chord between the two, well inside the
+// thigh: 30 to 50% of a skirt sank in those poses (clipcheck). Now each column blends quickly from the hips to its own
+// leg (a short blend band just under the hips, so few vertices sit on the chord), below that band it rides its own
+// thigh (a calf share and an earlier blend at the front were tried and did not help: clipcheck), the
+// middle front and back columns share both legs, and the hips' part is the body's own skin under the column (it bends
+// with the belly and the seat). Tassets keep the first pass's blend: rigid plates over the thigh fronts sank more
+// with these weights (clipcheck), and they still sink in a sit (a plate cannot bend over a raised thigh).
+export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true };
+function skirtSkin(A, v, side, d, { iP }) {
+  const L = A.L;
+  const follow = d.legFollow == null ? 1 : d.legFollow;
+  const hipY = L.crotch + 0.05;
+  // 0 at the hips, 1 a short way under them: the hips' part (pelvis) gives way to the leg quickly
+  const a = sm(hipY, hipY - SKIRT_SKIN.band * (L.crotch - L.ankle) * 0.5, v.y) * follow;
+  const m = new Map();
+  const add = (j, w) => { if (w > 1e-4) m.set(j, (m.get(j) || 0) + w); };
+  // the hips' part: the body's own skin under the column (pelvis, lower spine, the top of the thigh), so the waist of
+  // the skirt moves as the belly and the seat under it do when the body bends
+  if (a < 1 && SKIRT_SKIN.hipSkin) {
+    const s = sectAt(A, v.y, v.a, 0.6);
+    const sk = nearestSkin(A, [Math.sin(v.a) * s.r, v.y, s.cz + Math.cos(v.a) * s.r], 3);
+    for (let q = 0; q < 4; q++) add(sk.j[q], sk.w[q] * (1 - a));
+  } else add(iP, 1 - a);
+  for (const [sd, k] of [[true, side], [false, 1 - side]]) {
+    if (k <= 0) continue;
+    add(A.bone(sd ? 'thigh_l' : 'thigh_r'), a * k);
+  }
+  const top = [...m].sort((x, y) => y[1] - x[1]).slice(0, 4), sum = top.reduce((q, e) => q + e[1], 0) || 1;
+  const j = [0, 0, 0, 0], w = [0, 0, 0, 0];
+  top.forEach((e, i) => { j[i] = e[0]; w[i] = e[1] / sum; });
+  return { j, w };
+}
 /** A skirt-like loft round the hips: robe, tunic skirt, coat tails, tabard flaps, tassets. */
 function skirtPiece(A, d) {
   const L = A.L;
@@ -294,6 +400,7 @@ function skirtPiece(A, d) {
   const topS = A.section(top, 0.02, xMax);
   const cz0 = topS.cz;
   const bandH = d.bands ? (top - bottom) / d.bands : 0;
+  const profRows = [];
   for (const angs of segs) {
     const W = angs.length;
     const grid = [];
@@ -312,12 +419,22 @@ function skirtPiece(A, d) {
       }
       grid.push(row); prev = row;
     }
+    profRows.push([grid[0], grid[Math.round(rows / 2)], grid[rows]]);
     // weights: the hips at the waist, more and more the thigh on that side further down (a skirt column over the
     // left thigh swings with it; the middle front and back share both), so a stride does not run through the cloth
+    const mode = SKIRT_SKIN.mode, skinMemo = new Map();   // one skin per grid point (both walls share it)
     const skinOf = (v) => {
-      const a = sm(0.0, 0.6, v.t) * (d.legFollow == null ? 0.95 : d.legFollow);
+      let r = skinMemo.get(v);
+      if (!r) { r = skinAt(v); skinMemo.set(v, r); }
+      return r;
+    };
+    const skinAt = (v) => {
       const side = sm(-0.45, 0.45, Math.sin(v.a));   // 1 = left (+x)
-      return { j: [iP, iL, iR, 0], w: [1 - a, a * side, a * (1 - side), 0] };
+      if (mode === 'old' || d.open === 'tassets') {   // tassets: the first pass's blend sank least (clipcheck, 59% vs 67%)
+        const a = sm(0.0, 0.6, v.t) * (d.legFollow == null ? 0.95 : d.legFollow);
+        return { j: [iP, iL, iR, 0], w: [1 - a, a * side, a * (1 - side), 0] };
+      }
+      return skirtSkin(A, v, side, d, { iP, iL, iR });
     };
     const base = out.P.length / 3;
     // outer, then inner (reversed), then the hem lip
@@ -352,7 +469,11 @@ function skirtPiece(A, d) {
     if (rg) for (let i = 0; i < rows; i++) for (const k of [0, W - 1]) lip(idx(0, i, k), idx(0, i + 1, k), idx(1, i, k), idx(1, i + 1, k), [Math.cos(angs[k]), 0, -Math.sin(angs[k])]);
   }
   fixWinding(out, (i) => [out.N[i * 3], out.N[i * 3 + 1], out.N[i * 3 + 2]]);
-  return { data: out, cover: new Set() };
+  // the skirt's outline for the cape (hero.js addCape hangs it just clear of this, outfit2): the outer radius in 16
+  // angle bins at the top, middle and hem rows, round the skirt's own centre (bind space)
+  const prof = { y: [top, lerp(top, bottom, 0.5), bottom], cz: cz0, r: [new Float32Array(16), new Float32Array(16), new Float32Array(16)] };
+  for (const g of profRows) for (let q = 0; q < 3; q++) for (const v of g[q]) { const b = Math.floor((((v.a / (Math.PI * 2)) % 1 + 1) % 1) * 16) % 16; prof.r[q][b] = Math.max(prof.r[q][b], v.r); }
+  return { data: out, cover: new Set(), prof };
 }
 /** Make every triangle face the way its first corner's normal says (generated pieces only). */
 function fixWinding(o, nOf) {
