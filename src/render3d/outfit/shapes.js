@@ -16,7 +16,7 @@ import { SECT } from './body.js';
 import { bodySoup, clip, slice, paint, exportPiece, newId } from './soup.js';
 import { channelOf } from './material.js';
 import { lapOffsets } from './lap.js';
-import { pushRadii } from './push.js';
+import { pushRadii, drapeShares } from './push.js';
 
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -375,6 +375,8 @@ function ranges(open, gap = 0.5) {
 // outfit4 (2026-11-29): push (push.js) moves a skirt or tasset vertex that a raised thigh or a bent shin would swallow
 // straight out of that leg bone after skinning. It only ever moves cloth outwards, each layer to its own floor, so the robe's layers keep
 // their order (the lap fold's flaw) and nothing at rest or in a walk moves.
+// outfit5: split the band where a skirt's hem trim starts (skirtPiece), so a stretched band does not smear the trim
+export const HEM_SPLIT = true;
 export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true, tasset: 'old', calf: 0, calfFront: 0, calfLen: 0.65, lap: false, lapShells: ['trousers', 'torso'], push: true };
 function skirtSkin(A, v, side, d, { iP }) {
   const L = A.L;
@@ -440,6 +442,7 @@ function skirtPiece(A, d) {
   const cz0 = topS.cz;
   const bandH = d.bands ? (top - bottom) / d.bands : 0;
   const profRows = [];
+  let yTrim = -Infinity;   // outfit5: where the hem's trim colour starts (bind height; the knee drape keeps the trim in one piece)
   for (const angs of segs) {
     const W = angs.length;
     const grid = [];
@@ -459,6 +462,31 @@ function skirtPiece(A, d) {
       grid.push(row); prev = row;
     }
     profRows.push([grid[0], grid[Math.round(rows / 2)], grid[rows]]);
+    // outfit5: the dye channel is per vertex and the shader rounds the blend, so the hem's trim showed from part way down
+    // the last band of quads (rows 6 cm apart). When a pose stretches that band (the knee drape and the leg push move
+    // the rows above and below the knee apart), the trim smeared over a hand's width of the lap (Wayfinder raid sit:
+    // "teal patches"). Two rows 4 mm apart now sit on the old quads where the trim used to start, so at rest the skirt
+    // has the same shape and its trim starts in the same place, and the colour changes between them only.
+    const trimW = d.trim == null ? 0.03 : d.trim, isHem = (v) => (top - v.y) > (top - bottom) - trimW;
+    const chOf = (hem) => (hem ? channelOf(d.slot, d.trimCh || 'trim') : channelOf(d.slot, d.ch || 'primary'));
+    if (HEM_SPLIT) for (let i = grid.length - 2; i >= 0; i--) {
+      const a = grid[i], b = grid[i + 1], ca = chOf(isHem(a[0])), cb = chOf(isHem(b[0]));
+      if (ca === cb) continue;
+      const e = Math.min(0.1, 0.002 / Math.max(1e-4, a[0].y - b[0].y)), dir = Math.sign(cb - ca), ins = [];
+      // only a step of one channel (a secondary skirt to its trim: the step was half way). A primary skirt blends
+      // through the secondary on the way to its trim, which reads as a stripe above the hem (the Mender's green band),
+      // and a stretched lap showed that stripe as a wide band; it is left as it was, and so are the plate tassets
+      // (metal to trim crosses every channel in between)
+      if (Math.abs(cb - ca) !== 1) continue;
+      const f = (cb - 0.5 * dir - ca) / (cb - ca);
+      ins.push([f - e, ca], [f + e, cb]);
+      ins.sort((p, q) => p[0] - q[0]);
+      const mid = (f, ch) => a.map((p, k) => { const q = b[k]; return { r: lerp(p.r, q.r, f), y: lerp(p.y, q.y, f), x: lerp(p.x, q.x, f), z: lerp(p.z, q.z, f), a: p.a, t: lerp(p.t, q.t, f), ch }; });
+      grid.splice(i + 1, 0, ...ins.map(([f, ch]) => mid(f, ch)));
+      if (isHem(b[0]) && !isHem(a[0])) yTrim = Math.max(yTrim, lerp(a[0].y, b[0].y, ins[0][0]));
+      a.forEach((p) => { p.ch = ca; }); b.forEach((p) => { p.ch = cb; });
+    }
+    const gr = grid.length - 1;
     // weights: the hips at the waist, more and more the thigh on that side further down (a skirt column over the
     // left thigh swings with it; the middle front and back share both), so a stride does not run through the cloth
     const mode = SKIRT_SKIN.mode, skinMemo = new Map();   // one skin per grid point (both walls share it)
@@ -479,7 +507,7 @@ function skirtPiece(A, d) {
     const base = out.P.length / 3;
     // outer, then inner (reversed), then the hem lip
     for (const wall of [0, 1]) {
-      for (let i = 0; i <= rows; i++) for (let k = 0; k < W; k++) {
+      for (let i = 0; i <= gr; i++) for (let k = 0; k < W; k++) {
         const v = grid[i][k];
         const nx = Math.sin(v.a), nz = Math.cos(v.a);
         const slope = i > 0 ? (grid[i][k].r - grid[i - 1][k].r) / (grid[i - 1][k].y - grid[i][k].y + 1e-6) : 0;
@@ -488,13 +516,12 @@ function skirtPiece(A, d) {
         out.P.push(v.x + nx * o, v.y, v.z + nz * o);
         out.N.push(wall ? -n.x : n.x, wall ? -n.y : n.y, wall ? -n.z : n.z);
         const sk = skinOf(v); out.J.push(...sk.j); out.W.push(...sk.w);
-        const hem = (top - v.y) > (top - bottom) - (d.trim == null ? 0.03 : d.trim);
-        const ch = hem ? channelOf(d.slot, d.trimCh || 'trim') : channelOf(d.slot, d.ch || 'primary');
+        const ch = v.ch != null ? v.ch : chOf(isHem(v));
         out.D.push(ch, Math.min(1, sm(0.6, 1, v.t) * 0.7 * (0.6 + 0.8 * hash3([v.x, v.y, v.z]))));
       }
     }
-    const idx = (wall, i, k) => base + wall * (rows + 1) * W + i * W + k;
-    for (let i = 0; i < rows; i++) for (let k = 0; k < W - 1; k++) {
+    const idx = (wall, i, k) => base + wall * (gr + 1) * W + i * W + k;
+    for (let i = 0; i < gr; i++) for (let k = 0; k < W - 1; k++) {
       // outer faces out: (i,k) (i+1,k) (i+1,k+1) winding checked against +radial
       out.I.push(idx(0, i, k), idx(0, i + 1, k), idx(0, i + 1, k + 1), idx(0, i, k), idx(0, i + 1, k + 1), idx(0, i, k + 1));
       out.I.push(idx(1, i, k), idx(1, i + 1, k + 1), idx(1, i + 1, k), idx(1, i, k), idx(1, i, k + 1), idx(1, i + 1, k + 1));
@@ -505,8 +532,8 @@ function skirtPiece(A, d) {
       for (const id of [a0, a1, b1, b0]) { out.P.push(out.P[id * 3], out.P[id * 3 + 1], out.P[id * 3 + 2]); out.N.push(...n); out.J.push(...out.J.slice(id * 4, id * 4 + 4)); out.W.push(...out.W.slice(id * 4, id * 4 + 4)); out.D.push(out.D[id * 2], out.D[id * 2 + 1]); }
       out.I.push(q, q + 1, q + 2, q, q + 2, q + 3, q, q + 2, q + 1, q, q + 3, q + 2);   // both faces (tiny)
     };
-    for (let k = 0; k < W - 1; k++) lip(idx(0, rows, k), idx(0, rows, k + 1), idx(1, rows, k), idx(1, rows, k + 1), [0, -1, 0]);
-    if (rg) for (let i = 0; i < rows; i++) for (const k of [0, W - 1]) lip(idx(0, i, k), idx(0, i + 1, k), idx(1, i, k), idx(1, i + 1, k), [Math.cos(angs[k]), 0, -Math.sin(angs[k])]);
+    for (let k = 0; k < W - 1; k++) lip(idx(0, gr, k), idx(0, gr, k + 1), idx(1, gr, k), idx(1, gr, k + 1), [0, -1, 0]);
+    if (rg) for (let i = 0; i < gr; i++) for (const k of [0, W - 1]) lip(idx(0, i, k), idx(0, i + 1, k), idx(1, i, k), idx(1, i + 1, k), [Math.cos(angs[k]), 0, -Math.sin(angs[k])]);
   }
   fixWinding(out, (i) => [out.N[i * 3], out.N[i * 3 + 1], out.N[i * 3 + 2]]);
   // the skirt's outline for the cape (hero.js addCape hangs it just clear of this, outfit2): the outer radius in 16
@@ -517,6 +544,9 @@ function skirtPiece(A, d) {
   if (SKIRT_SKIN.lap) { const Q = lapOffsets(A, out, { off: d.open === 'tassets' ? 0.04 : margin }); if (Q) out.Q = Array.from(Q); }   // tassets: just clear of the cuisses (0.022)
   // the leg push-out (push.js, outfit4): each piece's floor over the thigh grows with its own rest offset
   if (SKIRT_SKIN.push) { const R = pushRadii(A, out, { off: margin }); if (R) out.R = Array.from(R); }
+  // the knee drape's share per vertex (push.js, outfit5): precomputed, the trim rows taking the share of the row where the
+  // trim starts, so a hem that ends at the knee turns down in one piece instead of smearing its trim over the knee
+  if (SKIRT_SKIN.push && out.R) { const K = drapeShares(A, out, { yTrim: yTrim > -Infinity ? yTrim : null }); if (K) out.K = Array.from(K); }
   return { data: out, cover: new Set(), prof };
 }
 /** Make every triangle face the way its first corner's normal says (generated pieces only). */

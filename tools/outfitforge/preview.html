@@ -75,7 +75,7 @@ const ground = new THREE.Mesh(new THREE.CircleGeometry(1.6, 48), new THREE.MeshS
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const cam = new THREE.PerspectiveCamera(q.get('fov') ? +q.get('fov') : 30, W / H, 0.05, 50);
 const camY = +(q.get('camy') || 1.0), dist = +(q.get('dist') || 4.4);
-cam.position.set(0, camY + 0.15, dist); cam.lookAt(0, camY, 0);
+cam.position.set(0, q.get('camh') ? +q.get('camh') : camY + 0.15, dist); cam.lookAt(0, camY, 0);   // camh (outfit5): the camera's own height, to look down on a lap
 
 const L = createLoader('../../assets3d/');
 let cur = null, building = 0;

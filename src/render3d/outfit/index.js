@@ -77,6 +77,7 @@ function toBuffer(d) {
     g.setAttribute('aPushT', new THREE.Float32BufferAttribute(T, 2));
     g.setAttribute('aPushC', new THREE.Float32BufferAttribute(C, 2));
   }
+  if (d.K) g.setAttribute('aDrape', new THREE.Float32BufferAttribute(d.K, 2));   // the knee drape's shares (push.js, outfit5)
   g.setIndex(d.P.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(d.I, 1) : new THREE.Uint16BufferAttribute(d.I, 1));
   g.computeBoundingSphere();
   g.userData.shared = true;   // actors.js detach: cached, never disposed with one hero
