@@ -184,7 +184,9 @@ export const MOBS = {
   ink_slime: T({ name: 'Ink Slime', level: [1, 4], family: 'ooze', kind: 'normal', behavior: 'passive', aggroRadius: 0, speed: 40, wander: 2, flee: null,
     abilities: [], loot: { junk: 'slime_ink', table: [{ item: 'quills_copy', chance: 0.5, quest: 'wm_copied_twice', minLevel: 3 }] } }),
   moss_scarab: T({ name: 'Moss Scarab', level: [2, 14], family: 'insect', kind: 'normal', traits: ['armored'], behavior: 'passive', aggroRadius: 0, speed: 48, wander: 2, flee: null,
-    names: { 14: 'Moor Scarab' }, abilities: [{ id: 'mob_shell_up' }], loot: { junk: 'scarab_shell', table: [] } }),
+    // the level 14 Moor Scarab (Gorse Heath) also drops Moor Scarab Shell, Leatherwork's reagent for the Mist-Scale
+    // Coif (68) and Hauberk (76); 0.4 is the meat and boss-material rate. Plain Scarab Shell stays the junk at every level.
+    names: { 14: 'Moor Scarab' }, abilities: [{ id: 'mob_shell_up' }], loot: { junk: 'scarab_shell', table: [{ item: 'moor_scarab_shell', chance: 0.4, minLevel: 14 }] } }),
   briar_wolf: T({ name: 'Briar Wolf', level: [3, 5], family: 'beast', kind: 'normal', behavior: 'aggressive', aggroRadius: 80, speed: 72, wander: 3, flee: 0.2, social: true,
     abilities: [{ id: 'mob_wolf_lunge', chance: 1, cooldown: 8 }], loot: { junk: 'wolf_pelt', table: [] } }),
   thornback_wolf: T({ name: 'Thornback Wolf', level: [5, 10], family: 'beast', kind: 'normal', behavior: 'aggressive', aggroRadius: 80, speed: 72, wander: 3, flee: 0.2, social: true,
