@@ -170,7 +170,8 @@ export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strengt
   // header buttons
   const bh = touch ? hit : 18;
   const bY = R.y + (touch ? Math.floor((headH - hit) / 2) + 1 : 6);
-  const bw = touch ? { suggest: 118, undo: 64, side: 64 } : { suggest: 108, undo: 56, side: 56 };
+  // talentsfit: at a large touch size (dpr 3, 2 device px per HUD px: 66 HUD px) the narrow ones widen to a full target
+  const bw = touch ? { suggest: Math.max(118, hit), undo: Math.max(64, hit), side: Math.max(64, hit) } : { suggest: 108, undo: 56, side: 56 };
   const bx0 = R.x + 252;
   const buttons = { suggest: { x: bx0, y: bY, w: bw.suggest, h: bh } };
   buttons.undo = { x: bx0 + bw.suggest + 6, y: bY, w: bw.undo, h: bh };
@@ -186,8 +187,11 @@ export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strengt
   let picks = null, tabRects = [];
   const pickList = pickSlots(cls, level);
   const slotsV = (P) => {
-    const rowH = Math.floor((P.h - 22) / Math.max(1, pickList.length));
     const isz = 28, pitch = Math.max(hit, isz), off = Math.floor((pitch - isz) / 2);
+    // talentsfit (Scott 2026-11-29): at a large touch size the slots never get shorter than a touch target (they ran
+    // into each other); the column grows instead and the window's body scrolls to it
+    const rowH = Math.max(pitch, Math.floor((P.h - 22) / Math.max(1, pickList.length)));
+    P.h = Math.max(P.h, 22 + pickList.length * rowH + 2);
     const compact = rowH < 11 + pitch;
     return pickList.map((p, i) => {
       const sx = P.x + 6, sy = P.y + 22 + i * rowH;
@@ -219,7 +223,7 @@ export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strengt
     picks = P;
   } else {
     const ids = [['strength', 'Strengths'], ['weakness', 'Weaknesses'], ['skills', 'Skills'], ['respec', null], ['auto', null]];
-    const pitch = Math.floor(colH / ids.length);
+    const pitch = Math.max(hit + 4, Math.floor(colH / ids.length));   // talentsfit: never closer than a touch target
     tabRects = ids.map(([id, label], i) => ({ id, label, rect: { x: sideX, y: colTop + i * pitch, w: sideW, h: Math.max(hit, pitch - 6) } }));
     for (const t of tabRects) if (t.id === 'respec' || t.id === 'auto') buttons[t.id] = t.rect;
     tabRects = tabRects.filter((t) => t.label);
@@ -229,8 +233,50 @@ export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strengt
       picks = P;
     }
   }
+  // talentsfit (Scott 2026-11-29, iPhone landscape in Safari: "Can't see the bottom half of skills"): on a phone the
+  // tree is as tall as its touch targets need, and a short screen cut its last rows (the keystones, the level 14 pick).
+  // Everything under the header (columns, picks, tabs, hint) is the body: when it is taller than the window, the body
+  // scrolls (finger drag, wheel) under a fixed header and close button. `scrollMax` 0: it fits, nothing moves.
+  // Desktop: no body, no scroll (its 640x360 design always fits).
+  let body = null, scrollMax = 0, hintY = colTop + colH + 8;
+  if (touch) {
+    body = { x: R.x + 2, y: R.y + headH + 2, w: R.w - 4, h: R.h - headH - 5 };
+    const bottoms = [colTop + colH, ...(picks ? [picks.y + picks.h] : []), ...Object.values(buttons).filter((b) => b.y >= body.y).map((b) => b.y + b.h), ...tabRects.map((t) => t.rect.y + t.rect.h)];
+    const content = Math.max(...bottoms);
+    hintY = content + 8;
+    const over = content - (body.y + body.h);           // a px or two of a column frame's foot under the edge is no reason to scroll
+    if (over > 2) scrollMax = Math.max(over, hintY + 12 - (body.y + body.h));   // scrolled to the end, the hint shows too
+  }
   return { mode: tabs ? 'tabs' : 'six', tab: tabs ? tab : null, sz, hit, headH, step, rowY, cols, colTop, colH, picks, buttons, tabs: tabRects,
-    pointsRight, hintY: colTop + colH + 8, footY: R.y + R.h - 15 };
+    pointsRight, hintY, footY: R.y + R.h - 15, body, scrollMax };
+}
+
+/** Is a layout rect in the phone's scrolling body (below the fixed header)? */
+export const inBody = (lay, r) => !!lay.body && r.y >= lay.body.y;
+/** The scroll that brings rect `r` (unscrolled layer px) fully into the body, the nearest to `scroll`. */
+export function scrollTo(lay, r, scroll = 0) {
+  if (!lay.body || !lay.scrollMax) return 0;
+  const B = lay.body, pad = 4;
+  let s = scroll;
+  if (r.y - s < B.y + pad) s = r.y - B.y - pad;
+  if (r.y + r.h - s > B.y + B.h - pad) s = r.y + r.h - (B.y + B.h - pad);
+  return Math.max(0, Math.min(lay.scrollMax, Math.round(s)));
+}
+
+/**
+ * talentsfit (Scott 2026-11-29: "Skills menu has a star even when no skill points available"): the badge on the phone's
+ * talents button, or null. It shows only when there is something to do in the window now: unspent points that a node can
+ * take (the count), else a skill pick or signature open at the hero's level that the window shows ('!').
+ */
+export function talentsBadge(m) {
+  if (!isBuilds2(m)) return null;
+  const B = m.builds2, p = m.player, cd = b2Class(p.cls);
+  const build = B.build || { ranks: {} };
+  const free = (B.points && B.points.free) || 0;
+  if (free > 0 && Object.keys(cd.nodes).some((id) => !nodeWhy(cd, build, p.level, free, id))) return String(free);
+  const shown = pickSlots(p.cls, p.level);
+  const open = (B.picks || []).some((o) => o.level <= p.level && (o.signature ? shown.some((s) => s.signature) : shown.some((s) => !s.signature && s.level === o.level)));
+  return open ? '!' : null;
 }
 
 /** The phone tab a node sits on ('strength' or 'weakness'; null for an unknown id). Wave 9 fixes: on a narrow phone the
@@ -241,8 +287,9 @@ export function nodeTab(cls, id) {
   return t ? (t.kind === 'weakness' ? 'weakness' : 'strength') : null;
 }
 /** The tab to show: a fresh open (no frame drawn in the last `gap` s) goes to the star's tab; otherwise the one chosen. */
-export function openTab(tab, star, cls, { fresh = false } = {}) {
-  if (fresh) return nodeTab(cls, star) || 'strength';
+export function openTab(tab, star, cls, { fresh = false, pick = false } = {}) {
+  // talentsfit: no star (no points) but a skill pick waiting: a fresh open shows the Skills tab
+  if (fresh) return nodeTab(cls, star) || (pick ? 'skills' : 'strength');
   return tab || nodeTab(cls, star) || 'strength';
 }
 
@@ -349,9 +396,14 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
   const now = st.now || 0;
   const fresh = st.b2Seen == null || now - st.b2Seen > 1 || now < st.b2Seen;   // no frame of it in the last second
   st.b2Seen = now;
-  st.b2Tab = openTab(st.b2Tab, star, cls, { fresh });
+  const pickWaits = (B.picks || []).length > 0;
+  st.b2Tab = openTab(st.b2Tab, star, cls, { fresh, pick: pickWaits });
   const lay = talents2Layout(R, cls, { touch, hit, tab: st.b2Tab, level: p.level });
   const free = pts.free;
+  // talentsfit: the phone body's scroll; a fresh open scrolls to what waits (the gold star, else an open skill pick)
+  if (fresh) st.b2Scroll = openScroll(lay, B, star, free);
+  st.b2Scroll = Math.max(0, Math.min(lay.scrollMax || 0, st.b2Scroll || 0));
+  const sc = touch ? st.b2Scroll : 0;
   const sel = st.talentSel;
   const hov = !touch && env.hover ? env.hover : null;
   const confirmRespec = st.confirm === 'b2respec';
@@ -421,6 +473,12 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
   g.rect(ctx, R.x + 8, R.y + lay.headH, R.w - 17, 1, '#0e153b');
   g.rect(ctx, R.x + 8, R.y + lay.headH + 1, R.w - 17, 1, '#6891d9');
 
+  // ---- the phone's body (talentsfit): everything below is drawn clipped to it and moved up by the scroll; its regions
+  // are moved and clipped the same way after (endBody)
+  const n0 = regions.length;
+  const Bd = touch ? lay.body : null;
+  if (Bd) { ctx.save(); ctx.beginPath(); ctx.rect(Bd.x, Bd.y, Bd.w, Bd.h); ctx.clip(); ctx.translate(0, -sc); }
+
   // ---- phone tabs (narrow phones): Strengths, Weaknesses, Skills, then Respec and Auto
   if (lay.mode === 'tabs') {
     for (const t of lay.tabs) {
@@ -428,7 +486,7 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
       g.window(ctx, t.rect.x, t.rect.y, t.rect.w, t.rect.h, 'thin', on ? 'ember' : t.id === 'weakness' ? 'violet' : 'blue', 0.95);
       g.text(ctx, t.label, t.rect.x + t.rect.w / 2, t.rect.y + Math.floor((t.rect.h - 9) / 2), on ? 'gold' : 'cream', { align: 'center' });
       if (!on && star && nodeTab(cls, star) === t.id) g.icon(ctx, 'icon_star', t.rect.x + t.rect.w - 16, t.rect.y + Math.floor((t.rect.h - 12) / 2));   // wave 9 fixes: the star is on this tab
-      regions.push({ rect: t.rect, kind: 'button', label: `b2:tab:${t.id}`, on: () => { st.b2Tab = t.id; st.talentSel = null; } });
+      regions.push({ rect: t.rect, kind: 'button', label: `b2:tab:${t.id}`, on: () => { if (st.b2Tab !== t.id) st.b2Scroll = 0; st.b2Tab = t.id; st.talentSel = null; } });
     }
     btn(lay.buttons.respec, respecLabel, build.freeRespec || confirmRespec ? 'ember' : 'blue', null, doRespec, respecTip);
     btn(lay.buttons.auto, `Auto: ${build.auto ? 'On' : 'Off'}`, build.auto ? 'forest' : 'slate', null, doAuto, autoTip);
@@ -561,20 +619,68 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
     g.text(ctx, at, R.x + R.w - 12, fy, build.auto ? 'green' : 'dim', { align: 'right' });
     lay.buttons.autoFoot = { x: R.x + R.w - 12 - aw - 4, y: fy - 4, w: aw + 8, h: 18 };
     regions.push({ rect: lay.buttons.autoFoot, kind: 'button', on: doAuto, tip: autoTip, label: 'b2:auto' });
-  } else if (lay.hintY + 10 <= R.y + R.h - 2) {
+  } else if (lay.hintY + 10 <= Bd.y + Bd.h + (lay.scrollMax || 0)) {
     const long = build.freeRespec ? 'New talents: your points came back. One respec is free.'
       : 'Tap a talent or a skill to see it.  Your last 3 points undo free.  The gold star is your leaning\'s next step.';
     const short = build.freeRespec ? 'One respec is free.' : 'Tap a talent to see it.  Last 3 points undo free.';
     const hint = g.textW(long) <= R.w - 16 ? long : short;
     g.text(ctx, g.clip(hint, R.w - 16), R.x + R.w / 2, lay.hintY, build.freeRespec ? 'orange' : 'gray', { align: 'center' });
   }
+  if (Bd) { ctx.restore(); endBody(ctx, g, lay, st, regions, n0, sc); }
 
   // ---- the hover tooltip (desktop) or the pinned card (phone): these take the Text size option (wave 6 uiskin); the
   // tree above keeps its small text, its grid is a fixed, tested layout (talents2.test.mjs)
-  g.textScope(() => drawCards(ctx, env, m, st, regions, act, { touch, hovered, cd, build, p, free, R, lay, L, sel, nodeAt, picksAt, cls, B }));
+  g.textScope(() => drawCards(ctx, env, m, st, regions, act, { touch, hovered, cd, build, p, free, R, lay, L, sel, nodeAt, picksAt, cls, B, sc }));
 }
 
-function drawCards(ctx, env, m, st, regions, act, { touch, hovered, cd, build, p, free, R, lay, L, sel, nodeAt, picksAt, cls, B }) {
+/** talentsfit: the scroll a fresh open starts at: the gold star's node (points to spend), else the first open skill pick
+ *  the window shows, else the top. */
+export function openScroll(lay, B, star, free) {
+  if (!lay.scrollMax) return 0;
+  if (star && free > 0) for (const c of lay.cols) for (const row of c.rows) for (const n of row) if (n.id === star) return scrollTo(lay, { x: n.hit.x, y: n.hit.y, w: n.hit.w, h: n.hit.h + 10 });
+  const open = B.picks || [];
+  if (lay.picks) for (const s of lay.picks.slots) {
+    if (!open.some((o) => (s.signature ? o.signature : !o.signature && o.level === s.level))) continue;
+    const o = s.opts[0];
+    if (o) return scrollTo(lay, o.hit);
+  }
+  return 0;
+}
+
+/** talentsfit: after the body is drawn: its regions move up by the scroll and are cut to the body (one wholly outside
+ *  is dropped); each carries a finger drag that scrolls, and the body under them drags and wheels too. Then the scroll
+ *  bar and, while more lies below, a gold chevron at the body's foot. */
+function endBody(ctx, g, lay, st, regions, n0, sc) {
+  const Bd = lay.body, max = lay.scrollMax || 0;
+  const clamp = (v) => Math.max(0, Math.min(max, v));
+  const scrollDrag = max > 0 ? (dx, dy, rec) => { if (rec.scroll0 == null) rec.scroll0 = st.b2Scroll || 0; st.b2Scroll = clamp(rec.scroll0 - Math.round(dy)); } : null;
+  const out = [];
+  for (const r of regions.splice(n0)) {
+    const x0 = Math.max(Bd.x, r.rect.x), y0 = Math.max(Bd.y, r.rect.y - sc);
+    const x1 = Math.min(Bd.x + Bd.w, r.rect.x + r.rect.w), y1 = Math.min(Bd.y + Bd.h, r.rect.y - sc + r.rect.h);
+    if (x1 <= x0 || y1 <= y0) continue;
+    out.push({ ...r, rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, ...(scrollDrag && !r.scrollDrag ? { scrollDrag } : {}) });
+  }
+  if (scrollDrag) {
+    regions.push({ rect: { ...Bd }, kind: 'window', id: 'talents_body', scrollDrag });
+    regions.push({ rect: { ...Bd }, kind: 'scroll', scroll: (k) => { st.b2Scroll = clamp((st.b2Scroll || 0) + k * lay.step); } });
+  }
+  regions.push(...out);
+  if (!max) return;
+  // the scroll bar: a thin track by the window's right edge, the thumb as long as the share of the body in view
+  const tx = Bd.x + Bd.w - 5, ty = Bd.y + 2, th = Bd.h - 4;
+  const thumb = Math.max(12, Math.round(th * Bd.h / (Bd.h + max)));
+  const at = ty + Math.round((th - thumb) * sc / max);
+  g.rect(ctx, tx, ty, 3, th, '#14101e');
+  g.rect(ctx, tx, at, 3, thumb, '#b8862b');
+  if (sc < max) {
+    const cx = Bd.x + Math.floor(Bd.w / 2), cy = Bd.y + Bd.h - 9;
+    g.rect(ctx, cx - 11, cy - 1, 23, 9, '#14101e');
+    for (let i = 0; i < 4; i++) g.rect(ctx, cx - 6 + i, cy + 1 + i, 13 - 2 * i, 1, '#f9d77a');
+  }
+}
+
+function drawCards(ctx, env, m, st, regions, act, { touch, hovered, cd, build, p, free, R, lay, L, sel, nodeAt, picksAt, cls, B, sc = 0 }) {
   const { g } = env;
   if (!touch && hovered) {
     const tip = hovered.kind === 'node' ? nodeTip(cd, hovered.o, build, p.level, free) : pickTip(m, hovered.s, hovered.id);
@@ -591,7 +697,7 @@ function drawCards(ctx, env, m, st, regions, act, { touch, hovered, cd, build, p
       const { n, col } = nodeAt[sel];
       const o = cd.nodes[sel];
       tip = nodeTip(cd, o, build, p.level, free, { touch: true, pinned: true });
-      at = { x: n.x, y: n.y, w: n.w, h: n.h, colX: col.x, colW: col.w };
+      at = { x: n.x, y: n.y - sc, w: n.w, h: n.h, colX: col.x, colW: col.w };
       can = !nodeWhy(cd, build, p.level, free, sel);
       learn = () => act.b2({ t: 'b2_learn', node: sel });
       label = `Learn ${o.name}`;
@@ -599,7 +705,7 @@ function drawCards(ctx, env, m, st, regions, act, { touch, hovered, cd, build, p
       const { s, o } = picksAt[sel];
       tip = pickTip(m, s, o.id, { touch: true });
       const def = pickSlots(cls).find((x) => x.level === s.level) || {};
-      at = { x: o.x, y: o.y, w: o.isz, h: o.isz, colX: lay.picks.x, colW: lay.picks.w };
+      at = { x: o.x, y: o.y - sc, w: o.isz, h: o.isz, colX: lay.picks.x, colW: lay.picks.w };
       const sigOpen = s.signature ? (B.picks || []).find((x) => x.signature) : null;     // cap 30: the second signature at 20
       can = !!def.ready && (sigOpen ? !(build.sigs || []).includes(o.id) : (B.picks || []).some((x) => x.level === s.level) && !slotTaken(build, def));
       learn = () => { act.b2({ t: 'b2_pick', level: sigOpen ? sigOpen.level : s.level, ability: o.id }); st.talentSel = null; };
