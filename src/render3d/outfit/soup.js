@@ -217,6 +217,8 @@ export function joinPieces(list, hidden = []) {
   const out = { P: [], N: [], J: [], W: [], D: [], I: [] };
   const lap = list.some((q) => q.Q);   // outfit3: the lap fold (lap.js), 7 per vertex, zeros for pieces without it
   if (lap) out.Q = [];
+  const push = list.some((q) => q.R);   // outfit4: the leg push-out floors (push.js), 4 per vertex, zeros elsewhere
+  if (push) out.R = [];
   list.forEach((q, qi) => {
     const hid = hidden[qi];
     const remap = new Int32Array(q.P.length / 3).fill(-1);   // only the vertices the kept triangles use are copied
@@ -230,6 +232,7 @@ export function joinPieces(list, hidden = []) {
           out.J.push(q.J[i * 4], q.J[i * 4 + 1], q.J[i * 4 + 2], q.J[i * 4 + 3]); out.W.push(q.W[i * 4], q.W[i * 4 + 1], q.W[i * 4 + 2], q.W[i * 4 + 3]);
           out.D.push(q.D[i * 2], q.D[i * 2 + 1]);
           if (lap) { if (q.Q) for (let k = 0; k < 7; k++) out.Q.push(q.Q[i * 7 + k]); else out.Q.push(0, 0, 0, 0, 0, 0, 0); }
+          if (push) { if (q.R) out.R.push(q.R[i * 4], q.R[i * 4 + 1], q.R[i * 4 + 2], q.R[i * 4 + 3]); else out.R.push(0, 0, 0, 0); }
         }
         out.I.push(remap[i]);
       }

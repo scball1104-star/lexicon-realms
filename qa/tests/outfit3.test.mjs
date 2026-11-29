@@ -19,12 +19,14 @@ const { equipFor } = await import('../../tools/outfitforge/looks.js');
 const ITEMS = buildContent().items;
 const lum = (h) => { const p = parseInt(h.slice(1), 16); return (0.2126 * ((p >> 16) & 255) + 0.7152 * ((p >> 8) & 255) + 0.0722 * (p & 255)) / 255; };
 
-// outfit2's weights: no fold, no calf share, the tassets' bare pelvis blend
+// outfit2's weights: no fold, no calf share, the tassets' bare pelvis blend (outfit4: and no leg push-out or knee
+// drape, push.js, which are on by default now)
 async function withOutfit2Weights(fn) {
   const { SKIRT_SKIN } = await import('../../src/render3d/outfit/shapes.js');
-  const keep = { ...SKIRT_SKIN };
-  Object.assign(SKIRT_SKIN, { lap: false, calf: 0, calfFront: 0, tasset: 'old' });
-  try { return await fn(); } finally { Object.assign(SKIRT_SKIN, keep); }
+  const { DRAPE } = await import('../../src/render3d/outfit/push.js');
+  const keep = { ...SKIRT_SKIN }, drape = DRAPE.on;
+  Object.assign(SKIRT_SKIN, { lap: false, calf: 0, calfFront: 0, tasset: 'old', push: false }); DRAPE.on = false;
+  try { return await fn(); } finally { Object.assign(SKIRT_SKIN, keep); DRAPE.on = drape; }
 }
 const skirtsOf = (cls, tier, base = 'male') => {
   const o = outfitFor({ cls, base, equip: equipFor(cls, tier, ITEMS), items: ITEMS });
@@ -42,7 +44,8 @@ export const tests = [
       const o = skirtsOf('mender', 'raid', 'female');
       const now = await checkOutfit('female', o, { clips: ['Sitting_Idle_Loop'], samples: 2 });
       const old = await withOutfit2Weights(() => checkOutfit('female', o, { clips: ['Sitting_Idle_Loop'], samples: 2 }));
-      eq(now.sunk, old.sunk, 'the same sinking as outfit2 in a sit');
+      // outfit4: the weights are still outfit2's, and the leg push-out (push.js) only ever takes sinking away
+      assert(now.sunk <= old.sunk, `no more sinking than outfit2 in a sit: ${now.sunk} vs ${old.sunk}`);
       const { loadGltf } = await import('../../tools/outfitforge/node_gltf.mjs');
       const { analyseBody } = await import('../../src/render3d/outfit/body.js');
       const g = await loadGltf('assets3d/ubc/Superhero_Female_FullBody.gltf');

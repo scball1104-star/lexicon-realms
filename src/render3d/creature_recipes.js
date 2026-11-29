@@ -352,13 +352,19 @@ Object.assign(R, {
     palette: { base: '#5a4a34', belly: '#7a6a50', accent: '#3a2a1c', eyes: '#d8ff9a', dark: '#140e08' } }),
   // the Crossed-off: the page wraith, its pages struck through, a little light where a name was
   kt_crossed_off: V(R.page_wraith, { seed: 407, ghost: 0.8, palette: { base: '#6a6a7a', robe: '#4e4e5e', hood: '#3a3a4a', glow: '#d8e0ff', eyes: '#ffffff' } }),
-  // the Pruner: a great Tender, taller, the long shears, moss on its shoulders
-  kt_pruner: V(SENTINEL, { seed: 409, size: 1.8, aura: 1.3, weapon: 'halberd', parts: ['core', 'runes', 'chains', 'crystals'], proportions: { girth: 0.44, shoulders: 0.62, weaponLen: 1.2 },
-    palette: { base: '#7a7e6e', belly: '#5e6256', accent: '#3e5a28', metal: '#4a4a44', eyes: '#cfeaff', glow: '#9ad0ff', crystal: '#4a6a30', dark: '#14160e' } }),
+  // the Pruner: a great Tender, taller, the long shears, moss on its shoulders.
+  // outfit4 2026-11-29: it read as a blown-out white-blue blob (pale stone, the sentinel's crack glow 1.2, a 1.3 aura
+  // and a 1.5 chest light, all pale sky blue; at dusk the two lights burned the stone white). Now it is a LIT sentinel:
+  // weathered stone a step darker than the Tenders' bosses used to be, the cracks and runes a deeper lamp blue at a
+  // third of the glow, a small chest light and a faint aura, so the stone reads first and the light second.
+  kt_pruner: V(SENTINEL, { seed: 409, size: 1.8, aura: 0.5, glowK: 0.4, rough: 0.95, weapon: 'halberd', parts: ['core', 'runes', 'chains', 'crystals'], proportions: { girth: 0.44, shoulders: 0.62, weaponLen: 1.2, coreK: 0.7, auraS: 2.2 },
+    palette: { base: '#6a6e5e', belly: '#54584a', accent: '#3e5a28', metal: '#4a4a44', eyes: '#cfeaff', glow: '#5f97c8', crystal: '#3e5a2a', dark: '#14160e' } }),
   kt_old_burr: V(R.briar_wolf, { seed: 411, size: 1.35, aura: 0.8, proportions: { spineN: 12, spineLen: 0.2 },
     palette: { base: '#4a3a26', belly: '#6a5a40', accent: '#2e2014', eyes: '#ffe07a', dark: '#0e0a06' } }),
-  kt_the_weeder: V(SENTINEL, { seed: 413, size: 1.3, aura: 0.8, weapon: 'halberd', parts: ['core', 'runes'],
-    palette: { base: '#9a9a86', belly: '#7a7a68', accent: '#5a7a3a', metal: '#6a6a5a', eyes: '#d8ffe0', glow: '#a8e0c0', dark: '#1a1c16' } }),
+  // the Weeder (outfit4 2026-11-29: the same fix as the Pruner; its near-white stone and pale mint glow read as a
+  // glowing blob at day and dusk): weathered pale-green stone, a deeper sage glow at a third, a small light
+  kt_the_weeder: V(SENTINEL, { seed: 413, size: 1.3, aura: 0.35, glowK: 0.4, rough: 0.95, weapon: 'halberd', parts: ['core', 'runes'], proportions: { coreK: 0.6, auraS: 2.2 },
+    palette: { base: '#727464', belly: '#5c5e50', accent: '#5a7a3a', metal: '#5a5a4c', eyes: '#d8ffe0', glow: '#5f9c7c', dark: '#1a1c16' } }),
   // the Stacks: the Unread (page spirits), the Shelver (a shelving construct), the Blotter (ink and soaked paper), the
   // Underreader (a Keeper's shade with a book)
   ss_unread: V(R.page_wraith, { seed: 421, size: 0.85, ghost: 0.85, palette: { base: '#c8bea0', robe: '#a89e80', hood: '#8a8068', glow: '#ffe8b0', eyes: '#fff6d8' } }),

@@ -108,14 +108,20 @@ export const tests = [
     async fn() {
       const { checkOutfit } = await import('../../tools/outfitforge/clipcheck.mjs');
       const { SKIRT_SKIN } = await import('../../src/render3d/outfit/shapes.js');
+      const { DRAPE } = await import('../../src/render3d/outfit/push.js');
       const o = outfitFor({ cls: 'mender', base: 'female', equip: equipFor('mender', 'raid', ITEMS), items: ITEMS });
       o.pieces = o.pieces.filter((p) => p.shape === 'skirt');
       const clips = ['Crouch_Idle_Loop', 'Sitting_Idle_Loop', 'LR_TwoHand_Sweep', 'Death01'];
-      const now = await checkOutfit('female', o, { clips, samples: 2 });
+      // the weights alone (outfit4's leg push-out and knee drape, push.js, are off for this comparison of weights)
+      const push = SKIRT_SKIN.push, drape = DRAPE.on;
+      SKIRT_SKIN.push = false; DRAPE.on = false;
+      let now, old;
       const mode = SKIRT_SKIN.mode;
-      SKIRT_SKIN.mode = 'old';
-      let old;
-      try { old = await checkOutfit('female', o, { clips, samples: 2 }); } finally { SKIRT_SKIN.mode = mode; }
+      try {
+        now = await checkOutfit('female', o, { clips, samples: 2 });
+        SKIRT_SKIN.mode = 'old';
+        old = await checkOutfit('female', o, { clips, samples: 2 });
+      } finally { SKIRT_SKIN.mode = mode; SKIRT_SKIN.push = push; DRAPE.on = drape; }
       assert(now.sunk < old.sunk * 0.9, `skirt vertices sinking: ${now.sunk} now vs ${old.sunk} with the first pass's weights`);
     },
   },
