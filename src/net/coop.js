@@ -22,6 +22,11 @@ import { createTalk } from './talk_coop.js';   // wave 8 talk: whispers, mute, r
 import { createSecondFlow } from './second_coop.js';   // wave 9 second: the phone as a second screen (docs/NET.md)
 import { GUEST_RETRY_MS, RETRY_EVERY_MS, NO_HOST_TRIES, isDrop, successorOf, handoffCode, packWorld, unpackWorld } from './resilience.js';   // netfix (docs/NET.md "Drops, hand-off and desync")
 
+// cloud_live: the cloud (src/net/cloud.js cloudOn, the same rule): on by default on the live site, ?cloud=0 off there,
+// ?cloud=1 on anywhere. A dev server, a test page and Node tests stay off unless they ask, so they never reach the live Worker.
+const CLOUD_SITE = 'https://scball1104-star.github.io';
+const cloudWanted = (q) => q.get('cloud') === '1' || (q.get('cloud') !== '0' && typeof location !== 'undefined' && location.origin === CLOUD_SITE);
+
 const SUB_TILE = 256;     // sim units per tile (src/sim/constants.js TILE), for placing a guest beside the host
 
 const WHY = {
@@ -45,11 +50,15 @@ const ENDED = {
   kicked: ['The host removed you from the game.', 'Your hero is saved.'],
 };
 
-export function createCoop({ world, ui, content, specFor, saveState, heroId, barSpot = null, q = new URLSearchParams(), second: secondHooks = {}, adoptWorld = null }) {
+export function createCoop({ world, ui, content, specFor, saveState, heroId, barSpot = null, q = new URLSearchParams(), second: secondHooks = {}, adoptWorld = null, cloudSavesOn = () => true }) {
   // the room-code service: free public MQTT brokers (src/net/transport.js mqttSignal); ?net=local|relay for dev and tests
   const kind = signalKinds().includes(q.get('net')) ? q.get('net') : 'mqtt';   // netfix: a registered signal (cloud.js) too
   const iceServers = q.get('stun') === '0' ? [] : iceServersFor().map((s) => ({ ...s }));             // netfix: plus any extra (TURN) servers
-  const cloud = q.get('cloud') === '1' ? import('./cloud.js').then((m) => m.startCloud({ q, iceServers })).catch(() => null) : null;   // backend lane (server/README.md)
+  const cloudMod = cloudWanted(q) ? import('./cloud.js').catch(() => null) : null;   // backend lane (server/README.md); cloud_live: on by default on the live site
+  const cloud = cloudMod ? cloudMod.then((m) => (m ? m.startCloud({ q, iceServers }) : null)).catch(() => null) : null;
+  // cloud_live: cloud saves (the save path calls coop.cloudSave; Settings, Cloud saves turns pushes off)
+  const cloudSync = cloudMod ? cloudMod.then((m) => (m ? m.createSaveSync({ cloud, enabled: () => cloudSavesOn() !== false }) : null)).catch(() => null) : null;
+  let lobbyStop = null;                  // cloud_live: takes this host's code out of the lobby at once when hosting ends
   const nui = createNetUI();
   nui.setBarSpot(barSpot);
   const compact = () => !!(ui.layout && ui.layout().touch);   // a phone: short labels on the bar
@@ -149,7 +158,7 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
       if (!gameRoom.base) gameRoom = { base: code, epoch: 0 };   // netfix: the first room of this game
       if (hostSess) hostSess.announce();
       netNote('room', `room ${code} open (hand-off ${gameRoom.epoch})`);
-      if (cloud) cloud.then((c) => c && c.lobbyHost(code, () => (role === 'host' && roomCode === code ? { name: hostName, version: String(build || '') } : null)));   // ?cloud=1: the lobby
+      if (cloud) cloud.then((c) => { if (c && role === 'host' && roomCode === code) { if (lobbyStop) lobbyStop(); lobbyStop = c.lobbyHost(code, () => (role === 'host' && roomCode === code ? { name: hostName, version: String(build || ''), players: hostSess ? hostSess.count : 1 } : null)); } });   // the lobby
     } catch (e) {
       roomState = 'failed';
     }
@@ -235,6 +244,7 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
     if (hostSess) hostSess.close(reason, { handoff: reason === 'host_left', fresh: !quiet });   // netfix: the friends play on with the next host (quiet: the tab is closing)
     if (next) netNote('handoff', `left; the game moves to ${next.name} (hero ${next.id})`);
     if (room) room.close();
+    if (lobbyStop) { lobbyStop(); lobbyStop = null; }   // cloud_live: the code leaves the lobby now, not at the next beat
     if (hostId != null && world.get(hostId)) { world.setParty(hostId, null); sysLog.push({ tick: world.tick, sys: 'party', id: hostId, party: null }); }
     role = null; hostSess = null; room = null; roomCode = null; roomState = 'off'; talk.stop();
     gameRoom = { base: null, epoch: 0 };
@@ -255,8 +265,15 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
         if (!validRoomCode(code)) { api.status('A room code is 5 letters and numbers. Ask the host for theirs.', 'err'); return; }
         go.disabled = true;
         api.status('Looking for the game...');
+        // cloud_live: the lobby answers first. "No game" there is said at once, but the room-code service is still asked
+        // (a host with the cloud off never lists its code), so a game that is there still connects.
+        let listed = null;
+        if (cloud) cloud.then((cl) => (cl ? cl.lobbyLookup(code) : null)).then((r) => {
+          listed = r;
+          if (r && !r.ok && r.why === 'no_room' && go.disabled && api.open) api.status(`${WHY.no_room} Still checking for a moment...`, 'err');
+        }, () => {});
         joinRoom({ signal: signalFor(kind, code), code, iceServers })
-          .then((link) => startGuest(link, c, api, false, code), (e) => { go.disabled = false; api.status(WHY[e && e.message] || WHY.no_room, 'err'); if (e && /broker/.test(e.message)) det.open = true; });
+          .then((link) => startGuest(link, c, api, false, code), (e) => { go.disabled = false; api.status(WHY[e && e.message] || WHY.no_room, 'err'); if (e && /broker/.test(e.message)) det.open = true; netNote('join', `join ${code} failed (${(e && e.message) || 'no_room'}; lobby ${listed ? (listed.ok ? 'listed' : listed.why) : 'not asked'})`); });
       } });
       inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') go.click(); });
       body.append(el('p', { text: 'Type the room code your friend sees on their screen.' }), inp,
@@ -576,6 +593,19 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
       };
     },
     netLog,
+    /** cloud_live: cloud saves for the save path (main.js wires them to ui.js). All quiet no-ops with the cloud off. */
+    cloudSave: {
+      get available() { return !!cloudSync; },   // the cloud is on for this page (live site, or ?cloud=1)
+      get on() { return !!cloudSync && cloudSavesOn() !== false; },
+      saved(charId, char, opts) { if (cloudSync) cloudSync.then((s) => s && s.saved(charId, char, opts)); },
+      flush(charId) { if (cloudSync) cloudSync.then((s) => s && s.flush(charId)); },
+      status: async (charId) => { const s = cloudSync && (await cloudSync); return s ? s.status(charId) : null; },
+      /** this hero's signing key for its backup code (made first if it has none), or null with the cloud off */
+      exportKey: async (charId) => { const c = cloud && (await cloud); return c ? c.keys.exportRec(charId) : null; },
+      importKey: async (charId, rec) => { const c = cloud && (await cloud); return c ? c.keys.importRec(charId, rec) : false; },
+      pull: async (rec) => { const s = cloudSync && (await cloudSync); return s ? s.pull(rec) : { ok: false, why: 'no_cloud' }; },
+      get pushes() { return cloudSync ? cloudSync.then((s) => (s ? s.pushes : 0)) : Promise.resolve(0); },
+    },
     /** netfix, drivers only (?dev=1): drop this guest's link, freeze it silently, cut its network, corrupt its view. */
     dev: devOn ? {
       dropLink() { if (guestSess) { guestSess.close('disconnected'); return true; } return false; },

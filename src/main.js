@@ -30,7 +30,7 @@ import { dayFraction } from './render/daycycle.js';   // wave 8 photo: the live 
 import { isPlaceZone } from './render/dungeon_plan.js';
 import { photoInput } from './ui/photo_rig.js';
 import { createUI } from './ui/ui.js';
-import { padBar, loadOptions, loadShared, saveShared, SHARED_KEY } from './ui/save.js';
+import { padBar, loadOptions, loadShared, saveShared, SHARED_KEY, SAVE_VERSION } from './ui/save.js';
 import { createAudio } from './audio/audio.js';
 import { createLetterNotes } from './ui/letters_ui.js';   // wave 9 music
 import { createCoop } from './net/coop.js';
@@ -140,6 +140,10 @@ async function boot() {
         return addHero(specFor(c));
       },
       reloadShared: () => world.setShared(loadShared(storage)),   // saves lane: a restore brought the Shared chest tab back
+      // cloud_live: cloud saves (src/net/coop.js cloudSave; quiet no-ops with the cloud off)
+      heroSaved: (id, c, o) => coop.cloudSave.saved(id, c, { sv: SAVE_VERSION, force: !!(o && o.zoneChanged) }),
+      heroLeft: (id) => coop.cloudSave.flush(id),
+      cloud: () => coop.cloudSave,
       saveState: (id) => { const g = coop.guestSave(id); return g !== undefined ? g : saveState(id); },
       hostGame: (c) => coop.hostGame(c),
       joinGame: (c) => coop.joinGame(c),
@@ -170,6 +174,7 @@ async function boot() {
   });
   // online co-op (src/net/): host a game for up to 3 friends, or join one by room code or copy-paste codes
   const coop = createCoop({ world, ui, content, specFor, saveState: (id) => saveState(id), heroId: () => playerId, q,
+    cloudSavesOn: () => ui.options.cloud !== false,   // cloud_live: Settings, Cloud saves
     // the phone HUD has its menu buttons along the top: the co-op bar goes under the party frames (HUD px -> css px)
     barSpot: () => { const L = ui.layout(); if (!L.touch) return null; const r = L.party(3), l = renderer.layout, d = window.devicePixelRatio || 1; return { left: (l.ox + r.x * l.base) / d, top: (l.oy + (r.y + 2) * l.base) / d }; },
     second: { setHero: (id) => { playerId = id; if (id != null) renderer.setPlayer(id); }, quiet: () => audio.setVolumes({ master: 0, music: 0, sfx: 0 }) },   // wave 9 second: the phone screen

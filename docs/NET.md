@@ -48,7 +48,7 @@ with ICE candidates, which include IP addresses). Options weighed:
 | a. Copy-paste codes | Built. Zero services, always works when the networks allow a direct connection. Clunky (two texts per friend). |
 | b1. PeerJS cloud broker (0.peerjs.com), spoken directly without the PeerJS library | Tried 2026-11-22, not used: it accepts the connection and replies OPEN, then closes the socket as soon as an OFFER is sent (seen from Node and from Chrome, with our own ids and with server-issued ids). |
 | b2. Free public MQTT brokers over secure WebSocket (HiveMQ `broker.hivemq.com:8884`, EMQX `broker.emqx.io:8084`) | **Built, the default.** No account, no library: MQTT 3.1.1 is spoken directly (about 60 lines in `src/net/transport.js`). Both brokers are used at once, so one being down does not matter. |
-| b3. A Cloudflare Worker / Durable Object of our own | Not needed now. It would need the owner's Cloudflare account; it is the fallback if the public brokers ever go away. |
+| b3. A Cloudflare Worker / Durable Object of our own | Built and live since 2026-11-28 (server/README.md) for the lobby, ICE and cloud saves. Room-code signalling still goes over the public brokers; the Worker is the fallback if they ever go away. |
 | c. STUN | Google's public STUN (`stun.l.google.com:19302`), normal practice, no account. |
 | c. TURN (relay for strict networks) | Not used: it costs money or needs an account. Known limit, below. |
 
@@ -271,6 +271,26 @@ Chat while the PC keeps the whole screen for the world.
   always works). `qa/tests/second.test.mjs` checks the QR maths against the standard's known values;
   `qa/integrate/second.py` pairs a PC and phones (844x390 and 667x375) over real WebRTC with the relay signal.
 
+## Cloud backend (cloud_live, 2026-11-28)
+- **What.** The small Worker in `server/` (server/README.md), live at
+  `https://lexicon-realms-backend.lexiconrealms.workers.dev`. `src/net/cloud.js` is the client; `coop.js` imports it
+  on demand while the cloud is on (`CLOUD_ON_BY_DEFAULT`; `?cloud=1` on, `?cloud=0` off; `?cloudurl=` a backend on this
+  machine). Off, the game is exactly as before.
+- **Cloud saves.** After each local hero save (`ui.saveHero`, the hook `heroSaved` in `main.js`), `coop.cloudSave`
+  pushes a signed copy without waiting: at most once a minute per hero, and at once on a zone change and at logout
+  (`heroLeft`). Failures are only noted (the Cloud line on Back up hero says when it last reached the server). Settings,
+  Cloud saves (default On) stops the pushes. The cloud never changes a hero on this device by itself.
+- **Backup codes carry the key.** Back up hero puts the hero's signing key in the code (payload f 2, still an `LR1-`
+  code, so an older game reads it and ignores the key; f 1 codes still restore). Restoring such a code on a new device
+  looks for a newer cloud save of the same hero and offers "Use the cloud save"; the restored hero then keeps
+  cloud-saving under the same hero key. A renamed copy does not take the key (it is another hero).
+- **Lobby.** A host's room code is registered while it hosts (refreshed every 60 s) and removed when hosting ends.
+  Join asks the lobby first: an unlisted code shows "No game found" at once, but the room-code brokers are still asked,
+  so a host with the cloud off (never listed) is still found.
+- **TURN.** `/ice` is STUN only until Scott creates a Cloudflare TURN key (server/README.md, Deploy step 6).
+- **Tested:** `qa/tests/cloud.test.mjs`, `qa/tests/cloud_live.test.mjs` (Node stand-in), `qa/integrate/cloud_live.py`
+  (the real Worker), `qa/integrate/coop_cloud.py` (four browsers against the real Worker, desktop and phone).
+
 ## Files
 
 - `src/net/transport.js`: data channel link (chunking, close detection), offer / answer, copy-paste codes, the MQTT,
@@ -278,6 +298,7 @@ Chat while the PC keeps the whole screen for the world.
 - `src/net/session.js`: the protocol (hello, welcome, cmd, f, save, chat, sys, ping, refuse, bye), host and guest.
 - `src/net/frames.js`: per-guest delta frames and the guest's rebuild (pure, node-tested).
 - `src/net/coop.js`: lobby flows and what `main.js` calls each tick.
+- `src/net/cloud.js` (client: ICE, lobby, signed cloud saves, the save path), `server/` (the Worker): cloud_live.
 - `src/net/netui.js`: the HTML panels, the in-game bar and the chat line (`data-overlay`; `ui.js` ignores input inside).
 - `src/net/talk.js` (the talk model), `src/net/talk_coop.js` (wiring), `src/ui/chat_ui.js` (drawing): talk (wave 8).
 - `src/net/second.js` (pairing, the PC and phone ends), `src/net/second_coop.js` (rooms, panels), `src/net/qr.js`,

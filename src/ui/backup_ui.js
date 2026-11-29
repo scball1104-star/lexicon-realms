@@ -2,7 +2,9 @@
 // paste, a file picker, copy and the share sheet). Everything carries data-overlay, so ui.js ignores keys and clicks
 // that start inside it. Player-facing text: plain words, no em dashes.
 //
-//   const bu = createBackupUI({ store, storage, clsName, toast, onImported, reloadShared })
+//   const bu = createBackupUI({ store, storage, clsName, toast, onImported, reloadShared, cloud })
+//   cloud (cloud_live): () => coop.cloudSave or null. Gives the Cloud line, the hero's key in its code, and a restore that
+//   offers a newer cloud save of the same hero. Nothing the cloud says changes a hero here unless the player picks it.
 //   bu.backup(charId)   bu.restore()   bu.homeNotice()   bu.isOpen
 import { encodeHero, decodeHero, heroSummary, backupFileName, sharedWorth, sharedCount, normalizeHero, FILE_EXT } from './backup.js';
 import { loadShared, saveShared, loadSnaps, takeSnap, SHARED_KEY, MAX_CHARS } from './save.js';
@@ -56,7 +58,8 @@ export function isStandalone(win = typeof window !== 'undefined' ? window : null
   try { return !!(win.navigator && win.navigator.standalone) || !!(win.matchMedia && win.matchMedia('(display-mode: standalone)').matches); } catch { return false; }
 }
 
-export function createBackupUI({ store, storage, clsName = (c) => c, toast = () => {}, onImported = () => {}, reloadShared = () => {}, doc = document }) {
+export function createBackupUI({ store, storage, clsName = (c) => c, toast = () => {}, onImported = () => {}, reloadShared = () => {}, cloud = () => null, setCloudSaves = null, doc = document }) {
+  const cs = () => { try { const c = cloud() || null; return c && c.available !== false ? c : null; } catch { return null; } };
   let root = null, open = null;
   function mount() {
     if (root) return;
@@ -116,10 +119,25 @@ export function createBackupUI({ store, storage, clsName = (c) => c, toast = () 
       const ta = el('textarea', { id: 'bu-code', readOnly: true, spellcheck: false, value: 'Making the code...' });
       const size = el('div', { class: 'bu-dim', id: 'bu-size' });
       body.appendChild(ta); body.appendChild(size);
+      // cloud_live: the Cloud line (when this hero last reached the game's server)
+      const cl = cs();
+      if (cl) {
+        const line = el('div', { class: 'bu-dim', id: 'bu-cloud', text: cl.on ? 'Cloud: checking...' : 'Cloud: off. This hero is saved on this device only.' });
+        body.appendChild(line);
+        // the Cloud saves switch (Settings has it on a PC; a phone's Settings has no room, so it is here for both)
+        if (setCloudSaves) body.appendChild(el('div', { class: 'bu-row' }, [el('button', { class: 'bu-quiet', id: 'bu-cloudswitch', text: cl.on ? 'Turn cloud saves off' : 'Turn cloud saves on',
+          onclick: () => { setCloudSaves(!cl.on); backup(charId); } })]));
+        if (cl.on) cl.status(charId).then((s) => {
+          line.textContent = s && s.at ? `Cloud: saved ${when(s.at)}${s.ok === false ? '. The last try did not reach the server; it tries again as you play.' : '.'}`
+            : s && s.ok === false ? 'Cloud: not saved yet. The server did not answer; it tries again as you play.' : 'Cloud: not saved yet. It saves within a minute of play.';
+        }, () => { line.textContent = 'Cloud: not saved yet.'; });
+      }
       let code = '';
       const make = async () => {
         ta.value = 'Making the code...'; code = '';
-        try { code = await encodeHero(c, { shared: withShared && withShared.checked ? sh : null }); } catch { api.status('The code could not be made.', 'err'); return; }
+        let key = null;
+        if (cl && cl.on) { try { key = await cl.exportKey(charId); } catch { key = null; } }   // cloud_live: this code also lets the hero keep its cloud save on another device
+        try { code = await encodeHero(c, { shared: withShared && withShared.checked ? sh : null, key }); } catch { api.status('The code could not be made.', 'err'); return; }
         ta.value = code; size.textContent = `${code.length.toLocaleString('en-US')} letters. Copy all of it.`;
       };
       if (withShared) withShared.addEventListener('change', make);
@@ -167,7 +185,7 @@ export function createBackupUI({ store, storage, clsName = (c) => c, toast = () 
         const r = await decodeHero(text);
         if (!r.ok) { api.status(r.reason, 'err'); return; }
         api.status('');
-        showFound(preview, api, r.char, { shared: r.shared, at: r.at, from: 'code' });
+        showFound(preview, api, r.char, { shared: r.shared, at: r.at, from: 'code', key: r.key });
       };
       picker.addEventListener('change', () => {
         const f = picker.files && picker.files[0];
@@ -210,11 +228,28 @@ export function createBackupUI({ store, storage, clsName = (c) => c, toast = () 
   }
 
   /** The hero found in a code or a copy: who it is, and the safe ways to bring it in. */
-  function showFound(box, api, hero, { shared = null, at = 0, from = 'code' } = {}) {
+  function showFound(box, api, hero, { shared = null, at = 0, from = 'code', key = null, codeHero = null } = {}) {
     box.innerHTML = '';
     const s = heroSummary(hero);
     box.appendChild(el('div', { class: 'bu-hero', id: 'bu-found' }, [el('b', { text: heroLine(s) }),
-      el('div', { class: 'bu-dim', text: `${from === 'snap' ? 'Copied' : 'Backed up'} ${when(at)}${s.zoneName ? `, in ${s.zoneName}` : ''}` })]));
+      el('div', { class: 'bu-dim', text: `${from === 'snap' ? 'Copied' : from === 'cloud' ? 'Saved to the cloud' : 'Backed up'} ${when(at)}${s.zoneName ? `, in ${s.zoneName}` : ''}` })]));
+    // cloud_live: a code that carries the hero's cloud key: is there a newer save of this hero on the game's server?
+    const cl = cs();
+    if (key && from === 'code' && cl && cl.on) {
+      const note = el('div', { id: 'bu-cloudcheck', class: 'bu-dim', text: 'Looking for a newer cloud save of this hero...' });
+      box.appendChild(note);
+      cl.pull(key).then((p) => {
+        if (!note.isConnected) return;
+        const c2 = p && p.ok ? normalizeHero(p.char, p.sv) : null;
+        if (!c2 || c2.name.toLowerCase() !== hero.name.toLowerCase() || c2.cls !== hero.cls || !(p.at > at)) { note.textContent = p && p.ok ? 'This code is as new as its cloud save.' : 'No newer cloud save found.'; return; }
+        const s2 = heroSummary(c2);
+        note.textContent = '';
+        note.className = 'bu-hero';
+        note.append(el('b', { text: 'A newer cloud save' }), el('div', { class: 'bu-dim', text: `${heroLine(s2)}, saved ${when(p.at)}${s2.zoneName ? `, in ${s2.zoneName}` : ''}` }),
+          el('div', { class: 'bu-row' }, [el('button', { class: 'bu-go', id: 'bu-usecloud', text: 'Use the cloud save', onclick: () => showFound(box, api, c2, { shared, at: p.at, from: 'cloud', key, codeHero: { hero, at } }) })]));
+      }, () => { if (note.isConnected) note.textContent = 'No newer cloud save found.'; });
+    }
+    if (from === 'cloud' && codeHero) box.appendChild(el('div', { class: 'bu-row' }, [el('button', { class: 'bu-quiet', id: 'bu-usecode', text: 'Use the code instead', onclick: () => showFound(box, api, codeHero.hero, { shared, at: codeHero.at, from: 'code', key: null }) })]));
     const list = store.list();
     const same = list.find((o) => o.name.toLowerCase() === s.name.toLowerCase()) || null;
     const idTaken = list.some((o) => o.id === hero.id);
@@ -231,8 +266,11 @@ export function createBackupUI({ store, storage, clsName = (c) => c, toast = () 
       saveShared(storage, shared);
       reloadShared();
     };
-    const done = (r, what) => {
+    // cloud_live: the restored hero signs its cloud saves with its own key (not for a renamed copy: that is another hero)
+    const takeKey = (r, copy) => { if (key && !copy && r.ok && cl) cl.importKey(r.char.id, key).catch(() => false); };
+    const done = (r, what, copy = false) => {
       if (!r.ok) { api.status(r.reason, 'err'); return; }
+      takeKey(r, copy);
       doShared();
       toast(`${r.char.name} ${what}.`, 3);
       close();
@@ -252,7 +290,7 @@ export function createBackupUI({ store, storage, clsName = (c) => c, toast = () 
       const full = list.length >= MAX_CHARS;
       row.push(el('button', { class: 'bu-go', id: 'bu-copyin', text: 'Restore as a copy', disabled: full, onclick: () => {
         if (!nameIn.value.trim()) { api.status('Give the copy a new name first.', 'err'); nameIn.focus(); return; }
-        done(store.importChar(hero, { as: 'new', name: nameIn.value }), 'is here as a copy');
+        done(store.importChar(hero, { as: 'new', name: nameIn.value }), 'is here as a copy', true);
       } }));
       let armed = false;
       const rep = el('button', { class: 'bu-warn', id: 'bu-replace', text: `Replace ${same.name}`, onclick: () => {

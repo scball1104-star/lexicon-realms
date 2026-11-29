@@ -6,8 +6,9 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 
 [vars]
-# the sites allowed to call the backend (comma separated). Scott sets this to the game's live address before deploy.
-ALLOWED_ORIGINS = "http://127.0.0.1:8834,http://localhost:8834"
+# the sites allowed to call the backend (comma separated): the live game and the local dev server. This is the value
+# Scott deployed with on 2026-11-28 (passed with --var then; kept here so the next deploy keeps it).
+ALLOWED_ORIGINS = "https://scball1104-star.github.io,http://127.0.0.1:8834,http://localhost:8834"
 # a self-hosted coturn only (option B in the README): its turn: and turns: urls, comma separated
 # TURN_URLS = "turn:turn.example.org:3478?transport=udp,turns:turn.example.org:5349"
 

@@ -11,8 +11,11 @@ A small free-tier backend for Lexicon Realms: a Cloudflare Worker with two Durab
    relay (Cloudflare's TURN, or a coturn), it adds short-lived TURN credentials, so friends behind strict networks can
    connect. The relay cannot go live until Scott's account exists.
 
-The game uses none of this unless the page is opened with `?cloud=1`. Without the flag it behaves exactly as before.
-With the flag and the backend down, it falls back to today's STUN-only path and nothing breaks.
+**Live since 2026-11-28 4:20 PM ET** at `https://lexicon-realms-backend.lexiconrealms.workers.dev` (Scott deployed it;
+`ALLOWED_ORIGINS` is the live game plus the local dev server, now also in `wrangler.toml`). The game's client is
+`src/net/cloud.js`: `CLOUD_ON_BY_DEFAULT` says whether the cloud is on without a flag; `?cloud=1` turns it on and
+`?cloud=0` turns it off. With it off the game behaves exactly as before. With it on and the backend down, it falls back
+to today's STUN-only path and local saves, and nothing breaks. Settings, Cloud saves (default On) stops the save pushes.
 
 ## Files
 
@@ -36,6 +39,10 @@ With the flag and the backend down, it falls back to today's STUN-only path and 
 | `GET /lobby/:code` | | `{ ok, name, version, players, expiresAt }`; 404 `no_game` once expired |
 | `DELETE /lobby/:code` | header `X-Lobby-Token` | `{ ok }`; 403 `not_yours` |
 
+Any route takes `?soft=1`: an expected "no" (`no_save`, `no_game`, `stale_rev`, `taken`, ...) then comes as 200 with
+the same `{ ok: false, why }` body, so a browser does not log a failed load (the game always asks for it; the deployed
+Worker gets it on its next deploy, and until then the game reads the 4xx the same way).
+
 The signature covers the text `lr-save-v1|<heroKey>|<rev>|<base64url SHA-256 of blob>`. A refresh or a delete of a
 lobby entry needs the token the first register returned (the server keeps only its hash).
 
@@ -48,9 +55,9 @@ node server/local.mjs                      # http://127.0.0.1:8787, STUN only
 node server/local.mjs --port 8790          # another port
 ```
 
-Then open the game with the flag, for example `http://127.0.0.1:8834/index.html?cloud=1` (the game looks for the
-backend at `http://127.0.0.1:8787` by default; `?cloudurl=http://127.0.0.1:<port>` picks another port on this
-machine; an address on any other machine is ignored).
+Then open the game with `?cloudurl=http://127.0.0.1:8787` (and `?cloud=1` while the cloud is not on by default). The
+game uses the live Worker unless `?cloudurl=` names an address on this machine; an address on any other machine is
+ignored.
 
 To try the relay path against a coturn on this machine (the secret is typed on the command line and never saved):
 
@@ -58,14 +65,18 @@ To try the relay path against a coturn on this machine (the secret is typed on t
 node server/local.mjs --turn-secret <any test text> --turn-urls turn:127.0.0.1:3478
 ```
 
-Tests: `node qa/run.mjs cloud` (they start and stop their own stand-in on a free port).
+Tests: `node qa/run.mjs cloud` (they start and stop their own stand-in on a free port; `cloud_live.test.mjs` is the
+save path, backup key and lobby pre-check). Against the real Worker: `python qa/integrate/cloud_live.py` (health, ICE,
+CORS, a throwaway save, the lobby; cleans up its lobby entry) and `python qa/integrate/coop_cloud.py` (four browsers,
+desktop and phone, cloud saves and the lobby; needs the game served on 8853).
 
 If Scott later wants the real Workers runtime on this PC instead of the Node stand-in, `npx wrangler dev` inside
 `server/` runs it locally without logging in (it downloads wrangler, so it is his call).
 
-## Deploy (Scott's steps, once his Cloudflare account exists)
+## Deploy (Scott's steps)
 
-These are for Scott to run himself. Nothing here has been deployed, and no account has been created.
+These are for Scott (or the Director) to run. Steps 1 to 4 were done on 2026-11-28. A redeploy is only `npx wrangler
+deploy` in `server/` (it reads `ALLOWED_ORIGINS` from `wrangler.toml` now, so no `--var` is needed).
 
 1. Create a free Cloudflare account at dash.cloudflare.com and confirm the email.
 2. On this PC, in `D:\LexiconRealms\server` (after this lane merges), run `npx wrangler login` and approve it in the
@@ -102,7 +113,9 @@ relying on them (Reported, not verified here).
 
 - No rate limiting yet. Anyone who finds the address can make new hero keys or lobby codes. Before the address is
   shared widely, add a Cloudflare rate limiting rule on the Worker route (free plan has one rule).
-- Losing the device loses the hero's private key, and with it the right to overwrite that cloud save (the save can
-  still be read by its hero key). Exporting the key with the hero backup code is a follow-up for the saves lane.
-- The client in `src/net/cloud.js` can push and pull saves, but the game's save path does not call it yet: that hook
-  lives outside `src/net`, so it waits for the lane that owns saves.
+- The hero's private key lives on the device, and since cloud_live also in its backup code (payload f 2 of the LR1
+  code). Losing the device and every backup code loses the right to overwrite that cloud save (it can still be read by
+  its hero key). Anyone holding a backup code can write that hero's cloud save, the same as they can restore the hero.
+- There is no delete route for a save. The smoke test's throwaway saves stay (a few hundred bytes each).
+- Two devices playing the same hero (both restored from one code) take turns overwriting the cloud copy; each device's
+  own local save is never changed by the cloud.
