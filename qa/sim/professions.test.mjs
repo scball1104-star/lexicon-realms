@@ -41,16 +41,17 @@ function giveSkill(p, prof, v, rank = 5) { p.prof.skills[prof] = { v, rank }; }
 
 export const tests = [
   {
-    name: 'data: recipe counts (Smithing 44, Alchemy 26, Cooking 31, First Aid 11, Leatherwork 39, Tailoring 35, Inscription 28), every reagent and product exists, sources and Patterns',
+    name: 'data: recipe counts (Smithing 61, Alchemy 39, Cooking 39, First Aid 15, Leatherwork 56, Tailoring 50, Inscription 40), every reagent and product exists, sources and Patterns',
     fn() {
       const C = content();
-      eq(RECIPES_BY_PROF.smithing.length, 44, 'smithing'); eq(RECIPES_BY_PROF.alchemy.length, 26, 'alchemy');
-      eq(RECIPES_BY_PROF.cooking.length, 31, 'cooking'); eq(RECIPES_BY_PROF.first_aid.length, 11, 'first aid');
-      eq(RECIPES_BY_PROF.leatherwork.length, 39, 'leatherwork'); eq(RECIPES_BY_PROF.tailoring.length, 35, 'tailoring'); eq(RECIPES_BY_PROF.inscription.length, 28, 'inscription');
+      // Grandmaster (lane prof3) added 17, 13, 8, 4, 17, 15 and 12 recipes from 150 to 225
+      eq(RECIPES_BY_PROF.smithing.length, 61, 'smithing'); eq(RECIPES_BY_PROF.alchemy.length, 39, 'alchemy');
+      eq(RECIPES_BY_PROF.cooking.length, 39, 'cooking'); eq(RECIPES_BY_PROF.first_aid.length, 15, 'first aid');
+      eq(RECIPES_BY_PROF.leatherwork.length, 56, 'leatherwork'); eq(RECIPES_BY_PROF.tailoring.length, 50, 'tailoring'); eq(RECIPES_BY_PROF.inscription.length, 40, 'inscription');
       for (const r of Object.values(RECIPES)) {
         assert(C.items[r.makes.item], `${r.id} makes ${r.makes.item}`);
         for (const [i, k] of r.reagents) assert(C.items[i] && k > 0, `${r.id} needs ${i}`);
-        assert(r.skill >= 1 && r.skill <= 150, `${r.id} skill`);
+        assert(r.skill >= 1 && r.skill <= 225, `${r.id} skill`);
         if (r.source !== 'trainer') assert(C.items[`pattern_${r.id}`] && C.items[`pattern_${r.id}`].use.recipe === r.id, `${r.id} has a Pattern`);
       }
       const all = Object.values(RECIPES);
@@ -75,6 +76,8 @@ export const tests = [
       const sum = (s) => Object.values(s).reduce((a, b) => a + b, 0);
       for (const it of crafted) {
         assert(['common', 'magic', 'rare'].includes(it.rarity), `${it.id} rarity ${it.rarity}`);
+        // the 30 to 40 band (Grandmaster): a test of its own below (professions3.test.mjs), against the Weir Works and the Stacks
+        if (it.level > 29) continue;
         // the 20 to 30 band (build step 2): no dungeon of its own yet, so blues stay at most level 29 and never yellow
         if (it.level > 19) { assert(it.level <= 29 && it.rarity !== 'rare', `${it.id} ilvl ${it.level} ${it.rarity} in the 20 to 30 band`); continue; }
         const band = it.level <= 12 ? 'barrow' : 'watchtower';
@@ -91,17 +94,19 @@ export const tests = [
   {
     name: 'nodes: 30 spawn points per kind per area, all walkable and reachable; a third up at start; node skill colours follow the brief',
     fn() {
-      const C = content(), Z = C.zones.world;
-      const seen = reach(Z, Z.arrival[0], Z.arrival[1]);
+      const C = content();
       let pts = 0;
+      // three world regions, and (Grandmaster) the Millrace and Keepers' Terrace, zones of their own
       for (const pool of Object.values(C.professions.pools)) {
+        const Z = C.zones[pool.zone];
+        const seen = reach(Z, Z.arrival[0], Z.arrival[1]);
         eq(pool.points.length, 30, `${pool.area} ${pool.kind}`);
         for (const [x, y] of pool.points) { assert(Z.collision[y][x] === '.' && seen[y * Z.w + x] === 1, `${pool.area} ${pool.kind} ${x},${y}`); pts++; }
       }
-      eq(pts, 180, 'spawn points');
-      eq(Object.keys(NODE_POINTS).length, 3, 'three areas');
+      eq(pts, 300, 'spawn points');
+      eq(Object.keys(NODE_POINTS).length, 5, 'five areas');
       const w = world();
-      eq(nodes(w).length, 60, 'a third up');
+      eq(nodes(w).length, 100, 'a third up');
       for (const pool of Object.keys(C.professions.pools)) eq(nodes(w, (e) => e.node.gather.pool === pool).length, 10, pool);
       eq(nodeColor(1, 1), 'orange'); eq(nodeColor(26, 1), 'yellow'); eq(nodeColor(51, 1), 'green'); eq(nodeColor(76, 1), 'gray'); eq(nodeColor(29, 30), 'red');
       eq(recipeColor(9, 0), 'orange'); eq(recipeColor(10, 0), 'yellow'); eq(recipeColor(20, 0), 'green'); eq(recipeColor(30, 0), 'gray');

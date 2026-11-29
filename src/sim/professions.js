@@ -179,7 +179,11 @@ export function createProfessions(X) {
   /** At world start (and after a restore of a world saved before professions): a third of each pool up. */
   function spawnNodes() {
     const st = ensureState();
-    for (const poolId of Object.keys(P.pools).sort()) {
+    // the world's own pools first, then the zones of their own (the Millrace, the Terrace; Grandmaster): the world's
+    // nodes stand where they always stood
+    const order = Object.keys(P.pools).sort((a, b) => (P.pools[a].zone !== P.pools[b].zone && (P.pools[a].zone === content.worldId || P.pools[b].zone === content.worldId)
+      ? (P.pools[a].zone === content.worldId ? -1 : 1) : a < b ? -1 : a > b ? 1 : 0));
+    for (const poolId of order) {
       const pool = P.pools[poolId];
       const want = Math.max(1, Math.round(pool.points.length * P.upShare));
       const have = poolNodes(poolId).length + st.pending.filter((q) => q.pool === poolId).length;

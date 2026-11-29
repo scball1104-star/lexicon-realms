@@ -16,12 +16,12 @@ const DIFF = { orange: '#ff8a2a', yellow: '#fff27a', green: '#5fdc6a', gray: '#9
 const DIFF_WORD = { orange: 'Orange: +1 every time', yellow: 'Yellow: usually +1', green: 'Green: sometimes +1', gray: 'Gray: no more skill', red: 'Too hard for you yet' };
 const RAR = { common: '#e8e8e8', magic: '#6f8cff', rare: '#ffd34d', set: '#3cdc6a', legendary: '#ff8a2a' };
 const STAT = { str: 'Strength', agi: 'Agility', int: 'Intellect', spi: 'Spirit', sta: 'Stamina', crit: 'crit', sp: 'spell power', speed: 'speed', mana: 'mana' };
-const AREA_NAME = { valley: 'the Valley', downs: 'Shepherd\'s Downs', moor: 'the High Moor' };
+const AREA_NAME = { valley: 'the Valley', downs: 'Shepherd\'s Downs', moor: 'the High Moor', millrace: 'the Millrace', keepers_terrace: 'Keepers\' Terrace' };
 const FAIL = {
   unknown_prof: (e) => `You need ${name(e.prof) || 'that profession'} for that.`, skill: (e) => `Needs ${name(e.prof)} ${e.need}.`,
   bag_full: () => 'Your bags are full.', reagents: () => 'You are missing reagents.', two_primary: () => 'You already have two professions. Drop one first.',
   level: (e) => `You need level ${e.need}.`, gold: () => 'Not enough gold.', range: () => 'Too far away.', not_trainer: () => 'I cannot teach you that.',
-  max_rank: () => 'You are a Master already.', known: () => 'You already know that.', not_known: () => 'You do not know that recipe.',
+  max_rank: () => `You are a ${RANKS[RANKS.length - 1].name} already.`, known: () => 'You already know that.', not_known: () => 'You do not know that recipe.',
   empty: () => 'Someone got there first.', dead: () => 'Not while dead.', no_recipe: () => 'No such recipe.',
   not_skinnable: () => 'There is no hide on that.', no_water: () => 'Stand by water to fish (within 5 tiles).', combat: () => 'Not in combat.',
   got_away: () => 'It got away. These waters need more Fishing skill.', bad_letter: () => 'Pick a letter that recipe can make.',
@@ -344,10 +344,10 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
     SKIN.tiers.forEach(([need, item], i) => {
       const it = PROF_ITEMS[item] || itemInfo(item) || { name: item };
       const lo = Math.max(1, Math.ceil(Math.max(1, need) / SKIN.perLevel + SKIN.from)), next = SKIN.tiers[i + 1];
-      const hi = next ? Math.ceil(next[0] / SKIN.perLevel + SKIN.from) - 1 : 30;
+      const hi = next ? Math.ceil(next[0] / SKIN.perLevel + SKIN.from) - 1 : null;
       g.text(ctx, it.name, body.x + 4, y, DIFF[nodeColor(sk.v, Math.max(1, need))]);
       g.text(ctx, String(Math.max(1, need)), body.x + c1, y, 'white');
-      g.text(ctx, i === 0 ? `up to ${hi}` : `${lo} to ${hi}`, body.x + c2, y, 'cream');
+      g.text(ctx, i === 0 ? `up to ${hi}` : hi == null ? `${lo} and up` : `${lo} to ${hi}`, body.x + c2, y, 'cream');
       y += Math.max(g.ls(12), rowH);
     });
     y += 4;
@@ -411,7 +411,7 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
       const ok = v.me.level >= next.level && (v.me.gold || 0) >= next.gold;
       const why = v.me.level < next.level ? `needs level ${next.level}` : (v.me.gold || 0) < next.gold ? 'not enough gold' : '';
       button(body.x + 4, y, 260, `Train ${next.name} (cap ${next.cap}): ${next.gold} gold${why ? `, ${why}` : ''}`, () => send({ t: 'prof_train', npc: s.npc, prof: s.tab }), ok ? 'forest' : 'slate', ok ? 'cream' : 'gray');
-    } else g.text(ctx, `You are a Master ${prof.who}.`, body.x + 4, y + 3, 'gold');
+    } else g.text(ctx, `You are a ${RANKS[RANKS.length - 1].name} ${prof.who}.`, body.x + 4, y + 3, 'gold');
     y += btnH + 6;
     if (prof.kind !== 'craft') { para(ctx, g, prof.node === 'skin' ? 'Skinning needs no recipes: skin the beasts you defeat.' : prof.node === 'fish' ? 'Fishing needs no recipes: find water and cast a line.' : 'Gathering needs no recipes: find the seams and herbs out in the world.', body.x + 4, y, body.w - 8, 'gray', 0); return; }
     const offer = (RECIPES_BY_PROF[s.tab] || []).filter((r) => r.source === 'trainer' && !v.prof.recipes.includes(r.id)).sort((a, b) => a.skill - b.skill);
