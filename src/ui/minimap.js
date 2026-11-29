@@ -3,6 +3,7 @@
 // 1/6 scale of the real map), larger on the world map. Cached per zone and scale. image() is today's look: the Classic
 // skin's maps, and the instant stand-in under the Lantern skin's vellum map art (below) until its pieces arrive.
 import { zoneFields } from './mapart.js';
+import { drawDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door, over the baked map (never rebaked)
 
 const TERRAIN = {
   grass: '#4f8f3a', tallgrass: '#3f7d33', dirt: '#9a7148', plaza: '#a49c8e', sand: '#d6c08a', water: '#3a6fc4',
@@ -325,6 +326,7 @@ export function createMapPass(book, makeCanvas) {
     for (let cy = ry0; cy <= ry1; cy++) for (let cx = rx0; cx <= rx1; cx++) if (cx < cx0 || cx > cx1 || cy < cy0 || cy > cy1) art.chunk(r.zone, D, cx, cy, 0);
     const ox = bx - sx, oy = by - sy;
     areasAt(ctx, r.areas, r.zone, ox, oy, D, b, 1, null, bx, by, bw, bh);
+    drawDoorMarks(ctx, r.wdoors, ox, oy, D, b, 'vellum');
     markersAt(ctx, r.markers, ox, oy, D, b, bx, by, bw, bh, false);
     edgeArrowAt(ctx, r.goal, r.zone, ox, oy, D, b, bx, by, bw, bh);
     ctx.restore();
@@ -373,6 +375,7 @@ export function createMapPass(book, makeCanvas) {
     const ox = bx - s.sx * b, oy = by - s.sy * b;
     ctx.drawImage(comp.canvas, ox + s.tx0 * D, oy + s.ty0 * D);
     areasAt(ctx, s.areas, s.zone, ox, oy, D, b, 2, s.look, bx, by, bw, bh);
+    drawDoorMarks(ctx, s.wdoors, ox, oy, D, b, 'vellum');
     if (s.exit) chevron(ctx, bx + s.exit.x * b, by + s.exit.y * b, s.exit.ang, b * 1.2);
     markersAt(ctx, s.markers, ox, oy, D, b, bx, by, bw, bh, true);
     ctx.restore();
@@ -414,13 +417,13 @@ export function createMapPass(book, makeCanvas) {
     art,
     get enabled() { return !!(art && art.available); },
     begin() { mini.on = false; world.on = false; },
-    /** The minimap: inner box (HUD px) and its model { zone, x, y (px), markers, areas, goal }. */
+    /** The minimap: inner box (HUD px) and its model { zone, x, y (px), markers, areas, goal, wdoors }. */
     mini(box, m) {
       mini.on = true; mini.x = box.x; mini.y = box.y; mini.w = box.w; mini.h = box.h;
-      mini.zone = m.zone; mini.px = m.x; mini.py = m.y; mini.markers = m.markers; mini.areas = m.areas; mini.goal = m.goal;
+      mini.zone = m.zone; mini.px = m.x; mini.py = m.y; mini.markers = m.markers; mini.areas = m.areas; mini.goal = m.goal; mini.wdoors = m.wdoors || null;
     },
     /** The world map: { key, x, y, w, h (the map box, HUD px), zone, ppt, sx, sy, tx0, ty0, tw, th, labels, flights,
-     *  doors, markers, areas, look, exit }. */
+     *  doors, markers, areas, look, exit, wdoors (shut word doors, wdoor_marks.js) }. */
     world(spec) { world.on = true; world.spec = spec; },
     get pending() { return mini.on || world.on; },
     get cost() { return { lastMs: cost.last, avgMs: cost.n ? cost.sum / cost.n : 0, maxMs: cost.max, frames: cost.n }; },

@@ -8,6 +8,7 @@ import { itemInfo, itemSetId, setInfo, wornSetCount, RARITY_COLOR, RARITY_NAME, 
 import { drawMarkers, worldView, serifWidth } from './minimap.js';
 import { drawAreas, drawTooltip, drawGoalArrow } from './hud.js';
 import { whereLabel } from './questnav.js';
+import { drawDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door on the world map
 import { ACTIONS, effectiveBinds, keyLabel } from './keymap.js';
 import { BIND_TEXT } from './group_ui.js';
 import { scrollLines } from './textscroll.js';   // Large text: long quest text scrolls (wave 6 uiskin)
@@ -658,6 +659,7 @@ export function drawMap(ctx, env, m, st, regions, act) {
     const ay = Math.round(Math.max(my + 8, Math.min(my + img.height - 8, ey - Math.sin(ang) * back)));
     drawGoalArrow(ctx, ax, ay, ang, 1.3);
   }
+  if (m.minimap && m.minimap.zone === cur && m.minimap.wdoors) drawDoorMarks(ctx, m.minimap.wdoors, mx, my, ppt, 1, 'flat');   // wdoorux
   const markers = m.minimap && m.minimap.zone === cur ? m.minimap.markers.filter((k) => k.kind !== 'foe') : [];
   drawMarkers(g, ctx, markers, view, ppt, 0, 0);
   const meHere = markers.find((k) => k.kind === 'me');
@@ -822,6 +824,7 @@ function drawMapVellum(ctx, env, m, st, regions, o) {
     key: `${cur}|${ppt}|${sx}|${sy}|${box.w}x${box.h}|${flights.filter((f) => f.known).length}|${labels.length}`,
     x: box.x + ox, y: box.y + oy, w: box.w, h: box.h, zone: cur, ppt, sx: sx + 0, sy: sy + 0, tx0: v.tx0, ty0: v.ty0, tw: v.tw, th: v.th,
     labels, flights, doors, markers, areas, look: { sel: sel ? sel.id : null, pulse }, exit,
+    wdoors: meM ? meM.wdoors || null : null,   // wdoorux: shut word doors (the door state is known for your own copy only)
   });
   // Whole world / Your area (only when the zone is bigger than the window at the minimap's scale)
   if (v.canZoom) {
