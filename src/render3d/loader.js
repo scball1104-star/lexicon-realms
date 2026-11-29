@@ -24,13 +24,40 @@ const TEX_SWAP = {};
 const GLB_PACKED = [];
 const GLB = new Set(GLB_PACKED);
 
+/** 'a/b/../c/./d.webp' -> 'a/c/d.webp' (relative or absolute; data: and blob: URLs, and URLs with no dot segment, as given). */
+export function tidyUrl(u) {
+  if (typeof u !== 'string' || /^(data|blob):/i.test(u) || !/(^|\/)\.\.?\//.test(u)) return u;
+  const m = u.match(/^([a-z][a-z0-9+.-]*:\/\/[^/]*)?([^?#]*)(.*)$/i);
+  const out = [];
+  for (const s of m[2].split('/')) {
+    if (s === '.') continue;
+    if (s === '..' && out.length && out[out.length - 1] !== '..' && out[out.length - 1] !== '') { out.pop(); continue; }
+    out.push(s);
+  }
+  return (m[1] || '') + out.join('/') + m[3];
+}
+
 export function createLoader(base = 'assets3d/') {
   const progress = { done: 0, total: 0, failed: [] };
   const manager = new THREE.LoadingManager();
   manager.onProgress = (url, loaded, total) => { progress.done = loaded; progress.total = total; };
   manager.onError = (url) => { progress.failed.push(url); };
+  // lazy3d lane (2026-11-29): a glTF's image path is joined to the file's folder as is ('assets3d/village/../tex/X.webp'),
+  // and THREE.Cache keys by that string, so the same texture under two spellings was fetched twice. Every URL the loaders
+  // ask for is tidied first ('assets3d/tex/X.webp'): one key, one request. The file fetched is the same.
+  manager.setURLModifier(tidyUrl);
   const gl = new GLTFLoader(manager);
   const tl = new THREE.TextureLoader(manager);
+  // lazy3d lane (2026-11-29): a texture asked for by name (the dungeon kit's brick and rock, the hair maps) is often a
+  // file a glTF points at too. GLTFLoader reads images with an ImageBitmapLoader, which keeps its fetch in THREE.Cache
+  // from the start; the TextureLoader made a second request (an <img>) for the same URL. tex() now reads through an
+  // ImageBitmapLoader with GLTFLoader's options, so a file is fetched and decoded once. Where GLTFLoader itself falls
+  // back to a TextureLoader (no createImageBitmap, Safari before 17, Firefox before 98) tex() does too.
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const safari = /^((?!chrome|android).)*safari/i.test(ua) ? +((ua.match(/Version\/(\d+)/) || [])[1] || -1) : null;
+  const firefox = ua.indexOf('Firefox') > -1 ? +((ua.match(/Firefox\/([0-9]+)\./) || [])[1] || -1) : null;
+  const bl = typeof createImageBitmap === 'undefined' || (safari != null && safari < 17) || (firefox != null && firefox < 98) ? null : new THREE.ImageBitmapLoader(manager);
+  const texOf = (img) => { if (img && img.isTexture) return img; const t = new THREE.Texture(img); t.needsUpdate = true; return t; };
   const cache = new Map(), texCache = new Map();
   const shared = new Map();      // material name -> material (static kits only)
 
@@ -67,7 +94,7 @@ export function createLoader(base = 'assets3d/') {
   function tex(rel, srgb = true) {
     rel = TEX_SWAP[rel] || rel;
     if (!texCache.has(rel)) {
-      texCache.set(rel, limited(tl, base + rel).then((t) => { t.flipY = false; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }));
+      texCache.set(rel, (bl ? limited(bl, base + rel).then(texOf) : limited(tl, base + rel)).then((t) => { t.flipY = false; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }));
     }
     return texCache.get(rel);
   }

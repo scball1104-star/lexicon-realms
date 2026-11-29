@@ -26,11 +26,40 @@ import { regionInfo, underAt } from '../data/maps/compose.js';
 import { buildPlaceWalls, buildDoorMouths, cutMat, doorAt, dressPlace } from './dungeon3d.js';
 import { dungeonPlan, isPlaceZone } from '../render/dungeon_plan.js';
 import { buildRealm3d } from './realm3d.js';   // wave 3: the start realms' props, lava crossings and tide water
-import { buildMill3d, millTrough } from './mill3d.js';     // cap 35: the Millrace's code-built wheel, board, ledgers, chain, undercroft door
-import { stage2Decor, buildTerrace3d, buildStacksWet } from './terrace3d.js';   // cap 40: Keepers' Terrace and the Sealed Stacks' code-built props, the root knots
+// cap 35 mill3d.js (the Millrace's code-built wheel, board, ledgers, chain, undercroft door) and cap 40 terrace3d.js
+// (Keepers' Terrace and the Sealed Stacks' code-built props, the root knots) load only when a zone that needs them is
+// built: see loadZoneDress below (lazy3d lane, 2026-11-29)
 import { poolCells, waterPlan, surfaceUniforms, patchSurface, buildFalls, tickWaterKit } from './water_kit.js';   // wave 7 water kit
 import { createGroundKit } from './ground_kit.js';   // wave 5 ground kit: hills, cobbles, grass, square dressing (desktop only)
 import { barkPart, lodCell, unLodCell, trunkFirst, trimOn, trimOff } from './lod_kit.js';   // wave 8: the horizon camera's level of detail (off for today's camera)
+
+// ---- the zone dressing modules, loaded on demand (lazy3d lane, 2026-11-29). Since cap 40 the title loaded mill3d.js and
+// terrace3d.js up front for four zones: the Millrace, the Weir Works, Keepers' Terrace and the Sealed Stacks. Now
+// buildZone asks for a module only when its zone needs it (a dynamic import, once; a failed load is dropped so the next
+// build tries again). The neighbour prebuild (renderer3d.js: a zone next door is built in the background once the hero
+// nears its edge) starts that build, so the module is in before the step across. tickMill3d and tickTerrace3d do
+// nothing until their module is in: no zone group carries their handles before then.
+let millP = null, terraceP = null, millM = null, terraceM = null;
+/** Which dressing modules a zone needs: { mill, terrace } (booleans). */
+export function zoneDressNeeds(zone) {
+  const decor = (zone && zone.decor) || [];
+  const mill = !!(zone && ((Array.isArray(zone.millProps) && zone.millProps.length) || (zone.style === 'mill' && decor.some((d) => d.t === 'x1_trough'))));
+  const terrace = !!(zone && (zone.wet3d || (Array.isArray(zone.rootGates) && zone.rootGates.length) || decor.some((d) => /^(kt|ss)_/.test(d.t))));
+  return { mill, terrace };
+}
+/** Loads the dressing modules a zone needs; resolves { mill: module | null, terrace: module | null }. */
+export function loadZoneDress(zone) {
+  const n = zoneDressNeeds(zone), jobs = [];
+  if (n.mill) jobs.push(millP || (millP = import('./mill3d.js').then((m) => (millM = m), (e) => { millP = null; throw e; })));
+  if (n.terrace) jobs.push(terraceP || (terraceP = import('./terrace3d.js').then((m) => (terraceM = m), (e) => { terraceP = null; throw e; })));
+  return Promise.all(jobs).then(() => ({ mill: n.mill ? millM : null, terrace: n.terrace ? terraceM : null }));
+}
+/** Which dressing modules are in so far (tests, dev). */
+export function zoneDressLoaded() { return { mill: !!millM, terrace: !!terraceM }; }
+/** Every frame for the shown zone (renderer3d.js): the Millrace's wheels turn (mill3d.js). */
+export function tickMill3d(group, now, fast = false) { if (millM) millM.tickMill3d(group, now, fast); }
+/** Every frame for the shown zone (renderer3d.js): Keepers' Terrace's root knots, the Stacks' drip rings (terrace3d.js). */
+export function tickTerrace3d(group, tick, now = 0) { if (terraceM) terraceM.tickTerrace3d(group, tick, now); }
 
 const CH = 48;   // chunk size (m): the town is one chunk, the big fields a few
 // Instanced models (trees, rocks, grass and the like) in a big zone (the one world, 296 x 196 m) go in 16 m chunks
@@ -774,6 +803,8 @@ const bookMat = (c) => { if (!bookMats.has(c)) bookMats.set(c, new THREE.MeshSta
  *  Returns once the first part is built; z.more resolves when the whole zone is. */
 export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn = null, progress = null, near = null } = {}) {
   const report = (k) => { if (progress) progress(Math.max(0, Math.min(1, k))); };
+  const dressP = loadZoneDress(zone);   // lazy3d: mill3d.js / terrace3d.js, only for a zone that needs them (awaited before they draw)
+  dressP.catch(() => null);            // the await below reports a failure; this only keeps an early one from showing as unhandled
   const place = isPlaceZone(zone), plan = place ? dungeonPlan(zone) : null;
   const group = new THREE.Group(); group.name = `zone:${zone.id}`;
   const P = makeProtoCache(L);
@@ -855,9 +886,10 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
   group.add(apron);
   report(0.1);
   buildRealm3d(zone, group);       // wave 3 (src/render3d/realm3d.js): only a zone with realmProps, lava or tide
-  { const mh = buildMill3d(zone, group); if (mh) for (const l of mh.lights) lamps.push(l); }
-  buildStacksWet(zone, group);     // s2polish (terrace3d.js): only a zone with wet3d (the Sealed Stacks): the wet floor, puddles, drip rings
-  buildTerrace3d(zone, group);     // cap 40 (src/render3d/terrace3d.js): only a zone with rootGates (Keepers' Terrace): its root knots   // cap 35 (src/render3d/mill3d.js): only a zone with millProps (the Millrace, the Weir Works); their prop lights
+  const dress = await dressP;
+  { const mh = dress.mill && dress.mill.buildMill3d(zone, group); if (mh) for (const l of mh.lights) lamps.push(l); }
+  if (dress.terrace) dress.terrace.buildStacksWet(zone, group);    // s2polish (terrace3d.js): only a zone with wet3d (the Sealed Stacks): the wet floor, puddles, drip rings
+  if (dress.terrace) dress.terrace.buildTerrace3d(zone, group);     // cap 40 (src/render3d/terrace3d.js): only a zone with rootGates (Keepers' Terrace): its root knots   // cap 35 (src/render3d/mill3d.js): only a zone with millProps (the Millrace, the Weir Works); their prop lights
   await step();
 
   // water: one plane over the zone; a per-tile mask (R deep water, G shallows, B ink) with noise-broken edges gives a
@@ -1092,13 +1124,13 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
       else if (/^signboard|^signpost/.test(t)) B.mergeGroup(post(d.x + 0.5, d.y + 0.5, 1.6, true));
       else if (t === 'x1_haybale') B.mergeGroup(hay(d.x + 0.5, d.y + 0.5, 'bale'));
       else if (/^x1_haystack/.test(t)) B.mergeGroup(hay(cx, d.y + 0.5, 'stack'));
-      else if (/^x1_trough/.test(t)) B.mergeGroup(zone.style === 'mill' && t === 'x1_trough' ? millTrough(cx, d.y + 0.5) : trough(cx, d.y + 0.5, t === 'x1_trough'));   // cap 35: the mill's own trough (the plain box read as a dark block)
+      else if (/^x1_trough/.test(t)) B.mergeGroup(zone.style === 'mill' && t === 'x1_trough' && dress.mill ? dress.mill.millTrough(cx, d.y + 0.5) : trough(cx, d.y + 0.5, t === 'x1_trough'));   // cap 35: the mill's own trough (the plain box read as a dark block)
       else if (t === 'x1_hearth') { B.mergeGroup(hearth(cx, d.y + 0.5)); lamp({ pos: new THREE.Vector3(cx, 0.8, d.y + 0.5), color: '#ff9a40', k: 1.3, fire: true }); }
       else if (/^x1_chimepost/.test(t)) B.mergeGroup(chimePost(d.x + 0.5, d.y + 0.5));
       else if (/chain/.test(t)) B.mergeGroup(chainGate(cx, d.y + 0.5, fw));
       else if (t === 'x1_scarecrow') B.mergeGroup(scarecrow(d.x + 0.5, d.y + 0.5));
       else if (t === 'x1_roots_stile') jobs.push(placeModel('nature/TwistedTree_3.gltf', cx, d.y + 0.5, { h: 2.5, ry: 1 }));
-      else if (/^(kt|ss)_/.test(t)) { const s2 = stage2Decor(t, d); if (s2) { B.mergeGroup(s2.g); for (const l of s2.lights || []) lamp(l); } }   // cap 40 (terrace3d.js)
+      else if (/^(kt|ss)_/.test(t)) { const s2 = dress.terrace && dress.terrace.stage2Decor(t, d); if (s2) { B.mergeGroup(s2.g); for (const l of s2.lights || []) lamp(l); } }   // cap 40 (terrace3d.js)
       if (++n % 20 === 0) { await Promise.all(jobs.splice(0)); await step(); if (pi === 0) report(0.35 + 0.3 * n / Math.max(1, decorN)); }
     }
     await Promise.all(jobs.splice(0));

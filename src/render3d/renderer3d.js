@@ -55,8 +55,9 @@ import { BitmapFont } from '../core/font.js';
 import { createLoader, WINDOW_LIT } from './loader.js';
 import { buildZone, BLD_CUT, flushBuildingFade, LAMP_GLASS, SEE, setBuildingFade, tickWater } from './zone3d.js';
 import { tickRealm3d, makeVehicle } from './realm3d.js';   // wave 3: lava glow, tide water, ride vehicles
-import { tickMill3d } from './mill3d.js';                   // cap 35: the Millrace's wheel turns
-import { tickTerrace3d } from './terrace3d.js';             // cap 40: Keepers' Terrace's root knots follow the root clock
+// cap 35 the Millrace's wheel turns, cap 40 Keepers' Terrace's root knots follow the root clock: zone3d.js passes these on
+// to mill3d.js and terrace3d.js once a zone that needs them has loaded them (lazy3d lane, 2026-11-29)
+import { tickMill3d, tickTerrace3d } from './zone3d.js';
 import { createActors } from './actors.js';
 import { createCreature } from './creatures.js';
 import { createFx3d } from './fx3d.js';
