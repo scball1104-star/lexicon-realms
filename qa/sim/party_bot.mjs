@@ -48,8 +48,9 @@ function makeHero(w, build, level, name) {
 }
 
 /** One party clear: { place, party, level, cleared, minutes, deaths, wipes, bosses: { id: s }, low, toll: { shared, unpaid }, pens }. */
-export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin = 90, trace = false, day = 20417 } = {}) {
-  const C0 = content();
+export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin = 90, trace = false, day = 20417, withContent = null } = {}) {
+  // withContent: a test's own copy of the content (cap 40: qa/world/sealed_stacks.test.mjs plays the Stacks at 40 on a copy)
+  const C0 = withContent || content();
   const w = createWorld({ seed: 9100 + seed, content: C0, day });
   const heroes = party.map((cls, i) => w.get(makeHero(w, { ...NAMED_ALL[cls][0], cls }, level, ['Ash', 'Bryn', 'Cass', 'Dell'][i] || `H${i}`)));
   for (const h of heroes) w.setParty(h.id, 1);
@@ -88,6 +89,16 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
       const a = ab.area;
       const c = a.at === 'ground' && m.cast.at ? m.cast.at : a.at === 'self' ? { x: m.x, y: m.y } : null;
       if (c && Math.hypot(h.x - c.x, h.y - c.y) / SUB < (a.radius || 32) + 14) return c;
+    }
+    // cap 40: a boss's red slot and the Blotter's ink pools (src/sim/boss_mech.js marks, px), as the dungeon bot reads them
+    const DG = w.internals.dungeons;
+    for (const mk of DG && DG.bossMarks ? DG.bossMarks() : []) {
+      if (mk.zone !== zid || (mk.kind !== 'red' && mk.kind !== 'ink')) continue;
+      const ox = mk.x * SUB, oy = mk.y * SUB, dx = h.x - ox, dy = h.y - oy, d = Math.hypot(dx, dy) / SUB;
+      if (mk.shape === 'circle' || mk.kind === 'ink') { if (d < mk.r + 14) return { x: ox, y: oy }; continue; }
+      const cs = Math.cos(mk.dir), sn = Math.sin(mk.dir), along = (dx * cs + dy * sn) / SUB, across = (-dx * sn + dy * cs) / SUB;
+      if (mk.shape === 'line' && along > -14 && along < mk.r + 14 && Math.abs(across) < mk.w / 2 + 14) return { x: ox + cs * along * SUB, y: oy + sn * along * SUB };
+      if (mk.shape === 'cone' && d < mk.r + 14) return { x: ox, y: oy };
     }
     return null;
   }

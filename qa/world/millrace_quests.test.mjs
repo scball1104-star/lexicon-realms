@@ -216,7 +216,7 @@ export const tests = [
     fn() {
       const C = content(), Z = C.zones.millrace, ok = reachable('millrace');
       const B = C.bounties.boards.find((b) => b.id === 'millrace');
-      assert(B && B === C.bounties.boards[C.bounties.boards.length - 1], 'the mill board, after the other three (their posting days are unchanged)');
+      assert(B && B === C.bounties.boards[3], 'the mill board, after the other three (their posting days are unchanged; cap 40: Hollis`s board comes after it)');
       const clerk = Z.npcs.find((n) => n.npc === B.npc);
       const [bx, by] = Z.spots.bountyBoard;
       assert(clerk && Math.hypot(clerk.x - bx, clerk.y - by) <= 4, 'the clerk stands by the board');

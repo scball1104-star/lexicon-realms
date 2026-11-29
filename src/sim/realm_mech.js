@@ -20,12 +20,31 @@
 // always walkable there) wades: the same aura, speed x (1 - slow). A cell with a plank overlay (bridge_*: a catwalk)
 // is dry. Deep water is simply blocking collision ('~'), so it needs no rule here.
 //
+// The root clock (cap 40, Keepers' Terrace): zone.rootGates [{ id, name, cells, closed, open, offset, side, chime }].
+// Each knot shuts its cells (they block movement: RM.rootShut(zid), read by world.js moveEntity) for `closed` seconds,
+// then opens for `open`, `offset` seconds into its turn. The chime post by it rings 10 s before it moves (a quest_hook to
+// the heroes within 14 tiles of the post, and a `root_chime` event); a hero or a foe standing in a cell as it shuts is
+// nudged to the open side (`side`). The knots stand on side paths only (tools/maps/build_world.mjs checks the zone with
+// every knot shut).
 // Events: quest_hook { id, lines } to the heroes in the zone when the tide turns, the crossing they stand near changes,
 // or a wave comes; damage { ability: 'realm_lava' } for a burn.
 import { TILE } from './constants.js';
 
 const PARKED = 1e7;          // a hidden mob's or node's respawn tick: far away (finite, so the state stays JSON)
 export const WADE_AURA = 'realm_wading';
+
+/** The root clock at a tick for one knot (the same rule as src/data/realm_cycles.js rootAt; qa/world/keepers_terrace.test.mjs
+ *  checks the two agree): closed, seconds to the next move, k (0 drawn back .. 1 across the path). */
+export function rootAt(gate, tick) {
+  if (!gate) return null;
+  const per = (gate.closed + gate.open) * 20, shut = gate.closed * 20;
+  const t = (((tick + (gate.offset || 0) * 20) % per) + per) % per;
+  const closed = t < shut;
+  const left = (closed ? shut - t : per - t) / 20;
+  const ramp = 1.5 * 20;
+  const k = closed ? Math.min(1, t / ramp) : Math.max(0, 1 - (t - shut) / ramp);
+  return { closed, left, k };
+}
 
 // The cycles. The renderers keep the same two rules in src/data/realm_cycles.js (render may not import the sim, the sim only
 // its siblings); qa/world/realms2.test.mjs checks the two copies agree on every tick of a loop.
@@ -60,8 +79,8 @@ const groundAt = (z, x, y) => (z.ground[y] ? z.ground[y][x] : null);
 
 export function createRealmMech(C) {
   const { state, content, emit } = C;
-  const zones = Object.values(content.zones).filter((z) => z && (z.lava || z.tide || z.gate || z.wade));
-  if (!zones.length) return { tick() {} };
+  const zones = Object.values(content.zones).filter((z) => z && (z.lava || z.tide || z.gate || z.wade || (z.rootGates && z.rootGates.length)));
+  if (!zones.length) return { tick() {}, rootShut: () => null };
   const now = () => state.tick;
   const mobDef = (m) => (content.mobs || {})[m.template] || {};
   // node templates (zone node ids) that follow the tide
@@ -224,9 +243,51 @@ export function createRealmMech(C) {
     }
   }
 
+  // ---------------------------------------------------------------- Keepers' Terrace: the root clock
+  const shutCache = new Map();      // zone id -> { tick, set }
+  /** The cells (tx + ty * 4096) the root knots shut in zone zid right now, or null. */
+  function rootShut(zid) {
+    const z = content.zones[zid];
+    if (!z || !z.rootGates || !z.rootGates.length) return null;
+    const hit = shutCache.get(zid);
+    if (hit && hit.tick === now()) return hit.set;
+    let set = null;
+    for (const g of z.rootGates) if (rootAt(g, now()).closed) { set = set || new Set(); for (const [x, y] of g.cells) set.add(x + y * 4096); }
+    shutCache.set(zid, { tick: now(), set });
+    return set;
+  }
+  function tickRoots(z) {
+    const t = now();
+    for (const g of z.rootGates) {
+      const a = rootAt(g, t), b = rootAt(g, t - 1);
+      // the chime rings 10 s before the knot moves
+      if (a.left <= 10 && b.left > 10) {
+        const near = players(z.id).filter((p) => { const [x, y] = cellOf(p); return Math.hypot(x - g.chime[0], y - g.chime[1]) <= 14; });
+        say(near, a.closed ? `The chime by ${g.name} rings. Count ten, and the roots draw back.` : `The chime by ${g.name} rings. Count ten, and the roots close across the path.`);
+        emit({ type: 'root_chime', zone: z.id, gate: g.id, x: g.chime[0], y: g.chime[1], closing: !a.closed });
+      }
+      if (a.closed === b.closed) continue;
+      emit({ type: 'root_gate', zone: z.id, gate: g.id, closed: a.closed });
+      if (!a.closed) continue;
+      // shutting: anyone standing in a knot cell steps out to the open side
+      const cells = new Set(g.cells.map(([x, y]) => `${x},${y}`));
+      for (const e of state.ents) {
+        if (e.zone !== z.id || e.dead || (e.kind !== 'player' && e.kind !== 'mob' && e.kind !== 'npc')) continue;
+        const [x, y] = cellOf(e);
+        if (!cells.has(`${x},${y}`)) continue;
+        let nx = x, ny = y;
+        for (let k = 0; k < 4 && cells.has(`${nx},${ny}`); k++) { nx += g.side[0]; ny += g.side[1]; }
+        e.x = nx * TILE + TILE / 2; e.y = (ny + 1) * TILE - 16;
+        if (e.kind === 'player') say([e], 'The roots close, and you step back out of their way.');
+      }
+    }
+  }
+
   return {
+    rootShut,
     tick() {
       for (const z of zones) {
+        if (z.rootGates && z.rootGates.length) tickRoots(z);
         if (z.lava) tickLava(z);
         if (z.gate) tickGate(z);
         if (z.tide) tickTide(z);

@@ -131,6 +131,17 @@ function objectLook(e, low = false) {
   if (e.node && e.node.gather) return gatherLook(e);      // professions: an ore seam or a herb (gather3d.js)
   if (e.node) {
     if (/^mr_ledger/.test(sp)) { /* the Millrace's washed ledgers: mill3d.js draws the ledger, the node is its glow */ }
+    else if (/^kt_name_tag/.test(sp)) {
+      // Keepers' Terrace (cap 40): a lead name-tag on a wire stake in an overgrown bed
+      const lead = new THREE.MeshStandardMaterial({ color: '#8a8e94', roughness: 0.5, metalness: 0.6, emissive: '#3a4a5a', emissiveIntensity: 0.4 });
+      const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 5), lead); stake.position.y = 0.3; g.add(stake);
+      const tag = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.02), lead); tag.position.set(0, 0.55, 0); tag.rotation.y = 0.4; tag.castShadow = true; g.add(tag);
+    }
+    else if (/^kt_slate/.test(sp)) {
+      // the Crossing Yard (cap 40): a Keeper's slate leaning on the table's foot
+      const s = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.04), new THREE.MeshStandardMaterial({ color: '#4a4e56', roughness: 0.6, emissive: '#2a3040', emissiveIntensity: 0.3 }));
+      s.position.set(0, 0.17, 0); s.rotation.x = -0.35; s.castShadow = true; g.add(s);
+    }
     else if (/hay/.test(sp)) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.7, 10), new THREE.MeshStandardMaterial({ color: '#7a5aa8', roughness: 1 })); b.rotation.z = Math.PI / 2; b.position.y = 0.4; b.castShadow = true; g.add(b); }
     else if (/^chest_/.test(sp)) {
       // a secret cache (landscape pass, zone `secrets`): a small chest, dark wood with gold bands

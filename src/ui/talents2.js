@@ -70,6 +70,23 @@ export function keystoneSlots(level) {
   return RULES.keystoneSlots.reduce((k, [from, n]) => (level >= from ? n : k), 0);
 }
 const tierNeed = (tier) => (tier - 1) * RULES.tierStep;
+
+/**
+ * The keystone pips (cap 40, stage 2): one small diamond per slot the rules ever give (3), on the header's second line
+ * left of "Spent X of Y" (`spentW` its width). Held = gold, open = lit outline, not yet open = dim. Returns
+ * { x, y, w, h, pitch, n } or null when the header has no room left of the text and right of the buttons. Pure (node tests).
+ */
+export function keystonePips(lay, R, spentW, { touch = false } = {}) {
+  const n = RULES.keystoneSlots.reduce((k, [, c]) => Math.max(k, c), 0);
+  const pitch = 10, w = n * pitch - 3, h = 7;
+  const x = lay.pointsRight - spentW - 8 - w;
+  const hy = touch ? Math.floor((lay.headH - 36) / 2) : 0;
+  const y = R.y + hy + 27;
+  let right = R.x;
+  for (const [id, b] of Object.entries(lay.buttons)) if (id !== 'close' && id !== 'leaning' && b && b.y < y + h && b.y + b.h > y) right = Math.max(right, b.x + b.w);
+  if (x < right + 4) return null;
+  return { x, y, w, h, pitch, n };
+}
 /** Why one more rank of `id` cannot be taken now ('' when it can), in display order. */
 export function nodeWhy(cd, build, level, free, id) {
   const n = cd.nodes[id];
@@ -377,7 +394,22 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
       act.b2({ t: 'b2_leaning', build: next.id });
     } });
   g.text(ctx, `Points left: ${free}`, lay.pointsRight, R.y + hy + 8, free > 0 ? 'gold' : 'cream', { large: true, align: 'right' });
-  g.text(ctx, `Spent ${pts.spent} of ${pts.total}`, lay.pointsRight, R.y + hy + 26, 'gray', { align: 'right' });
+  const spentS = `Spent ${pts.spent} of ${pts.total}`;
+  g.text(ctx, spentS, lay.pointsRight, R.y + hy + 26, 'gray', { align: 'right' });
+  // cap 40 (stage 2): the keystone slots, one pip each (held gold, open lit, not yet open dim), with a tip
+  const kp = keystonePips(lay, R, g.textW(spentS), { touch });
+  if (kp) {
+    const held = pts.keystones != null ? pts.keystones : trackSpend(cd, build.ranks || {}).keys;
+    const open = pts.keystoneSlots != null ? pts.keystoneSlots : keystoneSlots(p.level);
+    for (let i = 0; i < kp.n; i++) {
+      const x = kp.x + i * kp.pitch, c = i < held ? '#e8b84a' : i < open ? '#6891d9' : '#3a3f5c';
+      g.rect(ctx, x + 2, kp.y, 3, 1, c); g.rect(ctx, x + 1, kp.y + 1, 5, 1, c); g.rect(ctx, x, kp.y + 2, 7, 3, c); g.rect(ctx, x + 1, kp.y + 5, 5, 1, c); g.rect(ctx, x + 2, kp.y + 6, 3, 1, c);
+      if (i >= held) g.rect(ctx, x + 2, kp.y + 2, 3, 3, i < open ? '#14101e' : '#22263a');
+    }
+    const next = RULES.keystoneSlots.find(([from]) => p.level < from);
+    regions.push({ rect: { x: kp.x - 2, y: kp.y - 3, w: kp.w + 4, h: kp.h + 6 }, kind: 'info', label: 'b2:keystones',
+      tip: { title: `Keystones: ${held} of ${open}`, body: 'You may hold 1 keystone at level 10, 2 at 25 and 3 at 40.', foot: next ? `Next slot at level ${next[0]}.` : 'Every slot is open.' } });
+  }
 
   const btn = (r, label, scheme, icon, on, tip, color = 'cream') => {
     g.window(ctx, r.x, r.y, r.w, r.h, 'thin', scheme, 0.95);

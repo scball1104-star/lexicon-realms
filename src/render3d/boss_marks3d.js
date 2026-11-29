@@ -11,7 +11,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { groundY } from './ground_plan.js';
 
-const COL = { share: '#ffc640', mark: '#b26bff', safe: '#4fb6ff', letter: '#f4ead0', tether: '#3fe0c8', next: '#ffe27a', red: '#ff3a20' };
+const COL = { share: '#ffc640', mark: '#b26bff', safe: '#4fb6ff', letter: '#f4ead0', tether: '#3fe0c8', next: '#ffe27a', red: '#ff3a20', ink: '#3a2c6a' };   // cap 40: ink, the Blotter's pools (stay out)
 
 export function createBossMarks(scene) {
   const pool = [];

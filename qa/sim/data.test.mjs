@@ -159,18 +159,19 @@ export const tests = [
     },
   },
   {
-    name: 'data: XP table sums to the PROGRESSION.md cumulative column (41,000 at 15, 81,640 at 20, 226,920 at 30, 338,350 at the cap 35); mob curve matches section 3',
+    name: 'data: XP table sums to the PROGRESSION.md cumulative column (41,000 at 15, 81,640 at 20, 226,920 at 30, 338,350 at 35, 478,250 at the cap 40); mob curve matches section 3',
     fn() {
       let cum = 0;
       const cap = PROGRESSION.maxLevel;
-      eq(cap, 35, 'cap 35');
+      eq(cap, 40, 'cap 40');
       for (let L = 1; L <= cap; L++) {
         eq(PROGRESSION.xpAtLevel[L], cum, `cumulative at ${L}`);
         if (L === 15) eq(cum, 41000, 'total to 15 (unchanged)');
         if (L < cap) cum += PROGRESSION.xpToNext[L];
       }
       eq(PROGRESSION.xpAtLevel[30], 226920, 'total to 30 (unchanged)');
-      eq(cum, 338350, 'total to 35');
+      eq(PROGRESSION.xpAtLevel[35], 338350, 'total to 35 (unchanged)');
+      eq(cum, 478250, 'total to 40');
       eq(PROGRESSION.xpAtLevel[20], 81640, 'total to 20 (unchanged)');
       let rowsXp = 0, rowsMob = 0;
       const txt = doc('PROGRESSION.md');

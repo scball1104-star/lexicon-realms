@@ -127,6 +127,20 @@ function finish(z) {
   const pits = [];
   for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) if (ok(x, y) && !back[y * z.w + x]) pits.push(`${x},${y}`);
   if (pits.length) problems.push(`${z.id}: ${pits.length} reachable cells with no way back (pits): ${pits.slice(0, 12).join(' ')}`);
+  // cap 40: the root clock (zone.rootGates, Keepers' Terrace) shuts side paths only: with every knot shut, everything above
+  // (and every join, door spot and area) is still reachable from the arrival
+  if (z.rootGates && z.rootGates.length) {
+    const shut = new Set(z.rootGates.flatMap((g) => g.cells.map(([x, y]) => `${x},${y}`)));
+    const zs = { ...z, collision: z.collision.map((r, y) => r.split('').map((c, x) => (shut.has(`${x},${y}`) ? '#' : c)).join('')) };
+    const s2 = reach(zs, ax, ay);
+    const ok2 = (x, y) => s2[y * z.w + x] === 1;
+    for (const [k, list] of [['spawn', z.spawns], ['npc', z.npcs], ['node', z.nodes], ['lantern', z.lanterns], ['camp', z.camps]]) {
+      for (const p of list || []) if (!ok2(p.x, p.y)) problems.push(`${z.id}: ${k} ${p.mob || p.npc || p.id} at ${p.x},${p.y} is cut off when the root knots shut`);
+    }
+    for (const j of z.joins || []) { let any = false; for (let y = j.y; y < j.y + j.h; y++) for (let x = j.x; x < j.x + j.w; x++) if (ok2(x, y)) any = true; if (!any) problems.push(`${z.id}: join -> ${j.to} cut off when the root knots shut`); }
+    for (const [id, d] of Object.entries(z.spots || {})) if (d && Array.isArray(d.out) && !ok2(d.out[0], d.out[1])) problems.push(`${z.id}: door spot ${id} cut off when the root knots shut`);
+    for (const a of z.areas || []) { let any = false; for (let y = a.y; y < a.y + a.h && !any; y++) for (let x = a.x; x < a.x + a.w; x++) if (x < z.w && y < z.h && ok2(x, y)) { any = true; break; } if (!any) problems.push(`${z.id}: area ${a.id} cut off when the root knots shut`); }
+  }
   let walk = 0, reached = 0;
   for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) if (isWalk(x, y)) { walk++; if (ok(x, y)) reached++; }
   console.log(`${z.id}: ${z.w}x${z.h}  walkable ${walk}, reachable ${reached} (${(100 * reached / walk).toFixed(1)}%)  spawns ${(z.spawns || []).length} npcs ${(z.npcs || []).length} nodes ${(z.nodes || []).length}`);
@@ -253,7 +267,7 @@ for (const d of Object.values(DUNGEONS)) {
 const outdoor = [];
 // the start realms reached by a ride, not a walk (wave 3: Emberpeak's ore cart, Valewyn's ferry): no pass, no chain of joins
 const RIDE_REALMS = ['emberpeak', 'valewyn'];
-for (const id of ['rootbound', 'larchhill', 'drovers_reach', 'millrace', ...RIDE_REALMS, ...REALMS2_ZONES]) {   // cap 35: + the Millrace
+for (const id of ['rootbound', 'larchhill', 'drovers_reach', 'millrace', 'keepers_terrace', ...RIDE_REALMS, ...REALMS2_ZONES]) {   // cap 35: + the Millrace; cap 40: + Keepers' Terrace
   if (!fs.existsSync(path.join(path.dirname(fileURLToPath(import.meta.url)), `zone_${id}.mjs`))) { problems.push(`outdoor ${id}: no zone_${id}.mjs`); continue; }
   const z = (await import(`./zone_${id}.mjs`)).build(db);
   z.source = `tools/maps/zone_${id}.mjs`;

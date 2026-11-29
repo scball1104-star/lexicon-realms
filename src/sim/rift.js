@@ -11,7 +11,7 @@
 //   RF.ensure(base)            the rift's place record (content.dungeons) and the seal's word door (content.wordDoors)
 //
 // Commands
-//   rift_open { word, link? }  at the Rift Stone: open the rift of `word` at the hero's own level (minLevel to maxLevel, 35); party
+//   rift_open { word, link? }  at the Rift Stone: open the rift of `word` at the hero's own level (minLevel to maxLevel, 40); party
 //                              heroes beside the stone go in with them, on one tick (as dflow's Go in together).
 //                              Allowed words: this Eastern week's word, the hero's learned words, or (link: true, a friend's
 //                              #rift= link) any word in the game's own book. A rift's level is the opener's own level.
