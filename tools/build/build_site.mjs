@@ -6,15 +6,18 @@
 // copy with the same paths, so every relative URL, dynamic import and Worker works the same, and makes it lighter:
 //   .js      comments, indentation and blank lines removed (tools/build/jsstrip.mjs; *.min.js copied as is), then every
 //            file is parsed again as a module and the build fails on any error (--no-check skips that, not for CI)
-//   .gltf    slimmed with its .bin (tools/build/gltfslim.mjs: wind colours off the nature kit, rounded floats, compact)
+//   .gltf    slimmed with its .bin (tools/build/gltfslim.mjs: wind colours off the nature kit, rounded floats, fewer
+//            animation keys, compact), and also packed with it as one .glb of the same name that the loader asks for
+//            (GLB_PACKED in src/render3d/loader.js): one request per model, not two
 //   .glb     slimmed the same way, plus the duplicate animal clips
 //   textures WebP copies from assets3d/_build/tex_webp/ (tools/build/make_webp.py) next to the originals, and the glTF
-//            files and the loader's TEX_SWAP point at them (a stale copy is skipped and named)
+//            files and the loader's TEX_SWAP point at them (a stale copy is skipped and named; two byte-identical copies
+//            ship as one file)
 //   .json, .webmanifest   written compact
 //   anything else copied byte for byte
 // Shipped: index.html, manifest.webmanifest, src/, assets/, assets3d/ (not assets3d/_build). With --sha it also writes
 // version.json ({"v": sha}, read by src/main.js) and .nojekyll.
-// Prints SITE_BUILD_DONE: out=<dir> files=<n> js=<n> models=<n> webp=<n> webpStale=<n> rawMB=<before>-><after> gzipMB=<before>-><after> sec=<s>
+// Prints SITE_BUILD_DONE: out=<dir> files=<n> js=<n> models=<n> glb=<n> webp=<n> webpStale=<n> rawMB=<before>-><after> gzipMB=<before>-><after> sec=<s>
 // (machine-read sentinel; the gzip numbers are level-6 estimates over the files Pages gzips).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,7 +26,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { stripJs } from './jsstrip.mjs';
-import { slimGltf, slimGlb } from './gltfslim.mjs';
+import { slimGltf, slimGlb, isPlainGltf, packGlb } from './gltfslim.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, '..', '..');
@@ -62,24 +65,46 @@ export function buildSite({ out = '_site', sha = null, check = true, log = conso
   const count = (rel, a, b) => { tot.raw0 += a.length; tot.raw1 += b.length; tot.gz0 += gz(rel, a); tot.gz1 += gz(rel, b); };
   // a .bin is written by its .gltf; a .bin two .gltf files share (none today) is copied as it is and both stay as they are
   const binOwner = new Map();
+  const gltfJson = new Map();
   for (const rel of files.filter((r) => r.endsWith('.gltf'))) {
     const j = JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+    gltfJson.set(rel, j);
     for (const b of j.buffers || []) if (b.uri && !/^data:/.test(b.uri)) {
       const br = path.posix.normalize(path.posix.join(path.posix.dirname(rel), decodeURIComponent(b.uri)));
       binOwner.set(br, binOwner.has(br) ? null : rel);
     }
   }
+  // One request per model, not two (loadtrim lane, 2026-11-29): a .gltf with its own .bin also ships packed as a .glb
+  // of the same name (the slimmed JSON and buffer, image URIs unchanged), and the loader's GLB_PACKED list asks for that.
+  // The .gltf and .bin still ship, so anything that names them directly works as before.
+  const glbPacked = [];             // paths under assets3d/, e.g. 'nature/Pine_1.gltf'
+  const fileSet = new Set(files);
+  const ownBin = (rel, j) => {
+    const b0 = j.buffers && j.buffers.length === 1 && j.buffers[0].uri && !/^data:/.test(j.buffers[0].uri) ? j.buffers[0] : null;
+    const binRel = b0 ? path.posix.normalize(path.posix.join(path.posix.dirname(rel), decodeURIComponent(b0.uri))) : null;
+    return binRel && binOwner.get(binRel) === rel && fs.existsSync(path.join(ROOT, binRel)) ? binRel : null;
+  };
+  for (const [rel, j] of gltfJson) {
+    if (rel.startsWith('assets3d/') && ownBin(rel, j) && isPlainGltf(j) && !fileSet.has(rel.replace(/\.gltf$/, '.glb'))) glbPacked.push(rel.slice('assets3d/'.length));
+  }
+  const glbSet = new Set(glbPacked);
   // WebP copies of the textures (tools/build/make_webp.py, checked in under assets3d/_build/tex_webp/): one ships only
   // while its source hash still matches the texture; the originals ship too (anything not pointed at them still works)
   const swap = {};                  // 'tex/X.jpg' -> 'tex/X.webp' (paths under assets3d/)
   const stale = [];
   const WEBP = path.join(ROOT, 'assets3d', '_build', 'tex_webp');
   const widx = fs.existsSync(path.join(WEBP, 'index.json')) ? JSON.parse(fs.readFileSync(path.join(WEBP, 'index.json'), 'utf8')) : {};
+  // two textures with the same bytes (T_Hair_1_Normal and T_Hair_1_Normal_png, two bark normals) ship as ONE WebP and
+  // both point at it: one download, and the browser cache serves the second (loadtrim lane, 2026-11-29)
+  const byHash = new Map();         // webp sha1 -> 'tex/<first>.webp'
   for (const [name, e] of Object.entries(widx)) {
     const srcF = path.join(ROOT, 'assets3d', 'tex', name);
     if (!e.webp || !fs.existsSync(srcF)) continue;
     if (crypto.createHash('sha1').update(fs.readFileSync(srcF)).digest('hex') !== e.src) { stale.push(name); continue; }
     const w = fs.readFileSync(path.join(WEBP, e.webp));
+    const h = crypto.createHash('sha1').update(w).digest('hex');
+    if (byHash.has(h)) { swap[`tex/${name}`] = byHash.get(h); continue; }
+    byHash.set(h, `tex/${e.webp}`);
     write(`assets3d/tex/${e.webp}`, w); count(`assets3d/tex/${e.webp}`, Buffer.alloc(0), w);
     swap[`tex/${name}`] = `tex/${e.webp}`;
   }
@@ -95,7 +120,7 @@ export function buildSite({ out = '_site', sha = null, check = true, log = conso
     }
     return j;
   };
-  let nJs = 0, nModel = 0;
+  let nJs = 0, nModel = 0, nGlb = 0;
   const jsOut = [];
   for (const rel of files) {
     const src = fs.readFileSync(path.join(ROOT, ...rel.split('/')));
@@ -107,19 +132,27 @@ export function buildSite({ out = '_site', sha = null, check = true, log = conso
         const marker = 'const TEX_SWAP = {};';
         if (code.split(marker).length !== 2) throw new Error(`${rel}: the TEX_SWAP marker is missing or doubled`);
         code = code.replace(marker, `const TEX_SWAP = ${JSON.stringify(swap)};`);
+        const gmark = 'const GLB_PACKED = [];';
+        if (code.split(gmark).length !== 2) throw new Error(`${rel}: the GLB_PACKED marker is missing or doubled`);
+        code = code.replace(gmark, `const GLB_PACKED = ${JSON.stringify(glbPacked)};`);
       }
       outBuf = Buffer.from(code, 'utf8');
       jsOut.push(rel); nJs++;
     } else if (ext === '.gltf') {
       const j = JSON.parse(src.toString('utf8'));
-      const b0 = j.buffers && j.buffers.length === 1 && j.buffers[0].uri && !/^data:/.test(j.buffers[0].uri) ? j.buffers[0] : null;
-      const binRel = b0 ? path.posix.normalize(path.posix.join(path.posix.dirname(rel), decodeURIComponent(b0.uri))) : null;
-      if (binRel && binOwner.get(binRel) === rel && fs.existsSync(path.join(ROOT, binRel))) {
+      const binRel = ownBin(rel, j);
+      if (binRel) {
         const bin0 = fs.readFileSync(path.join(ROOT, binRel));
         const r = slimGltf(j, bin0, rel.replace(/^assets3d\//, ''));
         if (r.stats) {
           write(binRel, r.bin); count(binRel, bin0, r.bin); nModel++;
           outBuf = Buffer.from(JSON.stringify(swapImages(r.json, rel)), 'utf8');
+          if (glbSet.has(rel.slice('assets3d/'.length))) {
+            const glbRel = rel.replace(/\.gltf$/, '.glb'), glb = packGlb(r.json, r.bin);
+            write(glbRel, glb); count(glbRel, Buffer.alloc(0), glb); nGlb++;
+          }
+        } else if (glbSet.has(rel.slice('assets3d/'.length))) {
+          throw new Error(`${rel}: listed in GLB_PACKED but not slimmed, its .glb would be missing`);
         } else outBuf = Buffer.from(JSON.stringify(swapImages(j, rel)), 'utf8');
       } else outBuf = Buffer.from(JSON.stringify(swapImages(j, rel)), 'utf8');
     } else if (ext === '.bin' && binOwner.get(rel)) {
@@ -150,7 +183,7 @@ export function buildSite({ out = '_site', sha = null, check = true, log = conso
   }
   const mb = (b) => (b / 1e6).toFixed(2);
   const sec = ((Date.now() - t0) / 1000).toFixed(1);
-  const line = `SITE_BUILD_DONE: out=${path.relative(ROOT, OUT).replace(/\\/g, '/') || OUT} files=${files.length} js=${nJs} models=${nModel} webp=${Object.keys(swap).length} webpStale=${stale.length} rawMB=${mb(tot.raw0)}->${mb(tot.raw1)} gzipMB=${mb(tot.gz0)}->${mb(tot.gz1)} sec=${sec}`;
+  const line = `SITE_BUILD_DONE: out=${path.relative(ROOT, OUT).replace(/\\/g, '/') || OUT} files=${files.length} js=${nJs} models=${nModel} glb=${nGlb} webp=${Object.keys(swap).length} webpStale=${stale.length} rawMB=${mb(tot.raw0)}->${mb(tot.raw1)} gzipMB=${mb(tot.gz0)}->${mb(tot.gz1)} sec=${sec}`;
   log(line);
   return { out: OUT, line, files: files.length, js: nJs, models: nModel, ...tot };
 }

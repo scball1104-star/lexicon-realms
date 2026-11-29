@@ -17,6 +17,7 @@
 //   mountFx                                        counters (wade splash bursts) the QA checks read
 import * as THREE from '../vendor/three/three.module.min.js';
 import * as SkeletonUtils from '../vendor/three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { radial } from './textures.js';
 import { MOUNTS, STABLE, MILL_HOOK } from '../data/mounts.js';
 import { groundY } from './ground_plan.js';
@@ -37,6 +38,41 @@ export function mountKindOf(e) {
   return null;
 }
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
+/** One draw per material (loadtrim lane, 2026-11-29): the code-built meshes under `root` (a group riding one bone, or
+ *  the rail) that share a material are baked into one mesh in root's space. Same shapes, same places, same materials:
+ *  nothing changes on screen, but the Courser's blanket, fringe, millwheels, sacks and bridle drop from about 80 draws
+ *  (twice that with shadows) to about 15. Returns the merged geometries (dispose() frees them). */
+export function mergeByMaterial(root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const groups = new Map();
+  root.traverse((m) => {
+    if (m === root || !m.isMesh || m.isSkinnedMesh || Array.isArray(m.material) || !m.geometry.index) return;
+    const k = `${m.material.uuid}|${m.castShadow}|${m.receiveShadow}|${m.visible}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(m);
+  });
+  const out = [], gone = new Set();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map((m) => m.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
+    // every piece must carry the same attributes to merge (three's primitives do: position, normal, uv)
+    const keys = Object.keys(geos[0].attributes).sort().join();
+    if (geos.some((g) => Object.keys(g.attributes).sort().join() !== keys)) { for (const g of geos) g.dispose(); continue; }
+    const geo = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (!geo) continue;
+    const src = list[0], mm = new THREE.Mesh(geo, src.material);
+    mm.castShadow = src.castShadow; mm.receiveShadow = src.receiveShadow; mm.frustumCulled = src.frustumCulled;
+    root.add(mm); out.push(geo);
+    for (const m of list) gone.add(m);
+  }
+  // a merged piece that held others (the millwheel rim holds its hub, spokes and paddles) hands any child that was not
+  // merged itself to root, where it stays put (attach keeps its world place), before it leaves the tree
+  for (const m of gone) for (const c of [...m.children]) if (!gone.has(c)) root.attach(c);
+  for (const m of gone) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); }
+  return out;
+}
 const wsOf = (b) => b.getWorldScale(new THREE.Vector3()).x;
 
 export async function createMount(L, kind = 'bay_horse') {
@@ -45,7 +81,7 @@ export async function createMount(L, kind = 'bay_horse') {
   const H = HEIGHT[kind] || mdl.h;
   const g = await L.gltf(mdl.url);
   const inner = SkeletonUtils.clone(g.scene);
-  const mats = [];
+  const mats = [], merged = [];       // merged: the tack geometries mergeByMaterial baked (freed by dispose)
   const recolour = kind === 'grey_charger';
   inner.traverse((m) => {
     if (!m.isMesh) return;
@@ -110,8 +146,9 @@ export async function createMount(L, kind = 'bay_horse') {
       }
     }
     tack.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; mats.push(m.material); } });
+    merged.push(...mergeByMaterial(tack));
   }
-  if (look.courser) courserExtras(inner, head, k, mats);
+  if (look.courser) merged.push(...courserExtras(inner, head, k, mats));
   const hooves = [];
   inner.traverse((b) => { if (HOOF.test(b.name)) hooves.push(b); });
   // the reins: a thin strap from the bit (the head) back to the rider's hands, re-laid every frame (world space child)
@@ -151,7 +188,7 @@ export async function createMount(L, kind = 'bay_horse') {
       reins.visible = true;
     },
     setOpacity(kk) { for (const m of mats) { m.transparent = kk < 1; m.opacity = kk; m.depthWrite = kk > 0.6; } },
-    dispose() { for (const m of mats) m.dispose(); },
+    dispose() { for (const m of mats) m.dispose(); for (const g of merged) g.dispose(); },
   };
 }
 
@@ -192,8 +229,9 @@ function courserExtras(inner, head, k, mats) {
   const groove = std('#5e5a52');
   const feather = new THREE.MeshPhysicalMaterial({ color: '#c9bfa8', roughness: 0.9, clearcoat: 0.3 });
   const all = [];
+  let hg = null;
   if (head) {
-    const hg = orient(head);
+    hg = orient(head);
     const B = (geo, mat, x, y, z, par = hg) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); par.add(m); all.push(m); return m; };
     // the headstall: a brow band and a noseband
     B(new THREE.TorusGeometry(0.16 * k, 0.014, 5, 16, Math.PI), leather, 0, 0.05 * k, 0.1 * k).rotation.set(-0.5, 0, 0);
@@ -213,6 +251,7 @@ function courserExtras(inner, head, k, mats) {
     const f = new THREE.Mesh(new THREE.SphereGeometry(0.11 * k, 10, 8), feather); f.scale.set(1, 1.4, 1); gp.add(f); all.push(f);
   }
   for (const m of all) { m.castShadow = true; m.receiveShadow = true; if (!mats.includes(m.material)) mats.push(m.material); }
+  return hg ? mergeByMaterial(hg) : [];      // the bridle and charm: one draw per material (the feathering rides four bones)
 }
 
 /** The wade splash (brief decision 4): spray and a ring at each hoof strike while the hero rides the Millrace shallows.
@@ -415,5 +454,6 @@ function hitchingRail(Y) {
   add(new THREE.BoxGeometry(len - 0.2, 0.08, 0.08), wood, mx, 0.45, R.y);
   add(new THREE.TorusGeometry(0.07, 0.015, 6, 14), iron, mx + 0.15, 0.86, R.y + 0.07);
   add(new THREE.CylinderGeometry(0.018, 0.018, 0.55, 5), rope, mx + 0.15, 0.58, R.y + 0.1).rotation.x = 0.25;
+  mergeByMaterial(g);
   return g;
 }

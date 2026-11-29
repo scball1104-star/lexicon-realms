@@ -18,6 +18,11 @@ export const WINDOW_LIT = new THREE.MeshStandardMaterial({ color: '#ffcf8a', emi
 // load lane (2026-11-28): the site build (tools/build/build_site.mjs) fills this with WebP copies of the textures
 // ('tex/X.jpg' -> 'tex/X.webp'; the glTF files it ships point at them too). The dev site keeps it empty.
 const TEX_SWAP = {};
+// loadtrim lane (2026-11-29): the site build also ships each .gltf with its own .bin packed as one .glb of the same name
+// and lists them here ('nature/Pine_1.gltf'), so a model costs one request, not two. The cache key stays the .gltf name.
+// The dev site keeps it empty.
+const GLB_PACKED = [];
+const GLB = new Set(GLB_PACKED);
 
 export function createLoader(base = 'assets3d/') {
   const progress = { done: 0, total: 0, failed: [] };
@@ -55,7 +60,7 @@ export function createLoader(base = 'assets3d/') {
 
   function gltf(rel, { shareMaterials = !/^(ubc|hair|mco|animals|monsters)\//.test(rel) } = {}) {
     if (!cache.has(rel)) {
-      cache.set(rel, limited(gl, base + rel).then((g) => { if (shareMaterials) share(g.scene); return g; }));
+      cache.set(rel, limited(gl, base + (GLB.has(rel) ? rel.slice(0, -5) + '.glb' : rel)).then((g) => { if (shareMaterials) share(g.scene); return g; }));
     }
     return cache.get(rel);
   }
