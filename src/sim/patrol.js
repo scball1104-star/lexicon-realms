@@ -11,8 +11,16 @@ import { findPath, tileGoal } from './path.js';
 const cache = new WeakMap();      // zone -> Map(key -> compiled route | null)
 
 /** Waypoints [[tx, ty], ...] -> { xy: [[x, y] SUB], cum: [SUB], len, mode }, or null when a leg has no path. */
+const lastOf = new WeakMap();    // speed2 (perf only): patrol object -> { zone, route, R }, skips building the key each tick
 export function compileRoute(zone, patrol) {
   if (!zone || !patrol || !Array.isArray(patrol.route) || patrol.route.length < 2) return null;
+  const hit = lastOf.get(patrol);
+  if (hit && hit.zone === zone && hit.route === patrol.route && hit.n === patrol.route.length && hit.mode === patrol.mode && hit.id === patrol.id) return hit.R;
+  const R = compileKeyed(zone, patrol);
+  lastOf.set(patrol, { zone, route: patrol.route, n: patrol.route.length, mode: patrol.mode, id: patrol.id, R });
+  return R;
+}
+function compileKeyed(zone, patrol) {
   let byZone = cache.get(zone);
   if (!byZone) { byZone = new Map(); cache.set(zone, byZone); }
   const key = `${patrol.id || ''}|${patrol.mode || 'pingpong'}|${patrol.route.map((p) => p.join(',')).join(';')}`;

@@ -209,7 +209,7 @@ function makeBatcher(group, { shadows, chInst = CH }) {
   const tintMat = (mat, tint) => {
     if (!tint) return mat;
     const k = mat.uuid + tint;
-    if (!tinted.has(k)) { const m = mat.clone(); m.color.multiply(new THREE.Color(tint)); if (mat.userData.dye) { m.onBeforeCompile = mat.onBeforeCompile; m.customProgramCacheKey = mat.customProgramCacheKey; } tinted.set(k, m); }
+    if (!tinted.has(k)) { const m = mat.clone(); m.color.multiply(new THREE.Color(tint)); if (mat.userData.dye) { m.onBeforeCompile = mat.onBeforeCompile; m.customProgramCacheKey = mat.customProgramCacheKey; m.userData.dye = mat.userData.dye; } tinted.set(k, m); }
     return tinted.get(k);
   };
   const tmp = new THREE.Matrix4(), pos = new THREE.Vector3();
@@ -221,7 +221,11 @@ function makeBatcher(group, { shadows, chInst = CH }) {
       proto.parts.forEach((p, i) => {
         const tm = !tint || !tintMatch || tintMatch.test(p.material.name) ? tint : null;
         const k = `${proto.url}#${i}|${tm}|${c}|${cast}|${small}`;
-        if (!inst.has(k)) inst.set(k, { geometry: p.geometry, material: tintMat(p.material, tm), list: [], cast, small, lo: !small && i === barkPart(proto) ? { proto, part: i } : null });
+        if (!inst.has(k)) {
+          const tree = !small && barkPart(proto) >= 0;
+          inst.set(k, { geometry: p.geometry, material: tintMat(p.material, tm), list: [], cast, small, lo: tree && i === barkPart(proto) ? { proto, part: i } : null,
+            leaf: tree && /^Leaves/i.test(p.material.name) ? { proto, part: i } : null });   // speed2: far crowns thinned (lod_kit.js leafLo)
+        }
         inst.get(k).list.push(tmp.multiplyMatrices(m4, p.matrix).clone());
       });
     },
@@ -259,7 +263,7 @@ function makeBatcher(group, { shadows, chInst = CH }) {
         c.r = Math.max(c.r, Math.hypot(sp.center.x - c.x, sp.center.z - c.z) + sp.radius);
         c.g.add(m);
         if (m.userData.small) c.small.push(m);
-        if (m.userData.loSrc) (c.lo || (c.lo = [])).push(m);   // a kit tree's bark: trimmed far off (horizon camera only, lod_kit.js)
+        if (m.userData.loSrc || m.userData.leafSrc) (c.lo || (c.lo = [])).push(m);   // a kit tree's bark and leaves: lighter far off (horizon camera only, lod_kit.js)
       };
       for (const v of inst.values()) seeThrough(v.material);
       for (const v of merge.values()) seeThrough(v.material);
@@ -271,6 +275,7 @@ function makeBatcher(group, { shadows, chInst = CH }) {
         im.castShadow = shadows && v.cast; im.receiveShadow = true;
         if (v.small) im.userData.small = true;          // grass, pebbles, ferns, flowers: off past SMALL_R (far detail)
         if (v.lo) { im.userData.loSrc = v.lo; im.userData.hiGeo = v.geometry; }
+        if (v.leaf) { im.userData.leafSrc = v.leaf; im.userData.hiGeo = v.geometry; }
         // speed lane: a tree's bark casts only its trunk below the top Quality step (lod_kit.js SHADOW_TRIM)
         if (v.lo && im.castShadow) { const n = trunkFirst(v.lo.proto, v.lo.part); if (n) { im.userData.trunkN = n; im.onBeforeShadow = trimOn; im.onAfterShadow = trimOff; } }
         add(im); calls++;

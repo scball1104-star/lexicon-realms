@@ -76,21 +76,26 @@ const DYE_EMIT = `
       { float fr = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), uRimPow); totalEmissiveRadiance += uRim * fr; }`;
 const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 export const DYE_PROGRAM_KEY = 'lr_dye_' + hashStr(DYE_GLSL + DYE_COLOR + DYE_EMIT);
+export const DYE_KEY = DYE_PROGRAM_KEY;   // speed2's name for the same key (qa/tests/dye_rebuild.test.mjs)
 function dyeValues(U, { hue = 0, sat = 1, val = 1, metalGlow = null, rim = null }) {
   U.uHue.value = hue; U.uSat.value = sat; U.uVal.value = val;
   U.uGlow.value.set(metalGlow ? metalGlow[0] : '#000').multiplyScalar(metalGlow ? metalGlow[1] : 0);
   U.uRim.value.set(rim ? rim[0] : '#000').multiplyScalar(rim ? rim[1] : 0); U.uRimPow.value = rim ? (rim[2] || 2.5) : 2.5;
 }
+const dyeOwned = new WeakMap();   // material -> its own live dye uniforms
 export function dyeMaterial(mat, opts = {}) {
   if (opts.tint) mat.color.multiply(new THREE.Color(opts.tint));
-  // a material dyed before keeps its uniform objects: the new values show at once, with no rebuild
-  if (mat.userData.dye && mat.userData.dyeHook) { dyeValues(mat.userData.dye, opts); return mat; }
+  // a material dyed before keeps its uniform objects: the new values show at once, with no rebuild. Ownership is a
+  // WeakMap, not userData: Material.clone() JSON-copies userData, so a clone's userData.dye is a dead plain copy.
+  const own = dyeOwned.get(mat);
+  if (own) { dyeValues(own, opts); mat.userData.dye = own; return mat; }
   const U = { uHue: { value: 0 }, uSat: { value: 1 }, uVal: { value: 1 }, uGlow: { value: new THREE.Color(0, 0, 0) }, uRim: { value: new THREE.Color(0, 0, 0) }, uRimPow: { value: 2.5 } };
   dyeValues(U, opts);
   mat.userData.dye = U;
   mat.userData.dyeHook = true;
+  dyeOwned.set(mat, U);
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, mat.userData.dye);   // this material's own, live uniforms (never a snapshot, never another's)
+    Object.assign(sh.uniforms, U);   // this material's own, live uniforms (never a snapshot, never another's)
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + DYE_GLSL)
       .replace('#include <color_fragment>', '#include <color_fragment>' + DYE_COLOR)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + DYE_EMIT);
@@ -124,6 +129,125 @@ export function clipFor(lib, name, pelvisLen) {
   const clip = new THREE.AnimationClip(name, src.duration, tracks);
   clipCache.set(ck, clip);
   return clip;
+}
+
+// ---------- one draw per material per body (speed2 lane, 2026-11-28) ----------
+// A body is a dozen skinned meshes, and several share a material once dressed: a peasant outfit's body, arms, legs and
+// feet are all MI_Peasant with the slot's own dye, a ranger is eight MI_Ranger pieces, hair and beard one hair colour.
+// Each was its own draw (twice with the sun's shadow) and its own 65-bone skeleton update per frame. Parts that would
+// end with the same material are merged here, before materials are cloned and dyed, into one skinned mesh with its own
+// skeleton: the parts' used bones (the same Bone objects) each with that part's own inverse bind matrix, folded onto
+// one bind matrix. Every vertex keeps its position and weights and is skinned by exactly the matrices it had, so the
+// picture is the same (the outfit files' bind poses differ from the body's by a few cm per bone, so a shared skeleton
+// would not be exact). Merges stay inside a class (base body / hair and beard / outfit), because callers treat those
+// differently (foe cracks skip hair); spec.merge false keeps every part apart (a legless ghost hides two slots).
+const mergeCache = new Map();   // part geometries -> { geometry, slots: [[part, boneIndex, inverse]] } (shared by bodies)
+const objIds = new WeakMap();
+let nextId = 1;
+const idOf = (o) => { if (!o) return 0; let i = objIds.get(o); if (!i) { i = nextId++; objIds.set(o, i); } return i; };
+const texSig = (t) => (t ? `${idOf(t.source && t.source.data ? t.source.data : t.source || t)}:${t.channel | 0}:${t.flipY ? 1 : 0}:${t.offset.x},${t.offset.y},${t.repeat.x},${t.repeat.y}` : '-');
+function matSig(m) {
+  return [m.type, m.name, m.color && m.color.getHex(), m.emissive && m.emissive.getHex(), m.emissiveIntensity, m.roughness, m.metalness, m.opacity, m.transparent, m.alphaTest,
+    m.side, m.vertexColors, m.flatShading, m.depthWrite, texSig(m.map), texSig(m.normalMap), texSig(m.roughnessMap), texSig(m.metalnessMap), texSig(m.emissiveMap),
+    texSig(m.aoMap), texSig(m.alphaMap)].join('|');
+}
+function slotClass(slot) { return slot === 'base' ? 'base' : slot === 'hair' || slot === 'beard' ? 'hair' : 'outfit'; }
+const near = (a, b) => { for (let e = 0; e < 16; e++) if (Math.abs(a.elements[e] - b.elements[e]) > 1e-6) return false; return true; };
+/** One geometry for the group, and for each skeleton slot of the merged mesh: which part, which of its bones, and the
+ *  inverse bind matrix that skins it as before (part inverse * part bind matrix * inverse of the merged bind matrix). */
+function mergeGroup(list) {
+  // only what the material's program reads (the files also carry color_1, joints_1/weights_1, uv1 that three.js never
+  // binds here); a part missing one of these, or with another layout, keeps the group apart
+  const mat = list[0].sm.material, g0 = list[0].sm.geometry;
+  const tex = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'].map((k) => mat[k]).filter(Boolean);
+  const names = ['position', 'normal', 'skinIndex', 'skinWeight'];
+  if (tex.some((t) => (t.channel | 0) === 0)) names.push('uv');
+  if (tex.some((t) => (t.channel | 0) === 1)) names.push('uv1');
+  if (tex.some((t) => (t.channel | 0) > 1)) return null;
+  if (mat.vertexColors) names.push('color');
+  if (mat.normalMap && g0.attributes.tangent) names.push('tangent');
+  let nv = 0, ni = 0;
+  for (const { sm } of list) {
+    const g = sm.geometry;
+    if (Object.keys(g.morphAttributes).length || !g.index || (mat.normalMap && !!g.attributes.tangent !== !!g0.attributes.tangent)) return null;
+    for (const n of names) {
+      const a = g.attributes[n], b = g0.attributes[n];
+      if (!a || !b || a.isInterleavedBufferAttribute || a.itemSize !== b.itemSize || a.normalized !== b.normalized || a.array.constructor !== b.array.constructor) return null;
+    }
+    nv += g.attributes.position.count; ni += g.index.count;
+  }
+  const invBM = list[0].sm.bindMatrix.clone().invert();
+  const slots = [];        // [partIndex, boneIndex, inverse]
+  const remaps = list.map(({ sm }, p) => {
+    const si = sm.geometry.attributes.skinIndex, sw = sm.geometry.attributes.skinWeight, sk = sm.skeleton;
+    const map = new Map();
+    for (let v = 0; v < si.count; v++) for (let k = 0; k < 4; k++) {
+      const i = si.getComponent(v, k);
+      if (map.has(i) || !(sw.getComponent(v, k) > 0)) continue;
+      const inv = sk.boneInverses[i].clone().multiply(sm.bindMatrix).multiply(invBM);
+      let s = slots.findIndex(([q, j, m]) => list[q].sm.skeleton.bones[j] === sk.bones[i] && near(m, inv));
+      if (s < 0) { s = slots.length; slots.push([p, i, inv]); }
+      map.set(i, s);
+    }
+    return map;
+  });
+  if (!slots.length || slots.length > 255) return null;
+  const out = new THREE.BufferGeometry();
+  const arrays = {};
+  for (const n of names) arrays[n] = new g0.attributes[n].array.constructor(nv * g0.attributes[n].itemSize);
+  const index = new (nv > 65535 ? Uint32Array : Uint16Array)(ni);
+  let vo = 0, io = 0;
+  list.forEach(({ sm }, p) => {
+    const g = sm.geometry, cnt = g.attributes.position.count, map = remaps[p];
+    for (const n of names) {
+      const a = g.attributes[n], s = a.itemSize;
+      if (n === 'skinIndex') for (let v = 0; v < cnt * 4; v++) arrays[n][vo * 4 + v] = map.get(a.array[v]) ?? 0;
+      else arrays[n].set(a.array.subarray(0, cnt * s), vo * s);
+    }
+    const ix = g.index.array;
+    for (let i = 0; i < g.index.count; i++) index[io + i] = ix[i] + vo;
+    vo += cnt; io += g.index.count;
+  });
+  for (const n of names) out.setAttribute(n, new THREE.BufferAttribute(arrays[n], g0.attributes[n].itemSize, g0.attributes[n].normalized));
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  out.computeBoundingBox(); out.computeBoundingSphere();
+  return { geometry: out, slots };
+}
+/** Merge a freshly assembled body's same-material parts (hero.js assemble). Returns how many meshes it saved. */
+export function mergeBody(meshes, spec, maps) {
+  const groups = new Map();
+  for (const [slot, list] of Object.entries(meshes)) {
+    for (const p of list) p.traverse((sm) => {
+      if (!sm.isSkinnedMesh || Array.isArray(sm.material) || !sm.visible || !sm.skeleton || /Eyes/.test(sm.material.name)) return;   // eyes: custom_kit measures the head by them
+      const isSkin = /Regular|Superhero|SuperHero/.test(sm.material.name);
+      const own = !isSkin && maps[slot] && /Peasant|Ranger/.test(sm.material.name) ? (spec.map || {})[slot] : '';
+      const dye = !isSkin && spec.dye && spec.dye[slot] ? JSON.stringify(spec.dye[slot]) : '';
+      const k = `${slotClass(slot)}#${matSig(sm.material)}#${own}#${dye}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push({ slot, sm });
+    });
+  }
+  let saved = 0;
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const ck = list.map((e) => e.sm.geometry.uuid).join(',');
+    let m = mergeCache.get(ck);
+    if (m === undefined) { m = mergeGroup(list); mergeCache.set(ck, m); }
+    if (!m) continue;
+    const first = list[0].sm;
+    const merged = new THREE.SkinnedMesh(m.geometry, first.material);
+    merged.name = first.name; merged.renderOrder = first.renderOrder; merged.userData.merged = list.length;
+    const sk = new THREE.Skeleton(m.slots.map(([q, j]) => list[q].sm.skeleton.bones[j]), m.slots.map(([, , inv]) => inv.clone()));
+    merged.bind(sk, first.bindMatrix.clone());
+    first.parent.add(merged);
+    for (const e of list) e.sm.removeFromParent();
+    // the merged mesh stands for the group in the first part's slot; a part that was itself a list entry drops out
+    const gone = new Set(list.map((e) => e.sm));
+    for (const slot of new Set(list.map((e) => e.slot))) meshes[slot] = meshes[slot].filter((p) => !gone.has(p));
+    meshes[list[0].slot].push(merged);
+    saved += list.length - 1;
+  }
+  return saved;
 }
 
 // ---------- assemble ----------
@@ -161,6 +285,7 @@ export async function assemble(L, spec = {}) {
     }
     meshes[slot] = list;
   });
+  if (spec.merge !== false) mergeBody(meshes, spec, maps);
   const mats = [];
   for (const [slot, list] of Object.entries(meshes)) {
     for (const p of list) p.traverse((m) => {

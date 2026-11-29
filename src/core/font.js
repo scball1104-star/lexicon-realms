@@ -1,4 +1,4 @@
-// Copied from Lexicon Quest next/src/core/font.js (2026-11-19), unchanged.
+// Copied from Lexicon Quest next/src/core/font.js (2026-11-19); speed2 lane (2026-11-28) added the drawn-text cache.
 // Bitmap font renderer for the COMMON.md font format:
 //   {"image":"font.png","lineHeight":11,"baseline":8,"spaceAdvance":3,
 //    "glyphs":{"A":[x,y,w,h,xoff,yoff,advance]},"kerning":{"AV":-1}}
@@ -88,6 +88,14 @@ function serialize(tokens) {
 }
 
 // ---------------------------------------------------------------- the font
+
+/** Drawn-text bitmap cache (BitmapFont._drawCached). TEXT_CACHE.on = false draws every glyph as before (A/B, tests). */
+export const TEXT_CACHE = { on: true };
+function cacheableCtx(ctx) {
+  if (!ctx || ctx.globalAlpha !== 1 || ctx.globalCompositeOperation !== 'source-over' || typeof ctx.getTransform !== 'function') return false;
+  const m = ctx.getTransform();
+  return m.a === 1 && m.d === 1 && m.b === 0 && m.c === 0 && Number.isInteger(m.e) && Number.isInteger(m.f);
+}
 
 let makeCanvas = (w, h) => {
   if (typeof OffscreenCanvas !== 'undefined' && typeof document === 'undefined') return new OffscreenCanvas(w, h);
@@ -339,6 +347,46 @@ export class BitmapFont {
    * Returns { width, height, drawn } where drawn = visible chars drawn.
    */
   draw(ctx, text, x, y, opts = {}) {
+    if (TEXT_CACHE.on && opts.chars == null && opts.alpha == null && typeof text === 'string' && text.length > 1 && cacheableCtx(ctx)) {
+      const r = this._drawCached(ctx, text, x, y, opts);
+      if (r) return r;
+    }
+    return this._drawDirect(ctx, text, x, y, opts);
+  }
+
+  // speed2 lane (2026-11-28): a string drawn again with the same look is one drawImage from a cached bitmap, not one per
+  // glyph per pass (an outlined label was 9 per letter). Only plain draws are cached: no typewriter, no alpha, no icons,
+  // an untransformed or integer-translated context, the sheets loaded. A string is cached on its second draw, so text
+  // that changes every frame (timers, numbers) never pays for a bitmap it will not reuse. Pixels are the same: the same
+  // glyph draws, moved by whole pixels.
+  _drawCached(ctx, text, x, y, opts) {
+    if (!this.source || !(this.source.width > 0) || (this.fallback && !(this.fallback.source && this.fallback.source.width > 0))) return null;
+    const key = `${text}\u0001${opts.color || ''}|${opts.shadow ?? ''}|${opts.shadowColor || ''}|${opts.outline || ''}|${opts.align || ''}|${opts.width ?? ''}|${opts.lineHeight || ''}`;
+    const C = this._textCache || (this._textCache = new Map());
+    let e = C.get(key);
+    if (!e) {
+      const S = this._textSeen || (this._textSeen = new Map());
+      if (!S.has(key)) { if (S.size > 4000) S.clear(); S.set(key, 1); return null; }
+      const lines = this._lines(text);
+      if (lines.some((l) => l.some((t) => t.k === 'icon'))) return null;
+      const lh = opts.lineHeight || this.lineHeight;
+      const maxW = Math.max(0, ...lines.map((l) => this._runWidth(l)));
+      const pad = 6, bw = opts.width != null ? Math.max(0, opts.width) : 0;
+      const x0 = pad + maxW + bw, y0 = pad;
+      const c = makeCanvas(x0 + maxW + bw + pad, y0 + lines.length * lh + lh + pad);
+      const g = c.getContext('2d');
+      if (!g) return null;
+      g.imageSmoothingEnabled = false;
+      const res = this._drawDirect(g, text, x0, y0, opts);
+      e = { c, x0, y0, res };
+      if (C.size > 600) C.delete(C.keys().next().value);   // oldest first
+      C.set(key, e);
+    } else { C.delete(key); C.set(key, e); }                  // most recently used last
+    ctx.drawImage(e.c, Math.round(x) - e.x0, Math.round(y) - e.y0);
+    return { width: e.res.width, height: e.res.height, drawn: e.res.drawn };
+  }
+
+  _drawDirect(ctx, text, x, y, opts = {}) {
     const lines = this._lines(text);
     const lh = opts.lineHeight || this.lineHeight;
     const align = opts.align || 'left';

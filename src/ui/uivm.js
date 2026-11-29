@@ -170,10 +170,18 @@ export function buildHudModel(vm, snap, ctx = {}) {
 }
 
 // ---------------------------------------------------------------- the live path: everything from the sim's HUD block
+const byIdMemo = new WeakMap(), markersMemo = new WeakMap();   // snapshot -> its id map / its minimap markers (speed2)
+const EMPTY_SNAP = { entities: [] };
+function byIdOf(snap) {
+  const s = snap || EMPTY_SNAP;
+  let m = byIdMemo.get(s);
+  if (!m || m.n !== (s.entities || []).length) { m = new Map((s.entities || []).map((e) => [e.id, e])); m.n = (s.entities || []).length; byIdMemo.set(s, m); }
+  return m;
+}
 function fromSimHud(vm, snap, ctx) {
   const h = vm.hud;
   const st = ctx.state || {};
-  const byId = new Map(((snap && snap.entities) || []).map((e) => [e.id, e]));
+  const byId = byIdOf(snap);   // speed2: one map per snapshot (a frame between ticks reuses it)
   const meE = byId.get(vm.player.id) || null;
   const tE = vm.target ? byId.get(vm.target.id) : null;
   const p = vm.player;
@@ -203,16 +211,23 @@ function fromSimHud(vm, snap, ctx) {
   const tracked = [...(pick ? [pick] : []), ...quests.filter((q) => q.tracked && q !== pick)].slice(0, 5);
   const places = questPlaces(quests, tracked, snap, meE, st.navQuest, ctx.zones, ctx.zoneNames);
   // minimap: quest marks from the sim (npcMarkers), everything else from positions
-  const markers = [];
+  // speed2: the markers come from this snapshot alone (positions, the sim's npcMarkers), so a frame between two ticks reuses
+  // the list built for the snapshot (a fresh array each call: callers may keep or change their own)
+  let markers = [];
   if (meE) {
-    const marks = h.npcMarkers || {};
-    for (const e of snap.entities) {
-      if (e.zone !== meE.zone || e.dead || e.id === meE.id) continue;
-      if (e.kind === 'player') markers.push({ kind: 'party', x: e.x, y: e.y, id: e.id });
-      else if (e.kind === 'npc') { const mk = marks[e.id]; markers.push({ kind: mk === '!' ? 'quest' : mk === '?' ? 'turnin' : 'npc', x: e.x, y: e.y, id: e.id }); }
-      else if (e.faction === 'hostile' && e.kind === 'mob') markers.push({ kind: 'foe', x: e.x, y: e.y, id: e.id });
+    const memo = markersMemo.get(snap);
+    if (memo && memo.me === meE && memo.marks === h.npcMarkers) markers = memo.list.slice();
+    else {
+      const marks = h.npcMarkers || {};
+      for (const e of snap.entities) {
+        if (e.zone !== meE.zone || e.dead || e.id === meE.id) continue;
+        if (e.kind === 'player') markers.push({ kind: 'party', x: e.x, y: e.y, id: e.id });
+        else if (e.kind === 'npc') { const mk = marks[e.id]; markers.push({ kind: mk === '!' ? 'quest' : mk === '?' ? 'turnin' : 'npc', x: e.x, y: e.y, id: e.id }); }
+        else if (e.faction === 'hostile' && e.kind === 'mob') markers.push({ kind: 'foe', x: e.x, y: e.y, id: e.id });
+      }
+      markers.push({ kind: 'me', x: meE.x, y: meE.y, dir: meE.dir, id: meE.id });
+      markersMemo.set(snap, { me: meE, marks: h.npcMarkers, list: markers.slice() });
     }
-    markers.push({ kind: 'me', x: meE.x, y: meE.y, dir: meE.dir, id: meE.id });
   }
   const tv = h.target;
   const target = vm.target ? {

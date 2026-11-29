@@ -79,7 +79,24 @@ export function createQuests(Q) {
   for (const [qid, q] of Object.entries(QUESTS)) for (const x of q.standsFor || []) (STOOD[x] = STOOD[x] || []).push(qid);
   const stoodFor = (p, id) => (STOOD[id] || []).some((x) => done(p, x));
   const doneOrLater = (p, id) => done(p, id) || stoodFor(p, id) || ((C.storyLater || {})[id] || []).some((x) => done(p, x) || !!p.quests[x]);
-  const active = (p) => ORDER.filter((id) => ensure(p).quests[id]);
+  // speed2 (perf only): the quests each npc gives or takes, in ORDER, so offersAt (marker, for every npc in the snapshot)
+  // asks the status of those few and not all 200; and active() from the hero's own log, sorted back into ORDER
+  const ORDER_AT = new Map(ORDER.map((id, i) => [id, i]));
+  const ORDER_UNIQUE = ORDER_AT.size === ORDER.length;
+  const BY_NPC = new Map();
+  for (const id of ORDER) {
+    const q = QUESTS[id];
+    if (!q) continue;
+    for (const n of new Set([q.giver, q.turnIn])) if (n != null) { if (!BY_NPC.has(n)) BY_NPC.set(n, []); BY_NPC.get(n).push(id); }
+  }
+  const NONE = [];
+  const active = (p) => {
+    const qs = ensure(p).quests;
+    if (!ORDER_UNIQUE) return ORDER.filter((id) => qs[id]);
+    const out = [];
+    for (const id in qs) if (qs[id] && ORDER_AT.has(id)) out.push(id);
+    return out.length > 1 ? out.sort((a, b) => ORDER_AT.get(a) - ORDER_AT.get(b)) : out;
+  };
 
   // ---------------------------------------------------------------- status
   function status(p, id) {
@@ -265,7 +282,8 @@ export function createQuests(Q) {
   // ---------------------------------------------------------------- talking
   function offersAt(p, npcId) {
     const offers = [], turnins = [], progress = [], soon = [];
-    for (const id of ORDER) {
+    ensure(p);
+    for (const id of BY_NPC.get(npcId) || NONE) {   // speed2: only this npc's quests, still in ORDER
       const q = QUESTS[id];
       const st = status(p, id);
       if (q.giver === npcId && st === 'available') offers.push(id);
