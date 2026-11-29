@@ -340,9 +340,11 @@ Object.assign(R, {
 // recipes retinted to the garden's grey-green stone, moss and cold blue lamp glass, and the Stacks' wet paper and ink.
 // No new art. Every name a draft.
 Object.assign(R, {
-  // Tenders: the sentinel's frame in mossy garden stone, shears for hands (a halberd reads as the long blade), blue eyes
-  kt_tender: V(SENTINEL, { seed: 401, size: 1.05, weapon: 'halberd', parts: ['core', 'runes'], proportions: { girth: 0.36 },
-    palette: { base: '#8a8e7e', belly: '#6e7264', accent: '#4a6a30', metal: '#5a5a50', eyes: '#bfe4ff', glow: '#9ad0ff', dark: '#1a1c16' } }),
+  // Tenders: the sentinel's frame in mossy garden stone, shears for hands (a halberd reads as the long blade), blue eyes.
+  // s2polish 2026-11-29: they read pale and glowing, so the stone is darker and weathered (rough, no rim sheen), the
+  // cracks only just lit, the chest light a dim ember of the watch-lamps' blue, no runes
+  kt_tender: V(SENTINEL, { seed: 401, size: 1.05, weapon: 'halberd', parts: ['core'], glowK: 0.3, rough: 0.97, proportions: { girth: 0.36, coreK: 0.45 },
+    palette: { base: '#6a6e5c', belly: '#565a4a', accent: '#3e5a28', metal: '#4a4a42', eyes: '#bfe4ff', glow: '#4e7c9e', dark: '#161810' } }),
   // watch-lamps: the Watchtower's lamp on its chain, cold blue glass
   kt_watch_lamp: V(R.watch_lamp, { seed: 403, palette: { base: '#4a4e48', glow: '#9ad0ff', eyes: '#e8f6ff', metal: '#2e302c' } }),
   // knotwolves: the briar wolf with root grown along its back

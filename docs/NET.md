@@ -25,7 +25,7 @@ No game server of ours. For Scott and his friends, not a public release.
    code and presses Join. A second or two later they stand beside the host.
 3. Everyone plays. Enter (or the Chat button) opens a chat line. Party frames show friends' health; names float over
    their heads; the top bar (on a phone, under the party frames) shows the room, the player count, Chat and Leave.
-4. A friend presses **Leave** to go back to their character list. The host presses **End game** (twice when friends
+4. A friend presses **Leave** to go back to their character list. The host presses **Leave game** (twice when friends
    are in) to send everyone home and keep playing alone.
 
 **Join codes (when room codes do not work)**
@@ -151,7 +151,7 @@ Code: `src/net/resilience.js` (the numbers, `successorOf`, `handoffCode`, `packW
   (`base`, `epoch`). The next host is the lowest join order still connected (`successorOf`), which every friend works
   out the same way. Only that friend gets the world (`world.serialize()`, deflated, about 50 KB for the whole map) every
   10 s and at once when the next host changes, with every friend's resume key. When the host leaves on purpose (End
-  game, or closing the tab) its goodbye carries `handoff:1`; End game sends the world as it is that moment first (a
+  game, or closing the tab) its goodbye carries `handoff:1`; Leave game sends the world as it is that moment first (a
   closing tab cannot wait for it, so the 10 s copy is used). When the host just vanishes, a friend counts it gone after
   two "no game found" answers in a row while the room-code service itself answers (about 15 s). The next host restores
   the world (`restoreWorld`, the same path replays use), removes the old host's hero, keeps the party id, uses its own
@@ -163,7 +163,7 @@ Code: `src/net/resilience.js` (the numbers, `successorOf`, `handoffCode`, `packW
   When nobody can host, each guest gets "Lost the connection to the host" with Play on solo (the hero enters this
   device's own world at once, everything kept up to the last save).
 - **What a hand-off loses.** Up to 10 s of world (foes, loot on the ground, positions) when the host vanished or closed
-  its tab, plus the seconds of the hand-off itself; nothing of it on End game. A friend's own save can be a few seconds
+  its tab, plus the seconds of the hand-off itself; nothing of it on Leave game. A friend's own save can be a few seconds
   ahead of the adopted world; the new host's first save brings it back in line. The old host, if its tab actually lived
   on (it lost only its own network) keeps its own world and hosts it alone once its friends are gone: two worlds, each
   with its own copy of the heroes that were in it (the friends' devices keep whichever they play last).

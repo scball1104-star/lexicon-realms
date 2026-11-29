@@ -3,7 +3,7 @@
 // reads every sim event on the bus (solo, a co-op host, and a guest from the host's frames); a big moment asks for a
 // still, which the 3D renderer's own capture() takes a set time later (the photo-mode call: the 3D frame only, never the
 // HUD); the night is kept on this device (store.js) as it goes. The page opens by itself at Quit to title and when a
-// co-op game ends (a host's End game, or a guest sent home), for a night of 5 minutes or more with at least one moment;
+// co-op game ends (a host's Leave game, or a guest sent home), for a night of 5 minutes or more with at least one moment;
 // Options: Chronicle lists past nights; a tab closed mid-night shows "Last time" when the next night starts. A link with
 // #chron= (words only) opens a friend's night read-only.
 //
@@ -128,7 +128,7 @@ export async function createChronicle(o) {
   }
   function frame() {
     const N = S.night;
-    // the role changed: a host's game ended (End game), so the night ends with its page
+    // the role changed: a host's game ended (Leave game), so the night ends with its page
     const role = coop ? coop.role : null;
     if (S.role === 'host' && role == null && ui.mode === 'game' && N) endNight('coop');
     S.role = role;

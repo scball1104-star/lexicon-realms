@@ -382,7 +382,7 @@ export function createHostSession({ world, hostId, hostName, party, room, build 
      */
     close(reason = 'host_left', { handoff = false, fresh = true } = {}) {
       if (closed) return;
-      // fresh: the world as it is now goes first (End game; the tab stays open while it sends). A closing tab cannot wait
+      // fresh: the world as it is now goes first (Leave game; the tab stays open while it sends). A closing tab cannot wait
       // for about a megabyte to leave, so it sends only the goodbye and the next host uses the last 10 s world.
       const succ = handoff && reason === 'host_left' ? successorOf(rosterList()) : null;
       const moved = !!succ && (!fresh || sendHandoff(true));

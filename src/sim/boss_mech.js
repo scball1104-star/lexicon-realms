@@ -232,7 +232,10 @@ export function createBossMech(X) {
       if (k < 0) continue;
       bm.pools.splice(k, 1);
       body.drankAt = now();
-      healPct(body, mc.drink || 0.04, 'bf_drink_pool');
+      // s2polish 2026-11-29: after the tear the first body keeps its full hpMax on a third of the health, so a drink of its
+      // hpMax mended three times what the other half's did (party fights ran 75 to 196 s); both now drink a share of a third
+      const share = body === m && bm.split && bm.third ? bm.third / Math.max(1, m.hpMax) : 1;
+      healPct(body, (mc.drink || 0.04) * share, 'bf_drink_pool');
       emit({ type: 'boss_mech', id: m.id, kind: 'drink', body: body.id, zone: m.zone });
     }
   }
@@ -254,6 +257,7 @@ export function createBossMech(X) {
     if (!sp || bm.split || m.hp / m.hpMax > sp.at) return;
     bm.split = true;
     const third = Math.round(m.hpMax * (sp.share || 1 / 3));
+    bm.third = third;
     if (m.hp > third) m.hp = third;
     // the two halves hit as hard as one Blotter did, between them (each a share of its damage)
     if (sp.dmg) aura(m, { id: 'bf_torn', name: 'Torn in Two', icon: 'frenzy', kind: 'debuff', duration: null, mods: [{ stat: 'damageDone', mul: sp.dmg }] });

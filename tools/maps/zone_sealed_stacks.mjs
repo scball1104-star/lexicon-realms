@@ -76,6 +76,12 @@ export function build() {
   // render only: a deeper, warmer read than the stock dungeon dark, so the shelves show past the lamps (renderer3d.js
   // reads `under3d` for a place in place of its kind's default; the stills proved it)
   z.under3d = { hemi: '#9a90a0', ground: '#3a2a1c', hemiK: 1.25, env: 0.08, fog: '#0c0a08', near: 6, far: 34, grade: [1.06, 1.0, 0.9], desat: 0.06, vig: 1.15 };
+  // render only (s2polish 2026-11-29): the standing water read as a thin blue ribbon behind the shelf rows. The pools are
+  // graded a little toward a cold teal (zone3d.js waterMaterial, the Millrace's silt grade), and terrace3d.js buildStacksWet
+  // spreads a shallow film round them, lays look-only puddles in the aisles and shallow films across the cross aisle
+  // (between its two lamps) and the Drip Stair, and drips rings on the water. Walkable floor stays walkable.
+  z.water3d = { silt: '#4e7a80', k: 0.35 };
+  z.wet3d = { sheen: '#3e6470', puddles: 0.07, drips: 16, films: [[31, 44, 16, 4], [33, 72, 7, 3], [43, 76, 5, 2]] };
   z.joins = z.joins.map((j) => ({ ...j, to: D.door.zone, dir: 'down' }));
   z.flavour = D.flavour;
   const grid = z.collision.map((r) => r.split(''));

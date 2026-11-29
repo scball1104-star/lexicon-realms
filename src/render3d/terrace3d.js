@@ -4,9 +4,13 @@
 //
 //   stage2Decor(t, d)              -> { g, lights: [{ pos, color, k }] } | null   one static prop, merged by zone3d.js
 //   buildTerrace3d(zone, group)    once per zone build: the root knots (zone decor kt_knot), kept on group.userData.terrace
-//   tickTerrace3d(group, tick)     every frame for the shown zone (renderer3d.js): each knot follows the root clock
+//   tickTerrace3d(group, tick, now) every frame for the shown zone (renderer3d.js): each knot follows the root clock
 //                                  (src/data/realm_cycles.js rootAt): across the path while shut, drawn back into the
-//                                  ground while open, easing over 1.5 s
+//                                  ground while open, easing over 1.5 s; the Stacks' drip rings spread and fade (now, s)
+//   buildStacksWet(zone, group)    once per zone build, only a zone with `wet3d` (the Sealed Stacks; s2polish
+//                                  2026-11-29: its one-tile pools hid behind the shelf rows and read as a flat blue
+//                                  ribbon): a shallow film of the pool's water round every pool, glossy look-only puddles on
+//                                  the aisle floors, a few drip rings spreading on the water. Render only, no collision.
 //
 // Props: kt_column { broken } a cloister column; kt_arch { len, dir } a lintel between two; kt_wall { h, dir } a terrace
 // retaining wall cell; kt_steps garden steps through a gap; kt_balustrade the garden's edge; kt_chime a chime post;
@@ -17,7 +21,7 @@
 // past the drop, never the real tower); ss_pages { n, ink } wet paper; ss_heap fallen books; ss_grate the sealed grate;
 // ss_lectern a lectern with an unread book.
 import * as THREE from '../vendor/three/three.module.min.js';
-import { canvasTex, seeded, woodTex } from './textures.js';
+import { canvasTex, seeded, woodTex, softDot, waterNormal } from './textures.js';
 import { rootAt } from '../data/realm_cycles.js';
 import { millProp } from './mill3d.js';
 
@@ -288,16 +292,84 @@ function slateTable(x, z, d) {
   const f = box(g, M.slate, 0.32, 0.03, 0.24, rr.R(-0.6, 0.6), 0.02, 0.6); f.rotation.y = rr.R(0, 3);
   return g;
 }
-// the door in the terrace wall under the Hour Garden: a dressed frame, a lintel with a worn line of letters, the dark
-// beyond, two steps going down; the wall cells either side are the zone's own kt_wall
+// the door in the terrace wall under the Hour Garden (s2polish 2026-11-29: it read as a flat black rectangle): a deep
+// doorway, not a hole. Stepped pilasters stand proud of the wall, a heavy lintel and a keystone carry a faint blue glyph
+// (the watch-lamps' light), the jambs and soffit line a real reveal, and the dark beyond is a painted stair going down
+// into a cold glow rather than flat black. A worn threshold, a flagged apron, two small warm lamps on brackets either
+// side and a few wet pages blown out of the mouth. The wall cells either side are the zone's own kt_wall.
+let DOOR = null;
+function doorMats() {
+  if (DOOR) return DOOR;
+  // the way down: a stair falling away into the dark, lit faintly from below (unlit, so it never goes flat grey)
+  const deep = canvasTex(64, 128, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#0b0d12'); gr.addColorStop(0.45, '#141a24'); gr.addColorStop(0.78, '#1c2836'); gr.addColorStop(1, '#0a0c10');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 7; i++) {   // the treads, closer together and dimmer as they fall away
+      const y = h * (0.98 - i * 0.085 - i * i * 0.004), a = 0.5 - i * 0.06;
+      g.fillStyle = `rgba(120,150,180,${Math.max(0.06, a)})`; g.fillRect(w * (0.08 + i * 0.03), y, w * (0.84 - i * 0.06), 1.6);
+      g.fillStyle = `rgba(0,0,0,${0.35 + i * 0.05})`; g.fillRect(w * (0.08 + i * 0.03), y + 1.6, w * (0.84 - i * 0.06), 4);
+    }
+    const rg = g.createRadialGradient(w / 2, h * 0.58, 0, w / 2, h * 0.58, w * 0.6);
+    rg.addColorStop(0, 'rgba(110,160,210,0.28)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.fillRect(0, 0, w, h);
+  });
+  // the glyph cut in the lintel: the Stacks' rule as a row of worn marks with a ringed mark at its centre
+  const glyph = canvasTex(256, 64, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(200,232,255,1)'; g.lineWidth = 3; g.lineCap = 'round';
+    const rr = seeded(7702);
+    for (let i = 0; i < 14; i++) {
+      if (i === 6 || i === 7) continue;
+      const x = 14 + i * 17.5, y = h / 2;
+      g.globalAlpha = rr.R(0.45, 0.85);
+      g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + rr.R(-3, 3), y + 9); g.stroke();
+      if (rr.r() < 0.6) { g.beginPath(); g.moveTo(x - 4, y + rr.R(-6, 6)); g.lineTo(x + 5, y + rr.R(-6, 6)); g.stroke(); }
+    }
+    g.globalAlpha = 1; g.lineWidth = 4;
+    g.beginPath(); g.arc(w / 2, h / 2, 13, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(w / 2 - 8, h / 2); g.lineTo(w / 2 + 8, h / 2); g.stroke();
+  }, { srgb: true });
+  DOOR = {
+    deep: new THREE.MeshBasicMaterial({ map: deep, name: 'kt_door_deep' }),
+    reveal: std({ color: '#4a4c44', roughness: 1, name: 'kt_door_reveal' }),
+    glyph: new THREE.MeshStandardMaterial({ color: '#2a3440', emissive: '#9ad0ff', emissiveIntensity: 1.3, emissiveMap: glyph, map: glyph, transparent: true, depthWrite: false, roughness: 0.8, name: 'kt_door_glyph' }),
+    flag: std({ color: '#8a8c7e', roughness: 0.95, flatShading: true, name: 'kt_door_flag' }),
+  };
+  return DOOR;
+}
 function stacksDoor(x, z) {
-  const M = mats(), g = new THREE.Group(); g.position.set(x, 0, z);
-  for (const sx of [-0.62, 0.62]) box(g, M.stone, 0.32, 2.3, 0.95, sx, 1.15, 0);
-  box(g, M.stone, 1.6, 0.4, 0.95, 0, 2.3, 0);
-  box(g, M.cap, 1.75, 0.16, 1.05, 0, 2.58, 0);
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 2.1), new THREE.MeshBasicMaterial({ color: '#07070a' })); back.position.set(0, 1.05, -0.25); g.add(back);
-  for (let i = 0; i < 2; i++) box(g, M.cap, 0.95, 0.1, 0.3, 0, 0.05 - i * 0.12, 0.25 - i * 0.3);
-  const v = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), M.moss); v.position.set(0.5, 2.6, 0.3); v.scale.set(1.8, 0.5, 1); g.add(v);
+  const M = mats(), D = doorMats(), g = new THREE.Group(); g.position.set(x, 0, z);
+  // the reveal: jambs and soffit lining the opening right through the wall, the dark way down at its back
+  for (const sx of [-0.47, 0.47]) box(g, D.reveal, 0.06, 2.1, 0.9, sx, 1.05, -0.02);
+  box(g, D.reveal, 1.0, 0.06, 0.9, 0, 2.12, -0.02);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 2.12), D.deep); back.position.set(0, 1.06, -0.44); g.add(back);
+  // the frame: stepped pilasters proud of the wall, plinths, a heavy lintel, a keystone, a cornice
+  for (const sx of [-1, 1]) {
+    box(g, M.stone, 0.36, 2.3, 1.05, sx * 0.66, 1.15, 0.06);
+    box(g, M.stone, 0.22, 2.1, 0.2, sx * 0.88, 1.05, 0.5);
+    box(g, M.cap, 0.5, 0.26, 0.4, sx * 0.74, 0.13, 0.42);
+    box(g, M.cap, 0.44, 0.1, 0.32, sx * 0.74, 2.3, 0.5);
+  }
+  box(g, M.stone, 2.0, 0.46, 1.1, 0, 2.38, 0.06);
+  box(g, M.cap, 2.2, 0.16, 1.24, 0, 2.69, 0.08);
+  box(g, M.cap, 0.3, 0.3, 0.14, 0, 2.1, 0.63);   // keystone, proud of the lintel, under the glyph
+  const gl = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.3), D.glyph); gl.position.set(0, 2.45, 0.615); g.add(gl);
+  // threshold (worn, two treads falling in) and a flagged apron
+  box(g, M.cap, 1.02, 0.08, 0.5, 0, 0.04, 0.45);
+  box(g, D.reveal, 0.92, 0.06, 0.4, 0, -0.01, 0.0);
+  const rr = seeded(7710);
+  for (let i = 0; i < 9; i++) { const f = box(g, D.flag, rr.R(0.4, 0.6), 0.04, rr.R(0.35, 0.5), rr.R(-1.1, 1.1), 0.02, rr.R(0.85, 1.9)); f.rotation.y = rr.R(-0.25, 0.25); }
+  // two small warm lamps on iron brackets either side
+  for (const sx of [-1, 1]) {
+    box(g, M.iron, 0.3, 0.05, 0.05, sx * 1.02, 1.9, 0.55);
+    box(g, M.iron, 0.05, 0.3, 0.05, sx * 1.15, 1.76, 0.55);
+    box(g, M.warm, 0.16, 0.22, 0.16, sx * 1.15, 1.74, 0.72);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.14, 4), M.iron); c.rotation.y = Math.PI / 4; c.position.set(sx * 1.15, 1.92, 0.72); g.add(c);
+  }
+  // wet pages blown out of the mouth; moss on the cornice
+  for (let i = 0; i < 4; i++) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.4), i % 2 ? M.paperWet : M.paper); p.rotation.set(-Math.PI / 2, 0, rr.R(0, 6.28)); p.position.set(rr.R(-0.5, 0.5), 0.05 + i * 0.004, rr.R(0.5, 1.4)); p.receiveShadow = true; g.add(p); }
+  const v = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), M.moss); v.position.set(0.6, 2.76, 0.3); v.scale.set(1.8, 0.5, 1); g.add(v);
+  const v2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), M.moss); v2.position.set(-0.86, 1.4, 0.6); v2.scale.set(0.5, 1.8, 0.5); g.add(v2);
   return g;
 }
 
@@ -319,7 +391,7 @@ export function stage2Decor(t, d) {
     case 'kt_stile_post': return { g: stilePost(x, z, d) };
     case 'kt_slate_table': return { g: slateTable(x, z, d) };
     case 'kt_board': return { g: millProp({ t: 'mr_board', x: d.x, y: d.y }) };
-    case 'kt_stacks_door': return { g: stacksDoor(x, z), lights: [{ pos: new THREE.Vector3(x, 2.2, z + 1.4), color: '#9ad0ff', k: 0.8 }] };
+    case 'kt_stacks_door': return { g: stacksDoor(x, z), lights: [{ pos: new THREE.Vector3(x, 2.0, z + 1.5), color: '#ffc78a', k: 1.1 }] };
     case 'kt_far_tower': { const w = farTower(x, z); return { g: w.g, lights: [{ pos: w.light, color: '#ffc46b', k: 2.0 }] }; }
     case 'ss_pages': return { g: pages(x, z, d) };
     case 'ss_heap': return { g: heap(x, z, d) };
@@ -350,7 +422,9 @@ export function buildTerrace3d(zone, group) {
   group.userData.terrace = h;
   return h;
 }
-export function tickTerrace3d(group, tick) {
+export function tickTerrace3d(group, tick, now = 0) {
+  const w = group && group.userData && group.userData.stacksWet;
+  if (w) tickStacksWet(w, now);
   const h = group && group.userData && group.userData.terrace;
   if (!h) return;
   for (const kn of h.knots) {
@@ -358,5 +432,92 @@ export function tickTerrace3d(group, tick) {
     kn.g.visible = k > 0.02;
     kn.g.scale.y = 0.6 * Math.max(0.05, k);
     kn.g.position.y = -0.4 * (1 - k);
+  }
+}
+
+// ---------- the Sealed Stacks' standing water (s2polish 2026-11-29) ----------
+// zone.wet3d = { sheen: '#rrggbb', puddles: 0..1, drips: n, films: [[x, y, w, h]] }. Cells come from the collision map ('~' water, '.' floor);
+// nothing lands on a decor cell (shelves, pages, heaps), so the sheen and puddles only show on open, walkable floor.
+let WET = null;
+function wetMats(sheen) {
+  if (WET) return WET;
+  const N = waterNormal();
+  const ring = canvasTex(64, 64, (g, w, h) => {
+    g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,1)'; g.lineWidth = 3;
+    g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 4, 0, Math.PI * 2); g.stroke();
+    g.globalAlpha = 0.45; g.lineWidth = 2; g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 14, 0, Math.PI * 2); g.stroke();
+  });
+  const off = (m) => { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; return m; };
+  WET = {
+    // a shallow film spreading out of a pool onto the floor: the pool's own grey-green, glossy, soft edged (the dot's
+    // alpha), so a one-tile pool reads about two tiles across (dark stains read as dirt, not water: tried first)
+    sheen: off(new THREE.MeshStandardMaterial({ color: sheen || '#4a5e58', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.72, alphaMap: softDot(), depthWrite: false, normalMap: N, normalScale: new THREE.Vector2(0.3, 0.3), name: 'ss_wet_sheen' })),
+    // a puddle on the aisle floor: the same water, a little clearer, catching the lamps
+    puddle: off(new THREE.MeshStandardMaterial({ color: sheen || '#4a5e58', roughness: 0.06, metalness: 0.15, transparent: true, opacity: 0.55, alphaMap: softDot(), depthWrite: false, normalMap: N, normalScale: new THREE.Vector2(0.35, 0.35), name: 'ss_puddle' })),
+    ring: new THREE.MeshBasicMaterial({ color: '#b8d0d0', map: ring, transparent: true, opacity: 0.5, depthWrite: false, name: 'ss_drip_ring' }),
+  };
+  return WET;
+}
+export function buildStacksWet(zone, group) {
+  const cfg = zone && zone.wet3d;
+  if (!cfg) return null;
+  const W = zone.w, H = zone.h, col = zone.collision || [];
+  const ch = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? '#' : (col[y] || '')[x] || '#');
+  const busy = new Set();
+  for (const d of zone.decor || []) busy.add(`${d.x},${d.y}`);
+  const M = wetMats(cfg.sheen);
+  const sheen = [], puddles = [], waterCells = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = ch(x, y);
+    if (c === '~') { waterCells.push([x, y]); sheen.push([x + 0.5, y + 0.5, 2.2 + hsh(x, y, 30) * 0.8, 2.4 + hsh(x, y, 32) * 0.6, (hsh(x, y, 31) - 0.5) * 0.5]); continue; }
+    if (c !== '.' || busy.has(`${x},${y}`)) continue;
+    let nearW = false;
+    for (let dy = -1; dy <= 1 && !nearW; dy++) for (let dx = -1; dx <= 1; dx++) if (ch(x + dx, y + dy) === '~') { nearW = true; break; }
+    if (nearW) { if (hsh(x, y, 33) < 0.55) puddles.push([x + 0.5 + (hsh(x, y, 34) - 0.5) * 0.6, y + 0.5 + (hsh(x, y, 35) - 0.5) * 0.6, 0.6 + hsh(x, y, 36) * 0.5, 0.45 + hsh(x, y, 37) * 0.35, hsh(x, y, 38) * 6.28]); continue; }
+    // the open aisle floor: a few puddles where the water has crept between the rows (never at a shelf's foot)
+    const shelfBeside = ch(x - 1, y) === '#' || ch(x + 1, y) === '#' || ch(x, y - 1) === '#' || ch(x, y + 1) === '#';
+    if (!shelfBeside && hsh(x, y, 39) < (cfg.puddles ?? 0.06)) puddles.push([x + 0.5, y + 0.5, 0.7 + hsh(x, y, 40) * 0.9, 0.5 + hsh(x, y, 41) * 0.6, hsh(x, y, 42) * 6.28]);
+  }
+  // films: shallow standing water laid over open floor where the brief wants it seen (the cross aisle between the lamps,
+  // the Drip Stair), walkable, look only: overlapping soft sheets, one per cell, ragged at the edge
+  const filmCells = [];
+  for (const [fx, fy, fw, fh] of cfg.films || []) for (let y = fy; y < fy + fh; y++) for (let x = fx; x < fx + fw; x++) {
+    if (ch(x, y) !== '.') continue;
+    const edge = x === fx || y === fy || x === fx + fw - 1 || y === fy + fh - 1;
+    if (edge && hsh(x, y, 43) < 0.35) continue;
+    filmCells.push([x, y]);
+    sheen.push([x + 0.5 + (hsh(x, y, 44) - 0.5) * 0.5, y + 0.5 + (hsh(x, y, 45) - 0.5) * 0.5, 1.8 + hsh(x, y, 46) * 0.8, 1.6 + hsh(x, y, 47) * 0.8, hsh(x, y, 48) * 6.28]);
+  }
+  const root = new THREE.Group(); root.name = 'stacks_wet';
+  const plane = new THREE.PlaneGeometry(1, 1); plane.rotateX(-Math.PI / 2);
+  const inst = (list, mat, yy) => {
+    if (!list.length) return null;
+    const im = new THREE.InstancedMesh(plane, mat, list.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    list.forEach(([x, z, sx, sz, ry], i) => { q.setFromAxisAngle(up, ry); m4.compose(new THREE.Vector3(x, yy, z), q, new THREE.Vector3(sx, 1, sz)); im.setMatrixAt(i, m4); });
+    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.receiveShadow = true; root.add(im);
+    return im;
+  };
+  inst(sheen, M.sheen, 0.012);
+  inst(puddles, M.puddle, 0.018);
+  // drip rings: a few spots on the pools where water falls from above, each ring spreading and fading in turn
+  const drips = [];
+  const dripCells = waterCells.concat(filmCells);
+  const nd = Math.min(cfg.drips ?? 10, dripCells.length);
+  for (let i = 0; i < nd; i++) {
+    const [x, y] = dripCells[Math.floor(hsh(i, nd, 51) * dripCells.length)];
+    const m = new THREE.Mesh(plane, M.ring.clone()); m.position.set(x + 0.5 + (hsh(i, 1, 52) - 0.5) * 0.4, 0.05, y + 0.5 + (hsh(i, 2, 53) - 0.5) * 0.3); m.renderOrder = 2; root.add(m);
+    drips.push({ m, period: 1.6 + hsh(i, 3, 54) * 1.8, phase: hsh(i, 4, 55) });
+  }
+  group.add(root);
+  const h = { root, drips, n: { sheen: sheen.length, puddles: puddles.length, drips: drips.length } };
+  group.userData.stacksWet = h;
+  return h;
+}
+function tickStacksWet(h, now) {
+  for (const d of h.drips) {
+    const t = ((now / d.period) + d.phase) % 1;
+    const s = 0.12 + t * 0.85;
+    d.m.scale.set(s, 1, s);
+    d.m.material.opacity = 0.55 * (1 - t) * (1 - t);
   }
 }
