@@ -49,7 +49,7 @@ export const DUNGEONS = {
     },
     rare: ['long_watch_greathelm', 'last_lamp_charm'],
     legendary: ['unsleeping_eye', 'last_wick_mantle', 'second_fall_sabatons', 'far_tether_bow'], legend: { chance: 0.1, step: 0.005 },
-    setSlot: { watch_wickwright: 'head', watch_stair_captain: 'legs', sentinel_long_watch: 'chest' },
+    setSlot: { watch_wickwright: 'head', watch_stair_captain: 'legs', sentinel_long_watch: 'chest' }, setTier: 'watchtower',
     chest: { gold: [40, 60], rarity: 'magic', ilvl: 19 },
     daily: { gold: [110, 160], glyphs: 4, rarity: 'rare', ilvl: 20, xpMinutes: 55 },   // + ~1,900 kill XP = an hour at 19
   },
@@ -130,6 +130,10 @@ export const DUNGEONS = {
       'hollowfangs_mistwalkers', 'unwritten_cowl', 'barrow_kings_due', 'drovers_horn'],
     retold: ['hinge_of_oaths', 'second_name_bell', 'unfinished_sentence', 'long_margin', 'spreading_blot'],
     legend: { chance: 0.1, step: 0.025 }, legendIlvl: 40,
+    // sets lane: the Watchtower class set's hands (the Shelver) and feet (the Blotter), and the head, legs or chest again
+    // from the Underreader (a slot the hero still lacks first), at the Stacks' own item levels (src/sim/dloot.js bossDrop)
+    setSlot: { ss_shelver: 'hands', ss_blotter: 'feet', ss_underreader: ['head', 'legs', 'chest'] }, setTier: 'watchtower',
+    setIlvl: { ss_shelver: 39, ss_blotter: 39, ss_underreader: 40 },
     chest: { gold: [110, 150], rarity: 'rare', ilvl: 39 },
     daily: { gold: [230, 310], glyphs: 5, rarity: 'rare', ilvl: 40, xpMinutes: 55 },
   },

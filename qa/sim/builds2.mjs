@@ -37,7 +37,7 @@ const auraOn = (t, id, src) => t.auras.some((a) => a.id === id && (src == null |
 /** A Builds 2 Mender at `level` with `build` spent through the real rules. Returns the duel world. */
 export function makeHero(build, level, seed = 1, { x = 40, y = 15 } = {}) {
   const cls = build.cls || 'mender';
-  const d = duelWorld({ seed, cls, level, x, y, learnAll: false, builds2: true, hitTable: process.env.NO_HIT_TABLE !== '1' });   // the live game's hit table (src/data/hittable.js)
+  const d = duelWorld({ seed, cls, level, x, y, learnAll: false, builds2: true, hitTable: process.env.NO_HIT_TABLE !== '1', extra: HERO_EXTRA });   // the live game's hit table (src/data/hittable.js)
   const { world, p, C } = d;
   p.build.firstKill = true;
   p.build.leaning = build.id;
@@ -52,8 +52,13 @@ export function makeHero(build, level, seed = 1, { x = 40, y = 15 } = {}) {
   if (level >= 35 && sig3) { if (!C.b2.pick(p, { level: 35, ability: sig3 })) throw new Error(`${build.id} L${level}: signature ${sig3} refused`); }
   for (const id of build.path.slice(0, level)) if (!C.b2.learn(p, { node: id })) throw new Error(`${build.id} L${level}: cannot learn ${id} (${C.b2.whyNot(p, id)})`);
   C.stats.recalc(p); p.hp = p.hpMax; p.res.cur = p.res.kind === 'resolve' ? 0 : p.res.max;   // Resolve starts empty (the Warden)
+  if (HERO_HOOK) HERO_HOOK(d, build, level);   // a test's extra (qa/tests/sets_five.test.mjs: a class set's bonus worn over the design gear)
   return d;
 }
+let HERO_HOOK = null, HERO_EXTRA = null;
+/** Run fn(duelWorld, build, level) on every hero makeHero builds, in a world with `extra` content merged in (null to
+ *  clear both). The gate itself never sets one. */
+export function setHeroHook(fn, extra = null) { HERO_HOOK = fn || null; HERO_EXTRA = fn ? extra : null; }
 
 function bot(world, p, t, foes, build) {
   const knows = (id) => p.known.includes(id);

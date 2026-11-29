@@ -1,5 +1,5 @@
 // Endmarket 5-piece class sets (BUILDS_2 6.5 / 6.8): 2 / 4 / 5 bonuses, skill-changing at 4 and 5, tooltips show
-// worn progress. Watchtower 3-piece sets stay as they are; this closes the 5-piece gap on the cap 30 raid tier.
+// worn progress. The Watchtower sets' 5-piece line is qa/tests/sets_five.test.mjs (sets lane, cap 40).
 import { assert, eq } from './_helpers.mjs';
 import { fixtureContent, stepN, castNow } from '../sim/_fixtures.mjs';
 import { createWorld } from '../../src/sim/index.js';
@@ -258,12 +258,13 @@ T('gear sets: tooltips show set name, N of K worn, the named build, and live vs 
   const five = itemTooltip({ item: 'fairbell_robe', inst: { ilvl: 32, rarity: 'set', affixes: [] } });
   eq(five.setLines[0].text, 'Fairbell Vestments (5 of 5)');
   assert(five.setLines.filter((l) => /^\([245]\)/.test(l.text)).every((l) => l.color === 'green'), 'all live at 5');
-  // Watchtower 3-piece progress still shows
+  // Watchtower progress still shows (5 pieces since the sets lane: hands and feet from the Sealed Stacks)
   setWornSets({ set_watch_captain: 2 });
   const wt = itemTooltip({ item: 'watchcaptain_helm', inst: { ilvl: 19, rarity: 'set', affixes: [] } });
-  eq(wt.setLines[0].text, "Watch-Captain's Plate (2 of 3)");
+  eq(wt.setLines[0].text, "Watch-Captain's Plate (2 of 5)");
   eq(wt.setLines.find((l) => l.text.startsWith('(2)')).color, 'green');
   eq(wt.setLines.find((l) => l.text.startsWith('(3)')).color, 'gray');
+  eq(wt.setLines.find((l) => l.text.startsWith('(5)')).color, 'gray');
   eq(itemSetId({ item: 'gatebreaker_helm' }), 'set_gatebreaker');
 });
 

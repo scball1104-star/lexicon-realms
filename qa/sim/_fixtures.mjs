@@ -90,8 +90,8 @@ export function fixtureContent({ spawns = [], items = null, builds2 = false, hit
 }
 
 /** A world with one player of `cls` at `level` (design gear), standing at (x, y) tiles, knowing every ability. */
-export function duelWorld({ seed = 1, cls = 'warden', level = 1, x = 10, y = 15, talents = null, spawns = [], learnAll = true, builds2 = false, build = null, hitTable = false } = {}) {
-  const content = fixtureContent({ spawns, builds2, hitTable });
+export function duelWorld({ seed = 1, cls = 'warden', level = 1, x = 10, y = 15, talents = null, spawns = [], learnAll = true, builds2 = false, build = null, hitTable = false, extra = null } = {}) {
+  const content = extra ? { ...fixtureContent({ spawns, builds2, hitTable }), ...extra } : fixtureContent({ spawns, builds2, hitTable });   // extra: more content (qa/tests/sets_five.test.mjs: the sets)
   const world = createWorld({ seed, content });
   const pid = world.addPlayer({ name: 'Tester', cls, zone: 'arena', x, y, level, gearMode: 'design', ...(build ? { build } : {}) });
   if (learnAll) world.learnAll(pid);

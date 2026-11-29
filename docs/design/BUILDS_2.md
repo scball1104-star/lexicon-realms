@@ -679,6 +679,26 @@ with 2 / 4 / 5 thresholds, pieces from Lot Tickets (ilvl 32):
 
 Tooltips show set name, "N of 5", the named build, and each bonus (live in green, not yet in grey).
 
+**Built 2026-11-28 (sets lane, cap 40 stage 2; PLAN_cap50 6.5).** The Watchtower sets are 5 pieces now (2 / 3 / 5). Hands
+and feet are ilvl 38: the Shelver drops the hands, the Blotter the feet (ilvl 39), the Pruner one of the two 1 kill in 5
+(ilvl 39), and the Underreader drops the head, legs or chest again at ilvl 40 (a slot you lack first). A set piece dropped
+above its own item level carries stats for that level (fixed stats x ilvl / its own). The 2 and 3 piece lines are unchanged.
+The 5-piece lines are sustain and flow, not damage (qa/tests/sets_five.test.mjs: they move the builds2 time to kill by 6% or less):
+
+| set | 5 pieces |
+|---|---|
+| Watch-Captain's Plate (Warden, Oathblade) | a critical Strike gives back 10 Resolve |
+| Lamp-Keeper's Vestments (Mender, Tide) | each Kindle that hits heals your most hurt friend, or you, for 25% of the damage |
+| Night Clerk's Garb (Scribe, Quill) | a critical Inkbolt gives back half its mana cost |
+| Ridgewatch Mail (Wayfinder, Longshot) | a critical Quick Shot takes 2 s off Aimed Shot's cooldown |
+| Lampblack Leathers (Inkblade, Edge) | a critical Nick adds a second Ink Mark |
+
+The two cross-class sets are built too (src/data/sets_cross.js): Wanderer's Road (hands, legs, feet, ilvl 22, any foe of 20
+to 30 about 1 kill in 100; 2: move speed +6%, 3: each kill heals 2%) and Lanternbearer's (head and a trinket, ilvl 28, the
+Barrow Deep Halls' two lesser bosses 1 kill in 4; 2: while you fight, you and friends within 10 tiles take 5% more healing).
+The mid-band set names in the first table (Gatewright's Iron and the rest) stay unbuilt: their 4 and 5 piece lines live on
+the Endmarket tier.
+
 ### 6.6 Gear you can see (the 3D renderer)
 
 Quaternius modular outfits give one mesh per slot plus held weapons (Reported: the 3D renderer brief). The rule: what
