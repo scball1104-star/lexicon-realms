@@ -363,8 +363,15 @@ function ranges(open, gap = 0.5) {
 // two weight changes that did not help on their own do help: below the middle of the thigh a share of the calf (more
 // at the front: the cloth over the knee follows the shin down instead of standing out as a board), and the tassets'
 // hips share is the body's own skin under the plate (tasset 'hip'), not the bare pelvis. clipcheck --hard numbers are
-// in D:/LQOnline/roadmap/done/outfit3.md. SKIRT_SKIN.lap = false (and calf 0, tasset 'old') gives outfit2's weights.
-export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true, tasset: 'hip', calf: 0.5, calfFront: 0.3, calfLen: 0.65, lap: true };
+// in D:/LQOnline/roadmap/done/outfit3.md.
+// outfit3 fix pass (2026-11-29): OFF by default. Pressing skirts onto the thigh let the layers under them show through
+// in a sit (the Mender raid robe): the trousers and a tunic's hem follow the body's own skinning and stand further
+// out on a bent hip than the pressed cloth. Pressing those shells too, and fading the fold at the hip crease, kept the
+// layers in order (a poke-through count no worse than outfit2's), but then the fold no longer sank fewer vertices
+// (33.7% vs 33.5% in the hard poses), and the calf share and the tassets' hip skin each made poke-through worse. So
+// the defaults are outfit2's weights exactly, with no fold: lap, calf and tasset 'hip' stay here as switches for a
+// later pass (a real fix needs the shells and the body pressed consistently, or cloth simulation).
+export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true, tasset: 'old', calf: 0, calfFront: 0, calfLen: 0.65, lap: false, lapShells: ['trousers', 'torso'] };
 function skirtSkin(A, v, side, d, { iP }) {
   const L = A.L;
   const follow = d.legFollow == null ? 1 : d.legFollow;
@@ -588,7 +595,14 @@ function fittingPiece(A, d) {
 }
 
 export function buildPiece(A, d) {
-  if (SHELL[d.shape]) return shellPiece(A, d);
+  if (SHELL[d.shape]) {
+    const r = shellPiece(A, d);
+    // outfit3 fix pass: the shells a skirt covers on the thigh (trousers, cuisses, a tunic's hem) are pressed by the
+    // same lap fold, each to its own offset, so the layers keep their rest order on a raised thigh (pressed skirts
+    // over unpressed trousers let the trousers and the hem show through in a sit)
+    if (SKIRT_SKIN.lap && SKIRT_SKIN.lapShells.includes(d.shape)) { const Q = lapOffsets(A, r.data, { off: d.off || 0.006 }); if (Q) r.data.Q = Array.from(Q); }
+    return r;
+  }
   if (d.shape === 'skirt') return skirtPiece(A, d);
   if (d.shape === 'ring') return ringPiece(A, d);
   if (d.shape === 'emblem' || d.shape === 'buckle') return fittingPiece(A, d);

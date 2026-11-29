@@ -1,6 +1,6 @@
-// Outfit third pass (outfit3, 2026-11-29): what outfit2 left open stays fixed. Skirts and tassets are pressed onto a
-// raised thigh by the lap fold (outfit/lap.js, the same correction in the vertex shader and in clipcheck), so they
-// sink less in a crouch and a sit than with outfit2's weights; the fold is nothing at rest; the Far Tether bow's grip
+// Outfit third pass (outfit3, 2026-11-29): what outfit2 left open stays fixed. The lap fold (outfit/lap.js, the same
+// correction in the vertex shader and in clipcheck) is built but OFF (fix pass: it let robe layers show through in a
+// sit), so the skirts are outfit2's; switched on it is nothing at rest or in a stride; the Far Tether bow's grip
 // sits in the hand like gear.js bow(); a near black cape colour is lifted to the garments' brightness floor; the
 // crotch search in analyseBody is faster and gives the same answer.
 import { assert, eq } from './_helpers.mjs';
@@ -34,18 +34,25 @@ const skirtsOf = (cls, tier, base = 'male') => {
 
 export const tests = [
   {
-    name: 'outfit3: the lap fold sinks fewer skirt vertices in a crouch and a sit than outfit2 (clipcheck, warden tabard)',
+    name: 'outfit3 fix pass: the lap fold is off by default and the skirts are exactly those of outfit2 (no layer shows through a sit)',
     async fn() {
+      const { SKIRT_SKIN, buildPiece } = await import('../../src/render3d/outfit/shapes.js');
+      eq(SKIRT_SKIN.lap, false, 'fold off'); eq(SKIRT_SKIN.calf, 0, 'no calf share'); eq(SKIRT_SKIN.calfFront, 0, 'no calf share at the front'); eq(SKIRT_SKIN.tasset, 'old', 'tassets on the first pass blend');
       const { checkOutfit } = await import('../../tools/outfitforge/clipcheck.mjs');
-      const clips = ['Crouch_Idle_Loop', 'Crouch_Fwd_Loop', 'LR_Sit_Down'];
-      const o = skirtsOf('warden', 'band3');
-      const now = await checkOutfit('male', o, { clips, samples: 2 });
-      const old = await withOutfit2Weights(() => checkOutfit('male', o, { clips, samples: 2 }));
-      assert(now.sunk < old.sunk * 0.85, `skirt and tasset vertices sinking: ${now.sunk} now vs ${old.sunk} with outfit2's weights`);
+      const o = skirtsOf('mender', 'raid', 'female');
+      const now = await checkOutfit('female', o, { clips: ['Sitting_Idle_Loop'], samples: 2 });
+      const old = await withOutfit2Weights(() => checkOutfit('female', o, { clips: ['Sitting_Idle_Loop'], samples: 2 }));
+      eq(now.sunk, old.sunk, 'the same sinking as outfit2 in a sit');
+      const { loadGltf } = await import('../../tools/outfitforge/node_gltf.mjs');
+      const { analyseBody } = await import('../../src/render3d/outfit/body.js');
+      const g = await loadGltf('assets3d/ubc/Superhero_Female_FullBody.gltf');
+      let sm = null; g.scene.traverse((m) => { if (m.isSkinnedMesh && m.geometry.attributes.position.count > 5000) sm = m; });
+      const A = analyseBody(sm, 'female');
+      for (const d of outfitFor({ cls: 'mender', base: 'female', equip: equipFor('mender', 'raid', ITEMS), items: ITEMS }).pieces) assert(!buildPiece(A, d).data.Q, `${d.shape} carries no fold data`);
     },
   },
   {
-    name: 'outfit3: the fold is carried by the skirt data, does nothing at rest or in a small stride, and the shader has it',
+    name: 'outfit3: when switched on, the fold is carried by the skirt data, does nothing at rest or in a small stride, and the shader has it',
     async fn() {
       const { lapLift, LAP_VERT_MAIN, LAP_VERT_PARS } = await import('../../src/render3d/outfit/lap.js');
       const { outfitGeometry } = await import('../../src/render3d/outfit/index.js');
@@ -56,7 +63,10 @@ export const tests = [
       let sm = null; g.scene.traverse((m) => { if (m.isSkinnedMesh && m.geometry.attributes.position.count > 5000) sm = m; });
       const A = analyseBody(sm, 'male');
       const o = outfitFor({ cls: 'mender', equip: equipFor('mender', 'band3', ITEMS), items: ITEMS });
-      const { kinds } = outfitGeometry(A, o.pieces, 'male');
+      const { SKIRT_SKIN } = await import('../../src/render3d/outfit/shapes.js');
+      SKIRT_SKIN.lap = true;   // the switch a later pass would turn on (geometry key 'lap3' keeps the piece cache apart)
+      let kinds;
+      try { ({ kinds } = outfitGeometry(A, o.pieces, 'male|lap3')); } finally { SKIRT_SKIN.lap = false; }
       const cloth = kinds.get('cloth');
       assert(cloth && cloth.Q, 'the robe carries the fold offsets');
       eq(cloth.Q.length, (cloth.P.length / 3) * 7, '7 per vertex');

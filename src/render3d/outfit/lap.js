@@ -22,8 +22,12 @@
 // piece's own rest offset past 14 mm, so a robe's layers stay apart over the thigh (a shared floor made them z-fight
 // in a sit; 1.0 gives back most of the gain, clipcheck); front: null presses all round the thigh;
 // deg0 / deg1: the thigh's forward swing where the fold starts and where it is whole; full: the thigh weight from
-// which a vertex takes the whole fold (the hips' columns take less)
-export const LAP = { keep: 0.1, gap: 0.012, layer: 0.6, deg0: 35, deg1: 90, front: null, full: 0.5 };
+// which a vertex takes the whole fold (the hips' columns take less); kFade / pFade: where down the thigh axis (metres
+// from the hip joint) the fold and the press start and are whole; smooth: passes over the radius table; off0: the
+// rest offset from which the floor rises.
+// outfit3 fix pass: the fold is OFF by default (shapes.js SKIRT_SKIN.lap); these are the values of its last, layer-safe
+// trial (layers keep their rest order, shells pressed too, faded at the hip crease), for a later pass.
+export const LAP = { keep: 0.1, gap: 0.008, layer: 1, deg0: 35, deg1: 90, front: null, full: 0.5, kFade: [0.05, 0.2], pFade: [-1, -0.9], smooth: 1, off0: 0 };
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const S0 = -0.1, SB = 0.02, NS = 36, NA = 24;
 
@@ -72,16 +76,41 @@ function thighTable(A, side) {
     if (nb.length) R[si * NA + ai] = Math.max(...nb);
   }
   for (let i = 0; i < R.length; i++) if (!R[i]) R[i] = 0.07;
+  // outfit3 fix pass: each bin's maximum jumps from bin to bin (a knee or buttock vertex in one bin, none in the next),
+  // so two layers of a robe that fell in different bins were pressed to radii a centimetre or more apart and crossed
+  // (the inner robe showed through the outer one in a sit). The table is grown by its neighbours' maximum and then
+  // averaged, and read with bilinear interpolation (radiusAt), so the pressed surface is smooth.
+  for (let pass = 0; pass < LAP.smooth; pass++) {
+    const D = new Float32Array(R.length);
+    for (let si = 0; si < NS; si++) for (let ai = 0; ai < NA; ai++) {
+      let m = 0;
+      for (let ds = -1; ds <= 1; ds++) for (let da = -1; da <= 1; da++) { const s2 = si + ds; if (s2 < 0 || s2 >= NS) continue; m = Math.max(m, R[s2 * NA + (ai + da + NA) % NA]); }
+      D[si * NA + ai] = m;
+    }
+    for (let si = 0; si < NS; si++) for (let ai = 0; ai < NA; ai++) {
+      let t = 0, c = 0;
+      for (let ds = -1; ds <= 1; ds++) for (let da = -1; da <= 1; da++) { const s2 = si + ds; if (s2 < 0 || s2 >= NS) continue; t += D[s2 * NA + (ai + da + NA) % NA]; c++; }
+      R[si * NA + ai] = t / c;
+    }
+  }
   const out = { R, e1, e2 };
   A[key] = out;
   return out;
 }
 
+// the body's radius round a thigh axis at distance s down it and angle a round it (bilinear between bin centres)
+function radiusAt(T, s, a) {
+  const fs = Math.max(0, Math.min(NS - 1, (s - S0) / SB - 0.5)), s0 = Math.min(NS - 2, Math.floor(fs)), ts = Math.min(1, fs - s0);
+  const fa = ((((a / (Math.PI * 2)) % 1) + 1) % 1) * NA - 0.5, a0 = Math.floor(fa), ta = fa - a0;
+  const A0 = (a0 + NA) % NA, A1 = (a0 + 1 + NA) % NA, R = T.R;
+  const r0 = R[s0 * NA + A0] * (1 - ta) + R[s0 * NA + A1] * ta, r1 = R[(s0 + 1) * NA + A0] * (1 - ta) + R[(s0 + 1) * NA + A1] * ta;
+  return r0 * (1 - ts) + r1 * ts;
+}
 /** The lap offsets of a built piece (bind space, 7 floats per vertex), or null when nothing in it rides a thigh. */
 export function lapOffsets(A, data, { keep = LAP.keep, gap = LAP.gap, front = LAP.front, full = LAP.full, off = 0 } = {}) {
   // off: the piece's own rest offset from the body (catalog def.off): the layers of a robe stay that far apart over
   // the thigh, so an outer layer never sinks under an inner one (a shared floor made them z-fight in a sit)
-  const floor = gap + LAP.layer * Math.max(0, off - 0.014);
+  const floor = gap + LAP.layer * Math.max(0, off - LAP.off0);
   const rig = lapRig(A), n = data.P.length / 3, Q = new Float32Array(n * 7);
   const ws = new Float32Array(n), fade = new Float32Array(n);
   for (let side = 0; side < 2; side++) {
@@ -92,18 +121,16 @@ export function lapOffsets(A, data, { keep = LAP.keep, gap = LAP.gap, front = LA
       if (w < 0.02) continue;
       const d = [data.P[i * 3] - ax.h[0], data.P[i * 3 + 1] - ax.h[1], data.P[i * 3 + 2] - ax.h[2]];
       const s = d[0] * ax.u[0] + d[1] * ax.u[1] + d[2] * ax.u[2];
-      ws[i] += w; fade[i] = Math.max(fade[i], sm(-0.1, 0.0, s));   // fades out above the hip joint
+      ws[i] += w; fade[i] = Math.max(fade[i], sm(LAP.kFade[0], LAP.kFade[1], s));   // fades out above the hip joint
       const r = [d[0] - s * ax.u[0], d[1] - s * ax.u[1], d[2] - s * ax.u[2]], rho = Math.hypot(r[0], r[1], r[2]);
       if (rho < 1e-4 || s > ax.len + 0.06) continue;   // past the knee: carried, not pressed
       const x = r[0] * T.e1[0] + r[1] * T.e1[1] + r[2] * T.e1[2], y = r[0] * T.e2[0] + r[1] * T.e2[1] + r[2] * T.e2[2];
       // (front: only the cloth in front of the thigh is pressed, when set)
       const fr = front == null ? 1 : sm(front, front + 0.3, x / rho);
-      const ai = Math.floor(((Math.atan2(y, x) / (Math.PI * 2)) + 1) % 1 * NA) % NA;
-      const si = Math.max(0, Math.min(NS - 1, Math.floor((s - S0) / SB)));
-      const rb = T.R[si * NA + ai];
+      const rb = radiusAt(T, s, Math.atan2(y, x));
       const target = rb + floor + Math.max(0, rho - rb - floor) * keep;
       if (rho <= target) continue;
-      const k = ((target - rho) / rho) * fr;
+      const k = ((target - rho) / rho) * fr * sm(LAP.pFade[0], LAP.pFade[1], s);
       Q[i * 7 + side * 3] = r[0] * k; Q[i * 7 + side * 3 + 1] = r[1] * k; Q[i * 7 + side * 3 + 2] = r[2] * k;
     }
   }
