@@ -150,7 +150,8 @@ export const tests = [
     fn() {
       const C = content(), Z = C.zones.keepers_terrace;
       const B = C.bounties.boards.find((b) => b.id === 'terrace');
-      assert(B && B === C.bounties.boards[C.bounties.boards.length - 1], 'Hollis`s board, after the others (their posting days are unchanged)');
+      const after = C.bounties.boards.slice(C.bounties.boards.indexOf(B) + 1);   // cap 45: Ysolde's board (Lampfall) comes after it
+      assert(B && C.bounties.boards.includes(B) && after.every((x) => x.id === 'lampfall'), 'Hollis`s board, after the others (their posting days are unchanged)');
       const [bx, by] = Z.spots.bountyBoard;
       const h = Z.npcs.find((n) => n.npc === B.npc);
       assert(h && Math.hypot(h.x - bx, h.y - by) <= 3, 'Hollis by the board');

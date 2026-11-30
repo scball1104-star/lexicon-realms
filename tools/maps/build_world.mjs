@@ -141,6 +141,23 @@ function finish(z) {
     for (const [id, d] of Object.entries(z.spots || {})) if (d && Array.isArray(d.out) && !ok2(d.out[0], d.out[1])) problems.push(`${z.id}: door spot ${id} cut off when the root knots shut`);
     for (const a of z.areas || []) { let any = false; for (let y = a.y; y < a.y + a.h && !any; y++) for (let x = a.x; x < a.x + a.w; x++) if (x < z.w && y < z.h && ok2(x, y)) { any = true; break; } if (!any) problems.push(`${z.id}: area ${a.id} cut off when the root knots shut`); }
   }
+  // cap 45: the lamp cairns (zone.lamps, Lampfall; src/sim/lamps.js): ids unique, every cairn has a walkable, reachable cell
+  // beside it (it can be relit), and no camp stands inside a lamp's ring or within a tile of its rim (a pull starts in the
+  // dark: the ring keeps plain foes out); the Unlisted who drift between the lamps (patrols) and the elites are the exception
+  if (z.lamps && z.lamps.length) {
+    const lampIds = new Set();
+    for (const l of z.lamps) {
+      if (lampIds.has(l.id)) problems.push(`${z.id}: lamp id ${l.id} used twice`);
+      lampIds.add(l.id);
+      let side = false;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (ok(l.x + dx, l.y + dy)) side = true;   // (the beacon is 3 x 3)
+      if (!side) problems.push(`${z.id}: lamp ${l.id} at ${l.x},${l.y} has no reachable cell beside it`);
+    }
+    for (const s of z.spawns || []) {
+      if (s.patrol || /snuffer/.test(s.mob)) continue;
+      for (const l of z.lamps) if (Math.hypot(s.x - l.x, s.y - l.y) <= l.r + 1) problems.push(`${z.id}: ${s.mob} at ${s.x},${s.y} stands inside ${l.id}'s ring`);
+    }
+  }
   let walk = 0, reached = 0;
   for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) if (isWalk(x, y)) { walk++; if (ok(x, y)) reached++; }
   console.log(`${z.id}: ${z.w}x${z.h}  walkable ${walk}, reachable ${reached} (${(100 * reached / walk).toFixed(1)}%)  spawns ${(z.spawns || []).length} npcs ${(z.npcs || []).length} nodes ${(z.nodes || []).length}`);
@@ -267,7 +284,7 @@ for (const d of Object.values(DUNGEONS)) {
 const outdoor = [];
 // the start realms reached by a ride, not a walk (wave 3: Emberpeak's ore cart, Valewyn's ferry): no pass, no chain of joins
 const RIDE_REALMS = ['emberpeak', 'valewyn'];
-for (const id of ['rootbound', 'larchhill', 'drovers_reach', 'millrace', 'keepers_terrace', ...RIDE_REALMS, ...REALMS2_ZONES]) {   // cap 35: + the Millrace; cap 40: + Keepers' Terrace
+for (const id of ['rootbound', 'larchhill', 'drovers_reach', 'millrace', 'keepers_terrace', 'lampfall', ...RIDE_REALMS, ...REALMS2_ZONES]) {   // cap 35: + the Millrace; cap 40: + Keepers' Terrace; cap 45: + Lampfall
   if (!fs.existsSync(path.join(path.dirname(fileURLToPath(import.meta.url)), `zone_${id}.mjs`))) { problems.push(`outdoor ${id}: no zone_${id}.mjs`); continue; }
   const z = (await import(`./zone_${id}.mjs`)).build(db);
   z.source = `tools/maps/zone_${id}.mjs`;

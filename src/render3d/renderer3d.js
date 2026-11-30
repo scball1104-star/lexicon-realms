@@ -58,6 +58,8 @@ import { tickRealm3d, makeVehicle } from './realm3d.js';   // wave 3: lava glow,
 // cap 35 the Millrace's wheel turns, cap 40 Keepers' Terrace's root knots follow the root clock: zone3d.js passes these on
 // to mill3d.js and terrace3d.js once a zone that needs them has loaded them (lazy3d lane, 2026-11-29)
 import { tickMill3d, tickTerrace3d } from './zone3d.js';
+import { tickLampfall3d } from './zone3d.js';   // cap 45: Lampfall's lamps, the mine's cages (lampfall3d.js, lazy)
+import { duskTod } from '../data/lampfall.js';   // cap 45: Lampfall's late-dusk light floor (decision 5)
 import { createActors } from './actors.js';
 import { createCreature } from './creatures.js';
 import { createFx3d } from './fx3d.js';
@@ -891,9 +893,11 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     // the townsfolk and critters of a town near the focus, who go indoors at night and in the rain
     const shower = view.weather == null && q.get('showers') !== '0' ? showerAt(snap.tick, zone) : 0;
     const wview = shower > 0 ? { ...view, weather: { rain: shower } } : view;
+    // cap 45: a zone with a dusk floor (Lampfall) is never brighter than late dusk, whatever the clock or a ?tod says
+    const tview = zone && zone.duskFloor ? { ...view, tod: duskTod(dayFraction(snap, view), zone.duskFloor) } : view;
     const openSky = !!zone && !isPlaceZone(zone) && !zone.cavern && !zone.atmos;
     if (townLife && !townLife.compiled) { townLife.compiled = true; for (const o of [townLife.mesh, townLife.critterMesh]) { o.visible = true; precompile(o).catch(() => null); } }   // their shaders, once
-    if (townLife) dev.life = townLife.frame({ zone: isPlace(view.zone) ? null : zone, kit: shown.kit, snap, f: dayFraction(snap, view), rain: openSky ? weatherState(wview.weather, zone, area).rain : 0, now, focus, inView });
+    if (townLife) dev.life = townLife.frame({ zone: isPlace(view.zone) ? null : zone, kit: shown.kit, snap, f: dayFraction(snap, tview), rain: openSky ? weatherState(wview.weather, zone, area).rain : 0, now, focus, inView });
     // the zones next door are built in the background (one at a time) once the shown one is up, so a step through
     // a zone edge finds its neighbour ready. A dungeon or cave behind a door on the world only once the hero is near
     // that door (five small places nobody needs on the road); ?nopre=1 turns this off (drivers: the cold path)
@@ -922,11 +926,12 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     tickWater(now); tickGround(now);
     if (shown) tickRealm3d(shown.group, snap.tick, now);
     if (shown) tickTerrace3d(shown.group, snap.tick, now);
+    if (shown) tickLampfall3d(shown.group, snap, now, state.zoneId, view.followId);   // cap 45: the lamps, rings, cages, snuff rings, the soot blind
     if (shown) tickMill3d(shown.group, now, snap.entities.some((e) => e.template === 'wheel_keeper' && !e.dead && e.zone === state.zoneId && e.hpMax > 0 && e.hp <= e.hpMax * 0.5));   // the Weir Works: the wheel runs fast at half
     animateLineup(now, dt);
     renderer.info.reset();
-    const sky = applySky(snap, view, zone, target, area, rdt);
-    if (skyKit) dev.skyKit = skyKit.frame({ f: dayFraction(snap, view), sky, view: wview, zone, area, now, camera, focus, hemi, sun, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), dev });
+    const sky = applySky(snap, tview, zone, target, area, rdt);
+    if (skyKit) dev.skyKit = skyKit.frame({ f: dayFraction(snap, tview), sky, view: wview, zone, area, now, camera, focus, hemi, sun, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), dev });
     if (quality.water !== 'off') { const dm = skyKit && skyKit.objects[0] && skyKit.objects[0].visible ? skyKit.objects[0].material.uniforms : null; waterSky(dm, scene.fog, sun, hemi); dev.water = quality.water; }
     dev.realms2 = r2fx.update(snap, view.zone, actors, camera, now, focus);
     if (view.dloot) { const dl = view.dloot(); dloot3 = dloot3 || createDloot3d(scene); dloot3.sync(dl.drops, view.zone, dl.now, groundY); dev.dloot = dloot3.count; }   // wave 10 dloot

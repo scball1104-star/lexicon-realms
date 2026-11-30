@@ -40,6 +40,8 @@ export function createTravelUi({ font, content }) {
         : ev.door === 'millrace' ? `Ferrick's chain stays across the road. It comes down for a hero of level ${ev.need}.`   // cap 35: the Millrace's gate
         : ev.door === 'keepers_terrace' ? `The roots across the stile stay put. They draw back for a hero of level ${ev.need}.`   // cap 40: the stiles (DRAFT)
         : ev.door === 'sealed_stacks' ? `The door in the terrace wall will not give. It opens for a hero of level ${ev.need}.`   // cap 40: the Sealed Stacks (DRAFT)
+        : ev.door === 'lampfall' ? `The outer yard gate is barred. It opens for a hero of level ${ev.need}.`   // cap 45: the road gate to Lampfall (DRAFT)
+        : ev.door === 'lampblack_mine' ? `The adit is boarded over. The boards come away for a hero of level ${ev.need}.`   // cap 45: the Lampblack Mine (DRAFT)
         : `The stair will not open for you. It waits for a hero of level ${ev.need}.`;   // cap 30: a level-gated door
       default: return null;
     }
