@@ -51,14 +51,14 @@ const nearestFoe = (w, e) => w.state.ents.filter((m) => m.kind === 'mob' && !m.d
 
 export const tests = [
   { name: 'mounts data: the three the brief names (and the cap 35 Courser), at their prices, levels and speeds; Wynn sells them on the riverside lane', fn() {
-    eq(MOUNT_ORDER.join(','), 'bay_horse,moor_stag,grey_charger,millrace_courser', 'four mounts (the Courser: qa/tests/courser.test.mjs)');
+    eq(MOUNT_ORDER.join(','), 'bay_horse,moor_stag,grey_charger,millrace_courser,lampfall_elk', 'five mounts (the Courser: qa/tests/courser.test.mjs; the Elk: qa/tests/elk.test.mjs)');
     eq(`${MOUNTS.bay_horse.level}/${MOUNTS.bay_horse.price}/${MOUNTS.bay_horse.speed}`, '10/100/0.6', 'Bay Horse: level 10, 100 gold, +60%');
     for (const k of ['moor_stag', 'grey_charger']) eq(`${MOUNTS[k].level}/${MOUNTS[k].price}/${MOUNTS[k].speed}`, '20/1000/1', `${k}: level 20, 1,000 gold, +100%`);
     for (const k of MOUNT_ORDER) {
       eq(C.items[MOUNTS[k].item].price, MOUNTS[k].price, `${k} price in content`);
       eq(C.abilities[MOUNTS[k].ability].castTime, 1.5, `${k} summon is 1.5 s`);
     }
-    eq(JSON.stringify(C.npcs.wynn.vendor.items.map((s) => s.item)), JSON.stringify(MOUNT_ORDER.map((k) => MOUNTS[k].item)), 'Wynn sells all four');
+    eq(JSON.stringify(C.npcs.wynn.vendor.items.map((s) => s.item)), JSON.stringify(MOUNT_ORDER.map((k) => MOUNTS[k].item)), 'Wynn sells all five');
     const sp = C.spawns.find((s) => s.npc === 'wynn');
     assert(sp && sp.zone === 'world', 'Wynn spawns in the world');
     assert(spotFree(C.zones.world, sp.x, sp.y), 'her tile is walkable');
@@ -76,7 +76,7 @@ export const tests = [
     besideNpc(w, id, wy);
     w.enqueue(id, { t: 'interact', id: wy.id });
     const shop = run(w, 2).find((x) => x.type === 'interact' && x.src === id);
-    eq(JSON.stringify(shop.vendor.items.map((x) => x.reqLevel)), '[10,20,20,35]', 'the shop window shows the real levels');
+    eq(JSON.stringify(shop.vendor.items.map((x) => x.reqLevel)), '[10,20,20,35,45]', 'the shop window shows the real levels');
     const buy = (index) => { w.enqueue(id, { t: 'buy', npc: wy.id, index }); return run(w, 1); };
     let ev = buy(0);
     assert(ev.some((x) => x.type === 'inventory_fail' && x.reason === 'level'), 'level 9 cannot buy the Bay Horse');

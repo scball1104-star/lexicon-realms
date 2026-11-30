@@ -6,6 +6,12 @@
 // mouse-dun with a wet clearcoat sheen, a cob build, a long green blanket with a brass millwheel, grain sacks, a millstone
 // brow charm and pale feathering, all code-built; she stands tied at the rail by the Wet Wheel (MILL_HOOK). Any mount
 // throws a splash at each hoof strike in the Millrace shallows (half on Low quality).
+// The Lampfall Elk (cap 45, stage 3, 2026-11-29, D:/LQOnline/stage3/BRIEF_cap45_lampfall.md section 3): the Stag at 2.7 m
+// recoloured an elk (a tan body, dark brown neck, head and legs), a shaggy ruff down the throat, a deep slate blue blanket
+// with brass trim, a brass lamp stitched each side and a pale wool fringe, and two small iron lanterns hung from the
+// antler tips. Each lantern asks the renderer's light pool for a warm light (through the rider's light list, like a
+// hero's lit gear): a LOOK ONLY, the sim never sees it (brief decision 6: not a lit lamp ring). The tack is sized from
+// the Stag's own barrel, and the rider's legs open round it (the mock's rider sank into the barrel).
 //
 //   const m = await createMount(L, 'bay_horse')   m.o (feet at 0, facing +z)  m.seatY  m.update(dt, moving, speed)  m.setOpacity(k)
 //   const R = createRider(L, quality)              per hero actor (actors.js; quality.low halves the wade splash):
@@ -23,7 +29,11 @@ import { MOUNTS, STABLE, MILL_HOOK } from '../data/mounts.js';
 import { groundY } from './ground_plan.js';
 
 const MODEL = { horse: { url: 'animals/Horse.glb', h: 2.05 }, stag: { url: 'animals/Stag.glb', h: 2.25 } };
-const HEIGHT = { grey_charger: 2.2, millrace_courser: 2.1 };
+const HEIGHT = { grey_charger: 2.2, millrace_courser: 2.1, lampfall_elk: 2.7 };
+// The Elk's coat on the Stag's materials (Material = the body, .003 = the pale underside, legs and throat, .010 = the
+// muzzle, .001 = the antlers and hooves). A warm tan body (the mock's #8c7a60 read grey under dusk and lamplight), dark
+// brown points, a near black muzzle, the antlers a weathered pale bone so the lanterns read against them.
+const ELK = { Material: '#9c7448', 'Material.003': '#3c2a1c', 'Material.010': '#20170f', 'Material.001': '#5a4a36' };
 // The Courser's coat: a mouse-dun body, darker points, a near black mane, a mealy pale muzzle (brief decision 3: one
 // step lighter than the mock's, for contrast on the mill's dark planks; the wet sheen kept)
 const COURSER = { Main: '#544838', Main_Dark: '#2a241c', Main_Light: '#857660', Hair: '#1c1814', Muzzle: '#bcb092', Hooves: '#1c1a16' };
@@ -85,10 +95,11 @@ export async function createMount(L, kind = 'bay_horse') {
   const recolour = kind === 'grey_charger';
   inner.traverse((m) => {
     if (!m.isMesh) return;
-    m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+    m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.userData.body = true;
     m.material = m.material.clone(); mats.push(m.material);
     if (recolour && /^Main/.test(m.material.name)) m.material.color.set(/Dark/.test(m.material.name) ? '#6f6d69' : /Light/.test(m.material.name) ? '#e8e6e0' : look.coat);
     if (recolour && /Hair/.test(m.material.name)) m.material.color.set('#f2f0ea');
+    if (look.elk && ELK[m.material.name]) m.material.color.set(ELK[m.material.name]);
     if (look.courser && COURSER[m.material.name]) {
       // wet to the flanks: a clearcoat sheen over the coat (the race water); hair and hooves stay nearly matte
       const wet = /^Main/.test(m.material.name);
@@ -106,14 +117,26 @@ export async function createMount(L, kind = 'bay_horse') {
   if (look.courser) { inner.scale.x = s * 1.12; inner.scale.z = s * 0.97; }   // a mill cob: a wider barrel, a touch shorter
   const o = new THREE.Group(); o.add(inner);
   inner.updateMatrixWorld(true);
-  let torso = null, head = null;
-  inner.traverse((b) => { if (!b.isBone) return; if (b.name === 'Torso') torso = b; if (b.name === 'Head') head = b; });
+  let torso = null, head = null, saddleBone = null;
+  inner.traverse((b) => { if (!b.isBone) return; if (b.name === 'Torso') torso = b; if (b.name === 'Head') head = b; if (b.name === 'Torso2') saddleBone = b; });
+  // the Elk's saddle sits in the dip of the back behind the withers (the Stag's Torso bone is back over the loins)
+  if (!look.elk || !saddleBone) saddleBone = torso;
   const ws = (b) => b.getWorldScale(new THREE.Vector3()).x;
   const k = H / 2.05;
   const tp = torso ? torso.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, H * 0.6, 0);
-  const seatY = tp.y + 0.26 * k;        // a little above the Torso bone (it runs inside the barrel of the body)
+  // the Elk: the barrel measured off the Stag's own body at the saddle (half width, top of the back), so the tack sits on
+  // it and the rider's legs open round it
+  const sp = look.elk && saddleBone ? saddleBone.getWorldPosition(new THREE.Vector3()) : null;
+  const barrel = sp ? measureBarrel(inner, sp) : null;
+  const seatY = barrel ? barrel.top + 0.1 : tp.y + 0.26 * k;        // a little above the Torso bone (it runs inside the barrel of the body)
+  let lanterns = [];
   // saddle, blanket, stirrups on the Torso bone, in metres, turned to the body's own up and forward
-  if (torso) {
+  if (saddleBone && barrel) {
+    const tack = orientTo(saddleBone);
+    elkTack(tack, barrel, sp, k, look);
+    tack.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; if (!mats.includes(m.material)) mats.push(m.material); } });
+    merged.push(...mergeByMaterial(tack));
+  } else if (torso) {
     const tack = new THREE.Group(); tack.scale.setScalar(1 / ws(torso)); torso.add(tack);
     torso.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(torso.matrixWorld).invert();
@@ -149,6 +172,7 @@ export async function createMount(L, kind = 'bay_horse') {
     merged.push(...mergeByMaterial(tack));
   }
   if (look.courser) merged.push(...courserExtras(inner, head, k, mats));
+  if (look.elk) { const ex = elkExtras(inner, head, k, mats); merged.push(...ex.merged); lanterns = ex.lanterns; }
   const hooves = [];
   inner.traverse((b) => { if (HOOF.test(b.name)) hooves.push(b); });
   // the reins: a thin strap from the bit (the head) back to the rider's hands, re-laid every frame (world space child)
@@ -165,6 +189,12 @@ export async function createMount(L, kind = 'bay_horse') {
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _m = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
   return {
     o, mats, seatY, kind, head, hooves,
+    /** the light requests of the antler lanterns ([{ obj, color, k, lantern }], the gear.js shape); [] for other mounts */
+    lights: lanterns,
+    /** the rider's leg pose on this mount (createRider's LEG unless the barrel is wider than a horse's) */
+    leg: barrel ? barrel.leg : null,
+    /** how far forward of the mount's origin the rider sits (createRider moves the mount back by it) */
+    seatZ: sp ? sp.z : -SEAT_FWD,
     play: go,
     get gait() { return curName; },
     /** 0..1 through the current gallop or walk cycle (the rider's bounce follows it). */
@@ -254,6 +284,165 @@ function courserExtras(inner, head, k, mats) {
   return hg ? mergeByMaterial(hg) : [];      // the bridle and charm: one draw per material (the feathering rides four bones)
 }
 
+/** A group on `bone` in metres, its axes the body's own at build time: +y up, +z forward (the way the animal faces). */
+function orientTo(bone) {
+  const gp = new THREE.Group(); gp.scale.setScalar(1 / wsOf(bone)); bone.add(gp); bone.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(bone.matrixWorld).invert();
+  const up = new THREE.Vector3(0, 1, 0).transformDirection(inv).normalize(), fw = new THREE.Vector3(0, 0, 1).transformDirection(inv).normalize();
+  gp.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), fw.clone().negate(), up));
+  gp.updateMatrixWorld(true);
+  return gp;
+}
+/** The model's own vertices (its meshes in the bind pose, world space, metres; not the code-built tack), filtered by
+ *  `keep(v, mesh)`. */
+function bodyPoints(inner, keep) {
+  const out = [], v = new THREE.Vector3();
+  inner.updateMatrixWorld(true);
+  inner.traverse((m) => {
+    if (!m.isMesh || !m.userData.body || !m.geometry || !m.geometry.attributes.position) return;
+    const p = m.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); if (keep(v, m)) out.push(v.clone()); }
+  });
+  return out;
+}
+const isHorns = (m) => /Horns/.test(m.name || '');
+let elkGlowTex = null;
+/** The Elk's barrel at the saddle: its half width and the top of the back (world metres, the mount's own frame), measured
+ *  off the body a hand either side of the Torso bone; and the rider's legs opened to clear it. */
+function measureBarrel(inner, tp) {
+  const pts = bodyPoints(inner, (v, m) => !isHorns(m) && Math.abs(v.z - tp.z) < 0.16);
+  let halfW = 0.3, top = tp.y + 0.3;
+  if (pts.length) { halfW = Math.max(...pts.map((v) => Math.abs(v.x - tp.x))); top = Math.max(...pts.map((v) => v.y)); }
+  // a horse's barrel is about 0.33 m half width at 2.05 m and the rider's LEG splay 0.35 clears it; the knees go out in
+  // proportion and the calves hang out past the blanket's side drops
+  // (the Elk's barrel is about half again as wide, round and high: the thighs go out more than down so the knees clear
+  // its widest line, and the calves hang down outside the blanket's side drops)
+  const wide = Math.max(1, halfW / 0.33);
+  return { halfW, top, leg: { pitch: 0.8 / wide, splay: 0.75 * wide, calf: -0.05, calfOut: 0.3 * wide } };
+}
+
+/** The Elk's tack on the Torso bone's group (metres, +y up, +z forward, origin at the bone): a deep slate blue blanket
+ *  shaped to the measured barrel (a flat top, sloped shoulders, long side drops), brass trim, a brass lamp stitched on
+ *  each side, a pale wool fringe, the saddle and stirrups. */
+function elkTack(g, B, tp, k, look) {
+  const cloth = std(look.blanket, { roughness: 0.95 }), brass = std(look.trim, { metalness: 0.55, roughness: 0.42 });
+  const wool = std('#e2d6ba', { roughness: 1 }), leather = std('#4e301a', { roughness: 0.6 }), dark = std('#3a2414', { roughness: 0.6 });
+  const iron = std('#5a5650', { metalness: 0.7, roughness: 0.4 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+  const top = B.top - tp.y, w = B.halfW, Lz = 0.62 * k, z0 = -0.02;
+  const a = w * 0.55, h1 = 0.17 * k, drop = 0.42 * k, th = 0.035;
+  add(new THREE.BoxGeometry(2 * a + 0.04, th, Lz), cloth, 0, top + 0.012, z0);                         // over the back
+  for (const sx of [-1, 1]) {
+    // the shoulder: a slab from the flat top's edge down and out to the side drop
+    const x0 = sx * a, x1 = sx * (w + 0.02), y0 = top + 0.01, y1 = top - h1;
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const sh = add(new THREE.BoxGeometry(len + 0.03, th, Lz), cloth, (x0 + x1) / 2, (y0 + y1) / 2, z0);
+    sh.rotation.z = Math.atan2(y1 - y0, x1 - x0);
+    const xs = sx * (w + 0.025);
+    add(new THREE.BoxGeometry(th, drop, Lz), cloth, xs, y1 - drop / 2 + 0.01, z0);                       // the side drop
+    const yb = y1 - drop + 0.01;
+    add(new THREE.BoxGeometry(th + 0.014, 0.04, Lz + 0.01), brass, xs, yb + 0.03, z0);                   // brass trim
+    add(new THREE.BoxGeometry(th + 0.014, 0.03, 0.03), brass, xs, y1 - drop / 2, z0 + Lz / 2);           // front edge stud
+    for (let i = 0; i < 15; i++) {                                                                      // pale wool fringe
+      const fz = z0 - Lz / 2 + 0.02 + i * (Lz - 0.04) / 14;
+      add(new THREE.BoxGeometry(0.03, (0.08 + (i % 3) * 0.022) * k, 0.032), wool, xs, yb - 0.035 * k - (i % 3) * 0.011 * k, fz);
+    }
+    // the brass lamp stitched on the drop: a body, a cap, a foot, a handle ring
+    const lx = sx * (w + 0.047), ly = y1 - drop * 0.42, lz = z0 - 0.04;
+    add(new THREE.BoxGeometry(0.012, 0.12 * k, 0.085 * k), brass, lx, ly, lz);
+    add(new THREE.BoxGeometry(0.014, 0.025 * k, 0.12 * k), brass, lx, ly + 0.075 * k, lz);
+    add(new THREE.BoxGeometry(0.014, 0.025 * k, 0.11 * k), brass, lx, ly - 0.07 * k, lz);
+    add(new THREE.TorusGeometry(0.024 * k, 0.006, 4, 10), brass, lx, ly + 0.11 * k, lz).rotation.y = Math.PI / 2;
+    // stirrups hang clear of the drop
+    add(new THREE.BoxGeometry(0.014, 0.36, 0.024), leather, sx * (w + 0.06), top - 0.2, 0.05);
+    add(new THREE.TorusGeometry(0.05, 0.012, 6, 12), iron, sx * (w + 0.065), top - 0.4, 0.05).rotation.y = Math.PI / 2;
+  }
+  // the saddle: rider sized, not elk sized
+  add(new THREE.BoxGeometry(0.42, 0.09, 0.48), leather, 0, top + 0.06, 0);
+  add(new THREE.BoxGeometry(0.32, 0.12, 0.08), dark, 0, top + 0.1, 0.25);
+  add(new THREE.BoxGeometry(0.38, 0.14, 0.07), dark, 0, top + 0.11, -0.23);
+}
+
+/** The Elk's ruff (a shaggy dark mane down the throat) and the antler lanterns: two small iron lanterns on short chains
+ *  from the outermost antler tips, warm glass, a soft glow, and a light request each (renderer pool; a look only). */
+function elkExtras(inner, head, k, mats) {
+  const all = [], out = [];
+  const ruff = std('#2a1d12', { roughness: 1, flatShading: true });
+  const necks = [];
+  inner.traverse((b) => { if (b.isBone && /^Neck[12]$/.test(b.name)) necks.push(b); });
+  if (necks.length) {
+    // the throat's front line, from under the jaw down to the chest: the foremost body point at each height
+    const np = necks.map((b) => b.getWorldPosition(new THREE.Vector3()));
+    const yTop = Math.max(...np.map((p) => p.y)) - 0.02, yLow = Math.min(...np.map((p) => p.y)) - 0.3 * k, z0 = Math.min(...np.map((p) => p.z)) - 0.25;
+    const pts = bodyPoints(inner, (v, m) => !isHorns(m) && Math.abs(v.x) < 0.14 && v.z > z0 && v.y < yTop + 0.06 && v.y > yLow - 0.06);
+    const groups = necks.map((b) => orientTo(b));
+    const rr = (i) => ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+    const n = 16;
+    for (let i = 0; i < n && pts.length; i++) {
+      const t = i / (n - 1), y = yTop - t * (yTop - yLow);
+      const row = pts.filter((v) => Math.abs(v.y - y) < 0.06);
+      if (!row.length) continue;
+      const zf = Math.max(...row.map((v) => v.z));
+      const w = new THREE.Vector3((rr(i + 3) - 0.5) * 0.14 * k, y - 0.04 * k, zf - 0.05 * k - rr(i + 7) * 0.03 * k);
+      // the tuft rides the nearer neck bone
+      let gi = 0; for (let j = 1; j < np.length; j++) if (np[j].distanceTo(w) < np[gi].distanceTo(w)) gi = j;
+      const m = new THREE.Mesh(new THREE.SphereGeometry((0.07 + rr(i) * 0.035) * k * (1 - t * 0.3), 6, 4), ruff);
+      groups[gi].add(m); m.position.copy(groups[gi].worldToLocal(w));
+      m.scale.set(1.0, 1.7, 0.9); m.rotation.set(0.4 + rr(i + 5) * 0.4, rr(i + 9) * 3, 0);
+      all.push(m);
+    }
+    for (const m of all) { m.castShadow = true; m.receiveShadow = true; }
+    for (const g of groups) out.push(...mergeByMaterial(g));
+  }
+  const lanterns = [];
+  if (head) {
+    const hg = orientTo(head);
+    // the outermost tine on the near side, and the point of the far antler nearest its mirror (the antlers are not quite
+    // symmetric; the pair should hang level)
+    const tips = [];
+    const horn = bodyPoints(inner, (v, m) => isHorns(m));
+    if (horn.length) {
+      const hp = head.getWorldPosition(new THREE.Vector3());
+      const a = horn.filter((v) => v.x < hp.x).reduce((b, v) => (b && b.x <= v.x ? b : v), null);
+      if (a) {
+        const want = new THREE.Vector3(2 * hp.x - a.x, a.y, a.z);
+        const b = horn.filter((v) => v.x > hp.x).reduce((q, v) => (q && q.distanceToSquared(want) <= v.distanceToSquared(want) ? q : v), null);
+        tips.push(a); if (b) tips.push(b);
+      }
+    }
+    const iron = std('#26252a', { metalness: 0.7, roughness: 0.45 });
+    const glass = new THREE.MeshStandardMaterial({ color: '#ffe2b0', emissive: '#ffa040', emissiveIntensity: 2.2, roughness: 0.3 });
+    // one soft glow texture for every Elk (a canvas: none in the node tests)
+    if (!elkGlowTex && typeof document !== 'undefined') elkGlowTex = radial('rgba(255,214,150,0.9)', 'rgba(255,160,64,0)');
+    const glowMat = new THREE.SpriteMaterial({ map: elkGlowTex, color: '#ffc070', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    mats.push(iron, glass, glowMat);
+    const s = 1.35;                                               // small lanterns: about 0.31 m from ring to foot
+    const hung = [];
+    for (const tip of tips) {
+      const at = hg.worldToLocal(tip.clone());
+      at.x *= 0.96; at.y -= 0.02;                                 // hung just inside the tip, from the tine
+      const P = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.set(at.x, at.y + y, at.z); hg.add(m); m.castShadow = mat !== glass; m.receiveShadow = true; hung.push(m); return m; };
+      P(new THREE.CylinderGeometry(0.006, 0.006, 0.07 * s, 4), iron, -0.035 * s);                         // the chain
+      P(new THREE.TorusGeometry(0.014 * s, 0.004, 4, 8), iron, -0.075 * s);                              // the ring
+      P(new THREE.ConeGeometry(0.055 * s, 0.05 * s, 4), iron, -0.11 * s).rotation.y = Math.PI / 4;       // the cap
+      P(new THREE.BoxGeometry(0.08 * s, 0.012, 0.08 * s), iron, -0.138 * s);
+      const gl = P(new THREE.BoxGeometry(0.06 * s, 0.085 * s, 0.06 * s), glass, -0.185 * s);             // the glass
+      P(new THREE.BoxGeometry(0.08 * s, 0.014, 0.08 * s), iron, -0.232 * s);                             // the foot
+      for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {                                      // corner bars
+        const bar = P(new THREE.BoxGeometry(0.008, 0.09 * s, 0.008), iron, -0.185 * s);
+        bar.position.x += cx * 0.033 * s; bar.position.z += cz * 0.033 * s;
+      }
+      const glow = new THREE.Sprite(glowMat); glow.scale.setScalar(0.55); glow.position.copy(gl.position); glow.renderOrder = 3; hg.add(glow);
+      const mark = new THREE.Object3D(); mark.position.copy(gl.position); hg.add(mark);
+      lanterns.push({ obj: mark, color: '#ffb35c', k: 1.5, lantern: true });
+    }
+    out.push(...mergeByMaterial(hg));
+  }
+  for (const m of all) if (!mats.includes(m.material)) mats.push(m.material);
+  if (!mats.includes(ruff)) mats.push(ruff);
+  return { merged: out, lanterns };
+}
+
 /** The wade splash (brief decision 4): spray and a ring at each hoof strike while the hero rides the Millrace shallows.
  *  Any mount. Children of the mount's group (its local space). `low` (Low quality): half the drops, half the pool. */
 function createSplash(o, low) {
@@ -333,7 +522,17 @@ export function createRider(L, quality = {}) {
     m.ring.scale.setScalar(0.7 + fr * 0.6); m.ring.material.opacity = 0.9 * (1 - fr * 0.5);
     for (const t of m.motes) { const hh = (t.h + now * t.v) % 2.4; t.sp.position.set(Math.cos(t.a + now * 1.5) * t.r * 1.4, hh, Math.sin(t.a + now * 1.5) * t.r * 0.9); }
   }
-  function drop(a) { if (a.mount) { if (a.mount.o.parent) a.mount.o.parent.remove(a.mount.o); if (a.mount.splash) a.mount.splash.dispose(); a.mount.dispose(); } a.mount = null; a.mountOn = false; a.mountLoading = null; }
+  function drop(a) { if (a.mount) { unlight(a, a.mount); if (a.mount.o.parent) a.mount.o.parent.remove(a.mount.o); if (a.mount.splash) a.mount.splash.dispose(); a.mount.dispose(); } a.mount = null; a.mountOn = false; a.mountLoading = null; }
+  // The Elk's antler lanterns ask for pool lights through the rider's own light list (actors.js lights() reads
+  // a.body.lights), added while the mount is under the hero and taken off again; a new body (a gear change) gets them too
+  function unlight(a, m) { if (m.litBody) { if (m.litBody.lights === m.litList) m.litBody.lights = m.litBase; m.litBody = null; m.litList = null; m.litBase = null; } }
+  function light(a, m) {
+    const b = a.body;
+    if (!m.lights || !m.lights.length || !b) return;
+    if (m.litBody === b && b.lights === m.litList) return;
+    unlight(a, m);
+    m.litBody = b; m.litBase = b.lights || []; m.litList = [...m.litBase, ...m.lights]; b.lights = m.litList;
+  }
   const _hp = new THREE.Vector3();
   /** The wade splash: a burst where a hoof comes down onto its lowest point (built on the first wade, kept after). */
   function splash(m, wading, moving, dt) {
@@ -374,7 +573,8 @@ export function createRider(L, quality = {}) {
         return;
       }
       fade(a, m, null, now);
-      m.o.position.set(0, 0, SEAT_FWD); m.o.rotation.y = 0; m.setOpacity(1);
+      light(a, m);
+      m.o.position.set(0, 0, -m.seatZ); m.o.rotation.y = 0; m.setOpacity(1);
       m.update(dt, moving, a.speed || 0);
       splash(m, wadingIn(e), moving, dt);
     },
@@ -393,12 +593,13 @@ export function createRider(L, quality = {}) {
       ch.o.rotation.x = gallop ? 0.12 : walk ? 0.05 : 0;        // lean into the stride
       ch.o.updateMatrixWorld(true);
       a.root.getWorldQuaternion(_rq);
+      const G = m.leg || LEG;      // a wider barrel (the Elk) opens the knees and calves round it
       for (const side of ['l', 'r']) {
         const th = B['thigh_' + side], ca = B['calf_' + side], ft = B['foot_' + side];
         if (!th || !ca || !ft) continue;
         const sx = Math.sign(a.root.worldToLocal(th.getWorldPosition(_v)).x) || (side === 'l' ? 1 : -1);
-        aim(th, ca, _w.set(sx * LEG.splay, -LEG.pitch, 0.75), _rq);
-        aim(ca, ft, _w.set(sx * 0.18, -1, LEG.calf), _rq);
+        aim(th, ca, _w.set(sx * G.splay, -G.pitch, 0.75), _rq);
+        aim(ca, ft, _w.set(sx * (G.calfOut ?? 0.18), -1, G.calf), _rq);
       }
       // hands on the reins: upper arms down and forward, forearms forward and in, the hands meet over the withers
       let hands = null;

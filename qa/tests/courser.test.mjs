@@ -48,14 +48,14 @@ export const tests = [
   { name: 'courser data: level 35, 2,500 gold, +120%, epic; Wynn stocks four, her yard keeps its three; icons and 2D colours for every mount', fn() {
     const m = MOUNTS.millrace_courser;
     eq(`${m.name}/${m.level}/${m.price}/${m.speed}/${m.rarity}`, 'Millrace Courser/35/2500/1.2/epic', 'the approved numbers');
-    eq(MOUNT_ORDER[MOUNT_ORDER.length - 1], 'millrace_courser', 'the fourth mount');
+    eq(MOUNT_ORDER[3], 'millrace_courser', 'the fourth mount (the cap 45 Elk is the fifth)');
     eq(C.items.mount_millrace_courser.price, 2500, 'content price');
     eq(C.items.mount_millrace_courser.reqLevel, 35, 'content level');
     eq(C.abilities.mount_millrace_courser.castTime, 1.5, 'the same 1.5 s summon');
     eq(JSON.stringify(C.abilities.mount_millrace_courser.requires), JSON.stringify({ outOfCombat: true, rideable: true }), 'the same rules: out of a fight, outdoors');
     assert(m.look.model === 'horse' && m.look.courser, 'the shipped horse, the Courser look');
     eq(MOUNT_PACE, 'best', 'brief decision 1: the fastest mount you own');
-    eq(C.npcs.wynn.vendor.items.length, 4, 'Wynn sells four');
+    eq(C.npcs.wynn.vendor.items.length, 5, 'Wynn sells five (the Courser and, since cap 45, the Elk)');
     eq(STABLE.animals.map((a) => a.kind).join(','), 'bay_horse,grey_charger,moor_stag', 'her yard keeps the three (the Courser stands only at the mill)');
     for (const [size, file] of [[16, 'mounts16.json'], [24, 'mounts24.json']]) {
       const atlas = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets', 'icons', file), 'utf8'));

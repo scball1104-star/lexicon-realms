@@ -11,13 +11,14 @@
 // Prices and speeds are the brief's (section 3, Scott said go): the Bay Horse at level 10 for 100 gold (+60%); the Moor
 // Stag and the Grey Charger at level 20 for 1,000 gold each (+100%, the same speed: the look is the choice); the
 // Millrace Courser at level 35 for 2,500 gold (+120%), sold by Wynn and by Dace Millward at Ferrick's Mill. Since the
-// Courser, you ride every mount you own at the pace of your fastest one (MOUNT_PACE).
+// Courser, you ride every mount you own at the pace of your fastest one (MOUNT_PACE). The Lampfall Elk at level 45 for
+// 8,000 gold (+140%), the last speed step, sold by Wynn and by Brannoch at Last Lamp in Lampfall.
 // Text is original; no em dashes.
 
 export const MOUNT_FLAG = 'mounted';          // the aura flag every mount's riding aura carries
 export const SUMMON_SECS = 1.5;
 
-/** The four mounts. `look` is what the renderers read (model, coat, blanket, trim, barding). */
+/** The five mounts. `look` is what the renderers read (model, coat, blanket, trim, barding). */
 export const MOUNTS = Object.freeze({
   bay_horse: Object.freeze({ id: 'bay_horse', name: 'Bay Horse', level: 10, price: 100, speed: 0.6, rarity: 'magic',
     item: 'mount_bay_horse', ability: 'mount_bay_horse', icon: 'mount_bay_horse',
@@ -38,8 +39,17 @@ export const MOUNTS = Object.freeze({
     item: 'mount_millrace_courser', ability: 'mount_millrace_courser', icon: 'mount_millrace_courser',
     look: Object.freeze({ model: 'horse', coat: '#6a6252', blanket: '#4a5e40', trim: '#24180c', courser: true }),
     text: "A mouse-dun mill cob off Ferrick's race, wet to the flanks, under a dull green blanket. Riding: 120% faster." }),
+  // cap 45 (stage 3, 2026-11-29, D:/LQOnline/stage3/BRIEF_cap45_lampfall.md section 3, Scott's 24 h default with its
+  // recommended answers): the last speed step. A big highland elk off the Lampfall heights (the Stag model at 2.7 m, the 3D
+  // look is mount3d.js ELK): a tan body, dark brown neck and head, a shaggy ruff, a deep slate blue blanket with brass trim,
+  // a brass lamp stitched each side and a pale wool fringe, and two small lanterns hung from the antlers. The lanterns are
+  // a LOOK ONLY (brief decision 6): nothing here or in the sim makes the Elk a lit lamp ring.
+  lampfall_elk: Object.freeze({ id: 'lampfall_elk', name: 'Lampfall Elk', level: 45, price: 8000, speed: 1.4, rarity: 'epic',
+    item: 'mount_lampfall_elk', ability: 'mount_lampfall_elk', icon: 'mount_lampfall_elk',
+    look: Object.freeze({ model: 'stag', coat: '#9a7246', blanket: '#34465e', trim: '#b8924e', elk: true }),
+    text: 'A great highland elk off the Lampfall heights, two small lanterns hung from its antlers. Riding: 140% faster.' }),
 });
-export const MOUNT_ORDER = Object.freeze(['bay_horse', 'moor_stag', 'grey_charger', 'millrace_courser']);
+export const MOUNT_ORDER = Object.freeze(['bay_horse', 'moor_stag', 'grey_charger', 'millrace_courser', 'lampfall_elk']);
 
 /** The pace rule (brief decision 1, Scott 2026-11-28): 'best' = you ride any mount you own at the pace of the fastest
  *  one you own (the Moor Stag keeps up once you have the Courser); 'own' = each mount at its own speed (the rule before). */
@@ -64,13 +74,19 @@ export const MOUNT_ITEMS = Object.freeze(Object.fromEntries(MOUNT_ORDER.map((k) 
     level: m.level, reqLevel: m.level, icon: m.icon, bound: true, mount: k, text: m.text })];
 })));
 
-/** Wynn, the Stable Master (the npcs.js shape). */
+/** Wynn, the Stable Master, and Brannoch at Last Lamp (the npcs.js shape). */
 export const MOUNT_NPCS = Object.freeze({
   wynn: { id: 'wynn', name: 'Wynn', sprite: 'npc_farmer', title: 'Stable Master', faction: 'friendly', roles: ['vendor'],
     vendor: { items: MOUNT_ORDER.map((k) => ({ item: MOUNTS[k].item })) }, trainer: null, innkeeper: false, lq: null,
     talk: ['Ten winters on the road and you still walk everywhere? Come and meet Clover.',
       'A horse from level 10, and the big ones once you have seen a bit more of the world. Press Z to ride, or tap the horseshoe.',
       'They will not go indoors, and nor should you on horseback. Hop off at the door.'] },
+  // Brannoch, an elk herder at Last Lamp in Lampfall, sells only the Elk (brief sections 1 and 3; his lines are DRAFTS).
+  // He sits in MOUNT_NPCS (already merged into content.npcs) so no map file changes for him; his spot is BRANNOCH_SPOT.
+  lf_brannoch: { id: 'lf_brannoch', name: 'Brannoch', sprite: 'npc_elder', title: 'Elk Herder', faction: 'friendly', roles: ['vendor'],
+    vendor: { items: [{ item: MOUNTS.lampfall_elk.item }] }, trainer: null, innkeeper: false, lq: null,
+    talk: ['The elk came down off the heights the winter the lamps began to go out. They do not mind the dark. The lanterns are for you.',
+      'She walks the Lamp Road like it is noon. It is still dark between the cairns, mind. A lantern on an elk is not a lit lamp.'] },
 });
 /** Dace Millward, a Mill-hand at Ferrick's Mill (the Millrace), keeps the mill's horse at the hitching rail by the
  *  Wet Wheel and sells only her (brief section 3; his one line is the brief's, a DRAFT). */
@@ -79,10 +95,20 @@ export const MILL_NPCS = Object.freeze({
     vendor: { items: [{ item: MOUNTS.millrace_courser.item }] }, trainer: null, innkeeper: false, lq: null,
     talk: ['She pulled the sacks up from the race for six years. Ride her gently through the wet; she knows where the stones are.'] },
 });
+/** Brannoch's spot at Last Lamp: lane s3zone's spot (D:/LQOnline/roadmap/notes/s3_brannoch_spot.txt, 2026-11-29),
+ *  beside Last Lamp's hitching post (84..86, 84; zone.spots.hitch), facing it, inside the safe hub and the beacon's
+ *  ring. The sim skips a spawn whose zone is not loaded, so this waits for the Lampfall zone. */
+export const BRANNOCH_SPOT = Object.freeze({ zone: 'lampfall', x: 85, y: 86, dir: 'up' });
 /** Where Wynn stands (world tiles): her yard on the riverside lane, north east of the square. Dace: beside the rail. */
 export const MOUNT_NPC_SPAWNS = Object.freeze([
   { npc: 'wynn', zone: 'world', x: 182, y: 142, dir: 'left', region: 'willowmere' },
   { npc: 'mr_dace', zone: 'millrace', x: 87, y: 43, dir: 'right' },
+]);
+/** Brannoch's spawn, kept apart until Lampfall is loaded: every spawn in content.spawns must stand in a loaded zone
+ *  (qa/tests/architecture.test.mjs). INTEGRATION (src/data/maps/index.js, lane s3zone's file): add
+ *  `...LAMP_NPC_SPAWNS.filter((n) => ZONES[n.zone])` to buildContent's spawns, as TRAVEL_NPC_SPAWNS is. */
+export const LAMP_NPC_SPAWNS = Object.freeze([
+  { npc: 'lf_brannoch', zone: BRANNOCH_SPOT.zone, x: BRANNOCH_SPOT.x, y: BRANNOCH_SPOT.y, dir: BRANNOCH_SPOT.dir },
 ]);
 
 /** The yard: a trough, hay and sacks (zone decor ids the renderers already draw), and her animals standing in it (the

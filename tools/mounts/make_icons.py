@@ -25,7 +25,13 @@ COURSER = [
 STAG = [
     '.k.k...k.k..', '.kwk...kwk..', '..kwk.kwk...', '...kwkwk....', '....kaak....', '...kaaaak...',
     '..kbaakaak..', '.kbaaaaaak..', '.kdaatttak..', '..kkkaaaak..', '.....kaadk..', '.....kkkk...']
+# the Lampfall Elk: the stag's antlers (w) with a small lit lantern hung from each tip (l, warm glass), a dark brown head
+# and neck (d), the shaggy ruff under the throat (m), the slate blue blanket's corner (t) with its brass trim (s)
+ELK = [
+    '.k.k...k.k..', '.kwk...kwk..', '.lkwk.kwkl..', '.l.kwkwk.l..', '....kddk....', '...kdddak...',
+    '..kbddkdak..', '.kbddddmak..', '.kdmmmmmak..', '..kkmmttsk..', '.....kttsk..', '.....kkkk...']
 ICONS = {
+    'mount_lampfall_elk': (ELK, '#9a7246', '#c8a87a', '#3a2c20', '#34465e', '#b8924e'),
     'mount_bay_horse': (HORSE, '#8a5530', '#c08858', '#2a1a10', '#2f5a8a'),
     'mount_grey_charger': (CHARGER, '#a9a7a2', '#e0ded8', '#e8e6e0', '#7a1f24'),
     'mount_millrace_courser': (COURSER, '#6a6252', '#c4b89a', '#1e1a16', '#4d5e45'),
@@ -59,10 +65,10 @@ def frame(n):
     return im
 
 
-def art(rows, coat, light, mane, tack):
+def art(rows, coat, light, mane, tack, metal=None):
     a = rgb(coat)
-    pal = {'a': a, 'b': rgb(light), 'd': shade(a, 0.62), 'm': rgb(mane), 't': rgb(tack), 's': (0xb8, 0xbc, 0xc4),
-           'w': (0xf0, 0xea, 0xd8), 'k': OUTLINE[:3]}
+    pal = {'a': a, 'b': rgb(light), 'd': shade(a, 0.62), 'm': rgb(mane), 't': rgb(tack), 's': rgb(metal) if metal else (0xb8, 0xbc, 0xc4),
+           'w': (0xf0, 0xea, 0xd8), 'l': (0xff, 0xc8, 0x5a), 'k': OUTLINE[:3]}
     im = Image.new('RGBA', (12, 12), (0, 0, 0, 0))
     px = im.load()
     for y, row in enumerate(rows):
