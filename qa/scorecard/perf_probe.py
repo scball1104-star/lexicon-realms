@@ -16,6 +16,8 @@ What it does:
        dungeon  desktop 1920x1080, inside the Wethers' Barrow
        combat   desktop 1920x1080, a Warden fighting slimes in the valley (keys pressed while measuring)
        phone    844x390 at dpr 2, touch, the valley
+     Before measuring, each view waits for the game's automatic Quality to stop stepping (settle_quality; --no-settle
+     skips it) and records the step it measured at (aqTier, aqStart, aqEnd, aqSettleSec, aqSettled).
      Each view records: rAF fps and p95 frame ms over --secs (its own frame logger), the game's own fps() and the
      renderer's uncapped probe, request count and transferred MB (CDP Network events, cold cache), console errors, and the
      WebGL renderer string (so every number says which GPU drew it).
@@ -201,6 +203,32 @@ def combat_tick(page, mob):
     page.keyboard.press('Digit1')
 
 
+AQ_JS = '(() => { const d = window.__realms.renderer.dev; const a = d && d.autoQ; return a ? { level: a.level, tier: a.tier, steps: (a.steps || []).length } : null; })()'
+SETTLE_QUIET, SETTLE_MAX = 8.0, 40.0
+SETTLE = True        # --no-settle: measure at once, as before 2026-11-30
+
+
+def settle_quality(page):
+    """Wait for the game's automatic Quality (src/render3d/autoquality.js) to stop stepping before measuring: after a load
+    or a zone change it steps down one level per 3 s window that misses 40 fps, so a 5 s window opened at once lands
+    somewhere on that descent and reads whichever step it caught (dgnperf lane, 2026-11-30: the Intel dungeon read ~40 or
+    ~30 fps between runs of the SAME build; both builds settle at the same step and fps). Done when the level and its step
+    count hold for SETTLE_QUIET s, or after SETTLE_MAX s. Returns { aqStart, aqTier, aqSettleSec, aqSettled } (nulls on a
+    build without automatic Quality)."""
+    t0 = time.time()
+    first = last = page.evaluate(AQ_JS)
+    if not first:
+        return {'aqStart': None, 'aqTier': None, 'aqSettleSec': 0, 'aqSettled': None}
+    quiet_from = t0
+    while time.time() - t0 < SETTLE_MAX and time.time() - quiet_from < SETTLE_QUIET:
+        time.sleep(0.5)
+        cur = page.evaluate(AQ_JS)
+        if (cur['level'], cur['steps']) != (last['level'], last['steps']):
+            quiet_from = time.time()
+        last = cur
+    return {'aqStart': first['tier'], 'aqTier': last['tier'], 'aqSettleSec': round(time.time() - t0, 1), 'aqSettled': time.time() - quiet_from >= SETTLE_QUIET}
+
+
 def measure_view(browser, name, spec, base, secs):
     ctx_args = {'viewport': spec['vp']}
     if spec.get('phone'):
@@ -238,6 +266,7 @@ def measure_view(browser, name, spec, base, secs):
         mob = combat_setup(page) if spec.get('combat') else None
         if spec.get('combat') and mob is None:
             raise RuntimeError('combat view: no ink_slime near the field spawn')
+        aq = settle_quality(page) if SETTLE else {'aqStart': None, 'aqTier': None, 'aqSettleSec': 0, 'aqSettled': None}
         page.evaluate(FRAMES_START)
         t1 = time.time()
         while time.time() - t1 < secs:
@@ -247,6 +276,8 @@ def measure_view(browser, name, spec, base, secs):
             else:
                 time.sleep(0.25)
         fr = page.evaluate(FRAMES_STOP)
+        aq_end = page.evaluate(AQ_JS)
+        aq['aqEnd'] = aq_end['tier'] if aq_end else None
         game_fps = page.evaluate('window.__realms.fps()')
         unc = page.evaluate('(() => { const m = window.__realms.renderer.measure(20); return { uncappedFps: m.uncappedFps, uncappedMs: m.uncappedMs, calls: m.calls, triangles: m.triangles, size: m.size, low: !!(m.quality && m.quality.low) }; })()')
         gpu = page.evaluate(RENDERER_JS)
@@ -265,7 +296,7 @@ def measure_view(browser, name, spec, base, secs):
                 'frames': fr['frames'] if fr else 0, 'gameFps': game_fps, 'uncapped': unc, 'renderer': gpu, 'gameGpu': game_gpu,
                 'readySec': ready_s, 'loadSec': load_s, 'requests': net_at_ready['requests'], 'transferMB': round(net_at_ready['bytes'] / 1e6, 2),
                 'gzipEstMB': gz, 'requestsTotal': net['requests'], 'transferMBTotal': round(net['bytes'] / 1e6, 2), 'failedRequests': net['failed'],
-                'consoleErrors': len(errors), 'errors': errors[:10], 'combat': combat, 'zone': zone, 'viewport': spec['vp'], 'shot': os.path.relpath(shot, ROOT).replace(os.sep, '/') if shot else None}
+                'consoleErrors': len(errors), 'errors': errors[:10], 'combat': combat, 'zone': zone, **aq, 'viewport': spec['vp'], 'shot': os.path.relpath(shot, ROOT).replace(os.sep, '/') if shot else None}
     finally:
         try:
             ctx.close()
@@ -280,8 +311,10 @@ def main():
     ap.add_argument('--views', default=','.join(VIEWS))
     ap.add_argument('--secs', type=float, default=5.0)
     ap.add_argument('--site', default=None, help='serve this folder (the built site) instead of the repo')
+    ap.add_argument('--no-settle', action='store_true', help='measure at once, without waiting for the automatic Quality to settle')
     a = ap.parse_args()
-    global SITE
+    global SITE, SETTLE
+    SETTLE = not a.no_settle
     if a.site:
         SITE = os.path.abspath(a.site)
         if not os.path.isfile(os.path.join(SITE, 'index.html')):
@@ -325,7 +358,7 @@ def main():
                             else:
                                 r = {'ok': False, 'attempts': 2, 'error': msg, 'retryReason': first_err}
                     entry['views'][v] = r
-                    log(f'  {prof}/{v}: ' + (f'{r["fps"]} fps p95 {r["p95ms"]} ms, {r["requests"]} req {r["transferMB"]} MB, errors {r["consoleErrors"]}, {r["renderer"]}' if r.get('ok') else f'FAILED {r["error"]}'))
+                    log(f'  {prof}/{v}: ' + (f'{r["fps"]} fps p95 {r["p95ms"]} ms at {r.get("aqTier")}, {r["requests"]} req {r["transferMB"]} MB, errors {r["consoleErrors"]}, {r["renderer"]}' if r.get('ok') else f'FAILED {r["error"]}'))
                 b.close()
                 result['profiles'][prof] = entry
     finally:
