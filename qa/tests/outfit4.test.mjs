@@ -47,7 +47,7 @@ async function pose(B, clipName, t) {
   return M;
 }
 // how far the drape and the push move each skirt vertex in a pose: { drape, push } maxima (m) and the moved count
-async function moves(cls, tier, base, clipName, t, { tassets = true } = {}) {
+async function moves(cls, tier, base, clipName, t, { tassets = true, only = null } = {}) {
   const { buildPiece } = await import('../../src/render3d/outfit/shapes.js');
   const { applyPush, applyDrape, pushRig } = await import('../../src/render3d/outfit/push.js');
   const { lapRig } = await import('../../src/render3d/outfit/lap.js');
@@ -58,6 +58,7 @@ async function moves(cls, tier, base, clipName, t, { tassets = true } = {}) {
   for (const d of o.pieces) {
     if (d.shape !== 'skirt') continue;
     if (!tassets && d.open === 'tassets') continue;
+    if (only && d.open !== only) continue;
     const D = buildPiece(B.A, d).data;
     assert(D.R && D.R.length === D.P.length / 3 * 4, `${d.open || 'closed'} skirt carries 4 push floors per vertex`);
     for (let i = 0; i < D.P.length / 3; i++) {
@@ -127,7 +128,8 @@ export const tests = [
     async fn() {
       for (const [cls, tier] of [['mender', 'raid'], ['warden', 'raid']]) {
         // outfit7: the tassets now hang from the hips (shapes.js SKIRT_SKIN.tassetFollow), so in this chair sit with the knees
-        // together a plate pushed off one thigh can end in the other; outfit7.test.mjs bounds their sinking per clip
+        // together a plate pushed off one thigh can end in the other; they are checked on their own below (outfit8), and
+        // outfit7.test.mjs bounds their sinking per clip
         const s = await moves(cls, tier, 'male', 'Sitting_Idle_Loop', 0.4, { tassets: false });
         if (cls === 'mender') assert(s.drape > 0.15, `mender robe falls off the knee (${s.drape.toFixed(3)} m)`);
         assert(s.moved > 20, `${cls}: the push works in a sit (${s.moved})`);
@@ -135,6 +137,14 @@ export const tests = [
         // (a handful of the hundreds pushed may end a little deeper there)
         assert(s.inward <= Math.max(8, s.moved * 0.02), `${cls}: vertices left deeper in a leg than before the push: ${s.inward} of ${s.moved}, up to ${(s.deep * 1000).toFixed(1)} mm`);
         assert(s.push < 0.2, `${cls}: no push past a body radius (${s.push.toFixed(3)} m)`);
+      }
+      // outfit8: the Warden tassets in the same sit, on their own. Some of their vertices do end deeper in the other leg
+      // (2026-11-30, male: raid 54 of 304 pushed, up to 32.5 mm; band3 33 of 264, up to 36.1 mm); held just above that
+      for (const [tier, most, mm] of [['raid', 60, 35], ['band3', 38, 38]]) {
+        const s = await moves('warden', tier, 'male', 'Sitting_Idle_Loop', 0.4, { only: 'tassets' });
+        assert(s.moved > 20, `warden ${tier} tassets: the push works in a sit (${s.moved})`);
+        assert(s.inward <= most, `warden ${tier} tassets left deeper in a leg: ${s.inward} of ${s.moved} (ceiling ${most})`);
+        assert(s.deep * 1000 <= mm, `warden ${tier} tassets: up to ${(s.deep * 1000).toFixed(1)} mm deeper (ceiling ${mm} mm)`);
       }
     },
   },

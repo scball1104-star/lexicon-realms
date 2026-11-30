@@ -263,13 +263,21 @@ if (lrOn) {
   }` : ''}
 }
 #endif`;
+// outfit8: the pushes run in the skeleton's (world) space: the skinned vertex goes out once by modelMatrix and comes
+// back once by bindMatrixInverse, and each bone matrix is used as it is instead of being multiplied by
+// bindMatrixInverse first. The same maths (bindMatrixInverse x bone x b), two matrix x vector products in place of four
+// matrix x matrix products per pushed vertex. It needs bindMatrixInverse = inverse(modelMatrix), which three keeps for
+// an 'attached' SkinnedMesh (every outfit mesh: index.js buildOutfit binds them so); bindMatrix itself is the identity
+// there and would NOT undo bindMatrixInverse (a first try with it moved every pushed skirt: stills).
 export const PUSH_VERT_MAIN = `
 #ifdef USE_SKINNING
 if (lrOn) {
   if (lrFl + lrFr > 0.0) transformed += (bindMatrixInverse * vec4(((lrFl * (lrCL - lrTL) + lrFr * (lrCR - lrTR)) * (bindMatrix * vec4(position, 1.0))).xyz, 0.0)).xyz;
-  transformed = lr_push(transformed, bindMatrixInverse * lrTL, uPushH[0], uPushU[0], uPushL.x, uPushS0.x, uPushS1.x, aPushT.x);
-  transformed = lr_push(transformed, bindMatrixInverse * lrTR, uPushH[1], uPushU[1], uPushL.y, uPushS0.y, uPushS1.y, aPushT.y);
-  transformed = lr_push(transformed, bindMatrixInverse * lrCL, uPushH[2], uPushU[2], uPushL.z, uPushS0.z, uPushS1.z, aPushC.x);
-  transformed = lr_push(transformed, bindMatrixInverse * lrCR, uPushH[3], uPushU[3], uPushL.w, uPushS0.w, uPushS1.w, aPushC.y);
+  vec3 lrQ = (modelMatrix * vec4(transformed, 1.0)).xyz;
+  lrQ = lr_push(lrQ, lrTL, uPushH[0], uPushU[0], uPushL.x, uPushS0.x, uPushS1.x, aPushT.x);
+  lrQ = lr_push(lrQ, lrTR, uPushH[1], uPushU[1], uPushL.y, uPushS0.y, uPushS1.y, aPushT.y);
+  lrQ = lr_push(lrQ, lrCL, uPushH[2], uPushU[2], uPushL.z, uPushS0.z, uPushS1.z, aPushC.x);
+  lrQ = lr_push(lrQ, lrCR, uPushH[3], uPushU[3], uPushL.w, uPushS0.w, uPushS1.w, aPushC.y);
+  transformed = (bindMatrixInverse * vec4(lrQ, 1.0)).xyz;
 }
 #endif`;

@@ -7,6 +7,8 @@
 //   the crease (crouch 33%, sit 26% of their vertices sank). They now hang more from the hips (60% at the hem, the
 //   blend down the whole plate) and outfit4's leg push lifts them over a raised thigh like a hinged plate.
 // - Brannoch (lf_brannoch, Lampfall) had no NPC look, so the id hash drew him on the female body.
+// outfit8 (2026-11-30): the tasset check said it bounded the sinking per clip but only bounded the three clips together;
+// each clip now has its own ceiling (share and depth), set just above the 2026-11-30 numbers.
 import fs from 'node:fs';
 import { assert, eq } from './_helpers.mjs';
 import * as THREE from '../../src/vendor/three/three.module.min.js';
@@ -59,7 +61,7 @@ export const tests = [
     },
   },
   {
-    name: 'outfit7: Warden tassets sink far less in a crouch and a sit, and not at all in a walk or a jog',
+    name: 'outfit7: Warden tassets sink far less in a crouch and a sit (and each of the three under its own ceiling, outfit8), and not at all in a walk or a jog',
     async fn() {
       const { checkOutfit } = await import('../../tools/outfitforge/clipcheck.mjs');
       const { SKIRT_SKIN } = await import('../../src/render3d/outfit/shapes.js');
@@ -67,22 +69,34 @@ export const tests = [
       const { equipFor } = await import('../../tools/outfitforge/looks.js');
       eq(SKIRT_SKIN.tassetFollow, 0.6, 'tassets follow the thigh 60% at the hem'); eq(SKIRT_SKIN.tassetBlend, 1, 'blended down the whole plate');
       const run = async (clips) => {
-        let n = 0, k = 0;
+        let n = 0, k = 0, worstMm = 0;
         for (const tier of ['band3', 'raid']) {
           const o = outfitFor({ cls: 'warden', base: 'male', equip: equipFor('warden', tier, ITEMS), items: ITEMS, lk: {} });
           const r = await checkOutfit('male', o, { clips, samples: 2 });
-          for (const p of r.pieces) if (p.open === 'tassets') { n += p.verts; k += p.sunk; }
+          for (const p of r.pieces) if (p.open === 'tassets') { n += p.verts; k += p.sunk; worstMm = Math.max(worstMm, p.worstMm); }
         }
-        return n ? k / n : 0;
+        return { share: n ? k / n : 0, worstMm };
       };
       const hard = ['Crouch_Idle_Loop', 'LR_Sit_Down', 'Sitting_Idle_Loop'];
-      const now = await run(hard);
+      const now = (await run(hard)).share;
       const keep = { f: SKIRT_SKIN.tassetFollow, b: SKIRT_SKIN.tassetBlend };
       SKIRT_SKIN.tassetFollow = null; SKIRT_SKIN.tassetBlend = null;   // the catalog's 0.85 and the 0.6 blend: before outfit7
       let before;
-      try { before = await run(hard); } finally { SKIRT_SKIN.tassetFollow = keep.f; SKIRT_SKIN.tassetBlend = keep.b; }
+      try { before = (await run(hard)).share; } finally { SKIRT_SKIN.tassetFollow = keep.f; SKIRT_SKIN.tassetBlend = keep.b; }
+      // the three clips together: well under the old weights (this sum alone let one clip get worse unseen, outfit8)
       assert(now < before * 0.6, `tasset sinking in crouch and sit ${(100 * now).toFixed(1)}% vs ${(100 * before).toFixed(1)}% before`);
-      const move = await run(['Walk_Loop', 'Jog_Fwd_Loop']);
+      // outfit8: each clip on its own, held just above where it is now (2026-11-30, band3 + raid, male, 2 samples:
+      // crouch 0.5%, floor sit 0.0%, chair sit 9.7% of 568 tasset vertices, chair sit at most 17.9 mm deep). The chair sit
+      // is the price of the hip-hung plates: their top inner corners ride the pelvis and the raised thigh swallows them at
+      // the groin. These ceilings keep it from drifting further; outfit4.test.mjs bounds how far the leg push leaves a
+      // tasset vertex inside the other leg in the same sit.
+      const cap = { Crouch_Idle_Loop: [0.01, 30], LR_Sit_Down: [0.005, 12], Sitting_Idle_Loop: [0.105, 20] };   // [share, mm]
+      for (const [clip, [share, mm]] of Object.entries(cap)) {
+        const r = await run([clip]);
+        assert(r.share <= share, `${clip}: ${(100 * r.share).toFixed(1)}% of tasset vertices sink (ceiling ${(100 * share).toFixed(1)}%)`);
+        assert(r.worstMm <= mm, `${clip}: the deepest tasset vertex is ${r.worstMm} mm inside (ceiling ${mm} mm)`);
+      }
+      const move = (await run(['Walk_Loop', 'Jog_Fwd_Loop'])).share;
       eq(move, 0, 'no tasset vertex sinks in a walk or a jog');
     },
   },
