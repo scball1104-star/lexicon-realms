@@ -25,8 +25,9 @@ export const tests = [
     name: 'data: Grandmaster is the sixth rank (cap 225, hero level 35, 800 gold); every craft has a recipe to skill on at every point from 150 to 225',
     fn() {
       const C = content(), P = C.professions;
-      eq(SKILL_MAX, 225, 'skill max'); eq(P.max, 225, 'content max');
-      eq(RANKS.length, 6, 'six ranks');
+      // Keeper (cap 45, src/data/professions4.js) is the seventh rank, to 300: qa/tests/keeper.test.mjs
+      eq(SKILL_MAX, 300, 'skill max (225 before Keeper)'); eq(P.max, 300, 'content max');
+      eq(RANKS.length, 7, 'seven ranks (six before Keeper)');
       const gm = RANKS[5];
       eq(gm.name, 'Grandmaster'); eq(gm.cap, 225); eq(gm.level, 35); eq(gm.gold, 800);
       eq(RANKS3[0], gm, 'from professions3.js');
@@ -38,10 +39,11 @@ export const tests = [
         for (let s = 150; s < 225; s++) {
           assert(trained.some((r) => ['orange', 'yellow'].includes(recipeColor(s, r.skill))), `${prof}: nothing orange or yellow to train at ${s}`);
         }
-        assert(Math.max(...list.map((r) => r.skill)) >= 215 && Math.max(...list.map((r) => r.skill)) <= 225, `${prof} tops out near 225`);
+        const gm = RECIPES3[prof].map((r) => r[2]);
+        assert(Math.max(...gm) >= 215 && Math.max(...gm) <= 225, `${prof}: the Grandmaster rows top out near 225`);
       }
       for (const r of Object.values(RECIPES)) {
-        assert(r.skill <= 225, `${r.id} skill`);
+        assert(r.skill <= SKILL_MAX, `${r.id} skill`);
         assert(C.items[r.makes.item], `${r.id} makes ${r.makes.item}`);
         for (const [i, k] of r.reagents) assert(C.items[i] && k > 0, `${r.id} needs ${i}`);
         if (r.source !== 'trainer') assert(C.items[`pattern_${r.id}`], `${r.id} has a Pattern`);
@@ -97,7 +99,8 @@ export const tests = [
       assert(r && r.rankName === 'Grandmaster' && r.cap === 225, 'Grandmaster, cap 225');
       eq(p.prof.skills.mining.rank, 6); eq(p.gold, 100, '800 gold paid');
       w.enqueue(p.id, { t: 'prof_train', npc: g.id, prof: 'mining' });
-      assert(ofType(run(w, 1), 'prof_fail').some((e) => e.reason === 'max_rank'), 'no rank past Grandmaster');
+      // Keeper is the next rank (qa/tests/keeper.test.mjs): it needs hero level 45
+      assert(ofType(run(w, 1), 'prof_fail').some((e) => e.reason === 'level' && e.need === 45), 'Keeper needs level 45');
       // a save at Grandmaster round-trips; a skill past 225 is clamped
       p.prof.skills.mining.v = 201;
       const save = JSON.parse(JSON.stringify(w.saveFields(p.id)));
@@ -164,7 +167,7 @@ export const tests = [
       const named = (ids) => Math.min(...ids.map((i) => sum(C.items[i].stats)));
       const wwMagic = named(['gallery_wader_boots', 'sluice_iron_gloves', 'undershot_hood']);
       const ktMagic = named(['hour_garden_helm', 'tenders_wrist_gauntlets', 'unread_hood', 'wet_aisle_boots']);
-      const crafted = Object.values(C.items).filter((i) => i.crafted && i.level >= 30);
+      const crafted = Object.values(C.items).filter((i) => i.crafted && i.level >= 30 && i.level <= 40);   // 41 and up: Keeper (qa/tests/keeper.test.mjs)
       assert(crafted.length >= 40, `crafted 30 to 40 pieces ${crafted.length}`);
       for (const it of crafted) {
         const band = it.level <= 34 ? W : S, magic = it.level <= 34 ? wwMagic : ktMagic;
@@ -213,7 +216,7 @@ export const tests = [
       eq(rat.item, 'race_hide'); eq(rat.skill, 135);
       const wolf = PF.skinOf({ kind: 'mob', template: 'kt_knotwolf', level: 37 });
       eq(wolf.item, 'knotwolf_hide'); eq(wolf.skill, 165);
-      eq(PF.skinOf({ kind: 'mob', template: 'kt_knotwolf', level: 60 }).skill, 225, 'Skinning stops at the max');
+      eq(PF.skinOf({ kind: 'mob', template: 'kt_knotwolf', level: 80 }).skill, 300, 'Skinning stops at the max (300 since Keeper)');
       const p = w.get(w.addPlayer({ name: 'Ash', cls: 'wayfinder', level: 36 }));
       const cloth = (template, level) => { const got = {}; for (let i = 0; i < 400; i++) { const d = { gold: 0, items: [] }; PF.extraLoot({ template, zone: 'millrace', level }, p, d); for (const x of d.items) got[x.item] = (got[x.item] || 0) + 1; } return got; };
       const dr = cloth('drowned_drover', 33);

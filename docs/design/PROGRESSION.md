@@ -6,7 +6,12 @@ section 9.4 so the engine agent can port it to a node test.
 
 ---
 
-## 1. The XP curve (levels 1 to 40)
+## 1. The XP curve (levels 1 to 45)
+
+**Cap 45 (stage 3, Lampfall and the Lampblack Mine, 2026-11-29; BRIEF_cap45_lampfall.md section 4).** Levels 1 to 39
+keep their numbers; 40 to 44 extend the same rule (target minutes 36 + 0.8 x (L - 30)), so 45 comes at 649,830 XP. The
+stage holds 171,580 XP and 228 target minutes. Renown pauses below 45 by the cap 35 rule and resumes at 45, rank size
+still 19,200, lifetime stat cap still +10%.
 
 **Cap 40 (stage 2, Keepers' Terrace and the Sealed Stacks, 2026-11-28; BRIEF_cap40_terrace_stacks.md section 5).** Levels
 1 to 34 keep their numbers; 35 to 39 extend the same rule (target minutes 36 + 0.8 x (L - 30)), so 40 comes at 478,250
@@ -73,7 +78,12 @@ of pure levelling: the chain plus one day of the bounty boards, 2.4).
 | 37 | 27,960 | 390,710 | 41.6 |
 | 38 | 29,170 | 418,670 | 42.4 |
 | 39 | 30,410 | 447,840 | 43.2 |
-| 40 | cap | **478,250** | |
+| 40 | 31,680 | **478,250** | 44 |
+| 41 | 32,970 | 509,930 | 44.8 |
+| 42 | 34,290 | 542,900 | 45.6 |
+| 43 | 35,640 | 577,190 | 46.4 |
+| 44 | 37,000 | 612,830 | 47.2 |
+| 45 | cap | **649,830** | |
 
 How it was built: `xp_to_next(L) = 4 * kill_xp(L) * minutes(L)`, rounded to tens, which is "30% of the level from
 about 1.2 kills a minute". Past 14 the target minutes are `20 + (L - 14)` (BUILDS_2 5.2). A hero saved at 15 under the

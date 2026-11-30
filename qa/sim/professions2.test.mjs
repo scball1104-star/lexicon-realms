@@ -46,7 +46,7 @@ export const tests = [
       const bags = Object.values(C.items).filter((i) => i.kind === 'bag' && /^pi_/.test(i.icon));
       assert(bags.length >= 9 && bags.every((b) => b.bagSlots >= 6), 'crafted bags and quivers');
       eq([VOWEL_LETTERS, COMMON_LETTERS, RARE_LETTERS].join('').split('').sort().join(''), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'all 26 letters to order');
-      for (const r of Object.values(RECIPES)) assert(r.skill <= 225, `${r.id} skill`);      // Grandmaster to 225 (professions3.test.mjs)
+      for (const r of Object.values(RECIPES)) assert(r.skill <= 300, `${r.id} skill`);      // Grandmaster to 225 (professions3.test.mjs), Keeper to 300 (qa/tests/keeper.test.mjs)
       for (const prof of Object.keys(RECIPES_BY_PROF)) if (P.list[prof].kind === 'craft') assert(Math.max(...RECIPES_BY_PROF[prof].map((r) => r.skill)) >= 100, `${prof} reaches the 20 to 30 band`);
       for (const d of ['barrow', 'watchtower', 'rootcellar', 'smugglers_cut', 'tarn_hollow']) {
         const bd = P.bossDrops[d];

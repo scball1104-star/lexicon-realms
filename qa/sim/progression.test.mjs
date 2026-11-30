@@ -30,25 +30,26 @@ export const tests = [
     eq(bagCapacity(p, content), 20, 'level 20: 20 slots');
     eq(grew.join(), '5,10,15,20', 'grows at 5, 10, 15, 20');
   } },
-  { name: 'xp: the curve: granting 478,250 XP from level 1 lands exactly on the cap 40 (41,000 on 15, 81,640 on 20, 226,920 on 30, 338,350 on 35), with a level event at every PROGRESSION.md threshold', fn() {
+  { name: 'xp: the curve: granting 649,830 XP from level 1 lands exactly on the cap 45 (41,000 on 15, 81,640 on 20, 226,920 on 30, 338,350 on 35, 478,250 on 40), with a level event at every PROGRESSION.md threshold', fn() {
     const { world: w, pid, p } = duelWorld({ cls: 'mender', level: 1 });
     const levels = [];
     let total = 0;
-    while (p.level < 40) {
+    while (p.level < 45) {
       const ev = []; const before = p.level;
       w.grantXp(pid, 10, 'quest');
       total += 10;
       if (p.level > before) levels.push([p.level, total]);
       void ev;
     }
-    eq(total, 478250, 'total');
-    eq(PROGRESSION.maxLevel, 40, 'cap 40 (cap 40 stage 2; 35 in stage 1, 30 in phase 10, 20 in phase 5)');
+    eq(total, 649830, 'total');
+    eq(PROGRESSION.maxLevel, 45, 'cap 45 (cap 45 stage 3; 40 in stage 2, 35 in stage 1, 30 in phase 10, 20 in phase 5)');
     for (const [L, t] of levels) eq(t, PROGRESSION.xpAtLevel[L], `reached ${L} at its cumulative XP`);
     eq(levels.find(([L]) => L === 15)[1], 41000, '41,000 XP still lands on 15 (levels 1 to 14 unchanged)');
     eq(levels.find(([L]) => L === 20)[1], 81640, '81,640 XP still lands on 20');
     eq(levels.find(([L]) => L === 30)[1], 226920, '226,920 XP still lands on 30');
     eq(levels.find(([L]) => L === 35)[1], 338350, '338,350 XP still lands on 35');
-    eq(levels.length, 39, 'thirty-nine level-ups');
+    eq(levels.find(([L]) => L === 40)[1], 478250, '478,250 XP still lands on 40');
+    eq(levels.length, 44, 'forty-four level-ups');
   } },
   { name: 'xp: level-up recomputes stats from base + growth (floor of the running total), refills health and mana', fn() {
     const { world: w, pid, p } = duelWorld({ cls: 'warden', level: 1 });
@@ -76,12 +77,12 @@ export const tests = [
     C.combat.kill(m, p);
     eq(p.xp - x0, 40, 'kill XP to the tagger');
   } },
-  { name: 'xp: at the cap (40) overflow XP fills Renown, not gold; banked gold stays', fn() {
-    const { world: w, pid, p } = duelWorld({ cls: 'warden', level: 40 });
+  { name: 'xp: at the cap (45) overflow XP fills Renown, not gold; banked gold stays', fn() {
+    const { world: w, pid, p } = duelWorld({ cls: 'warden', level: 45 });
     p.gold = 7;
     w.grantXp(pid, 120); eq(p.gold, 7, 'overflow is not sold'); eq(p.renown.xp, 120, 'banks toward Renown');
     w.grantXp(pid, 30); eq(p.gold, 7, 'still unsold'); eq(p.renown.xp, 150);
-    eq(p.level, 40, 'still 40'); eq(p.xp, 0, 'no XP bar at the cap');
+    eq(p.level, 45, 'still 45'); eq(p.xp, 0, 'no XP bar at the cap');
   } },
   { name: 'xp: a hero saved at the old cap 15 (banked cap gold, any leftover XP) loads at 15, keeps both, and levels on to 16', fn() {
     const content = rateOff(buildContent());
