@@ -27,14 +27,19 @@ export const b2Class = (cls) => (cls && BUILDS2[cls]) || null;
  */
 // cap 30: the level 25 pick joins the strip from level 20, and the level 1 pick (long taken by then, its skill on the bar)
 // leaves it, so the strip keeps five slots and the approved geometry. The level 30 pick joins from 25, and the level 3
+// pick leaves it, still five slots. Cap 45 (src/data/builds2_l45.js): the level 45 pick joins from 40 and the level 6
 // pick leaves it, still five slots. `level` null: every slot (for lookups).
 export const LATE_PICKS_FROM = 20;
 export const L30_PICKS_FROM = 25;
+export const L45_PICKS_FROM = 40;
 export function pickSlots(cls, level = null) {
   const late = level != null && level >= LATE_PICKS_FROM;
   const l30 = level != null && level >= L30_PICKS_FROM;
+  const l45 = level != null && level >= L45_PICKS_FROM;
   const out = (SKILL_PICKS[cls] || []).filter((p) => {
     if (level == null) return true;
+    if (p.level === 45) return l45;
+    if (p.level === 6) return !l45;
     if (p.level === 30) return l30;
     if (p.level === 25) return late;
     if (p.level === 1) return !late;

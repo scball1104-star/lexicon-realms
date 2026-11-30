@@ -25,24 +25,24 @@ const formula = (L) => Math.round((4 * (20 + 4 * L) * minutes(L)) / 10) * 10;
 
 export const tests = [
   {
-    name: 'cap 40: maxLevel 40; XP to next for 35 to 39 is 25,600 / 26,760 / 27,960 / 29,170 / 30,410 and matches the formula; 1 to 34 unchanged',
+    name: 'cap 40: maxLevel 40 or past it; XP to next for 35 to 39 is 25,600 / 26,760 / 27,960 / 29,170 / 30,410 and matches the formula; 1 to 34 unchanged',
     fn() {
-      eq(PROGRESSION.maxLevel, 40, 'cap 40');
+      assert(PROGRESSION.maxLevel >= 40, 'cap 40 or past it (45 since cap 45 stage 3, qa/tests/cap45.test.mjs)');
       eq([35, 36, 37, 38, 39].map((L) => PROGRESSION.xpToNext[L]).join(), '25600,26760,27960,29170,30410');
       for (let L = 15; L < 40; L++) eq(PROGRESSION.xpToNext[L], formula(L), `xp to next at ${L}`);
       eq([30, 31, 32, 33, 34].map((L) => PROGRESSION.xpToNext[L]).join(), '20160,21200,22260,23350,24460', '30 to 34 unchanged');
-      eq(PROGRESSION.xpToNext.length, 40, 'no entry past 39 (40 is the cap)');
+      eq(PROGRESSION.xpToNext.length, PROGRESSION.maxLevel, 'no entry past the cap (39 at cap 40, 44 at cap 45)');
       eq(PROGRESSION.renown.xpToNext, 19200, 'Renown rank size stays 19,200 (decision 3)');
       eq(RENOWN.xpToNext, 19200);
-      eq(UI_MAX, 40, 'the UI fallback table knows the cap');
-      for (let L = 1; L <= 40; L++) eq(uiXpToNext(L), L >= 40 ? 0 : PROGRESSION.xpToNext[L], `ui xp to next at ${L}`);
+      eq(UI_MAX, PROGRESSION.maxLevel, 'the UI fallback table knows the cap');
+      for (let L = 1; L <= UI_MAX; L++) eq(uiXpToNext(L), L >= UI_MAX ? 0 : PROGRESSION.xpToNext[L], `ui xp to next at ${L}`);
     },
   },
   {
     name: 'cap 40: xpAtLevel is the running total, 338,350 at 35 and 478,250 at 40; the stage holds 139,900 XP',
     fn() {
       const A = PROGRESSION.xpAtLevel;
-      eq(A.length, 41, 'index 0 to 40');
+      eq(A.length, PROGRESSION.maxLevel + 1, 'index 0 to the cap');
       let sum = 0;
       for (let L = 1; L <= 40; L++) { eq(A[L], sum, `cumulative at ${L}`); sum += PROGRESSION.xpToNext[L] || 0; }
       eq(A[35], 338350, '35 unchanged'); eq(A[30], 226920, '30 unchanged');
@@ -52,7 +52,7 @@ export const tests = [
     },
   },
   {
-    name: 'cap 40: a hero at 35 (the old cap) levels 35 to 40 one level at a time on character XP, then overflow at 40 fills Renown; gold kept',
+    name: 'cap 40: a hero at 35 (the old cap) levels 35 to 40 one level at a time on character XP (to the cap 45 since stage 3: qa/tests/cap45.test.mjs and renown.test.mjs cover the overflow); gold kept',
     fn() {
       const { world: w, pid, p } = duelWorld({ cls: 'scribe', level: 35 });
       p.gold = 321;
@@ -67,11 +67,9 @@ export const tests = [
       }
       eq(levels.map(([L]) => L).join(), '36,37,38,39,40', 'one level at a time');
       for (const [L, t] of levels) assert(t >= PROGRESSION.xpAtLevel[L] - PROGRESSION.xpAtLevel[35] && t - 1500 < PROGRESSION.xpAtLevel[L] - PROGRESSION.xpAtLevel[35], `reached ${L} at its cumulative XP`);
-      eq(p.xp, 0, 'no XP bar at the cap');
-      eq(p.renown.xp, total - 139900, 'the grant that crossed 40 sends its rest to Renown');
-      w.grantXp(pid, RENOWN.xpToNext);
-      eq(p.level, 40); eq(p.renown.level, 1, 'a Renown rank at 40');
-      eq(p.gold, 321, 'overflow is not sold for gold');
+      eq(p.xp, total - 139900, 'past 40 the rest is character XP toward 41 (cap 45)');
+      assert(!p.renown || p.renown.xp === 0, 'nothing to Renown at 40 now');
+      eq(p.gold, 321, 'gold kept');
     },
   },
   {
@@ -99,19 +97,19 @@ export const tests = [
     },
   },
   {
-    name: 'cap 40: every named build spends 40 points (five more for 36 to 40 on its own tracks), all legal, keystones within the slots at every level',
+    name: 'cap 40: every named build spends 40 points by 40 (five more for 36 to 40 on its own tracks), all legal, keystones within the slots at every level',
     fn() {
       let thirds = 0;
       for (const cls of CLASSES) for (const b of BUILDS2[cls].builds) {
-        eq(b.path.length, 40, `${b.id} 40 points`);
+        assert(b.path.length >= 40, `${b.id} 40 points (45 since cap 45)`);
         eq(PAST_35[b.id].length, 5, `${b.id}: five cap 40 points`);
         for (const id of PAST_35[b.id]) assert(b.tracks.some((t) => id.startsWith(`b2_${cls}_${t}_`)), `${b.id}: ${id} on its own tracks`);
         const { p, C } = duelWorld({ cls, level: 40, learnAll: false, builds2: true });
-        for (const id of b.path) assert(C.b2.learn(p, { node: id }), `${b.id}: ${id} (${C.b2.whyNot(p, id)})`);
+        for (const id of b.path.slice(0, 40)) assert(C.b2.learn(p, { node: id }), `${b.id}: ${id} (${C.b2.whyNot(p, id)})`);
         eq(C.b2.points(p).free, 0, `${b.id}: no point left at 40`);
         // keystones held at each level never pass that level's slots (the path is spent one point a level)
         let keys = 0;
-        b.path.forEach((id, i) => { if (BUILDS2[cls].nodes[id].keystone && !b.path.slice(0, i).includes(id)) keys++; assert(keys <= uiKeystoneSlots(i + 1), `${b.id}: ${keys} keystones at ${i + 1}`); });
+        b.path.slice(0, 40).forEach((id, i) => { if (BUILDS2[cls].nodes[id].keystone && !b.path.slice(0, i).includes(id)) keys++; assert(keys <= uiKeystoneSlots(i + 1), `${b.id}: ${keys} keystones at ${i + 1}`); });
         if (keys === 3) { thirds++; assert(BUILDS2[cls].nodes[b.path[39]].keystone, `${b.id}: the third keystone is the 40th point`); }
       }
       assert(thirds >= 1, 'at least one named build holds three keystones at 40');
@@ -142,13 +140,13 @@ export const tests = [
     },
   },
   {
-    name: 'cap 40: affix tier 10 covers ilvl 36 to 40; every affix has a T10 value, one slow step past T9; drops at ilvl 38 roll T10',
+    name: 'cap 40: affix tier 10 covers ilvl 36 to 40; every affix has a T10 value, one slow step past T9; drops at ilvl 38 roll T10 (T11 since cap 45)',
     fn() {
-      eq(AFFIX_TIER_TOP.join(), '3,6,9,12,20,23,26,30,35,40');
+      eq(AFFIX_TIER_TOP.slice(0, 10).join(), '3,6,9,12,20,23,26,30,35,40');
       eq(DROP_RULES.affixTierTop.join(), AFFIX_TIER_TOP.join(), 'the drop rules read the same tops');
       eq(affixTier(35), 9); eq(affixTier(36), 10); eq(affixTier(40), 10);
       for (const [id, a] of Object.entries(AFFIXES)) {
-        eq(a.values.length, 10, `${id}: ten tiers`);
+        assert(a.values.length >= 10, `${id}: ten tiers (eleven since cap 45)`);
         const [t6, t7, t8, t9, t10] = a.values.slice(5, 10);
         assert(t10[0] >= t9[0] && t10[1] >= t9[1] && t10[0] <= t10[1], `${id}: T10 at or above T9`);
         const step = t10[1] - t9[1];

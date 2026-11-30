@@ -17,17 +17,19 @@ import { PROFESSIONS2, PROF_ORDER_ALL, MATS2, cons2, FOOD2, BANDAGES2, BAGS2, RE
   PROF_NPCS2, TRAINERS2, PROF_NPC_SPOTS2, BOSS_DROPS2 } from './professions2.js';
 import { RANKS3, MATS3, cons3, FOOD3, BANDAGES3, BAGS3, RECIPES3, NODE_KINDS3, NODE_AREAS3, SKIN_TIERS3, CLOTH_TIERS3, MEAT_TIERS3,
   WORLD_PATTERN_BANDS3, FISH_AREAS3, FISH_BANDS3, BOSS_DROPS3 } from './professions3.js';
+import { RANKS4, MATS4, cons4, FOOD4, BANDAGES4, BAGS4, RECIPES4, SKIN_TIERS4, CLOTH_TIERS4, MEAT_TIERS4 } from './professions4.js';
 
 // the Grandmaster rank (src/data/professions3.js, lane prof3): the drop tables of step 2 run on into the 30 to 40 lands.
 // Changed in place so every reader of professions2.js (src/ui/prof_ui.js) sees the same tables.
-SKIN.tiers.push(...SKIN_TIERS3);
-CLOTH.tiers.push(...CLOTH_TIERS3);
-MEAT_FALLBACK.tiers.push(...MEAT_TIERS3);
+SKIN.tiers.push(...SKIN_TIERS3, ...SKIN_TIERS4);          // and the Keeper rank (professions4.js): Lampfall, 41 and up
+CLOTH.tiers.push(...CLOTH_TIERS3, ...CLOTH_TIERS4);
+MEAT_FALLBACK.tiers.push(...MEAT_TIERS3, ...MEAT_TIERS4);
 Object.assign(FISH.areas, FISH_AREAS3);
 FISH.bands.splice(FISH.bands.length - 1, 1, ...FISH_BANDS3);    // the last band (99, ember) becomes ember to 30, then the new waters
 
-export const SKILL_MAX = 225;
-/** Five ranks of 30 (cap, hero level to train, trainer gold), then Grandmaster to 225 (professions3.js). Rank n needs rank n - 1. */
+export const SKILL_MAX = 300;
+/** Five ranks of 30 (cap, hero level to train, trainer gold), then Grandmaster to 225 (professions3.js) and Keeper to 300
+ *  (professions4.js). Rank n needs rank n - 1. */
 export const RANKS = [
   { id: 'novice', name: 'Novice', cap: 30, level: 1, gold: 1 },
   { id: 'apprentice', name: 'Apprentice', cap: 60, level: 6, gold: 15 },
@@ -35,6 +37,7 @@ export const RANKS = [
   { id: 'expert', name: 'Expert', cap: 120, level: 18, gold: 120 },
   { id: 'master', name: 'Master', cap: 150, level: 24, gold: 300 },
   ...RANKS3,
+  ...RANKS4,
 ];
 export const PRIMARY_MAX = 2;
 
@@ -112,6 +115,7 @@ const MATS = [
   ['boar_shank', 'Boar Shank', 3, 3, ['meat', '#a05030', '#f0b080'], 'A big shank from a gorse boar.'],
   ...MATS2,                                   // build step 2 (professions2.js)
   ...MATS3,                                   // Grandmaster (professions3.js)
+  ...MATS4,                                   // Keeper (professions4.js)
 ];
 
 // ---------------------------------------------------------------- consumables
@@ -171,6 +175,7 @@ const CONS = [
     ['heavy_gloam_dressing', 'Heavy Gloam Dressing', 6, 0.36, 17, '#b8d8ff'], ['inkthorn_dressing', 'Inkthorn Dressing', 8, 0.4, 20, '#c0a8e8'],
     ...BANDAGES2,                             // build step 2
     ...BANDAGES3,                             // Grandmaster
+    ...BANDAGES4,                             // Keeper
   ].map(([id, name, value, k, lvl, col]) => [id, name, value, ['bandage', col, '#ffffff'],
     { kind: 'prof_aura', slot: 'bandage', aura: aura('prof_bandage', name, id, 6, [], { period: 1, tick: [{ type: 'heal', to: 'holder', pctMaxHp: k / 6, canCrit: false }] }), cooldown: 60, group: 'bandage' },
     `Heals ${pct(k)} of your health over 6 sec. Works in combat.`, lvl]),
@@ -203,6 +208,7 @@ const FOOD = [
   ['watchmans_breakfast', 'Watchman\'s Breakfast', 8, ['#c08040', '#fff0d0'], 0.22, 0.05, 0.04, 19],
   ...FOOD2,                                   // build step 2: fish and the 20 to 30 meats
   ...FOOD3,                                   // Grandmaster: the Millrace and the Terrace
+  ...FOOD4,                                   // Keeper: Lampfall
 ];
 for (const [id, name, value, [c1, c2], rest, hp, dmg, lvl] of FOOD) {
   const parts = [];
@@ -213,6 +219,7 @@ for (const [id, name, value, [c1, c2], rest, hp, dmg, lvl] of FOOD) {
 }
 CONS.push(...cons2({ aura, DMG, HP, pct }));    // build step 2: armor patches, scrolls, the Ember Whetstone
 CONS.push(...cons3({ aura, DMG, HP, MAIN }));   // Grandmaster: potions, elixirs, flasks, whetstones, patches, scrolls
+CONS.push(...cons4({ aura, DMG, HP, MAIN }));   // Keeper: the same kinds for Lampfall
 
 // ---------------------------------------------------------------- crafted gear
 // Gear built with items.js's formulas (the same as every drop). Crafted blues: the band's fixed stats (two, the top of a
@@ -346,7 +353,7 @@ export const RECIPES_BY_PROF = {
 // build step 2 (professions2.js): the new crafts' lists, and the step 1 crafts on to 150. A row's makes is an item id,
 // { item, qty }, { gear: [...] } (built here with gear()) or { bag: id }; extra { letters } marks a glyph made to order.
 // Grandmaster (professions3.js): every craft on to 225, the same row shape.
-for (const [prof, rows] of [...Object.entries(RECIPES2), ...Object.entries(RECIPES3)]) {
+for (const [prof, rows] of [...Object.entries(RECIPES2), ...Object.entries(RECIPES3), ...Object.entries(RECIPES4)]) {   // Keeper: professions4.js
   const list = RECIPES_BY_PROF[prof] || (RECIPES_BY_PROF[prof] = []);
   for (const [id, name, skill, makes, reagents, source = 'trainer', extra = {}] of rows) {
     const m = makes && makes.gear ? gear(...makes.gear) : makes && makes.bag ? X(makes.bag, 1) : makes;
@@ -458,7 +465,7 @@ function mkItems() {
     out[id] = { id, name, rarity: 'common', kind: use ? 'consumable' : 'material', slot: null, stack: 20, value, price: value * 4, level: lvl || 1, reqLevel: lvl || 1,
       classes: null, use, bagSlots: 0, stats: {}, icon: `pi_${id}`, art, text };
   }
-  for (const [id, name, slots, value, art, text] of [...BAGS2, ...BAGS3]) {
+  for (const [id, name, slots, value, art, text] of [...BAGS2, ...BAGS3, ...BAGS4]) {
     out[id] = { id, name, rarity: slots >= 12 ? 'magic' : 'common', kind: 'bag', slot: null, stack: 1, value, level: 1, reqLevel: 1, classes: null, use: null,
       bagSlots: slots, stats: {}, icon: `pi_${id}`, art, text: `${text} ${slots} slots.` };
   }
