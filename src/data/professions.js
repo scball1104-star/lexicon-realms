@@ -17,7 +17,7 @@ import { PROFESSIONS2, PROF_ORDER_ALL, MATS2, cons2, FOOD2, BANDAGES2, BAGS2, RE
   PROF_NPCS2, TRAINERS2, PROF_NPC_SPOTS2, BOSS_DROPS2 } from './professions2.js';
 import { RANKS3, MATS3, cons3, FOOD3, BANDAGES3, BAGS3, RECIPES3, NODE_KINDS3, NODE_AREAS3, SKIN_TIERS3, CLOTH_TIERS3, MEAT_TIERS3,
   WORLD_PATTERN_BANDS3, FISH_AREAS3, FISH_BANDS3, BOSS_DROPS3 } from './professions3.js';
-import { RANKS4, MATS4, cons4, FOOD4, BANDAGES4, BAGS4, RECIPES4, SKIN_TIERS4, CLOTH_TIERS4, MEAT_TIERS4 } from './professions4.js';
+import { RANKS4, MATS4, cons4, FOOD4, BANDAGES4, BAGS4, RECIPES4, SKIN_TIERS4, CLOTH_TIERS4, MEAT_TIERS4, NODE_KINDS4, RECIPES4_NODES } from './professions4.js';
 
 // the Grandmaster rank (src/data/professions3.js, lane prof3): the drop tables of step 2 run on into the 30 to 40 lands.
 // Changed in place so every reader of professions2.js (src/ui/prof_ui.js) sees the same tables.
@@ -353,7 +353,7 @@ export const RECIPES_BY_PROF = {
 // build step 2 (professions2.js): the new crafts' lists, and the step 1 crafts on to 150. A row's makes is an item id,
 // { item, qty }, { gear: [...] } (built here with gear()) or { bag: id }; extra { letters } marks a glyph made to order.
 // Grandmaster (professions3.js): every craft on to 225, the same row shape.
-for (const [prof, rows] of [...Object.entries(RECIPES2), ...Object.entries(RECIPES3), ...Object.entries(RECIPES4)]) {   // Keeper: professions4.js
+for (const [prof, rows] of [...Object.entries(RECIPES2), ...Object.entries(RECIPES3), ...Object.entries(RECIPES4), ...Object.entries(RECIPES4_NODES)]) {   // Keeper: professions4.js (+ the Lampfall node rows)
   const list = RECIPES_BY_PROF[prof] || (RECIPES_BY_PROF[prof] = []);
   for (const [id, name, skill, makes, reagents, source = 'trainer', extra = {}] of rows) {
     const m = makes && makes.gear ? gear(...makes.gear) : makes && makes.bag ? X(makes.bag, 1) : makes;
@@ -394,6 +394,7 @@ export const NODE_KINDS = {
   inkthorn: { id: 'inkthorn', name: 'Inkthorn', prof: 'herbalism', kind: 'herb', skill: 90, item: 'inkthorn', rare: 'starseed', sprite: 'gather_inkthorn', color: '#8a7ad0' },
   moorstar: { id: 'moorstar', name: 'Moorstar', prof: 'herbalism', kind: 'herb', skill: 120, item: 'moorstar', rare: 'starseed', sprite: 'gather_moorstar', color: '#ffe060' },
   ...NODE_KINDS3,                             // Grandmaster: tier 6 in the Millrace, tier 7 on Keepers' Terrace (skill 150, 185)
+  ...NODE_KINDS4,                             // Keeper: tier 7 in Lampfall (skill 225; lanes s3sys and s3zone)
 };
 /** What each area grows. An area with `zone` is a zone of its own (the 20 to 30 lands, the Millrace, Keepers'
  *  Terrace): its points are that zone's tiles. Lane nodes (2026-11-29): Larchhill (20 to 25) grows Lampsilver and
@@ -405,6 +406,7 @@ export const NODE_AREAS = {
   larchhill: { zone: 'larchhill', name: 'Larchhill', ore: 'lampsilver_vein', herb: 'inkthorn', level: 22 },
   drovers_reach: { zone: 'drovers_reach', name: "Drovers' Reach", ore: 'embersteel_vein', herb: 'moorstar', level: 27 },
   ...NODE_AREAS3,
+  lampfall: { zone: 'lampfall', name: 'Lampfall', ore: 'lampstone_seam', herb: 'wickreed_bed', level: 42 },   // Keeper (cap 45)
 };
 export const YIELD = { qtyWeights: [[1, 0.25], [2, 0.25], [3, 0.5]], stone: 0.3, sand: 0.2, rare: 0.03 };
 

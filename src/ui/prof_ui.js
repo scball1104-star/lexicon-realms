@@ -16,7 +16,7 @@ const DIFF = { orange: '#ff8a2a', yellow: '#fff27a', green: '#5fdc6a', gray: '#9
 const DIFF_WORD = { orange: 'Orange: +1 every time', yellow: 'Yellow: usually +1', green: 'Green: sometimes +1', gray: 'Gray: no more skill', red: 'Too hard for you yet' };
 const RAR = { common: '#e8e8e8', magic: '#6f8cff', rare: '#ffd34d', set: '#3cdc6a', legendary: '#ff8a2a' };
 const STAT = { str: 'Strength', agi: 'Agility', int: 'Intellect', spi: 'Spirit', sta: 'Stamina', crit: 'crit', sp: 'spell power', speed: 'speed', mana: 'mana' };
-const AREA_NAME = { valley: 'the Valley', downs: 'Shepherd\'s Downs', moor: 'the High Moor', larchhill: 'Larchhill', drovers_reach: "Drovers' Reach", millrace: 'the Millrace', keepers_terrace: 'Keepers\' Terrace' };
+const AREA_NAME = { valley: 'the Valley', downs: 'Shepherd\'s Downs', moor: 'the High Moor', larchhill: 'Larchhill', drovers_reach: "Drovers' Reach", millrace: 'the Millrace', keepers_terrace: 'Keepers\' Terrace', lampfall: 'Lampfall' };
 const FAIL = {
   unknown_prof: (e) => `You need ${name(e.prof) || 'that profession'} for that.`, skill: (e) => `Needs ${name(e.prof)} ${e.need}.`,
   bag_full: () => 'Your bags are full.', reagents: () => 'You are missing reagents.', two_primary: () => 'You already have two professions. Drop one first.',

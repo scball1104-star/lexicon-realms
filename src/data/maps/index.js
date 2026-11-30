@@ -62,7 +62,7 @@ import { GLYPHS } from '../glyphs.js';
 import { WORD_DOORS, WORD_DOOR_RULES } from '../word_doors.js';   // word doors (wave 8 glyphdoor)
 import { RIDDLE_RULES, BLOCKED as RIDDLE_BLOCKED } from '../riddle_words.js';   // wave 9 riddles
 import { TRAVEL_ITEMS, TRAVEL_NPCS, TRAVEL_NPC_SPAWNS, travelContent } from '../travel.js';
-import { MOUNT_ABILITIES, MOUNT_ITEMS, MOUNT_NPCS, MOUNT_NPC_SPAWNS, STABLE, MILL_NPCS, MILL_HOOK, mountsContent } from '../mounts.js';
+import { MOUNT_ABILITIES, MOUNT_ITEMS, MOUNT_NPCS, MOUNT_NPC_SPAWNS, LAMP_NPC_SPAWNS, STABLE, MILL_NPCS, MILL_HOOK, mountsContent } from '../mounts.js';
 import { applyBand } from '../band_content.js';
 import { applyBossFights } from '../boss_fights.js';   // wave 10 dbosses
 import { applyDepths } from '../depths.js';   // wave 10 dtiers: Depths
@@ -197,7 +197,7 @@ export function buildContent() {
     startRealms: START_REALMS,                 // big world: a new hero of the class may start in its realm (src/main.js)
     // dungeons and caves (src/data/dungeons.js, src/sim/dungeons.js): copies, bosses, loot, the daily chest; the sets
     dungeons: DUNGEONS, dungeonRules: DUNGEON_RULES, sets: SETS,
-    spawns: [...day, ...TRAVEL_NPC_SPAWNS.filter((n) => ZONES[n.zone]), ...MOUNT_NPC_SPAWNS], nightSpawns: night,
+    spawns: [...day, ...TRAVEL_NPC_SPAWNS.filter((n) => ZONES[n.zone]), ...MOUNT_NPC_SPAWNS, ...LAMP_NPC_SPAWNS.filter((n) => ZONES[n.zone])], nightSpawns: night,
     mounts: mountsContent(),                   // mounts: Wynn's three, the summons, the yard (src/data/mounts.js, src/sim/mounts.js)
     travel: travelContent(),                   // big world: the Lantern Stone, inn homes, flight (src/data/travel.js, src/sim/travel.js)
     // the Lantern Chests (src/data/storage.js): where they stand, tab sizes and row prices
