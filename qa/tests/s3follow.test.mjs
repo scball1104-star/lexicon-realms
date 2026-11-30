@@ -74,9 +74,9 @@ export const tests = [
       eq(p45.chest.ilvl, 45, 'chest ilvl is the rift level'); eq(p45.chest.rarity, 'magic');
       eq(p45.chest.gold.join(','), `${Math.round(0.08 * 45 * 45 + 8)},${Math.round(0.12 * 45 * 45 + 12)}`, 'chest gold on the same curve');
       assert(p45.chest.gold[0] > p40.chest.gold[0], 'more gold than at 40');
-      // the Lampblack Mine has no epic pool, so the nearest place with one (the Sealed Stacks) pays, as Barrow Deep did for 31 to 35
-      eq(bandPlace(45).id, 'sealed_stacks'); eq(p45.loot, 'sealed_stacks');
-      assert(p45.drops[p45.bosses[0]].length >= 6 && p45.rare.length >= 1, 'the guardian rolls the Stacks pools');
+      // the nearest place with an epic pool pays; since the minepool lane that is the Lampblack Mine (qa/tests/minepool.test.mjs)
+      eq(bandPlace(45).id, 'lampblack_mine'); eq(p45.loot, 'lampblack_mine');
+      assert(p45.drops[p45.bosses[0]].length >= 6 && p45.rare.length >= 1, 'the guardian rolls the mine pools');
     },
   },
   {

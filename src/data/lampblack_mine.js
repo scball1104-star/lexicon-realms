@@ -109,6 +109,10 @@ const g = (id, name, slot, type, ilvl, stats = null, rarity = 'magic') => reward
 g('vat_iron_maul', 'Vat-Iron Maul', 'main', 'sword', 44, null, 'rare'); g('wick_cutter_knives', 'Wick-Cutter Knives', 'main', 'dagger', 44, null, 'rare');
 g('lampblack_longbow', 'Lampblack Longbow', 'two', 'bow', 44, null, 'rare'); g('soot_scraper_rod', 'Soot-Scraper Rod', 'main', ['rod', 'quill'], 44, null, 'rare');
 g('stolen_light_mantle', 'Stolen Light Mantle', 'chest', 'class', 44, null, 'rare'); g('freed_lamp_charm', 'Freed Lamp Charm', 'trinket', null, 44, null, 'rare');
+// minepool lane (2026-11-30, DRAFT names): the Wick-Eater's rare (lampblack_mine.rare), ilvl 45, the Stacks' Underreader shape;
+// it gives the mine an epic pool, so rifts 41 to 45 pay from it (src/data/rift.js bandPlace)
+g('wick_eaters_cowl', "Wick-Eater's Cowl", 'head', 'class', 45, null, 'rare'); g('guttered_flame_charm', 'Guttered Flame Charm', 'trinket', null, 45, null, 'rare');
+g('soot_seam_leggings', 'Soot-Seam Leggings', 'legs', 'class', 45, null, 'rare'); g('snuffed_wick_rod', 'Snuffed-Wick Rod', 'main', ['rod', 'quill'], 45, null, 'rare');
 // quest rewards
 g('adit_lamp_charm', 'Adit Lamp Charm', 'trinket', null, 43);
 g('vat_chamber_mantle', 'Vat Chamber Mantle', 'chest', 'class', 44); g('cage_breaker_gloves', 'Cage-Breaker Gloves', 'hands', 'class', 44);

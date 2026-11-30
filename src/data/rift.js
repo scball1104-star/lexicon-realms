@@ -288,10 +288,11 @@ export function buildRift(text, opts = {}) {
 }
 
 /** The hand-built place whose loot a rift's guardian and chests use: the one with an epic pool nearest the rift's level. */
-export function bandPlace(level, dungeons = DUNGEONS) {
+export function bandPlace(level, dungeons = DUNGEONS, need = 'rare') {
   let best = null, bd = Infinity;
   for (const d of Object.values(dungeons)) {
-    if (!d || d.rift || !d.rare || !d.levels || !(d.bosses || []).length) continue;
+    if (!d || d.rift || !d[need] || !d.levels || !(d.bosses || []).length) continue;
+    if (need === 'legendary' && !d.legend) continue;
     const mid = (d.levels[0] + d.levels[1]) / 2, dd = Math.abs(mid - level);
     if (dd < bd) { bd = dd; best = d; }
   }
@@ -303,6 +304,9 @@ export function bandPlace(level, dungeons = DUNGEONS) {
 export function riftPlace(zone, dungeons = DUNGEONS) {
   const R = zone.rift, L = R.level;
   const band = bandPlace(L, dungeons) || {};
+  // minepool lane: a band place with no legendary roll (the Lampblack Mine, a cave) keeps the rift's legendary chance from
+  // the nearest place that has one (the Sealed Stacks for 41 to 45, as before the mine had its epic pool)
+  const legendBand = band.legendary && band.legend ? band : bandPlace(L, dungeons, 'legendary') || {};
   const pool = [...new Set(Object.values(band.drops || {}).flat())];
   let trash = { ...RIFT_RULES.trash }, guardian = null;
   if (typeof RIFT_HOOKS.scale === 'function') {
@@ -318,7 +322,7 @@ export function riftPlace(zone, dungeons = DUNGEONS) {
     bosses: [R.guardian], last: R.guardian,
     drops: { [R.guardian]: pool },
     ...(band.rare ? { rare: [...band.rare] } : {}),
-    ...(band.legendary && band.legend ? { legendary: [].concat(band.legendary), legend: { ...band.legend } } : {}),
+    ...(legendBand.legendary && legendBand.legend ? { legendary: [].concat(legendBand.legendary), legend: { ...legendBand.legend } } : {}),
     loot: band.id || null,
     chest: { gold: [Math.round(0.08 * L * L + 8), Math.round(0.12 * L * L + 12)], rarity: 'magic', ilvl: L },
   };

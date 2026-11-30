@@ -147,6 +147,7 @@ export const DUNGEONS = {
     door: { zone: 'lampfall', x: 22, y: 40, w: 1, h: 1, out: [22, 42], dir: 'up', mouth: false, minLevel: 40 },   // the adit in the rock face at Scraper's Cut
     bosses: ['lb_wick_eater'], last: 'lb_wick_eater',
     drops: { lb_wick_eater: ['vat_iron_maul', 'wick_cutter_knives', 'lampblack_longbow', 'soot_scraper_rod', 'stolen_light_mantle', 'freed_lamp_charm'] },   // rares, ilvl 44
+    rare: ['wick_eaters_cowl', 'guttered_flame_charm', 'soot_seam_leggings', 'snuffed_wick_rod'],   // the Wick-Eater's rare, ilvl 45 (minepool lane, DRAFT): the mine's epic pool, so rifts 41 to 45 pay from it
     chest: { gold: [120, 170], rarity: 'magic', ilvl: 44 },
     daily: { gold: [250, 330], glyphs: 5, rarity: 'rare', ilvl: 45, xpMinutes: 55 },
   },
