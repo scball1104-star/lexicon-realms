@@ -2,7 +2,7 @@
 the share of pixels that differ. Any clip the hero library has can be posed (LR_Sit_Down, Death01, ...): the pose list
 of the page is extended in the page before the build, so an untouched base copy works too.
 
-    python tools/outfitforge/abstills.py --base 8894 --tree 8891 --out D:/LQOnline/outfit4 [--set all|quick|outfit5|outfit6] [--tag after] [--base-q '&stow=0']
+    python tools/outfitforge/abstills.py --base 8894 --tree 8891 --out D:/LQOnline/outfit4 [--set all|quick|outfit5|outfit6|outfit7] [--tag after] [--base-q '&stow=0'] [--base-path /qa/out/o7base]
 
 Writes <out>/<case>.png (base | tree | pixels that differ by more than 24), <out>/raw/<case>_<base|tree>.png and
 <out>/abstills_<tag>.json. Bounded: every wait has a ceiling and the run is killed after --timeout s.
@@ -101,6 +101,32 @@ CASES6 = [
     ('warden_raid_walk', 'warden', 'raid', 'Walk_Loop', 0.4, 0.35, 0, FAR),
     ('mender_raid_idle_l1', 'mender', 'raid', 'Idle_Loop', 0.4, 0.35, 1, FAR),
 ]
+# outfit7 (2026-11-30): the Inkblade cape from behind (all three looks, a band and the raid tier), the Far Tether held,
+# Warden tassets in the crouch and the sits, and rest poses that must not change
+BACK = '&camy=1.0&dist=3.6&fov=30'
+CASES7 = [
+    ('inkblade_band3_back_l0', 'inkblade', 'band3', 'Idle_Loop', 0.4, 3.0, 0, BACK),
+    ('inkblade_band3_back_l1', 'inkblade', 'band3', 'Idle_Loop', 0.4, 3.0, 1, BACK),
+    ('inkblade_band3_back_l2', 'inkblade', 'band3', 'Idle_Loop', 0.4, 3.0, 2, BACK),
+    ('inkblade_band1_back_l0', 'inkblade', 'band1', 'Idle_Loop', 0.4, 3.0, 0, BACK),
+    ('inkblade_raid_back_l0', 'inkblade', 'raid', 'Idle_Loop', 0.4, 3.0, 0, BACK),
+    ('inkblade_band3_front_l0', 'inkblade', 'band3', 'Idle_Loop', 0.4, 0.35, 0, FAR),
+    ('wayfinder_skill_bow_front', 'wayfinder', 'skill', 'Idle_Loop', 0.4, 0.35, 0, NEAR),
+    ('wayfinder_skill_bow_side', 'wayfinder', 'skill', 'Idle_Loop', 0.4, 1.5, 0, NEAR),
+    ('wayfinder_band3_bow_side', 'wayfinder', 'band3', 'Idle_Loop', 0.4, 1.5, 0, NEAR),
+    ('warden_raid_crouch', 'warden', 'raid', 'Crouch_Idle_Loop', 0.4, 0.35, 0, NEAR),
+    ('warden_raid_crouch_side', 'warden', 'raid', 'Crouch_Idle_Loop', 0.4, 1.4, 0, NEAR),
+    ('warden_raid_sitdown', 'warden', 'raid', 'LR_Sit_Down', 1.4, 0.35, 0, NEAR),
+    ('warden_raid_sitground', 'warden', 'raid', 'LR_Sit_Ground', 1.0, 0.6, 0, NEAR),
+    ('warden_band3_sit', 'warden', 'band3', 'Sitting_Idle_Loop', 0.4, 0.35, 0, NEAR),
+    ('warden_band3_crouch', 'warden', 'band3', 'Crouch_Idle_Loop', 0.4, 0.35, 1, NEAR),
+    ('warden_raid_idle', 'warden', 'raid', 'Idle_Loop', 0.4, 0.35, 0, FAR),
+    ('warden_raid_walk', 'warden', 'raid', 'Walk_Loop', 0.4, 0.35, 0, FAR),
+    ('mender_raid_idle_l1', 'mender', 'raid', 'Idle_Loop', 0.4, 0.35, 1, FAR),
+    ('mender_raid_sit_l1_t04', 'mender', 'raid', 'Sitting_Idle_Loop', 0.4, 0.35, 1, NEAR),
+    ('scribe_raid_idle', 'scribe', 'raid', 'Idle_Loop', 0.4, 0.35, 0, FAR),
+    ('wayfinder_raid_idle_l0', 'wayfinder', 'raid', 'Idle_Loop', 0.4, 0.35, 0, FAR),
+]
 QUICK = {'mender_raid_sit_l0_t04', 'mender_raid_sit_l1_t04', 'mender_raid_sit_side_l1', 'mender_raid_crouch_l1', 'warden_raid_crouch',
          'wayfinder_band3_crouch', 'mender_raid_idle_l1', 'mender_raid_walk_l1'}
 
@@ -127,6 +153,7 @@ def main():
     ap.add_argument('--tag', default='after')
     ap.add_argument('--timeout', type=int, default=1500)
     ap.add_argument('--base-q', default='', help='extra query for the base page (outfit6: &stow=0, base and tree on one port)')
+    ap.add_argument('--base-path', default='', help='URL path prefix of the base tree (outfit7: an untouched copy served under the tree, one port)')
     a = ap.parse_args()
     threading.Timer(a.timeout, lambda: (print('ABSTILLS_DONE: cases=0 errors=1 identical=0 (timeout)', flush=True), os._exit(2))).start()
     raw = os.path.join(a.out, 'raw'); os.makedirs(raw, exist_ok=True)
@@ -134,8 +161,8 @@ def main():
         font = ImageFont.truetype('arial.ttf', 14)
     except Exception:
         font = ImageFont.load_default()
-    pool = CASES5 if a.set == 'outfit5' else CASES6 if a.set == 'outfit6' else CASES
-    cases = [c for c in pool if (a.set in ('all', 'outfit5', 'outfit6') or c[0] in QUICK) and (not a.only or a.only in c[0])]
+    pool = CASES5 if a.set == 'outfit5' else CASES6 if a.set == 'outfit6' else CASES7 if a.set == 'outfit7' else CASES
+    cases = [c for c in pool if (a.set in ('all', 'outfit5', 'outfit6', 'outfit7') or c[0] in QUICK) and (not a.only or a.only in c[0])]
     res, errs = [], []
     with sync_playwright() as p:
         b = p.chromium.launch(headless=True, args=GPU)
@@ -148,7 +175,7 @@ def main():
 
         def shot(k, name, cls, tier, clip, t, yaw, look, cam):
             pg, port = pages[k]
-            url = f'http://127.0.0.1:{port}/tools/outfitforge/preview.html?shot=1&cls={cls}&tier={tier}&look={look}&legacy=0&yaw={yaw}&clip=Idle_Loop&t={t}{cam}' + (a.base_q if k == 'base' else '')
+            url = f'http://127.0.0.1:{port}' + (a.base_path if k == 'base' else '') + f'/tools/outfitforge/preview.html?shot=1&cls={cls}&tier={tier}&look={look}&legacy=0&yaw={yaw}&clip=Idle_Loop&t={t}{cam}' + (a.base_q if k == 'base' else '')
             for attempt in range(2):
                 try:
                     pg.goto(url, wait_until='load', timeout=60000)

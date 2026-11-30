@@ -37,8 +37,10 @@ import { finishApp } from '../../src/render3d/custom_kit.js';
 import { buildContent } from '../../src/data/maps/index.js';
 import { DYES, fromLook } from '../../src/data/appearance.js';
 import { equipFor, TOOL_TIERS, CLASSES } from './looks.js';
+import { SKIRT_SKIN } from '../../src/render3d/outfit/shapes.js';
 
 const q = new URLSearchParams(location.search);
+if (q.has('tf')) SKIRT_SKIN.tassetFollow = +q.get('tf');   // outfit7: try a tasset follow share (the pelvis keeps the rest)
 const SHOT = q.has('shot');
 if (SHOT) document.body.classList.add('shot');
 const items = buildContent().items;

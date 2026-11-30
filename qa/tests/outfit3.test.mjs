@@ -114,7 +114,7 @@ export const tests = [
       assert((p & 255) > ((p >> 16) & 255), 'the Inkblade blue-black stays blue-black');
       eq(liftTo('#2c3f6a', LUM_FLOOR.primary / 0.9), '#2c3f6a', 'a readable cape is untouched');
       const src = fs.readFileSync('src/render3d/gear.js', 'utf8');
-      assert(/const capeCol = liftTo\(c\.color, LUM_FLOOR\.primary \/ 0\.9\)/.test(src) && src.includes('woolTex(capeCol'), 'the cape is dyed with the lifted colour');
+      assert(/const capeCol = (coat \|\| )?liftTo\(c\.color, LUM_FLOOR\.primary \/ 0\.9\)/.test(src) && src.includes('woolTex(capeCol'), 'the cape is dyed with the lifted colour');
     },
   },
   {

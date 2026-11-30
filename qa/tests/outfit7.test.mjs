@@ -1,0 +1,98 @@
+// Outfit seventh pass (outfit7, 2026-11-30): the open outfit follow-ups.
+// - The Far Tether legendary bow is held at its grip like gear.js bow() (outfit3 moved the grip to the socket; this
+//   checks the belly of the bow sits in the fist and both bows use the same hand socket).
+// - Inkblade capes wore the look colour nearly raw (#1c1c28 lifted only to #242433) and read black beside a coat of
+//   the same look colour that the catalog lightens: an Inkblade cape now wears its coat's own colour.
+// - Warden tassets: the plates followed the thigh 85% at the hem, so a raised thigh carried them into the belly and
+//   the crease (crouch 33%, sit 26% of their vertices sank). They now hang more from the hips (60% at the hem, the
+//   blend down the whole plate) and outfit4's leg push lifts them over a raised thigh like a hinged plate.
+// - Brannoch (lf_brannoch, Lampfall) had no NPC look, so the id hash drew him on the female body.
+import fs from 'node:fs';
+import { assert, eq } from './_helpers.mjs';
+import * as THREE from '../../src/vendor/three/three.module.min.js';
+import { buildContent } from '../../src/data/maps/index.js';
+
+function stubDocument() {
+  if (globalThis.document) return;
+  const grad = { addColorStop() {} };
+  const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (k === 'createLinearGradient' || k === 'createRadialGradient' ? () => grad : () => {})), set: (t, k, v) => { t[k] = v; return true; } });
+  globalThis.document = { createElement: () => ({ width: 1, height: 1, getContext: () => ctx, style: {} }) };
+}
+stubDocument();
+const ITEMS = buildContent().items;
+const read = (p) => fs.readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
+const lum = (h) => { const p = parseInt(h.slice(1), 16); return (0.2126 * ((p >> 16) & 255) + 0.7152 * ((p >> 8) & 255) + 0.0722 * (p & 255)) / 255; };
+
+export const tests = [
+  {
+    name: 'outfit7: the Far Tether bow sits in the fist like the plain bow (grip and belly at the socket, same socket offset)',
+    async fn() {
+      const { farTetherBow } = await import('../../src/render3d/legend_kit.js');
+      const g = farTetherBow(); g.updateMatrixWorld(true);
+      const limb = g.children.find((m) => m.isMesh && m.geometry.type === 'TubeGeometry');
+      const P = limb.geometry.attributes.position;
+      // the belly: the limb's tube points nearest the grip height lie on the grip (within the tube radius and a little)
+      let near = Infinity;
+      for (let i = 0; i < P.count; i++) if (Math.abs(P.getY(i)) < 0.02) near = Math.min(near, Math.hypot(P.getX(i), P.getZ(i)));
+      assert(near < 0.03, `the bow's belly is at the grip (${(near * 100).toFixed(1)} cm)`);
+      const grip = g.children.find((m) => m.isMesh && m.geometry.type === 'CylinderGeometry');
+      assert(grip.position.length() < 1e-6, 'the grip is at the socket origin');
+      const lk = read('src/render3d/legend_kit.js'), gear = read('src/render3d/gear.js');
+      assert(/farTetherBow\(\); wield\(ch, b, 'L', \{ pos: \[0\.0, 0\.08, 0\.03\], rot: \[0, 0, 0\] \}\)/.test(lk), 'Far Tether wields at the plain bow\'s socket offset');
+      assert(/bow\(\{ glow: gc \}\); wield\(ch, b, 'L', \{ pos: \[0\.0, 0\.08, 0\.03\], rot: \[0, 0, 0\] \}\)/.test(gear), 'the plain bow uses the same offset');
+    },
+  },
+  {
+    name: 'outfit7: an Inkblade cape wears its coat\'s colour (no longer near black); other classes keep the lifted look colour',
+    async fn() {
+      const { heroSpec } = await import('../../src/render3d/gear.js');
+      const { equipFor } = await import('../../tools/outfitforge/looks.js');
+      for (const tier of ['band1', 'band3', 'dungeon', 'raid']) for (const look of [0, 1, 2]) {
+        const spec = heroSpec('inkblade', look, equipFor('inkblade', tier, ITEMS), ITEMS, null);
+        if (!spec.cape) continue;
+        const coat = spec.outfit.dyes.chest.primary;
+        assert(lum(coat) > 0.17, `inkblade ${tier} look ${look}: the coat colour ${coat} reads (${lum(coat).toFixed(3)})`);
+      }
+      const src = read('src/render3d/gear.js');
+      assert(/const coat = spec\.cls === 'inkblade' && spec\.outfit && spec\.outfit\.dyes && spec\.outfit\.dyes\.chest \? spec\.outfit\.dyes\.chest\.primary : null;/.test(src), 'gear.js takes the Inkblade coat colour');
+      assert(/const capeCol = coat \|\| liftTo\(c\.color, LUM_FLOOR\.primary \/ 0\.9\)/.test(src) && src.includes('woolTex(capeCol'), 'the cape is dyed with it, others with the lift');
+    },
+  },
+  {
+    name: 'outfit7: Warden tassets sink far less in a crouch and a sit, and not at all in a walk or a jog',
+    async fn() {
+      const { checkOutfit } = await import('../../tools/outfitforge/clipcheck.mjs');
+      const { SKIRT_SKIN } = await import('../../src/render3d/outfit/shapes.js');
+      const { outfitFor } = await import('../../src/render3d/outfit/catalog.js');
+      const { equipFor } = await import('../../tools/outfitforge/looks.js');
+      eq(SKIRT_SKIN.tassetFollow, 0.6, 'tassets follow the thigh 60% at the hem'); eq(SKIRT_SKIN.tassetBlend, 1, 'blended down the whole plate');
+      const run = async (clips) => {
+        let n = 0, k = 0;
+        for (const tier of ['band3', 'raid']) {
+          const o = outfitFor({ cls: 'warden', base: 'male', equip: equipFor('warden', tier, ITEMS), items: ITEMS, lk: {} });
+          const r = await checkOutfit('male', o, { clips, samples: 2 });
+          for (const p of r.pieces) if (p.open === 'tassets') { n += p.verts; k += p.sunk; }
+        }
+        return n ? k / n : 0;
+      };
+      const hard = ['Crouch_Idle_Loop', 'LR_Sit_Down', 'Sitting_Idle_Loop'];
+      const now = await run(hard);
+      const keep = { f: SKIRT_SKIN.tassetFollow, b: SKIRT_SKIN.tassetBlend };
+      SKIRT_SKIN.tassetFollow = null; SKIRT_SKIN.tassetBlend = null;   // the catalog's 0.85 and the 0.6 blend: before outfit7
+      let before;
+      try { before = await run(hard); } finally { SKIRT_SKIN.tassetFollow = keep.f; SKIRT_SKIN.tassetBlend = keep.b; }
+      assert(now < before * 0.6, `tasset sinking in crouch and sit ${(100 * now).toFixed(1)}% vs ${(100 * before).toFixed(1)}% before`);
+      const move = await run(['Walk_Loop', 'Jog_Fwd_Loop']);
+      eq(move, 0, 'no tasset vertex sinks in a walk or a jog');
+    },
+  },
+  {
+    name: 'outfit7: Brannoch the elk herder is drawn on the male peasant body',
+    async fn() {
+      const { npcSpec } = await import('../../src/render3d/gear.js');
+      const s = npcSpec('lf_brannoch', 'npc_elder');
+      eq(s.base, 'male', 'male body');
+      for (const k of ['body', 'arms', 'legs', 'feet']) assert(/^Male_Peasant_/.test(s.parts[k]), `${k}: ${s.parts[k]}`);
+    },
+  },
+];

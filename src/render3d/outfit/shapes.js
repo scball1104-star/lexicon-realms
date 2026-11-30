@@ -376,8 +376,15 @@ function ranges(open, gap = 0.5) {
 // straight out of that leg bone after skinning. It only ever moves cloth outwards, each layer to its own floor, so the robe's layers keep
 // their order (the lap fold's flaw) and nothing at rest or in a walk moves.
 // outfit5: split the band where a skirt's hem trim starts (skirtPiece), so a stretched band does not smear the trim
+// outfit7 (2026-11-30): tassets followed their thigh 85% at the hem (the catalog's legFollow), so a raised thigh carried
+// the plates into the belly and the hip crease (Warden tassets sank in 33% of their vertices in a crouch, 26% in a sit).
+// They now hang more from the hips: 60% thigh at the hem (tassetFollow), blended down the whole plate (tassetBlend 1,
+// was 0.6 of it), and outfit4's leg push lifts them over a raised thigh like a hinged plate. Crouch 33.1 -> 10.5%, sit
+// 25.5 -> 9.9% (clipcheck, both bodies, every Warden tier with tassets); none in a walk or a jog. In the chair sit with
+// the knees together a plate pushed off one thigh can end in the other (Sitting_Idle_Loop 3.9 -> 7.3%). null = the
+// catalog's legFollow and the 0.6 blend (before outfit7).
 export const HEM_SPLIT = true;
-export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true, tasset: 'old', calf: 0, calfFront: 0, calfLen: 0.65, lap: false, lapShells: ['trousers', 'torso'], push: true };
+export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true, tasset: 'old', calf: 0, calfFront: 0, calfLen: 0.65, lap: false, lapShells: ['trousers', 'torso'], push: true, tassetFollow: 0.6, tassetBlend: 1 };
 function skirtSkin(A, v, side, d, { iP }) {
   const L = A.L;
   const follow = d.legFollow == null ? 1 : d.legFollow;
@@ -498,7 +505,8 @@ function skirtPiece(A, d) {
     const skinAt = (v) => {
       const side = sm(-0.45, 0.45, Math.sin(v.a));   // 1 = left (+x)
       if (mode === 'old' || (d.open === 'tassets' && SKIRT_SKIN.tasset === 'old')) {   // tassets: the first pass's blend sank least (clipcheck, 59% vs 67%)
-        const a = sm(0.0, 0.6, v.t) * (d.legFollow == null ? 0.95 : d.legFollow);
+        const fol = d.open === 'tassets' && SKIRT_SKIN.tassetFollow != null ? SKIRT_SKIN.tassetFollow : d.legFollow;
+        const a = sm(0.0, SKIRT_SKIN.tassetBlend != null && d.open === 'tassets' ? SKIRT_SKIN.tassetBlend : 0.6, v.t) * (fol == null ? 0.95 : fol);
         return { j: [iP, iL, iR, 0], w: [1 - a, a * side, a * (1 - side), 0] };
       }
       if (d.open === 'tassets') return tassetSkin(A, v, side, d, { iP, iL, iR });
