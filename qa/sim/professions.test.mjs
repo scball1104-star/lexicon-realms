@@ -106,7 +106,7 @@ export const tests = [
         for (const [x, y] of pool.points) { assert(Z.collision[y][x] === '.' && seen[y * Z.w + x] === 1, `${pool.area} ${pool.kind} ${x},${y}`); pts++; }
       }
       eq(pts, 300 + 2 * (72 + 66), 'spawn points');
-      eq(Object.keys(NODE_POINTS).length, 7, 'seven areas');
+      eq(Object.keys(NODE_POINTS).length, 8, 'eight areas (cap 45: + Lampfall, whose pools join when the Keeper rows do: then 360 points and 120 up)');
       const w = world();
       eq(nodes(w).length, 100 + 2 * (24 + 22), 'a third up');
       for (const [id, pool] of Object.entries(C.professions.pools)) eq(nodes(w, (e) => e.node.gather.pool === id).length, Math.round(pool.points.length / 3), id);

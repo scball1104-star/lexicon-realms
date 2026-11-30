@@ -131,6 +131,21 @@ function objectLook(e, low = false) {
   if (e.node && e.node.gather) return gatherLook(e);      // professions: an ore seam or a herb (gather3d.js)
   if (e.node) {
     if (/^mr_ledger/.test(sp)) { /* the Millrace's washed ledgers: mill3d.js draws the ledger, the node is its glow */ }
+    else if (/^lf_lamp$/.test(sp)) { /* Lampfall (cap 45): a dark lamp cairn you can relight; lampfall3d.js draws the cairn, the node is its glint */ }
+    else if (/^lf_scraped_lamp/.test(sp)) {
+      // Scraper's Cut (cap 45): a road lamp lying in the heather, its glass scraped clean
+      const iron = new THREE.MeshStandardMaterial({ color: '#2a2a2e', roughness: 0.5, metalness: 0.7 });
+      const glass = new THREE.MeshStandardMaterial({ color: '#c8d0d8', roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.55 });
+      const l = new THREE.Group(); l.rotation.z = Math.PI / 2.4; l.position.y = 0.18; g.add(l);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, 0.3), glass); l.add(b);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 4), iron); cap.position.y = 0.31; cap.rotation.y = Math.PI / 4; l.add(cap);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.46, 0.035), iron); r.position.set(sx * 0.16, 0, sz * 0.16); r.castShadow = true; l.add(r); }
+    }
+    else if (/^lf_tally/.test(sp)) {
+      // the scrapers' tally (cap 45): a soot-black ledger open on the table's edge
+      const book = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.32), new THREE.MeshStandardMaterial({ color: '#1e1a16', roughness: 0.8 })); book.position.y = 0.9; book.castShadow = true; g.add(book);
+      const page = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.02, 0.28), new THREE.MeshStandardMaterial({ color: '#c8bca0', roughness: 0.9 })); page.position.y = 0.95; g.add(page);
+    }
     else if (/^kt_name_tag/.test(sp)) {
       // Keepers' Terrace (cap 40): a lead name-tag on a wire stake in an overgrown bed
       const lead = new THREE.MeshStandardMaterial({ color: '#8a8e94', roughness: 0.5, metalness: 0.6, emissive: '#3a4a5a', emissiveIntensity: 0.4 });
@@ -157,6 +172,7 @@ function objectLook(e, low = false) {
     }
     else { const c = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.5), new THREE.MeshStandardMaterial({ color: '#8a6a40', roughness: 0.9 })); c.position.y = 0.25; c.castShadow = true; g.add(c); }
     const s = new THREE.Sprite(NODE_GLOW); s.scale.setScalar(0.9); s.position.y = 0.9; g.add(s); g.userData.glow = s;
+    if (/^lf_lamp$/.test(sp)) s.position.y = 1.4;   // cap 45: a dark lamp's glint, at the cell beside its cairn (the use spot)
     g.userData.h = 1.0; return g;
   }
   // traps, ground zones, ink doubles: a glowing disc of the sim radius (or a small trap)

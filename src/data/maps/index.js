@@ -30,6 +30,8 @@ import millrace from './millrace.js';                 // cap 35 stage 1: the Mil
 import weirWorks from './weir_works.js';              // cap 35 stage 1: the Weir Works, its cave (tools/maps/zone_weir_works.mjs)
 import keepersTerrace from './keepers_terrace.js';    // cap 40 stage 2: Keepers' Terrace (tools/maps/zone_keepers_terrace.mjs)
 import sealedStacks from './sealed_stacks.js';        // cap 40 stage 2: the Sealed Stacks, its dungeon (tools/maps/zone_sealed_stacks.mjs)
+import lampfall from './lampfall.js';                // cap 45 stage 3: Lampfall (tools/maps/zone_lampfall.mjs)
+import lampblackMine from './lampblack_mine.js';     // cap 45 stage 3: the Lampblack Mine, its cave (tools/maps/zone_lampblack_mine.mjs)
 import { composeWorld } from './compose.js';
 import { withDoors } from './doors.js';
 import { withCopies, zoneBase, addZoneMaker } from './copies.js';   // wave 10 drift: + addZoneMaker
@@ -73,6 +75,8 @@ import { applyWeirWorks } from '../weir_works.js';         // cap 35 stage 1: th
 import { KT_NPCS } from '../terrace.js';               // cap 40 stage 2: Keepers' Terrace's people
 import { applyTerrace } from '../terrace_quests.js';    // cap 40 stage 2: the Terrace's foes (on import), quests, board, named drops
 import { applySealedStacks } from '../sealed_stacks.js';   // cap 40 stage 2: the Sealed Stacks' bosses (on import), fights, drops, quests
+import { applyLampfall } from '../lampfall_quests.js';     // cap 45 stage 3: Lampfall's people, foes (on import), quests, board, the lamp rule
+import { applyLampblackMine } from '../lampblack_mine.js'; // cap 45 stage 3: the Lampblack Mine's foes (on import), the Wick-Eater's cages, drops, quests
 import { applyCrossSets } from '../sets_cross.js';   // sets lane: the two cross-class sets (Wanderer's Road, Lanternbearer's) and their drops
 import { placeMoorBand, applyMoorBand } from '../moor_band.js';   // quests20: 25 more quests for levels 13 to 20 on the moor
 
@@ -80,7 +84,7 @@ import { placeMoorBand, applyMoorBand } from '../moor_band.js';   // quests20: 2
 export const REGIONS = { willowmere, valley, downs, moor };
 // Dungeons and caves (2026-11-22, src/data/dungeons.js): each its own zone (kind 'dungeon' | 'cave'), entered by a door on
 // the world. A party's copy is the zone under the id `<place>#<key>` (copies.js): ZONES resolves it to the place's data.
-export const PLACES = { barrow, watchtower, rootcellar, smugglers_cut: smugglersCut, tarn_hollow: tarnHollow, larch_mine: larchMine, barrow_deep: barrowDeep, endmarket_gate: endmarketGate, endmarket_streets: endmarketStreets, weir_works: weirWorks, sealed_stacks: sealedStacks };   // wave 10 draid: + the Endmarket's two wings
+export const PLACES = { barrow, watchtower, rootcellar, smugglers_cut: smugglersCut, tarn_hollow: tarnHollow, larch_mine: larchMine, barrow_deep: barrowDeep, endmarket_gate: endmarketGate, endmarket_streets: endmarketStreets, weir_works: weirWorks, sealed_stacks: sealedStacks, lampblack_mine: lampblackMine };   // wave 10 draid: + the Endmarket's two wings; cap 45: + the Lampblack Mine
 // the loading card's one line of flavour (src/ui/loading.js reads zone.flavour)
 for (const [id, z] of Object.entries(PLACES)) if (DUNGEONS[id] && DUNGEONS[id].flavour) PLACES[id] = { ...z, flavour: DUNGEONS[id].flavour };
 // patrols you must time (src/data/patrols.js): a place's patrol pairs spawn with its other foes
@@ -105,6 +109,8 @@ OUTDOOR.millrace = { ...withDoors(millrace, DUNGEONS, PLACES), flavour: 'A mill 
 OUTDOOR.millrace.decor = [...OUTDOOR.millrace.decor, ...MILL_HOOK.decor.map(([t, x, y]) => ({ t, x, y }))];
 // cap 40 stage 2: Keepers' Terrace, past the Keepers' Stile on the moor and the Millrace Stile (level 35); the Stacks' door in its wall
 OUTDOOR.keepers_terrace = { ...withDoors(keepersTerrace, DUNGEONS, PLACES), flavour: 'The Keepers kept a garden. The roots kept the list.' };
+// cap 45 stage 3: Lampfall, past the road gate in the Watchtower's outer yard (level 40); the Lampblack Mine's adit at Scraper's Cut
+OUTDOOR.lampfall = { ...withDoors(lampfall, DUNGEONS, PLACES), flavour: 'The lamps go out one by one. Somebody is collecting the dark.' };
 Object.assign(OUTDOOR, R2_OUTDOOR);                   // wave 3 realms2: Saffron Haven, the Nameless Hollow
 export const ZONES = withCopies({ [WORLD_ID]: WORLD, ...OUTDOOR, ...PLACES });
 // wave 10 drift: a word rift's zone is made on first use (content.zones['rift_ember_22']); its door out is in front of the
@@ -212,5 +218,6 @@ export function buildContent() {
   out.rift = { rules: RIFT_RULES, text: RIFT_TEXT, stone: { zone: WORLD_ID, ...RIFT_STONE }, weekWord, book: riftBook, place: riftPlace, parse: parseRiftId };   // wave 10 drift
   // cap 35 stage 1: the Millrace's foes, quests, mill board and named drops (src/data/millrace_quests.js)
   // cap 40 stage 2: Keepers' Terrace (src/data/terrace_quests.js) and the Sealed Stacks under it (src/data/sealed_stacks.js)
-  return applyCrossSets(applyDepths(applyRaid(applyBossFights(applyMoorBand(applySealedStacks(applyTerrace(applyWeirWorks(applyMillrace(applyBand(out))))), worldQuests)))));   // sets lane: the cross-class sets last   // wave 10 dtiers: Depths (content.depths)   // wave 10 dbosses (boss fights that need the party), then draid (the Endmarket raid)
+  // cap 45 stage 3: Lampfall (src/data/lampfall_quests.js) and the Lampblack Mine under it (src/data/lampblack_mine.js)
+  return applyCrossSets(applyDepths(applyRaid(applyBossFights(applyMoorBand(applyLampblackMine(applyLampfall(applySealedStacks(applyTerrace(applyWeirWorks(applyMillrace(applyBand(out))))))), worldQuests)))));   // sets lane: the cross-class sets last   // wave 10 dtiers: Depths (content.depths)   // wave 10 dbosses (boss fights that need the party), then draid (the Endmarket raid)
 }

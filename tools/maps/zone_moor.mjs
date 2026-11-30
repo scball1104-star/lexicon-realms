@@ -5,9 +5,13 @@
 // across the tarn, which in phase 1 is only water with a faint ink path to the islet (an Episode 1 tease, no access).
 //
 // The stile to the Keepers' Terrace: its roots parted at cap 40 (a level 35 join east, zone_keepers_terrace.mjs). The Orrery's dome shows over the north-east rim.
+// Cap 45: the road gate through the north rim above the Watchtower's outer yard to Lampfall (a level 40 join, zone_lampfall.mjs).
 import { Canvas, scatter, hash01, vnoise, dresser, carveSecret, dressSecret, secretEntry } from './kit.mjs';
 
 export const W = 160, H = 100;
+/** cap 45 stage 3: the road gate to Lampfall in the north rim above the Watchtower's outer yard (level 40). The join is its
+ *  top row; a hero coming back from Lampfall lands at `back`. */
+export const LAMPFALL_GATE = { x: 149, y: 0, w: 2, h: 1, arrive: [71, 92], back: [149, 4], minLevel: 40 };
 
 // Secrets (landscape pass 2026-11-20, docs/design/LANDSCAPE_PASS.md; kit.mjs carveSecret): a spring falling off the
 // east crags with a dry shelter behind it, and a false face in the Ridgeline rock.
@@ -87,6 +91,10 @@ export function build(db) {
   // the Ridgeline's one-way drops (south, down only) across the hump, with the road crossing at the ledge
   for (const [x0, x1, y] of [[96, 112, 39], [114, 130, 33]]) for (let x = x0; x <= x1; x++) if (c.at(x, y) !== '^' && c.at(x, y) !== '|') c.put(x, y, x === x0 ? 'L' : x === x1 ? 'R' : 'M');
 
+  // cap 45 stage 3 (BRIEF_cap45_lampfall.md decision 4): the road gate through the north rim from the Watchtower's outer
+  // yard to Lampfall, a level 40 join (zone_lampfall.mjs GATE); a stone road through the rock and the gate posts
+  for (let y = 0; y <= LAMPFALL_GATE.y + 5; y++) for (let x = LAMPFALL_GATE.x; x < LAMPFALL_GATE.x + LAMPFALL_GATE.w; x++) c.put(x, y, '=');
+
   for (const s of SECRETS) carveSecret(c, s);
   const ground = c.rows();
 
@@ -109,6 +117,7 @@ export function build(db) {
   d.reserve(64, 46, 94, 66);            // the overlook
   d.reserve(66, 80, 92, 99);            // the Ridge Path
   d.reserve(144, 10, 159, 22);          // the stile
+  d.reserve(144, 0, 155, 8);            // cap 45: the road gate to Lampfall
   const open = [];
   for (const s of SECRETS) open.push(...dressSecret(d, s, db));
   d.add('x1_watchtower', 116, 6);       // foot (116..119, 5..6); the elite stands at (118, 8)
@@ -122,6 +131,8 @@ export function build(db) {
   d.add('root_column', 151, 14); d.add('root_column', 151, 16);
   for (let y = 9; y <= 22; y++) if (y < 15 || y > 15) { d.add('x1_boulder_a', 153 + (y % 2), y); }
   d.add('signboard', 149, 17);
+  // cap 45 stage 3: the road gate's two stone posts and beam over the road north to Lampfall, its sign
+  d.add('town_gate', LAMPFALL_GATE.x - 2, 3); d.add('signboard', LAMPFALL_GATE.x - 2, 5);
   d.add('x1_cairn_moor', 125, 23);      // the view point
   d.add('bench', 72, 54);               // the overlook bench
   d.add('x1_haystack_a', 86, 57);       // Sorrel's turf stack
@@ -209,6 +220,7 @@ export function build(db) {
   const signs = [
     { id: 'moor_sign', x: 82, y: 93, text: 'THE HIGH MOOR. CHIME POSTS EVERY FIFTY PACES. FOLLOW THEM OR DO NOT.' },
     { id: 'stile_sign', x: 149, y: 17, text: "THE KEEPERS' STILE. Roots have grown through it, thick as wrists. Nobody has climbed it in a long time." },   // cap 40: the sign stays; the roots have drawn back
+    { id: 'lampfall_gate_sign', x: LAMPFALL_GATE.x - 2, y: 5, text: 'THE OUTER YARD GATE. NORTH: LAMPFALL AND LAST LAMP. THE ROAD IS LIT AS FAR AS THE LAMPS ARE. AFTER THAT, IT IS NOT.' },   // cap 45
     { id: 'view_point', x: 125, y: 23, text: 'From here: the Downs, the valley, the river. Far east, past the river, a town. You cannot read its name, however long you look.' },
     ...POSTS.map(([x, y], i) => ({ id: `chime_post_${i + 1}`, x, y, text: i === 8 ? 'The ninth chime post. One word cut into it: KEPT. No chime hangs from it.' : `Chime post ${i + 1}. A word is cut into the post, and the chime says it back in the wind.` })),
   ];
@@ -219,6 +231,8 @@ export function build(db) {
     { x: 74, y: 99, w: 8, h: 1, to: 'downs', tx: 75, ty: 1, dir: 'down' },
     // cap 40 stage 2: the Keepers' Stile, open to a hero of level 35 (zone_keepers_terrace.mjs STILE_MOOR)
     { x: 156, y: 14, w: 1, h: 3, to: 'keepers_terrace', tx: 15, ty: 45, dir: 'right', minLevel: 35 },
+    // cap 45 stage 3: the road gate north to Lampfall, open to a hero of level 40 (zone_lampfall.mjs GATE)
+    { x: LAMPFALL_GATE.x, y: LAMPFALL_GATE.y, w: LAMPFALL_GATE.w, h: LAMPFALL_GATE.h, to: 'lampfall', tx: LAMPFALL_GATE.arrive[0], ty: LAMPFALL_GATE.arrive[1], dir: 'up', minLevel: LAMPFALL_GATE.minLevel },
   ];
   // the elite's ring moved into the Watchtower dungeon (its own `script`); Odo still rings the eighth post
   const script = null;

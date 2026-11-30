@@ -50,12 +50,13 @@ export const tests = [
       for (const f of srcFiles()) {
         const rel = path.relative(ROOT, f).replace(/\\/g, '/');
         const s = fs.readFileSync(f, 'utf8');
-        const stat = s.match(/^\s*import\s[^;]*?from\s+['"][^'"]*\/(mill3d|terrace3d)\.js['"]/gm) || [];
+        const stat = s.match(/^\s*import\s[^;]*?from\s+['"][^'"]*\/(mill3d|terrace3d|lampfall3d)\.js['"]/gm) || [];   // cap 45: + lampfall3d.js
         const ok = rel === 'src/render3d/terrace3d.js' ? stat.every((l) => /mill3d/.test(l)) : !stat.length;
         assert(ok, `${rel} imports a dressing module up front: ${stat.join(' | ')}`);
       }
       const z = read('src/render3d/zone3d.js');
       assert(/import\('\.\/mill3d\.js'\)/.test(z) && /import\('\.\/terrace3d\.js'\)/.test(z), 'zone3d.js loads both with import()');
+      assert(/import\('\.\/lampfall3d\.js'\)/.test(z), 'cap 45: zone3d.js loads lampfall3d.js with import() too');
       const r = read('src/render3d/renderer3d.js');
       assert(/import \{ tickMill3d, tickTerrace3d \} from '\.\/zone3d\.js';/.test(r), 'the renderer ticks through zone3d.js');
     },
@@ -78,7 +79,8 @@ export const tests = [
       for (const id of ['keepers_terrace', 'sealed_stacks']) assert(terrace.includes(id), `${id} asks for terrace3d.js`);
       assert(content.zones.world, 'the one world exists');
       const w = z.zoneDressNeeds(content.zones.world);
-      assert(!w.mill && !w.terrace, 'the one world (the title and the start) asks for neither');
+      assert(!w.mill && !w.terrace && !w.lampfall, 'the one world (the title and the start) asks for none of them');
+      for (const id of ['lampfall', 'lampblack_mine']) assert(z.zoneDressNeeds(content.zones[id]).lampfall, `cap 45: ${id} asks for lampfall3d.js`);
       assert(mill.length <= 4 && terrace.length <= 6, `few zones ask: mill ${mill}, terrace ${terrace}`);
     }),
   },
@@ -98,7 +100,7 @@ export const tests = [
       assert(direct === a.terrace, 'it is the module itself');
       const m = await z.loadZoneDress(content.zones.millrace);
       assert(m.mill && typeof m.mill.buildMill3d === 'function', 'the Millrace gets mill3d.js');
-      eq(JSON.stringify(z.zoneDressLoaded()), JSON.stringify({ mill: true, terrace: true }), 'both in');
+      eq(JSON.stringify(z.zoneDressLoaded()), JSON.stringify({ mill: true, terrace: true, lampfall: false }), 'both in (cap 45: lampfall3d.js not yet)');
       // the ticks: the Millrace's wheel turns through zone3d.js's tickMill3d
       const g = new THREE.Group();
       const h = m.mill.buildMill3d(content.zones.millrace, g);
@@ -125,7 +127,8 @@ export const tests = [
     fn: () => {
       const out = stripJs(read('src/render3d/zone3d.js')).code;
       assert(out.includes("import('./mill3d.js')") && out.includes("import('./terrace3d.js')"), 'both import() paths survive the strip');
-      assert(!/from\s*'\.\/(mill3d|terrace3d)\.js'/.test(out), 'no static import came back');
+      assert(!/from\s*'\.\/(mill3d|terrace3d|lampfall3d)\.js'/.test(out), 'no static import came back');
+      assert(out.includes("import('./lampfall3d.js')"), 'cap 45: the lampfall3d.js import() path survives too');
     },
   },
   {

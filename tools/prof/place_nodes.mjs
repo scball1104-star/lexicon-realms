@@ -30,7 +30,7 @@ import { buildContent } from '../../src/data/maps/index.js';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, '..', '..', 'src', 'data', 'prof_nodes.js');
 const AREAS = ['valley', 'downs', 'moor'];
-const ZONE_AREAS = ['millrace', 'keepers_terrace'];
+const ZONE_AREAS = ['millrace', 'keepers_terrace', 'lampfall'];   // cap 45 (lane s3zone): + Lampfall's tier 7 (Keeper) seams and beds
 const BIG_ZONES = ['larchhill', 'drovers_reach'];
 const PER_AREA = 6;
 const PER_KIND = 30;

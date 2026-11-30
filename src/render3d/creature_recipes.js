@@ -375,6 +375,34 @@ Object.assign(R, {
   ss_underreader: V(R.page_binder, { seed: 429, size: 1.7, aura: 1.5, ghost: 0.8, proportions: { height: 1.9 },
     palette: { base: '#3a3448', robe: '#2a2438', hood: '#1e1a2c', glow: '#ffd8a0', eyes: '#fff0d0' } }),
 });
+// ======== Lampfall and the Lampblack Mine (41 to 45, cap 45 stage 3; src/data/lampfall_foes.js, lampblack_mine.js): live
+// recipes retinted to the highland at dusk (grey and peat brown, cold eyes) and the mine's lampblack. No new art.
+Object.assign(R, {
+  // dusk hounds: the mist wolf darker and solid, grey-brown, the eyes a cold lamp yellow
+  lf_dusk_hound: V(R.mist_wolf, { seed: 431, size: 1.05, ghost: 0, parts: ['ears:pointed', 'nose:dog', 'cheeks', 'tail:bushy', 'mane:mist'],
+    palette: { base: '#4a4642', belly: '#6a645c', accent: '#2e2a26', eyes: '#ffd27a', glow: '#ffb860' } }),
+  // the Unlisted: the barrow shade, faded to the grey of a scraped-off name, a cold blue where the face was
+  lf_unlisted: V(GHOST, { seed: 433, ghost: 0.78, palette: { base: '#5a5e68', robe: '#44484f', hood: '#33363d', skin: '#8a909a', glow: '#aac8ff', eyes: '#e0ecff' } }),
+  // scrapers: the courier's hired men, soot to the elbows, leather aprons, a scraper's blade
+  lf_scraper: V(PERSON, { human: { beard: 'Hair_Beard', hairColor: '#1e1a16' }, seed: 435, head: { kind: 'cap' }, weapon: 'sword', parts: ['belt', 'bracers', 'apron'], proportions: { bulk: 1.15 },
+    palette: { base: '#3a3632', cloth2: '#242120', hat: '#1e1c1a', apron: '#2a221c', skin: '#8a7462', hair: '#1e1a16', eyes: '#2a2420', metal: '#4a4a50' } }),
+  lf_soot_thrower: V(PERSON, { human: { hair: 'Hair_SimpleParted', hairColor: '#1a1814' }, seed: 437, head: { kind: 'hood' }, weapon: 'quill', parts: ['belt', 'satchel', 'cloak:short'], proportions: { bulk: 0.95 },
+    palette: { base: '#2e2c2a', cloth2: '#1e1c1a', robe: '#2a2826', cloak: '#222020', skin: '#7a6858', eyes: '#2a2420', metal: '#4a4a50' } }),
+  // the Snuffer: the foreman, big, a long pole (a halberd reads as it), the brass cap
+  lf_the_snuffer: V(PERSON, { human: { beard: 'Hair_Beard', hairColor: '#2a2420', shoulders: true }, seed: 439, size: 1.35, aura: 0.6, head: { kind: 'cap' }, weapon: 'halberd', parts: ['belt', 'bracers', 'apron', 'pauldrons'],
+    proportions: { bulk: 1.3, height: 1.9, weaponLen: 1.3 },
+    palette: { base: '#33302c', cloth2: '#1e1c1a', hat: '#8a7444', apron: '#26201a', skin: '#8a7462', hair: '#2a2420', eyes: '#2a2420', metal: '#9a8048', glow: '#ffb860' } }),
+  lf_old_smoke: V(R.mist_wolf, { seed: 441, size: 1.4, ghost: 0.3, aura: 0.6, parts: ['ears:pointed', 'nose:dog', 'cheeks', 'tail:bushy', 'mane:mist', 'wisps'],
+    palette: { base: '#6a6660', belly: '#8a847a', accent: '#3a3632', eyes: '#ffe08a', glow: '#ffd090' } }),
+  lf_wick_annet: V(GHOST, { human: { base: 'female' }, seed: 443, size: 1.15, ghost: 0.74, aura: 0.6, head: { kind: 'bare' }, parts: ['ghost', 'hair', 'claws'],
+    palette: { base: '#5e6270', robe: '#484c56', skin: '#9aa2b0', hair: '#c8d0dc', glow: '#b8d4ff', eyes: '#eef4ff' } }),
+  // the mine: soot-blots (the oil blot gone matte black, ember eyes), their split drops, the cage's lamp, the Wick-Eater
+  lb_soot_blot: V(R.oil_blot, { seed: 445, size: 1.15, rough: 0.7, metal: 0.1, palette: { base: '#121110', belly: '#1c1a18', pattern: '#2a2622', sheen: '#6a5e50', glow: null, eyes: '#ff9a40' } }),
+  lb_soot_drop: V(R.oil_blot, { seed: 447, size: 0.6, rough: 0.7, metal: 0.1, palette: { base: '#141312', belly: '#1e1c1a', pattern: '#2a2622', sheen: '#6a5e50', glow: null, eyes: '#ffb060' } }),
+  lb_lamp_cage: V(R.watch_lamp, { seed: 449, palette: { base: '#26221e', glow: '#ffb050', eyes: '#fff0c0', metal: '#26221e' } }),
+  lb_wick_eater: V(R.gutterwick, { seed: 451, size: 2.1, aura: 1.0, rough: 0.5, metal: 0.3,
+    palette: { base: '#0e0d0c', belly: '#1a1714', pattern: '#2e2620', sheen: '#9a7a50', glow: '#ff8a30', eyes: '#ffd27a' } }),
+});
 for (const [id, r] of Object.entries(R)) r.id = id;
 export const RECIPES = R;
 
@@ -396,6 +424,8 @@ export const ZONES = {
   deep: ['deep_wether', 'drove_shade', 'cairn_ward', 'the_long_uncounted', 'deep_drove_herd', 'deep_cairn_counter', 'deep_barrow_king'],
   terrace: ['kt_tender', 'kt_watch_lamp', 'kt_knotwolf', 'kt_crossed_off', 'kt_pruner', 'kt_old_burr', 'kt_the_weeder'],   // cap 40 stage 2
   stacks: ['ss_unread', 'ss_shelver', 'ss_blotter', 'ss_blotter_half', 'ss_underreader'],   // cap 40 stage 2: the Sealed Stacks
+  lampfall: ['lf_dusk_hound', 'lf_unlisted', 'lf_scraper', 'lf_soot_thrower', 'lf_the_snuffer', 'lf_old_smoke', 'lf_wick_annet'],   // cap 45 stage 3
+  lampblack: ['lb_soot_blot', 'lb_soot_drop', 'lb_lamp_cage', 'lb_wick_eater'],   // cap 45 stage 3: the Lampblack Mine
   millrace: ['weir_rat', 'drowned_drover', 'silt_hound', 'name_washer', 'weir_count', 'mr_old_gnaw', 'mr_long_drover', 'wheel_keeper'],   // cap 35 stage 1 (+ the Weir Works' boss)
   endmarket: ['fair_drover', 'fair_stallholder', 'fair_dog', 'em_hurdle', 'em_turnpike', 'em_old_shep', 'fair_lot_buyer', 'em_chain_ring', 'em_weighmaster', 'em_crier', 'em_catchpole'],   // wave 10 draid
 };

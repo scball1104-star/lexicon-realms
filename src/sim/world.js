@@ -51,6 +51,7 @@ import { createTravel } from './travel.js';
 import { createLegendDrops } from './legend_drops.js';
 import { createMounts } from './mounts.js';
 import { createRealmMech } from './realm_mech.js';   // wave 3: the start realms' lava, Gate waves and tide
+import { createLamps } from './lamps.js';   // cap 45: Lampfall's lamp rule, the Lampblack Mine's cages (src/sim/lamps.js)
 import { createRealms2 } from './realms2.js';   // wave 3 realms2: the sandstorm and the lantern watch
 import { createEmotes } from './emotes.js';
 import { entsOfKind, touchEnts } from './entcache.js';   // speed2: entity lists by kind (perf only)
@@ -234,6 +235,10 @@ function wrap(state, content0, rng, systems) {
   const MT = combatOn && content.mounts ? createMounts(C) : null;
   C.mounts = MT;
   const RM = combatOn ? createRealmMech(C) : null;   // the start realms' signatures (src/sim/realm_mech.js)
+  // cap 45: the lamp rule (Lampfall's rings, the dark, relights, the Unlisted) and the Wick-Eater's cages (src/sim/lamps.js)
+  const LP = combatOn ? createLamps({ state, content, emit, get: (id) => index.get(id) || null, add, tileToSub, ai: () => C.ai, combat: () => C.combat,
+    quests: () => QS, bagAdd, spawnMob: (spec) => spawnMob(spec) }) : null;
+  C.lamps = LP;
   const EM = createEmotes({ state, emit, mounted: (e) => !!(MT && MT.mountOf(e)) });   // wave 7 anim (src/sim/emotes.js)
   function questKill(mob, killer) {
     const p = index.get(mob.tagger) || (killer && killer.kind === 'player' ? killer : null);
@@ -448,6 +453,7 @@ function wrap(state, content0, rng, systems) {
         if (TV) { TV.restore(e, spec); if (spec.lanternStone) ensureStone(e, !!spec.newHero); }   // home, flight points; the Lantern Stone (main.js asks)
         if (MT) MT.restore(e, spec);               // mounts owned (save `mounts`, missing = none; the summons are in `known` too)
         if (RD) RD.restore(e, spec);               // wave 9 riddles: the riddles solved count (save `riddles`, missing = 0)
+        if (LP) LP.restore(e, spec);               // cap 45: the lamps a hero saw lit (save `lamps`, missing = none)
       }
       add(e);
       emit({ type: 'join', id: e.id, name: e.name });
@@ -492,6 +498,7 @@ function wrap(state, content0, rng, systems) {
       if (MT) Object.assign(out, MT.saveOf(e));                       // mounts: owned kinds, the last one ridden; missing = none
       if (C.renown) Object.assign(out, C.renown.saveOf(e));            // Renown after the cap (missing = none; SAVE_VERSION stays 2)
       if (RD) Object.assign(out, RD.saveOf(e));                       // wave 9 riddles: the riddles solved count; missing = 0
+      if (LP) Object.assign(out, LP.saveOf(e));                       // cap 45: the lamps' holds left (save `lamps`, missing = none)
       return out;
     },
     get(id) { return index.get(id) || null; },
@@ -597,6 +604,7 @@ function wrap(state, content0, rng, systems) {
       if (combatOn) C.realms2.tick();           // the sandstorm, the lantern watch, the fog banks
       if (PF) PF.tick();                         // professions: node respawns, the gather and craft casts
       if (RM) RM.tick();                         // wave 3: Emberpeak's lava and Gate waves, Valewyn's tide
+      if (LP) LP.tick();                         // cap 45: the lamps gutter, the Unlisted snuff them, the Wick-Eater drinks
       // 4) systems (quests): read this tick's events, may call grantXp / emit
       for (const s of systems) if (s && s.tick) s.tick(w, events);
       state.rng = rng.state;
@@ -615,6 +623,9 @@ function wrap(state, content0, rng, systems) {
         snap.places = {};
         for (const e of state.ents) if (e.kind === 'player' && !snap.places[e.zone]) { const inf = DG.info(e.zone); if (inf) snap.places[e.zone] = inf; }
         snap.bossMarks = DG.bossMarks();          // wave 10 dbosses: the ground marks (share, notch, letters, tether, the red slot)
+      }
+      if (LP) {                                   // cap 45: the lamps' light in the zones heroes stand in, the Wick-Eater's cages and snuff rings
+        for (const e of state.ents) if (e.kind === 'player' && !(snap.lamps && snap.lamps[e.zone])) { const lv = LP.view(e.zone); if (lv) (snap.lamps = snap.lamps || {})[e.zone] = lv; }
       }
       if (combatOn) {
         snap.projectiles = (state.proj || []).map((p) => ({ id: p.id, src: p.src, dst: p.dst, ability: p.ability, zone: p.zone, x: p.x / SUB, y: p.y / SUB }));
@@ -778,6 +789,7 @@ function wrap(state, content0, rng, systems) {
         if (t.kind === 'object' && t.node) {
           if (distPx(e, t) > INTERACT_RANGE_PX) { emit({ type: 'interact_fail', src: id, id: t.id, reason: 'range' }); return; }
           if (t.dchest) { if (DG) DG.openChest(e, t); return; }      // a dungeon or cave chest (src/sim/dungeons.js)
+          if (t.node.lamp) { if (LP) LP.interact(e, t); return; }     // cap 45: relight a lamp cairn (src/sim/lamps.js)
           if (t.node.gather) { if (PF) PF.gather(e, t); return; }    // a gathering node (src/sim/professions.js)
           if (QS) QS.interact(e, t);
           return;
@@ -1052,6 +1064,8 @@ function wrap(state, content0, rng, systems) {
     let shut = WD ? WD.shutCells(e.zone) : null;   // a shut word door
     const roots = RM ? RM.rootShut(e.zone) : null;   // cap 40: the root clock's shut knots (Keepers' Terrace)
     if (roots) shut = shut ? new Set([...shut, ...roots]) : roots;
+    const rings = LP && e.kind === 'mob' ? LP.shutFor(e) : null;   // cap 45: a lit lamp's ring keeps plain foes out (src/sim/lamps.js)
+    if (rings) shut = shut ? new Set([...shut, ...rings]) : rings;
     if (shut) opts = { ...(opts || {}), shut };
     let vx = 0, vy = 0, dx = 0, dy = 0;
     if (e.forced) {

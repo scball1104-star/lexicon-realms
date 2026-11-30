@@ -137,6 +137,19 @@ export const DUNGEONS = {
     chest: { gold: [110, 150], rarity: 'rare', ilvl: 39 },
     daily: { gold: [230, 310], glyphs: 5, rarity: 'rare', ilvl: 40, xpMinutes: 55 },
   },
+  // cap 45 stage 3 (2026-11-29, D:/LQOnline/stage3/BRIEF_cap45_lampfall.md section 2, Scott's defaults): the mine under
+  // Scraper's Cut in Lampfall, one boss in the Weir Works pattern (tools/maps/zone_lampblack_mine.mjs; its foes, the
+  // Wick-Eater's cages and words in src/data/lampblack_mine.js). The adit is drawn by lampfall3d.js (lf_mine_door), so
+  // `mouth: false`. Its gate is the zone's own level 40. No legendary in this stage (a cave, not a dungeon).
+  lampblack_mine: {
+    id: 'lampblack_mine', flavour: 'Where the guttered lamps go. Their light comes off as soot, and soot makes good ink.', name: 'The Lampblack Mine', kind: 'cave', levels: [42, 44],
+    trash: { hp: 0.75, dmg: 0.55 },               // packs in a copy: lighter than the open world's (a solo hero, no second pull)
+    door: { zone: 'lampfall', x: 22, y: 40, w: 1, h: 1, out: [22, 42], dir: 'up', mouth: false, minLevel: 40 },   // the adit in the rock face at Scraper's Cut
+    bosses: ['lb_wick_eater'], last: 'lb_wick_eater',
+    drops: { lb_wick_eater: ['vat_iron_maul', 'wick_cutter_knives', 'lampblack_longbow', 'soot_scraper_rod', 'stolen_light_mantle', 'freed_lamp_charm'] },   // rares, ilvl 44
+    chest: { gold: [120, 170], rarity: 'magic', ilvl: 44 },
+    daily: { gold: [250, 330], glyphs: 5, rarity: 'rare', ilvl: 45, xpMinutes: 55 },
+  },
 };
 // the 20 to 30 band's cave (src/data/band_dungeons.js: the Larch Mine, its door in Larchhill)
 Object.assign(DUNGEONS, BAND_DUNGEONS);
