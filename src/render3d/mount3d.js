@@ -19,13 +19,13 @@
 //     R.riding(a)                                  true while the hero sits on it (actors.js plays the sit clip)
 //     R.pose(a, now)                               after the mixer: legs round the barrel, hands on the reins, the bounce
 //   const Y = createYard(L, layer)                 Y.sync(zoneId, focus, dt)  Wynn's animals stand in her yard, the
-//                                                  Courser at the mill's hitching rail
+//                                                  Courser at the mill's hitching rail, an Elk at Brannoch's post
 //   mountFx                                        counters (wade splash bursts) the QA checks read
 import * as THREE from '../vendor/three/three.module.min.js';
 import * as SkeletonUtils from '../vendor/three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { radial } from './textures.js';
-import { MOUNTS, STABLE, MILL_HOOK } from '../data/mounts.js';
+import { MOUNTS, STABLE, MILL_HOOK, LAMP_HOOK } from '../data/mounts.js';
 import { groundY } from './ground_plan.js';
 
 const MODEL = { horse: { url: 'animals/Horse.glb', h: 2.05 }, stag: { url: 'animals/Stag.glb', h: 2.25 } };
@@ -119,14 +119,16 @@ export async function createMount(L, kind = 'bay_horse') {
   inner.updateMatrixWorld(true);
   let torso = null, head = null, saddleBone = null;
   inner.traverse((b) => { if (!b.isBone) return; if (b.name === 'Torso') torso = b; if (b.name === 'Head') head = b; if (b.name === 'Torso2') saddleBone = b; });
-  // the Elk's saddle sits in the dip of the back behind the withers (the Stag's Torso bone is back over the loins)
-  if (!look.elk || !saddleBone) saddleBone = torso;
+  // the Elk's saddle sits in the dip of the back behind the withers (the Stag's Torso bone is back over the loins); the
+  // live Moor Stag too since lane s3follow (q_s3elk_stag_seat): every stag-model mount is measured, so no rider sinks
+  const measured = look.elk || look.model === 'stag';
+  if (!measured || !saddleBone) saddleBone = torso;
   const ws = (b) => b.getWorldScale(new THREE.Vector3()).x;
   const k = H / 2.05;
   const tp = torso ? torso.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, H * 0.6, 0);
-  // the Elk: the barrel measured off the Stag's own body at the saddle (half width, top of the back), so the tack sits on
-  // it and the rider's legs open round it
-  const sp = look.elk && saddleBone ? saddleBone.getWorldPosition(new THREE.Vector3()) : null;
+  // the Elk and the Moor Stag: the barrel measured off the Stag's own body at the saddle (half width, top of the back), so
+  // the tack sits on it and the rider's legs open round it
+  const sp = measured && saddleBone ? saddleBone.getWorldPosition(new THREE.Vector3()) : null;
   const barrel = sp ? measureBarrel(inner, sp) : null;
   const seatY = barrel ? barrel.top + 0.1 : tp.y + 0.26 * k;        // a little above the Torso bone (it runs inside the barrel of the body)
   let lanterns = [];
@@ -321,7 +323,7 @@ function measureBarrel(inner, tp) {
   return { halfW, top, leg: { pitch: 0.8 / wide, splay: 0.75 * wide, calf: -0.05, calfOut: 0.3 * wide } };
 }
 
-/** The Elk's tack on the Torso bone's group (metres, +y up, +z forward, origin at the bone): a deep slate blue blanket
+/** The Elk's (and the Moor Stag's, without the fringe and lamps) tack on the Torso bone's group (metres, +y up, +z forward, origin at the bone): a deep slate blue blanket
  *  shaped to the measured barrel (a flat top, sloped shoulders, long side drops), brass trim, a brass lamp stitched on
  *  each side, a pale wool fringe, the saddle and stirrups. */
 function elkTack(g, B, tp, k, look) {
@@ -343,16 +345,19 @@ function elkTack(g, B, tp, k, look) {
     const yb = y1 - drop + 0.01;
     add(new THREE.BoxGeometry(th + 0.014, 0.04, Lz + 0.01), brass, xs, yb + 0.03, z0);                   // brass trim
     add(new THREE.BoxGeometry(th + 0.014, 0.03, 0.03), brass, xs, y1 - drop / 2, z0 + Lz / 2);           // front edge stud
-    for (let i = 0; i < 15; i++) {                                                                      // pale wool fringe
+    // the Moor Stag (lane s3follow) wears the same measured blanket, trim and stirrups, without the fringe and lamps
+    for (let i = 0; look.elk && i < 15; i++) {                                                          // pale wool fringe
       const fz = z0 - Lz / 2 + 0.02 + i * (Lz - 0.04) / 14;
       add(new THREE.BoxGeometry(0.03, (0.08 + (i % 3) * 0.022) * k, 0.032), wool, xs, yb - 0.035 * k - (i % 3) * 0.011 * k, fz);
     }
     // the brass lamp stitched on the drop: a body, a cap, a foot, a handle ring
     const lx = sx * (w + 0.047), ly = y1 - drop * 0.42, lz = z0 - 0.04;
-    add(new THREE.BoxGeometry(0.012, 0.12 * k, 0.085 * k), brass, lx, ly, lz);
-    add(new THREE.BoxGeometry(0.014, 0.025 * k, 0.12 * k), brass, lx, ly + 0.075 * k, lz);
-    add(new THREE.BoxGeometry(0.014, 0.025 * k, 0.11 * k), brass, lx, ly - 0.07 * k, lz);
-    add(new THREE.TorusGeometry(0.024 * k, 0.006, 4, 10), brass, lx, ly + 0.11 * k, lz).rotation.y = Math.PI / 2;
+    if (look.elk) {
+      add(new THREE.BoxGeometry(0.012, 0.12 * k, 0.085 * k), brass, lx, ly, lz);
+      add(new THREE.BoxGeometry(0.014, 0.025 * k, 0.12 * k), brass, lx, ly + 0.075 * k, lz);
+      add(new THREE.BoxGeometry(0.014, 0.025 * k, 0.11 * k), brass, lx, ly - 0.07 * k, lz);
+      add(new THREE.TorusGeometry(0.024 * k, 0.006, 4, 10), brass, lx, ly + 0.11 * k, lz).rotation.y = Math.PI / 2;
+    }
     // stirrups hang clear of the drop
     add(new THREE.BoxGeometry(0.014, 0.36, 0.024), leather, sx * (w + 0.06), top - 0.2, 0.05);
     add(new THREE.TorusGeometry(0.05, 0.012, 6, 12), iron, sx * (w + 0.065), top - 0.4, 0.05).rotation.y = Math.PI / 2;
@@ -621,7 +626,7 @@ export function createRider(L, quality = {}) {
 
 // ---------------------------------------------------------------- Wynn's yard and the mill's rail
 export function createYard(L, layer) {
-  const ys = [oneYard(L, layer, STABLE, null), oneYard(L, layer, MILL_HOOK, hitchingRail)];
+  const ys = [oneYard(L, layer, STABLE, null), oneYard(L, layer, MILL_HOOK, hitchingRail), oneYard(L, layer, LAMP_HOOK, null)];   // LAMP_HOOK: Brannoch's tied Elk (lampfall3d.js draws his post)
   return { sync(zoneId, focus, dt) { for (const y of ys) y.sync(zoneId, focus, dt); }, list: () => ys.flatMap((y) => y.list()) };
 }
 function oneYard(L, layer, Y, extra) {

@@ -135,9 +135,20 @@ export const MILL_HOOK = Object.freeze({
   ]),
 });
 
+/** Brannoch's tied Elk at Last Lamp (lampfall tiles; lane s3follow, q_s3elk_tied_elk): lane s3zone's free cell (88, 86)
+ *  east of his hitching post (84..86, 84; notes/s3_brannoch_spot.txt), head turned to the post's east end. A LOOK ONLY:
+ *  the 3D view stands the model (mount3d.js createYard), the sim never sees it, so it cannot be ridden, looted or
+ *  targeted. yaw: 0 = facing +z (south), PI = north; -2.6 = north, a little west, toward the post. */
+export const LAMP_HOOK = Object.freeze({
+  zone: 'lampfall',
+  animals: Object.freeze([
+    Object.freeze({ kind: 'lampfall_elk', x: 88.45, y: 86.2, yaw: -2.6, anim: 'Idle' }),
+  ]),
+});
+
 /** content.mounts (src/data/maps/index.js buildContent; src/sim/mounts.js reads it). */
 export function mountsContent() {
   const byItem = {}, byAbility = {};
   for (const k of MOUNT_ORDER) { byItem[MOUNTS[k].item] = k; byAbility[MOUNTS[k].ability] = k; }
-  return { kinds: MOUNTS, order: MOUNT_ORDER, byItem, byAbility, flag: MOUNT_FLAG, pace: MOUNT_PACE, stable: STABLE, millHook: MILL_HOOK };
+  return { kinds: MOUNTS, order: MOUNT_ORDER, byItem, byAbility, flag: MOUNT_FLAG, pace: MOUNT_PACE, stable: STABLE, millHook: MILL_HOOK, lampHook: LAMP_HOOK };
 }

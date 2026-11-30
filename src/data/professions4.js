@@ -11,8 +11,11 @@
 //   hides    Dusk Hound Hide from beasts of level 41 and up (Skinning 185, (41 - 4) x 5); Lampwick Cloth from Lampfall's
 //            spirits, oozes and walkers (41 and up); Dusk Hound Haunch from its beasts.
 //   gear     crafted blues ilvl 41 to 43: two stats, 13 points at 41 and 42, 14 at 43, so the top crafted piece is one
-//            ilvl under the Lampblack Mine's rare (ilvl 44, brief section 2) and lighter. No boss Patterns yet (the mine is
-//            lane s3zone's; a follow-up adds the Wick-Eater's five once its dungeon id is in).
+//            ilvl under the Lampblack Mine's rare (ilvl 44, brief section 2) and lighter.
+//   Patterns the Wick-Eater (the Lampblack Mine's one boss) drops one per crafting profession (Smithing, Leatherwork,
+//            Tailoring, Alchemy, Inscription), 0.2 a kill as the Weir Works' cave boss, with the mine's two materials
+//            (Vat Iron, Lampblack). The gear yellows are ilvl 43, one under the mine's rares (44), and lighter (20 points
+//            against 23 to 24). Lane s3follow, q_s3zone_wick_patterns (24 h default yes, 2026-11-30).
 // Every name and line here is a DRAFT for Scott. No em dashes. Every number is a DRAFT for the bots to tune.
 
 /** The new rank (professions.js RANKS gains it). */
@@ -31,6 +34,9 @@ export const MATS4 = [
   ['lampwick_bolt', 'Bolt of Lampwick', 8, 48, ['bolt', '#d0c098', '#fffae8'], 'Woven from 2 Lampwick Cloth.'],
   ['wickreed_ink', 'Wickreed Ink', 8, 48, ['jar', '#5a4a20', '#f0d890'], 'A brown-gold ink from wickreed. It catches the light as it dries.'],
   ['dusk_hound_haunch', 'Dusk Hound Haunch', 8, 18, ['meat', '#6a3a3a', '#d8a0a0'], 'Dark, lean meat. Cook it well.'],
+  // the Wick-Eater's materials (its Patterns need them; BOSS_DROPS4)
+  ['vat_iron', 'Vat Iron', 8, 60, ['bar', '#3a3430', '#e0b070'], 'Iron from the soot vats under the Wick-Eater. Still warm.'],
+  ['lampblack_soot', 'Lampblack', 8, 60, ['jar', '#141210', '#d8b060'], 'Soot from a lamp the Wick-Eater drank. The best ink there is starts here.'],
 ];
 
 /** Consumables: potions, elixirs, flasks, a whetstone, an armor patch and scrolls. Built with professions.js's helpers. */
@@ -48,6 +54,7 @@ export function cons4({ aura, DMG, HP, MAIN }) {
     { kind: 'prof_aura', slot: 'flask', aura: aura('prof_flask', label, id, 3600, mods, { recalc: true }), cooldown: 1, group: 'elixir' },
     `Flask: ${text} for 1 hour. Stays through death. Replaces your elixirs.`, lvl]);
   flask('flask_of_the_lamp_road', 'Flask of the Lamp Road', 42, ['flask', '#e0b040', '#ffffff'], 'The Lamp Road', [...MAIN(15), ...HP(0.05)], 'main stat +15, health +5%', 43);
+  flask('flask_of_stolen_light', 'Flask of Stolen Light', 46, ['flask', '#f0c050', '#ffffff'], 'Stolen Light', [...MAIN(16), ...HP(0.05)], 'main stat +16, health +5%', 44);   // the Wick-Eater's Pattern
   flask('flask_of_the_highland', 'Flask of the Highland', 40, ['flask', '#6a7a90', '#e0f0ff'], 'The Highland', HP(0.11, 0.13), 'health +11% and armor +13%', 43);
   out.push(['cairn_whetstone', 'Cairn Whetstone', 17, ['whet', '#6a6a70', '#fff8e0'], { kind: 'prof_aura', slot: 'whet', aura: aura('prof_whet', 'Sharpened', 'cairn_whetstone', 1800, [{ stat: 'weaponMul', mul: 1.09 }]), cooldown: 1, group: 'whet' },
     'Sharpen your weapon: weapon damage +9% for 30 min.', 41]);
@@ -159,6 +166,32 @@ export const RECIPES4_NODES = {
   ],
 };
 
+/** The Wick-Eater's Patterns (source boss:lampblack_mine), one per crafting profession; BOSS_DROPS4 drops them. */
+const LB = 'boss:lampblack_mine', PM = ['plate', 'mail'], LM = ['leather', 'mail'];
+export const RECIPES4_BOSS = {
+  smithing: [
+    ['vat_iron_legplates', 'Vat-Iron Legplates', 285, g('vat_iron_legplates', 'Vat-Iron Legplates', 'legs', PM, 43, 'rare', { main: 10, sta: 10, crit: 1 }), [['lampstone_bar', 14], ['vat_iron', 2], ['cairn_spar', 1]], LB],
+  ],
+  leatherwork: [
+    ['vat_riveted_brigandine', 'Vat-Riveted Brigandine', 285, g('vat_riveted_brigandine', 'Vat-Riveted Brigandine', 'chest', LM, 43, 'rare', { main: 10, sta: 10, crit: 1 }), [['dusk_hound_leather', 14], ['vat_iron', 2], ['perfect_pelt', 1]], LB],
+  ],
+  tailoring: [
+    ['lampblack_vestments', 'Lampblack Vestments', 285, g('lampblack_vestments', 'Lampblack Vestments', 'chest', CL, 43, 'rare', { int: 10, sta: 10, crit: 1 }), [['lampwick_bolt', 12], ['lampblack_soot', 2]], LB],
+  ],
+  alchemy: [
+    ['flask_of_stolen_light', 'Flask of Stolen Light', 285, 'flask_of_stolen_light', [['wickreed', 4], ['lampblack_soot', 1], ['cairn_spar', 1], ['lantern_glass_vial', 1]], LB],
+  ],
+  inscription: [
+    ['lampblack_quill', 'Lampblack Quill', 285, g('lampblack_quill', 'Lampblack Quill', 'main', 'quill', 43, 'rare', { int: 10, sta: 10, crit: 1 }), [['wickreed_ink', 4], ['lampblack_soot', 2], ['cairn_spar', 1]], LB],
+  ],
+};
+/** Boss Patterns: the Lampblack Mine's one boss drops all five crafts' (a cave: 0.2 a kill, as the Weir Works) and the
+ *  mine's materials (the professions3.js BOSS_DROPS3 shape). */
+export const BOSS_DROPS4 = {
+  lampblack_mine: { patterns: ['vat_iron_legplates', 'vat_riveted_brigandine', 'lampblack_vestments', 'flask_of_stolen_light', 'lampblack_quill'], patternChance: 0.2,
+    mats: [['vat_iron', 0.5, 1, 2], ['lampblack_soot', 0.5, 1, 2]] },
+};
+
 // ---------------------------------------------------------------- gathering nodes (the professions.js NODE_KINDS shape)
 // Not yet in professions.js NODE_KINDS: a node kind with no pool fails qa/sim/prof_nodes.test.mjs ("grows nowhere").
 // Lane s3zone adds the Lampfall NODE_AREAS entry and points, and merges these with RECIPES4_NODES in the same change.
@@ -174,5 +207,5 @@ export const SKIN_TIERS4 = [[185, 'dusk_hound_hide']];
 export const CLOTH_TIERS4 = [[41, 'lampwick_cloth']];
 export const MEAT_TIERS4 = [[41, 'dusk_hound_haunch']];
 /** The crafted gear ids of this rank (new on 2026-11-29: no save older than that holds one). */
-export const GEAR4_IDS = Object.freeze(Object.fromEntries([...Object.values(RECIPES4), ...Object.values(RECIPES4_NODES)].flat()
+export const GEAR4_IDS = Object.freeze(Object.fromEntries([...Object.values(RECIPES4), ...Object.values(RECIPES4_NODES), ...Object.values(RECIPES4_BOSS)].flat()
   .filter((r) => r[3] && r[3].gear).map((r) => [r[3].gear[0], true])));
