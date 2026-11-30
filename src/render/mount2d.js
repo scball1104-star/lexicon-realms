@@ -13,6 +13,7 @@ export const LOOK2D = {
   grey_charger: { coat: '#b2b0aa', dark: '#7a7872', mane: '#eceae4', blanket: '#7a1f24', trim: '#e8c860', steel: '#c8ccd4' },
   millrace_courser: { coat: '#6a6252', dark: '#3a352d', mane: '#1e1a16', blanket: '#4d5e45', trim: '#3a2c1c' },   // colours only (2D is frozen)
   moor_stag: { coat: '#8a6a48', dark: '#5e4630', mane: '#c8b090', blanket: '#4a3a6a', trim: '#c8b070', antlers: '#efe6cc' },
+  lampfall_elk: { coat: '#9a7246', dark: '#4a3826', mane: '#3a2c20', blanket: '#34465e', trim: '#b8924e', antlers: '#e6dcc0' },   // colours only (2D is frozen)
 };
 export function mountLift(e) { return e && e.mount && !e.flight ? MOUNT_LIFT_PX : 0; }
 

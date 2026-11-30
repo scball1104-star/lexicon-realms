@@ -17,14 +17,20 @@
    16,
    16
   ],
-  "mount_millrace_courser": [
+  "mount_lampfall_elk": [
    32,
    0,
    16,
    16
   ],
-  "mount_moor_stag": [
+  "mount_millrace_courser": [
    48,
+   0,
+   16,
+   16
+  ],
+  "mount_moor_stag": [
+   64,
    0,
    16,
    16
