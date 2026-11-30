@@ -7,7 +7,7 @@ import { assert, eq } from './_fixtures.mjs';
 import { createWorld } from '../../src/sim/index.js';
 import { spotFree } from '../../src/sim/collision.js';
 import { buildContent } from '../../src/data/maps/index.js';
-import { NODE_AREAS, NODE_KINDS, nodeColor, recipeColor } from '../../src/data/professions.js';
+import { NODE_AREAS, NODE_KINDS, RANKS, nodeColor, recipeColor } from '../../src/data/professions.js';
 import { reach } from '../../tools/maps/kit.mjs';
 
 let _C = null;
@@ -22,6 +22,12 @@ const ORE_GROUND = new Set([...HERB_GROUND, 'x1_drystone', 'x1_peat']);
 const GROWS = (C, kind) => Object.values(C.professions.pools).filter((p) => p.points.length).map((p) => ({ pool: p, K: C.professions.nodes[p.node] })).filter((x) => !kind || x.K.prof === kind);
 // the skill a foe of level L asks of a skinner, (L - 4) x 5: the same yardstick for "a node of fitting level"
 const bandSkill = (L) => Math.max(1, (L - 4) * 5);
+// The Keeper band (stage 3, cap 45): the skinner's yardstick tops out at (45 - 4) x 5 = 205, but the Keeper rank asks 225
+// to 300 of a hero at 45. Its nodes start at the Grandmaster cap (225: a Grandmaster gathers them, the skill climbs once
+// Keeper is trained at 45), so a zone whose top foes are within 5 of the Keeper's level may ask up to that cap. Every
+// zone under 40 keeps the plain yardstick; a node over 225 still fails anywhere.
+const KEEPER = RANKS.find((r) => r.id === 'keeper'), GM = RANKS[RANKS.indexOf(KEEPER) - 1];
+const topSkill = (L) => Math.max(bandSkill(L) + 15, L >= KEEPER.level - 5 ? GM.cap : 0);
 
 export const tests = [
   {
@@ -55,7 +61,7 @@ export const tests = [
           assert(f, `${K.name}: no foes in ${pool.zone}`);
           // a world pool: the area's own level stands in for its foes (the world zone holds every region)
           const lo = pool.zone === C.worldId ? pool.level - 3 : f[0], hi = pool.zone === C.worldId ? pool.level + 3 : f[1];
-          assert(K.skill <= bandSkill(hi) + 15 && K.skill >= bandSkill(lo) - 15, `${K.name} (${K.skill}) in ${pool.zone} (foes ${lo} to ${hi}) does not fit`);
+          assert(K.skill <= topSkill(hi) && K.skill >= bandSkill(lo) - 15, `${K.name} (${K.skill}) in ${pool.zone} (foes ${lo} to ${hi}) does not fit`);
         }
       }
     },

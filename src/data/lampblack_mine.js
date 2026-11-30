@@ -64,7 +64,7 @@ export const LB_MOBS = {
 const LB_TUNE = {
   lb_wick_eater: { hpMult: 1.05, dmgMult: 0.34 },
   lb_lamp_cage: { hpMult: 0.45 },
-  lb_soot_drop: { hpMult: 0.35, dmgMult: 0.6 },   // a split piece: a third of a blot's health, so a split adds a little, not a second pull
+  lb_soot_drop: { hpMult: 0.3, dmgMult: 0.4 },    // a split piece: under a third of a blot's health, so a split adds a little, not a second pull (int15: was 0.35 / 0.6; the cap 45 talents tipped a solo Scribe at 44 past 2 deaths)
 };
 export const LB_MOB_SPRITES = {
   lb_soot_blot: { sprite: 'ink_blot', lq: 'ink_blot' },

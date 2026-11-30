@@ -41,15 +41,15 @@ function giveSkill(p, prof, v, rank = 5) { p.prof.skills[prof] = { v, rank }; }
 
 export const tests = [
   {
-    name: 'data: recipe counts (Smithing 61, Alchemy 39, Cooking 44, First Aid 19, Leatherwork 65, Tailoring 58, Inscription 40), every reagent and product exists, sources and Patterns',
+    name: 'data: recipe counts (Smithing 71, Alchemy 46, Cooking 46, First Aid 19, Leatherwork 65, Tailoring 58, Inscription 47), every reagent and product exists, sources and Patterns',
     fn() {
       const C = content();
       // Grandmaster (lane prof3) added 17, 13, 8, 4, 17, 15 and 12 recipes from 150 to 225; Keeper (cap 45, professions4.js)
-      // 5 Cooking, 4 First Aid, 9 Leatherwork and 8 Tailoring from 225 to 300 so far (its Smithing, Alchemy and Inscription
-      // rows wait for the Lampfall nodes, RECIPES4_NODES)
-      eq(RECIPES_BY_PROF.smithing.length, 61, 'smithing'); eq(RECIPES_BY_PROF.alchemy.length, 39, 'alchemy');
-      eq(RECIPES_BY_PROF.cooking.length, 44, 'cooking'); eq(RECIPES_BY_PROF.first_aid.length, 19, 'first aid');
-      eq(RECIPES_BY_PROF.leatherwork.length, 65, 'leatherwork'); eq(RECIPES_BY_PROF.tailoring.length, 58, 'tailoring'); eq(RECIPES_BY_PROF.inscription.length, 40, 'inscription');
+      // 5 Cooking, 4 First Aid, 9 Leatherwork and 8 Tailoring from 225 to 300, plus the rows that need the Lampfall nodes
+      // (RECIPES4_NODES, merged at the int15 join): 10 Smithing, 7 Alchemy, 7 Inscription and 2 Cooking
+      eq(RECIPES_BY_PROF.smithing.length, 71, 'smithing'); eq(RECIPES_BY_PROF.alchemy.length, 46, 'alchemy');
+      eq(RECIPES_BY_PROF.cooking.length, 46, 'cooking'); eq(RECIPES_BY_PROF.first_aid.length, 19, 'first aid');
+      eq(RECIPES_BY_PROF.leatherwork.length, 65, 'leatherwork'); eq(RECIPES_BY_PROF.tailoring.length, 58, 'tailoring'); eq(RECIPES_BY_PROF.inscription.length, 47, 'inscription');
       for (const r of Object.values(RECIPES)) {
         assert(C.items[r.makes.item], `${r.id} makes ${r.makes.item}`);
         for (const [i, k] of r.reagents) assert(C.items[i] && k > 0, `${r.id} needs ${i}`);

@@ -195,8 +195,12 @@ export const tests = [
         return got;
       };
       const ww = roll('wheel_keeper', 'weir_works#3', 35, 400);
+      // a boss also rolls the world Pattern band of its level like any foe (extraLoot), so a world Pattern may show up
+      // among 400 kills (seed luck: it did at seeds 3, 4, 5 and 7 before the int15 join, and at 25 after it); every
+      // boss-sourced Pattern must be one of the Weir Works' five
       const wwPat = Object.keys(ww).filter((k) => k.startsWith('pattern_'));
-      assert(wwPat.length >= 4 && wwPat.every((k) => BOSS_DROPS3.weir_works.patterns.includes(k.slice(8))), `Weir Works Patterns ${wwPat}`);
+      const wwBoss = wwPat.filter((k) => RECIPES[k.slice(8)].source !== 'world');
+      assert(wwBoss.length >= 4 && wwBoss.every((k) => BOSS_DROPS3.weir_works.patterns.includes(k.slice(8))), `Weir Works Patterns ${wwPat}`);
       assert(ww.spoke_iron > 100 && ww.washed_ledger > 80, 'Weir Works materials');
       for (const b of ['ss_shelver', 'ss_blotter', 'ss_underreader']) {
         const got = roll(b, 'sealed_stacks#1', 39, 300);

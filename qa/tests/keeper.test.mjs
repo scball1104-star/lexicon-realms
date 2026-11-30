@@ -1,7 +1,7 @@
 // Professions, the Keeper rank (stage 3 cap 45, src/data/professions4.js; BRIEF_cap45_lampfall.md section 4): the rank
 // (300, hero level 45, 2,000 gold), a recipe to skill on at every point from 225 to 300 in every craft that has its
-// materials today (Leatherwork, Tailoring, Cooking, First Aid) and in the rows that wait for the Lampfall nodes
-// (Smithing, Alchemy, Inscription), the node kinds with the brief's ids (lampstone_seam, wickreed_bed; placed by lane
+// materials today (Leatherwork, Tailoring, Cooking, First Aid) and in the rows that came with the Lampfall nodes
+// (Smithing, Alchemy, Inscription; merged at the int15 join), the node kinds with the brief's ids (lampstone_seam, wickreed_bed; placed by lane
 // s3zone, so not yet in NODE_KINDS), Dusk Hound Hide, Lampwick Cloth and Dusk Hound Haunch from 41 and up, crafted gear
 // one ilvl under the Lampblack Mine's rare (44) and a Grandmaster save training on.
 import { assert, eq } from './_helpers.mjs';
@@ -41,11 +41,16 @@ export const tests = [
         const top = Math.max(...RECIPES4[prof].map((r) => r[2]));
         assert(top >= 280 && top <= 300, `${prof}: Keeper rows top out at ${top}`);
       }
-      // waiting for the Lampfall nodes: the same coverage once merged (the row shape professions.js builds)
+      // the rows that needed the Lampfall nodes (Smithing, Alchemy, Inscription; Cooking's two too): merged in the int15
+      // join, every row from the trainer at its own skill, and each craft covers 225 to 300 off the merged rows alone
+      for (const [prof, rows] of Object.entries(RECIPES4_NODES)) for (const [id, , skill] of rows) {
+        const r = RECIPES[id];
+        assert(r && r.prof === prof && r.source === 'trainer' && r.skill === skill, `${prof}: ${id} merged from the trainer at ${skill}`);
+      }
       for (const prof of ['smithing', 'alchemy', 'inscription']) {
-        const rows = [...RECIPES_BY_PROF[prof], ...RECIPES4_NODES[prof].map(([id, name, skill]) => ({ id, name, skill, source: 'trainer' }))];
-        cover(prof, rows);
-        assert(!RECIPES_BY_PROF[prof].some((r) => r.skill > 225), `${prof}: no Keeper row merged before the nodes`);
+        cover(prof, RECIPES_BY_PROF[prof]);
+        const top = Math.max(...RECIPES4_NODES[prof].map((r) => r[2]));
+        assert(top >= 280 && top <= 300, `${prof}: Keeper rows top out at ${top}`);
       }
       for (const r of Object.values(RECIPES)) assert(r.skill <= 300, `${r.id} skill`);
       for (const rows of Object.values(RECIPES4)) for (const [id] of rows) {
