@@ -139,8 +139,10 @@ export const tests = [
         assert(s.push < 0.2, `${cls}: no push past a body radius (${s.push.toFixed(3)} m)`);
       }
       // outfit8: the Warden tassets in the same sit, on their own. Some of their vertices do end deeper in the other leg
-      // (2026-11-30, male: raid 54 of 304 pushed, up to 32.5 mm; band3 33 of 264, up to 36.1 mm); held just above that
-      for (const [tier, most, mm] of [['raid', 60, 35], ['band3', 38, 38]]) {
+      // (2026-11-30, male: raid 54 of 304 pushed, up to 32.5 mm; band3 33 of 264, up to 36.1 mm); held just above that.
+      // outfit9: with the blend past the hem (shapes.js tassetBlend 1.4) raid 12 of 304 up to 32.7 mm, band3 33 of 264 up
+      // to 29.4 mm; the ceilings follow
+      for (const [tier, most, mm] of [['raid', 16, 35], ['band3', 38, 32]]) {
         const s = await moves('warden', tier, 'male', 'Sitting_Idle_Loop', 0.4, { only: 'tassets' });
         assert(s.moved > 20, `warden ${tier} tassets: the push works in a sit (${s.moved})`);
         assert(s.inward <= most, `warden ${tier} tassets left deeper in a leg: ${s.inward} of ${s.moved} (ceiling ${most})`);

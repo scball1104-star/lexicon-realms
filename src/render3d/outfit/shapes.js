@@ -383,8 +383,16 @@ function ranges(open, gap = 0.5) {
 // 25.5 -> 9.9% (clipcheck, both bodies, every Warden tier with tassets); none in a walk or a jog. In the chair sit with
 // the knees together a plate pushed off one thigh can end in the other (Sitting_Idle_Loop 3.9 -> 7.3%). null = the
 // catalog's legFollow and the 0.6 blend (before outfit7).
+// outfit9 (2026-11-30): the blend now runs past the hem (tassetBlend 1.4: every row of a plate takes less of the thigh,
+// the hem 48% instead of 60%), so a thigh raised high in the crouch walk carries the lower plate less far into the
+// other thigh and the belly. Warden tassets, band3 + raid, 2 samples (clipcheck, the tests' method): crouch walk male
+// 13.2 -> 5.3%, female 7.9 -> 2.1%; chair sit male 9.7 -> 5.5%; crouch female 6.7 -> 1.4%. Every Warden tier, all 30
+// clips, 8 samples: tasset vertex-clip sinks male 508 -> 138, female 445 -> 70, worst 75 -> 17 mm. Two things got a
+// little worse: in the female Sword_Attack 6 raid tasset vertices now meet the right shin (none before), and the leg
+// push leaves the male raid tassets at most 32.7 mm (was 32.5) deeper in the other leg in the chair sit (in 12 of 304
+// vertices, was 54). Report: D:/LQOnline/roadmap/done/outfit9.md.
 export const HEM_SPLIT = true;
-export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true, tasset: 'old', calf: 0, calfFront: 0, calfLen: 0.65, lap: false, lapShells: ['trousers', 'torso'], push: true, tassetFollow: 0.6, tassetBlend: 1 };
+export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true, tasset: 'old', calf: 0, calfFront: 0, calfLen: 0.65, lap: false, lapShells: ['trousers', 'torso'], push: true, tassetFollow: 0.6, tassetBlend: 1.4 };
 function skirtSkin(A, v, side, d, { iP }) {
   const L = A.L;
   const follow = d.legFollow == null ? 1 : d.legFollow;

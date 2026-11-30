@@ -67,7 +67,7 @@ export const tests = [
       const { SKIRT_SKIN } = await import('../../src/render3d/outfit/shapes.js');
       const { outfitFor } = await import('../../src/render3d/outfit/catalog.js');
       const { equipFor } = await import('../../tools/outfitforge/looks.js');
-      eq(SKIRT_SKIN.tassetFollow, 0.6, 'tassets follow the thigh 60% at the hem'); eq(SKIRT_SKIN.tassetBlend, 1, 'blended down the whole plate');
+      eq(SKIRT_SKIN.tassetFollow, 0.6, 'tassets follow the thigh up to 60% (48% at the hem with the outfit9 blend)'); eq(SKIRT_SKIN.tassetBlend, 1.4, 'blended down the whole plate and past the hem (outfit9)');
       const run = async (clips) => {
         let n = 0, k = 0, worstMm = 0;
         for (const tier of ['band3', 'raid']) {
@@ -90,7 +90,9 @@ export const tests = [
       // is the price of the hip-hung plates: their top inner corners ride the pelvis and the raised thigh swallows them at
       // the groin. These ceilings keep it from drifting further; outfit4.test.mjs bounds how far the leg push leaves a
       // tasset vertex inside the other leg in the same sit.
-      const cap = { Crouch_Idle_Loop: [0.01, 30], LR_Sit_Down: [0.005, 12], Sitting_Idle_Loop: [0.105, 20] };   // [share, mm]
+      // outfit9 (2026-11-30): the blend past the hem (tassetBlend 1.4) lowered them to crouch 0.0%, floor sit 0.0%, chair
+      // sit 5.5% (31 of 568) at most 16.7 mm; the ceilings follow (the crouch walk's are in outfit9.test.mjs).
+      const cap = { Crouch_Idle_Loop: [0.005, 12], LR_Sit_Down: [0.005, 12], Sitting_Idle_Loop: [0.06, 18] };   // [share, mm]
       for (const [clip, [share, mm]] of Object.entries(cap)) {
         const r = await run([clip]);
         assert(r.share <= share, `${clip}: ${(100 * r.share).toFixed(1)}% of tasset vertices sink (ceiling ${(100 * share).toFixed(1)}%)`);
