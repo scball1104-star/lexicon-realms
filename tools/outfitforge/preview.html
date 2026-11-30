@@ -32,7 +32,7 @@ import * as THREE from '../../src/vendor/three/three.module.min.js';
 import { RoomEnvironment } from '../../src/vendor/three/addons/environments/RoomEnvironment.js';
 import { createLoader } from '../../src/render3d/loader.js';
 import { assemble } from '../../src/render3d/hero.js';
-import { heroSpec, dress } from '../../src/render3d/gear.js';
+import { heroSpec, dress, seatStow, seatStowWanted } from '../../src/render3d/gear.js';
 import { finishApp } from '../../src/render3d/custom_kit.js';
 import { buildContent } from '../../src/data/maps/index.js';
 import { DYES, fromLook } from '../../src/data/appearance.js';
@@ -102,6 +102,7 @@ async function build() {
   holder.add(ch.o); fxLayer.add(local);
   const clip = ch.clip($('clip').value) || ch.clip('Idle_Loop');
   if (clip) { const act = ch.mixer.clipAction(clip); act.play(); }
+  if (q.get('stow') !== '0') seatStow(ch, seatStowWanted(ch.clip($('clip').value) ? $('clip').value : 'Idle_Loop'));   // outfit6: the game's off-hand stow in the chair sit (stow=0: off)
   ch.mixer.setTime(+(q.get('t') || 0.4));
   cur = { ch, local, spec };
   let calls = 0, tris = 0, verts = 0;
