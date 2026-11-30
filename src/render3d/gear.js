@@ -144,6 +144,9 @@ const NPC_LOOKS = {
   // cap 35: Ferrick the miller (src/data/weir_works.js), a big bearded man in a flour-grey smock; wet through in the cave
   mr_ferrick: { base: 'male', hair: 'Hair_Buzzed', beard: 'Hair_Beard', hairColor: '#6a5a48', out: 'Peasant', map: 'peasant2', dye: { hue: 0.1, sat: 0.2, val: 1.2 }, scale: 1.08 },
   mr_ferrick_hurt: { base: 'male', hair: 'Hair_Buzzed', beard: 'Hair_Beard', hairColor: '#4a3e32', out: 'Peasant', map: 'peasant2', dye: { hue: 0.1, sat: 0.25, val: 0.95 }, scale: 1.08 },
+  // outfit7: Brannoch the elk herder at Last Lamp (src/data/mounts.js, sprite npc_elder): an older bearded man in a
+  // weathered brown smock. Without an entry the id hash picked the female body for him
+  lf_brannoch: { base: 'male', hair: 'Hair_Long', beard: 'Hair_Beard', hairColor: '#8a8478', out: 'Peasant', map: 'peasant2', dye: { hue: 0.07, sat: 0.45, val: 0.8 } },
 };
 export function npcSpec(template, sprite = '') {
   let lk = NPC_LOOKS[template];
@@ -502,7 +505,12 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
     // outfit3: the look's cape colour gets the garments' brightness floor (catalog.js LUM_FLOOR, outfit2), so a near
     // black one (the Inkblade looks' #1c1c28, a black dye) reads as dark cloth, its hue kept; a little over the floor,
     // because the wool texture's weave, folds and hem shadow darken it by about a tenth
-    const capeCol = liftTo(c.color, LUM_FLOOR.primary / 0.9);
+    // outfit7: that floor still left the Inkblade's capes near black (#242433) beside a coat of the same look colour
+    // that reads slate grey, plum or blue-grey: the coat takes the look colour lightened (catalog.js, 'cape' primary),
+    // the cape took it nearly raw. An Inkblade cape now wears its coat's own colour (the chest's primary: the lightened
+    // look colour on the band tiers, the palette's plum, charcoal or wine above them, a dye when one is chosen)
+    const coat = spec.cls === 'inkblade' && spec.outfit && spec.outfit.dyes && spec.outfit.dyes.chest ? spec.outfit.dyes.chest.primary : null;
+    const capeCol = coat || liftTo(c.color, LUM_FLOOR.primary / 0.9);
     addCape(ch, layer, { map: woolTex(capeCol, gc || '#c9a24c', c.rank >= 1 ? gc || '#c9a24c' : null), len: c.rank >= 2 ? 1.15 : 1.08, bottom: c.rank >= 2 ? 0.7 : 0.62, emissive: gc });
   }
   if (spec.outfit && spec.outfit.fx && !low) {

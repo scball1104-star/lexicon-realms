@@ -47,7 +47,7 @@ async function pose(B, clipName, t) {
   return M;
 }
 // how far the drape and the push move each skirt vertex in a pose: { drape, push } maxima (m) and the moved count
-async function moves(cls, tier, base, clipName, t) {
+async function moves(cls, tier, base, clipName, t, { tassets = true } = {}) {
   const { buildPiece } = await import('../../src/render3d/outfit/shapes.js');
   const { applyPush, applyDrape, pushRig } = await import('../../src/render3d/outfit/push.js');
   const { lapRig } = await import('../../src/render3d/outfit/lap.js');
@@ -57,6 +57,7 @@ async function moves(cls, tier, base, clipName, t) {
   let drape = 0, push = 0, inward = 0, n = 0, deep = 0;
   for (const d of o.pieces) {
     if (d.shape !== 'skirt') continue;
+    if (!tassets && d.open === 'tassets') continue;
     const D = buildPiece(B.A, d).data;
     assert(D.R && D.R.length === D.P.length / 3 * 4, `${d.open || 'closed'} skirt carries 4 push floors per vertex`);
     for (let i = 0; i < D.P.length / 3; i++) {
@@ -125,7 +126,9 @@ export const tests = [
     name: 'outfit4: in a sit the drape hands the robe below the knee to the shin and the push leaves no vertex deeper in a leg',
     async fn() {
       for (const [cls, tier] of [['mender', 'raid'], ['warden', 'raid']]) {
-        const s = await moves(cls, tier, 'male', 'Sitting_Idle_Loop', 0.4);
+        // outfit7: the tassets now hang from the hips (shapes.js SKIRT_SKIN.tassetFollow), so in this chair sit with the knees
+        // together a plate pushed off one thigh can end in the other; outfit7.test.mjs bounds their sinking per clip
+        const s = await moves(cls, tier, 'male', 'Sitting_Idle_Loop', 0.4, { tassets: false });
         if (cls === 'mender') assert(s.drape > 0.15, `mender robe falls off the knee (${s.drape.toFixed(3)} m)`);
         assert(s.moved > 20, `${cls}: the push works in a sit (${s.moved})`);
         // pushes run thigh, thigh, calf, calf: between knees held together a vertex out of one thigh can land in the other
