@@ -176,11 +176,11 @@ export const tests = [
     },
   },
   {
-    name: 'cap 40: rifts follow the cap (a rift at 40, none at 41)',
+    name: 'cap 40: rifts follow the cap (a rift at 40; 41 and up only once the cap passes 40, cap 45 stage 3)',
     fn() {
-      eq(RIFT_RULES.maxLevel, 40);
+      assert(RIFT_RULES.maxLevel >= 40, 'rifts reach 40 or past it');
       eq(parseRiftId('rift_ember_40').level, 40);
-      eq(parseRiftId('rift_ember_41'), null);
+      eq(parseRiftId(`rift_ember_${RIFT_RULES.maxLevel + 1}`), null, 'none past the rift cap');
     },
   },
   {

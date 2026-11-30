@@ -445,14 +445,14 @@ export const tests = [
   {
     name: 'rifts follow the cap: a level 35 hero opens a level 35 rift (was held at 30)',
     fn() {
-      eq(RIFT_RULES.maxLevel, 40, 'the cap (40 since cap 40 stage 2, qa/tests/cap40.test.mjs)');
+      eq(RIFT_RULES.maxLevel, 45, 'the cap (45 since cap 45 stage 3, qa/tests/s3follow.test.mjs)');
       const z = buildRift('EMBER', { level: 35 });
       eq(z.rift.level, 35); eq(z.levels.join(','), '35,36', 'below the cap a rift spans its level and the next, as at 34');
       assert(z.spawns.every((s) => s.level <= 36), 'no foe past 36');
-      const top = buildRift('EMBER', { level: 40 });
-      eq(top.levels.join(','), '40,40'); assert(top.spawns.every((s) => s.level <= 40), 'no foe past the cap');
-      eq(parseRiftId('rift_ember_35').level, 35); eq(parseRiftId('rift_ember_41'), null);
-      eq(buildRift('EMBER', { level: 45 }).rift.level, 40, 'clamped at the cap');
+      const top = buildRift('EMBER', { level: 45 });
+      eq(top.levels.join(','), '45,45'); assert(top.spawns.every((s) => s.level <= 45), 'no foe past the cap');
+      eq(parseRiftId('rift_ember_35').level, 35); eq(parseRiftId('rift_ember_46'), null);
+      eq(buildRift('EMBER', { level: 50 }).rift.level, 45, 'clamped at the cap');
     },
   },
 ];

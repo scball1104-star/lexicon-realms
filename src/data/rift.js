@@ -32,7 +32,7 @@ export const RIFT_HOOKS = { scale: null };       // wave 10 dtiers fills this (D
 
 export const RIFT_RULES = Object.freeze({
   minLevel: 10,              // a hero opens a rift at level 10 or more; the rift is at the opener's own level (up to maxLevel)
-  maxLevel: 40,              // cap 40 stage 2: rifts follow the level cap (35 in stage 1, 30 before); the loot comes from the nearest place with an epic pool
+  maxLevel: 45,              // cap 45 stage 3: rifts follow the level cap (40 in stage 2, 35 in stage 1, 30 before); the loot comes from the nearest place with an epic pool
   stoneTiles: 3,             // stand this close to the Rift Stone (Lantern Square's post in Willowmere) to open one
   gatherTiles: 6,            // party heroes this close to the stone go in together
   heldTiles: 3,              // a held room's packs wait until a hero is this close to the room's middle

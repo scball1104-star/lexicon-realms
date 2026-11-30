@@ -17,7 +17,7 @@ import { PROFESSIONS2, PROF_ORDER_ALL, MATS2, cons2, FOOD2, BANDAGES2, BAGS2, RE
   PROF_NPCS2, TRAINERS2, PROF_NPC_SPOTS2, BOSS_DROPS2 } from './professions2.js';
 import { RANKS3, MATS3, cons3, FOOD3, BANDAGES3, BAGS3, RECIPES3, NODE_KINDS3, NODE_AREAS3, SKIN_TIERS3, CLOTH_TIERS3, MEAT_TIERS3,
   WORLD_PATTERN_BANDS3, FISH_AREAS3, FISH_BANDS3, BOSS_DROPS3 } from './professions3.js';
-import { RANKS4, MATS4, cons4, FOOD4, BANDAGES4, BAGS4, RECIPES4, SKIN_TIERS4, CLOTH_TIERS4, MEAT_TIERS4, NODE_KINDS4, RECIPES4_NODES } from './professions4.js';
+import { RANKS4, MATS4, cons4, FOOD4, BANDAGES4, BAGS4, RECIPES4, SKIN_TIERS4, CLOTH_TIERS4, MEAT_TIERS4, NODE_KINDS4, RECIPES4_NODES, RECIPES4_BOSS, BOSS_DROPS4 } from './professions4.js';
 
 // the Grandmaster rank (src/data/professions3.js, lane prof3): the drop tables of step 2 run on into the 30 to 40 lands.
 // Changed in place so every reader of professions2.js (src/ui/prof_ui.js) sees the same tables.
@@ -353,7 +353,7 @@ export const RECIPES_BY_PROF = {
 // build step 2 (professions2.js): the new crafts' lists, and the step 1 crafts on to 150. A row's makes is an item id,
 // { item, qty }, { gear: [...] } (built here with gear()) or { bag: id }; extra { letters } marks a glyph made to order.
 // Grandmaster (professions3.js): every craft on to 225, the same row shape.
-for (const [prof, rows] of [...Object.entries(RECIPES2), ...Object.entries(RECIPES3), ...Object.entries(RECIPES4), ...Object.entries(RECIPES4_NODES)]) {   // Keeper: professions4.js (+ the Lampfall node rows)
+for (const [prof, rows] of [...Object.entries(RECIPES2), ...Object.entries(RECIPES3), ...Object.entries(RECIPES4), ...Object.entries(RECIPES4_NODES), ...Object.entries(RECIPES4_BOSS)]) {   // Keeper: professions4.js (+ the Lampfall node rows, the Wick-Eater's Patterns)
   const list = RECIPES_BY_PROF[prof] || (RECIPES_BY_PROF[prof] = []);
   for (const [id, name, skill, makes, reagents, source = 'trainer', extra = {}] of rows) {
     const m = makes && makes.gear ? gear(...makes.gear) : makes && makes.bag ? X(makes.bag, 1) : makes;
@@ -455,6 +455,8 @@ for (const [id, d] of Object.entries(BOSS_DROPS2)) {
 }
 // Grandmaster (professions3.js): the Weir Works and the Sealed Stacks, five crafts' Patterns each
 Object.assign(BOSS_DROPS, BOSS_DROPS3);
+// Keeper (professions4.js): the Lampblack Mine's Wick-Eater, five crafts' Patterns (lane s3follow)
+Object.assign(BOSS_DROPS, BOSS_DROPS4);
 
 // ---------------------------------------------------------------- items for content.items
 function mkItems() {
