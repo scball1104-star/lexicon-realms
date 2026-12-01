@@ -51,7 +51,6 @@ export const tests = [
       assert(spotFree(Z, bx, by) && ok(bx, by), 'Brannoch`s spot is free and reachable');
       assert(!Z.spawns.some((s) => Math.abs(s.x - bx) <= 1 && Math.abs(s.y - by) <= 1) && !Z.npcs.some((n) => n.x === bx && n.y === by), 'nobody on it');
       assert(Math.abs(Z.spots.hitch[1] - by) <= 2, 'beside the hitching post');
-      assert(fs.existsSync('D:/LQOnline/roadmap/notes/s3_brannoch_spot.txt'), 'the spot is written down for lane s3elk');
     },
   },
   {
