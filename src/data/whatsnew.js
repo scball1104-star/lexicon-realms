@@ -12,6 +12,18 @@
 //     lines: ['...', '...'] },
 export const WHATSNEW = Object.freeze([
   {
+    id: '2026-12-01-lampfall',
+    title: 'Lampfall, level cap 45',
+    short: 'Lampfall, level cap 45',
+    lines: ['A dusk field, the Lampblack Mine,', 'and the Lampfall Elk at level 45.'],
+  },
+  {
+    id: '2026-11-29-keepers-terrace',
+    title: "Keepers' Terrace, level cap 40",
+    short: "Keepers' Terrace, level cap 40",
+    lines: ["A new zone and the Sealed Stacks", 'dungeon, levels 37 to 40.'],
+  },
+  {
     id: '2026-11-28-millrace',
     title: 'The Millrace, level cap 35',
     short: 'the Millrace, level cap 35',
