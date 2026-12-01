@@ -391,8 +391,12 @@ function ranges(open, gap = 0.5) {
 // little worse: in the female Sword_Attack 6 raid tasset vertices now meet the right shin (none before), and the leg
 // push leaves the male raid tassets at most 32.7 mm (was 32.5) deeper in the other leg in the chair sit (in 12 of 304
 // vertices, was 54). Report: D:/LQOnline/roadmap/done/outfit9.md.
+// outfit10 (2026-11-30): that Sword_Attack corner was the back of the calf, not the shin under the plate: tassets now
+// keep clear of the shin's widest radius all round when the knee folds (tassetShin, push.js pushRadii shinAround).
+// Female Sword_Attack raid 6 -> 0 sunk; every other clip and capped pose measures the same (qa/tests/outfit10.test.mjs,
+// D:/LQOnline/roadmap/done/outfit10.md).
 export const HEM_SPLIT = true;
-export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true, tasset: 'old', calf: 0, calfFront: 0, calfLen: 0.65, lap: false, lapShells: ['trousers', 'torso'], push: true, tassetFollow: 0.6, tassetBlend: 1.4 };
+export const SKIRT_SKIN = { mode: 'leg', band: 0.22, hipSkin: true, tasset: 'old', calf: 0, calfFront: 0, calfLen: 0.65, lap: false, lapShells: ['trousers', 'torso'], push: true, tassetFollow: 0.6, tassetBlend: 1.4, tassetShin: true };
 function skirtSkin(A, v, side, d, { iP }) {
   const L = A.L;
   const follow = d.legFollow == null ? 1 : d.legFollow;
@@ -559,7 +563,7 @@ function skirtPiece(A, d) {
   // the lap fold (lap.js, outfit3): offsets that press the cloth onto a raised thigh
   if (SKIRT_SKIN.lap) { const Q = lapOffsets(A, out, { off: d.open === 'tassets' ? 0.04 : margin }); if (Q) out.Q = Array.from(Q); }   // tassets: just clear of the cuisses (0.022)
   // the leg push-out (push.js, outfit4): each piece's floor over the thigh grows with its own rest offset
-  if (SKIRT_SKIN.push) { const R = pushRadii(A, out, { off: margin }); if (R) out.R = Array.from(R); }
+  if (SKIRT_SKIN.push) { const R = pushRadii(A, out, { off: margin, shinAround: d.open === 'tassets' && SKIRT_SKIN.tassetShin }); if (R) out.R = Array.from(R); }   // tassets: clear of the whole shin (outfit10)
   // the knee drape's share per vertex (push.js, outfit5): precomputed, the trim rows taking the share of the row where the
   // trim starts, so a hem that ends at the knee turns down in one piece instead of smearing its trim over the knee
   if (SKIRT_SKIN.push && out.R) { const K = drapeShares(A, out, { yTrim: yTrim > -Infinity ? yTrim : null }); if (K) out.K = Array.from(K); }

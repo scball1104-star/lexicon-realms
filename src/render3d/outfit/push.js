@@ -13,7 +13,7 @@
 // vertex at rest, and nearly all of them in a walk) is never moved.
 //
 //   pushRig(A)                          -> { bones: [thigh_l, thigh_r, calf_l, calf_r], axes: [{ h, u, len }] } (bind)
-//   pushRadii(A, data, { off })         -> Float32Array(4 per vertex: the floor round each of those bones) or null
+//   pushRadii(A, data, { off, shinAround }) -> Float32Array(4 per vertex: the floor round each of those bones) or null
 //   applyPush(out, M, R, i, rig)        the push on one skinned vertex (M: flattened bone offset matrices), as the GPU
 //   drapeShares(A, data, { yTrim })    -> Float32Array(2 per vertex: the knee drape's share, left and right) or null
 //   applyDrape(out, M, i, P, J, W, rig, lrig, K)  the knee drape on one skinned vertex (before the push), as the GPU
@@ -26,6 +26,14 @@
 // band of rows half on the thigh and half on the shin, which stretched the hem trim over the knee as a hand-wide
 // stripe ("teal patches" in a sit); now the trim turns down in one piece and the stretch is in the plain cloth above.
 // A robe that ends below the knee band (Mender) gets exactly the shares it had.
+//
+// outfit10 (2026-11-30): a tasset plate rides the hips and the thigh, so when the knee folds the shin can meet it from
+// any side, not only from the side under the plate at rest. Its floor round each calf was the shin's radius under the
+// plate at rest (a thin front of the shin, about 4.5 cm on the female body), and in the female Sword_Attack the back of
+// the right calf (about 11 cm round the axis there) swung through the outer corner of the right plate's hem, 14 mm deep
+// (6 raid vertices, the price of outfit9's tassetBlend 1.4). With shinAround a tasset's calf floor is at least the
+// shin's widest radius all round plus the gap. It is still never more than the vertex's own rest distance from that
+// axis, and the calf push only acts from 2 cm above the knee down, where no tasset vertex is at rest or in a walk.
 //
 // The knee drape: a long skirt rides its thigh rigidly, so in a sit or a crouch everything below the knee stood out
 // level in front of the hero like a board (and in a sit on the ground, a wall in front of the face), and a bent shin
@@ -120,13 +128,26 @@ function radiusAt(T, s, a) {
   return r0 * (1 - ts) + r1 * ts;
 }
 
-/** The floors of a built piece round each leg bone (bind space, 4 per vertex), or null when nothing could sink. */
-export function pushRadii(A, data, { off = 0.014 } = {}) {
+// the shin's widest radius all round, down the part of the calf axis that pushes (outfit10, cached on the body analysis)
+function shinRound(A, li) {
+  const key = '_pushShin' + li;
+  if (A[key] != null) return A[key];
+  const ax = pushRig(A).axes[li], T = limbTable(A, li);
+  let m = 0;
+  for (let s = ax.s1; s <= ax.len + 1e-6; s += SB) for (let k = 0; k < NA; k++) m = Math.max(m, radiusAt(T, s, (k + 0.5) / NA * Math.PI * 2));
+  A[key] = m;
+  return m;
+}
+
+/** The floors of a built piece round each leg bone (bind space, 4 per vertex), or null when nothing could sink.
+ *  shinAround (outfit10, tassets): the floor round each calf is at least the shin's widest radius all round plus the gap. */
+export function pushRadii(A, data, { off = 0.014, shinAround = false } = {}) {
   const floor = PUSH.gap + PUSH.layer * Math.max(0.008, off);
   const rig = pushRig(A), n = data.P.length / 3, R = new Float32Array(n * 4);
   let any = false;
   for (let li = 0; li < 4; li++) {
     const ax = rig.axes[li], T = limbTable(A, li);
+    const round = shinAround && li >= 2 ? shinRound(A, li) + PUSH.gap : 0;
     for (let i = 0; i < n; i++) {
       const d = [data.P[i * 3] - ax.h[0], data.P[i * 3 + 1] - ax.h[1], data.P[i * 3 + 2] - ax.h[2]];
       const s = d[0] * ax.u[0] + d[1] * ax.u[1] + d[2] * ax.u[2];
@@ -135,7 +156,7 @@ export function pushRadii(A, data, { off = 0.014 } = {}) {
       // table is the seat)
       const sc = Math.max(ax.s1, Math.min(ax.len, s));
       const x = r[0] * T.e1[0] + r[1] * T.e1[1] + r[2] * T.e1[2], y = r[0] * T.e2[0] + r[1] * T.e2[1] + r[2] * T.e2[2];
-      const f = Math.min(radiusAt(T, sc, Math.atan2(y, x)) + floor, rho);   // never further out than at rest
+      const f = Math.min(Math.max(radiusAt(T, sc, Math.atan2(y, x)) + floor, round), rho);   // never further out than at rest
       if (f > 0.02) { R[i * 4 + li] = f; any = true; }
     }
   }
