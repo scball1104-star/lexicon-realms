@@ -6,7 +6,10 @@
 //   groundMasks(zone, terr)                per tile: cls (0 grass, 1 dirt, 2 stone, 3 sand), plaza, grass, flat weight
 //   heightField(zone, masks)               gentle visual-only hills: { nx, ny, sx, sz, h, at(x, z) } or null (all flat)
 //   grassChunk(masks, hf, i, j, CH)        grass clump and flower spots in one CH x CH m chunk (deterministic)
-//   planSquare(zone, terr, tilesDb)        the dressing for a start-realm town square: { items, keep, pois, hub }
+//   planSquare(zone, terr, tilesDb)        the dressing for a start-realm town square: { items, flats, keep, walks, pois, hub }
+//   planGround(zone, plan)                 the square's second ground: worn paths, flagstones, moss seams (per tile 0..255)
+//   SQUARE_LOOK[zone.id]                   each start realm's own colours and clusters (Rootbound woodland, Emberpeak
+//                                          volcanic, Valewyn bright, Saffron warm, Hollow night)
 //   setGroundY(fn) / groundY(x, z)         the shown zone's visible ground height, for bodies and ground marks
 //
 // Everything here is visual only. The sim, its collision and its 20 Hz world stay flat and unchanged: the masks come from
@@ -195,7 +198,13 @@ export function grassChunk(masks, hf, ci, cj, CH = 24, { density = 1.9 } = {}) {
 
 // ---------- the town-square dressing ----------
 // Footprints in tiles (w along x, d along y, before the 90 degree turns the planner picks).
-export const PROP_FOOT = { stall: [3, 2], cart: [2, 2], barrel: [1, 1], crate: [1, 1], sack: [1, 1], lamp: [1, 1], flowerbox: [2, 1], banner: [1, 1], well: [3, 3], bench: [2, 1], hay: [1, 1] };
+export const PROP_FOOT = {
+  stall: [3, 2], cart: [2, 2], barrel: [1, 1], crate: [1, 1], sack: [1, 1], lamp: [1, 1], flowerbox: [2, 1], banner: [1, 1], well: [3, 3], bench: [2, 1], hay: [1, 1],
+  // look2 (2026-12-01): the second pass on the five start squares
+  planter: [1, 1], brazier: [1, 1], jars: [1, 1], orecart: [2, 2], lampstall: [3, 2], woodpile: [2, 1],
+};
+// Flat pieces (drains, rugs) lie on the ground: walkable, so they may sit on a kept path, never on a point of interest.
+export const FLAT_FOOT = { drain: [1, 1], rug: [2, 1] };
 // A cluster is a little scene: its first piece sets the spot, the rest sit round it (dx, dy in tiles).
 const CLUSTERS = [
   { name: 'market', near: 'open', parts: [['stall', 0, 0], ['crate', 3, 0], ['barrel', 3, 1], ['sack', -1, 1]] },
@@ -207,6 +216,34 @@ const CLUSTERS = [
   { name: 'banner', near: 'wall', parts: [['banner', 0, 0], ['banner', 3, 0]] },
   { name: 'bench', near: 'wall', parts: [['bench', 0, 0], ['flowerbox', 2, 0]] },
 ];
+// each realm's own scenes, added to the shared ones above (SQUARE_LOOK.extra)
+const EXTRA = {
+  benches: { near: 'any', parts: [['bench', 0, 0], ['bench', 0, 2], ['planter', 2, 1]] },
+  planters: { near: 'any', parts: [['planter', 0, 0], ['planter', 2, 0]] },
+  haycart: { near: 'any', parts: [['cart', 0, 0], ['hay', 2, 0], ['hay', 2, 1], ['hay', -1, 1]] },
+  woodpile: { near: 'wall', parts: [['woodpile', 0, 0], ['crate', 2, 0], ['barrel', -1, 0]] },
+  brazier: { near: 'open', parts: [['brazier', 0, 0]], small: true },
+  braziers: { near: 'open', parts: [['brazier', 0, 0], ['brazier', 3, 0]] },
+  ore: { near: 'any', parts: [['orecart', 0, 0], ['barrel', 2, 0], ['sack', 2, 1]] },
+  forge: { near: 'wall', parts: [['woodpile', 0, 0], ['brazier', 2, 0], ['crate', 3, 0]] },
+  jars: { near: 'any', parts: [['jars', 0, 0], ['jars', 1, 0], ['sack', 0, 1]] },
+  spice: { near: 'open', parts: [['stall', 0, 0], ['sack', 0, 2], ['sack', 1, 2], ['jars', 2, 2]] },
+  lampstall: { near: 'open', parts: [['lampstall', 0, 0], ['crate', 3, 0], ['barrel', -1, 1]] },
+  lampstall2: { near: 'any', parts: [['lampstall', 0, 0], ['sack', -1, 0]] },
+  single: { near: 'any', parts: [['barrel', 0, 0], ['crate', 1, 0]], small: true },
+  planter1: { near: 'any', parts: [['planter', 0, 0]], small: true },
+};
+/** Each start realm's own look: worn path and flagstone tints (multipliers on the square's own plaza colour, so they
+ *  follow its light and palette), the seam colour (sRGB hex) and strength, planter stone and flowers, the cloth on its
+ *  stalls and banners, its own scenes (EXTRA), the scenes it places first (nearest the arrival), lamps it may stand,
+ *  and its flat pieces (drains or rugs). */
+export const SQUARE_LOOK = {
+  rootbound: { path: [1.0, 0.76, 0.5], flag: [1.0, 0.94, 0.8], seam: '#4a6a2a', seamK: 1, planter: '#6e6a5a', blooms: ['#c8d8f0', '#f0e0a0', '#e8a0c0'], cloth: ['#4e6a3a', '#7a4a2a', '#b89a5a', '#3a5a6a', '#8a6a3a'], extra: ['benches', 'planters', 'haycart', 'woodpile', 'planter1', 'single'], first: ['benches', 'haycart'], lamps: 4, flat: 'drain' },
+  emberpeak: { path: [0.92, 0.76, 0.64], flag: [0.98, 0.92, 0.9], seam: '#2c2622', seamK: 0.85, planter: '#4a4440', blooms: ['#e86a2a', '#f0b040'], cloth: ['#a83020', '#3a3030', '#c86a20', '#6a2a20', '#d8a040'], extra: ['brazier', 'braziers', 'ore', 'forge', 'single', 'woodpile'], first: ['braziers', 'ore'], lamps: 3, flat: 'drain' },
+  valewyn: { path: [0.9, 0.72, 0.5], flag: [0.9, 0.89, 0.85], seam: '#6a9a3a', seamK: 0.9, planter: '#d8d0c0', cloth: ['#2e6ab8', '#f0ece0', '#d8b040', '#3e8a4a', '#e07a90'], extra: ['benches', 'planters', 'planter1', 'single', 'haycart'], first: ['benches', 'planters'], lamps: 3, flat: 'drain' },
+  saffron: { path: [1.0, 0.8, 0.55], flag: [1.1, 0.98, 0.78], seam: '#d8c08c', seamK: 0.7, planter: '#b8683a', blooms: ['#f0d040', '#e84a6a', '#ffffff'], cloth: ['#e0a020', '#c84a20', '#2a8a8a', '#8a3a8a', '#e8d8b0'], extra: ['jars', 'spice', 'single', 'planter1'], first: ['spice', 'jars'], lamps: 3, flat: 'rug' },
+  hollow: { path: [1.05, 0.9, 0.74], flag: [1.02, 1.04, 1.12], seam: '#26342c', seamK: 0.85, planter: '#4a4a50', blooms: ['#a060e0', '#6080e0'], cloth: ['#4a2a5a', '#2a4a5a', '#5a2a2a', '#3a3a4a', '#6a4a2a'], extra: ['lampstall', 'lampstall2', 'single', 'woodpile'], first: ['lamp', 'lamp', 'lampstall2'], lamps: 6, flat: 'drain' },
+};
 
 /** The points of interest in a box (tiles): NPCs, lanterns and posts, nodes, signs, hooks, spawns, joins, doors, the
  *  arrival, building doors (the gap in the footprint and the tile in front), realm props and every decor piece. */
@@ -272,10 +309,11 @@ export function reachOf(B, x, y, R = 3) {
  * way out of the square, or within 1 of any decor piece. So with every item treated as solid, every point and exit is still reached
  * by a path exactly as short as before.
  */
-export function planSquare(zone, terr, tilesDb = null, { max = 40 } = {}) {
+export function planSquare(zone, terr, tilesDb = null, { max = 140, fillR = 16 } = {}) {
   const rid = START_TOWNS[zone.id];
   const reg = rid && (zone.regions || []).find((r) => r.id === rid);
   if (!reg) return null;
+  const look = SQUARE_LOOK[zone.id] || {};
   const W = zone.w;
   const box = { x: Math.max(0, reg.x - 6), y: Math.max(0, reg.y - 6), w: 0, h: 0 };
   box.w = Math.min(W, reg.x + reg.w + 6) - box.x; box.h = Math.min(zone.h, reg.y + reg.h + 6) - box.y;
@@ -284,11 +322,11 @@ export function planSquare(zone, terr, tilesDb = null, { max = 40 } = {}) {
   const lantern = (zone.lanterns || []).find((l) => inReg(l.x, l.y));
   const hub = lantern ? [lantern.x, lantern.y] : zone.arrival.slice();
   const pois = squarePois(zone, box, tilesDb);
-  const keep = new Set();
+  const keep = new Set(), walks = new Set(), decorNear = new Set();
   const K = (x, y) => y * W + x;
-  const grow = (x, y, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) keep.add(K(x + dx, y + dy)); };
+  const grow = (x, y, r, into = keep) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) into.add(K(x + dx, y + dy)); };
   for (const p of pois) grow(p.x, p.y, p.r);
-  for (const d of zone.decor || []) for (const [x, y] of footprintTiles(d, tilesDb)) grow(x, y, 1);
+  for (const d of zone.decor || []) for (const [x, y] of footprintTiles(d, tilesDb)) { grow(x, y, 1); grow(x, y, 1, decorNear); }
   // ways out: the middle of each run of walkable tiles along each side of the square
   const exits = [];
   const sides = [[...Array(reg.w).keys()].map((i) => [reg.x + i, reg.y]), [...Array(reg.w).keys()].map((i) => [reg.x + i, reg.y + reg.h - 1]),
@@ -302,13 +340,15 @@ export function planSquare(zone, terr, tilesDb = null, { max = 40 } = {}) {
     }
   }
   const B = bfs(zone, box, hub[0], hub[1]);
-  const trace = (tx, ty) => {
+  // walks: the tiles a walk to a door or a way out crosses (the worn paths planGround draws; walks to NPCs and quest
+  // objects are kept clear too, but not worn)
+  const trace = (tx, ty, worn) => {
     const t = reachOf(B, tx, ty); if (!t) return;
     let i = (t[1] - box.y) * box.w + (t[0] - box.x);
-    while (i >= 0) { const x = box.x + (i % box.w), y = box.y + ((i / box.w) | 0); grow(x, y, 1); i = B.prev[i]; }
+    while (i >= 0) { const x = box.x + (i % box.w), y = box.y + ((i / box.w) | 0); grow(x, y, 1); if (worn) walks.add(K(x, y)); i = B.prev[i]; }
   };
-  for (const p of pois) trace(p.x, p.y);
-  for (const [x, y] of exits) trace(x, y);
+  for (const p of pois) trace(p.x, p.y, p.kind === 'door' || p.kind === 'join');
+  for (const [x, y] of exits) trace(x, y, true);
   // open floor of the square
   const floorOk = (x, y) => inReg(x, y) && walk(x, y) && !keep.has(K(x, y)) && /^(plaza|dirt|sand|x1_peat|moss)$/.test(terr[y][x]);
   // how near a wall (a solid tile or the square's edge): wall clusters hug walls, open ones stand in open floor
@@ -319,35 +359,165 @@ export function planSquare(zone, terr, tilesDb = null, { max = 40 } = {}) {
   for (let y = reg.y; y < reg.y + reg.h; y++) for (let x = reg.x; x < reg.x + reg.w; x++) if (floorOk(x, y)) spots.push([x, y, Math.hypot(x - hub[0], (y - hub[1]) * 1.4) + hash2(x, y, zone.w) * 10]);
   spots.sort((a, b) => a[2] - b[2]);
   const placed = [];
-  let lamps = 0;
-  for (const [sx, sy] of spots) {
-    if (items.length >= max) break;
-    if (placed.some(([a, b]) => Math.abs(a - sx) + Math.abs(b - sy) < 6)) continue;     // clusters spread round the square
-    const wd = wallD(sx, sy);
-    const pool = CLUSTERS.filter((c) => (c.near === 'wall' ? wd <= 2 : c.near === 'open' ? wd >= 2 : true) && (c.name !== 'lamp' || lamps < 3));
-    if (!pool.length) continue;
-    const c = pool[Math.floor(hash2(sx, sy, 7) * pool.length)];
+  const clusters = [...CLUSTERS, ...(look.extra || []).map((n) => ({ name: n, ...EXTRA[n] }))];
+  // the most of a kind one square stands: lights stay a handful, fillers do not crowd out the scenes
+  const caps = { lamp: look.lamps || 3, brazier: 6, lampstall: 4, planter: 10, jars: 8, hay: 6, orecart: 3, woodpile: 4, bench: 8 };
+  const count = {};
+  // a scene at (sx, sy): the first of `order` whose every piece stands on free open floor, or null
+  const fitAt = (sx, sy, order) => {
     // a cluster may be transposed (tr) and mirrored on either axis (mx, my): footprints stay whole-tile rectangles
     const tr = hash2(sx, sy, 8) < 0.5, mx = hash2(sx, sy, 11) < 0.5 ? 1 : -1, my = hash2(sx, sy, 12) < 0.5 ? 1 : -1;
-    const plan = [];
-    let fits = true;
-    for (const [kind, dx, dy] of c.parts) {
-      const ox = (tr ? dy : dx) * mx, oy = (tr ? dx : dy) * my;
-      const [fw, fd] = PROP_FOOT[kind];
-      const [w, d] = tr ? [fd, fw] : [fw, fd];
-      const x0 = sx + ox - (mx < 0 ? w - 1 : 0), y0 = sy + oy - (my < 0 ? d - 1 : 0);
-      const tiles = [];
-      for (let y = y0; y < y0 + d; y++) for (let x = x0; x < x0 + w; x++) tiles.push([x, y]);
-      if (!tiles.every(([x, y]) => floorOk(x, y) && !used.has(K(x, y)))) { fits = false; break; }
-      const ry = (tr ? Math.PI / 2 : 0) + (my < 0 ? Math.PI : 0);
-      plan.push({ kind, x: x0 + w / 2, z: y0 + d / 2, ry: kind === 'barrel' || kind === 'sack' ? hash2(x0, y0, 9) * 6.28 : ry + (hash2(x0, y0, 10) - 0.5) * 0.2, tiles });
+    for (const c of order) {
+      const p = [];
+      let fits = true;
+      for (const [kind, dx, dy] of c.parts) {
+        const ox = (tr ? dy : dx) * mx, oy = (tr ? dx : dy) * my;
+        const [fw, fd] = PROP_FOOT[kind];
+        const [w, d] = tr ? [fd, fw] : [fw, fd];
+        const x0 = sx + ox - (mx < 0 ? w - 1 : 0), y0 = sy + oy - (my < 0 ? d - 1 : 0);
+        const tiles = [];
+        for (let y = y0; y < y0 + d; y++) for (let x = x0; x < x0 + w; x++) tiles.push([x, y]);
+        if (!tiles.every(([x, y]) => floorOk(x, y) && !used.has(K(x, y)) && !p.some((q) => q.tiles.some(([a, b]) => a === x && b === y)))) { fits = false; break; }
+        const ry = (tr ? Math.PI / 2 : 0) + (my < 0 ? Math.PI : 0);
+        p.push({ kind, x: x0 + w / 2, z: y0 + d / 2, ry: ROUND.has(kind) ? hash2(x0, y0, 9) * 6.28 : ry + (hash2(x0, y0, 10) - 0.5) * 0.2, tiles });
+      }
+      if (fits && p.length) { p.scene = c.name; return p; }
     }
-    if (!fits || !plan.length) continue;
-    for (const it of plan) { for (const [x, y] of it.tiles) used.add(K(x, y)); items.push(it); }
+    return null;
+  };
+  const commit = (plan, sx, sy) => {
+    for (const it of plan) { for (const [x, y] of it.tiles) used.add(K(x, y)); items.push(it); count[it.kind] = (count[it.kind] || 0) + 1; }
+    count['@' + plan.scene] = (count['@' + plan.scene] || 0) + 1;
     placed.push([sx, sy]);
-    if (c.name === 'lamp') lamps++;
+  };
+  const nearest = (sx, sy) => placed.reduce((m, [a, b]) => Math.min(m, Math.abs(a - sx) + Math.abs(b - sy)), 99);
+  // the realm's first scenes (SQUARE_LOOK.first): on the free floor nearest the arrival, what a new player sees first
+  // (Hollow's lit lamps, Rootbound's benches and hay cart, Emberpeak's braziers)
+  const arr = zone.arrival || hub;
+  const byArrival = spots.map(([x, y]) => [x, y, Math.hypot(x - arr[0], (y - arr[1]) * 1.4)]).sort((a, b) => a[2] - b[2]);
+  for (const want of look.first || []) {
+    const c = clusters.find((q) => q.name === want);
+    if (!c) continue;
+    for (const [sx, sy] of byArrival) {
+      if (nearest(sx, sy) < 3) continue;
+      const plan = fitAt(sx, sy, [c]);
+      if (plan) { commit(plan, sx, sy); break; }
+    }
   }
-  return { items, keep, pois, hub, box, exits, region: reg };
+  // every quarter of the arrival view (about 26 x 19 tiles round the arrival, the 1600 x 900 first screen) gets a few
+  // props, where its open floor allows: small scenes, nearest the middle of that quarter first
+  const fillers = clusters.filter((c) => c.small);
+  for (const [qx, qy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const inQ = (x, y) => (x - arr[0]) * qx >= 1 && (x - arr[0]) * qx <= 13 && (y - arr[1]) * qy >= 1 && (y - arr[1]) * qy <= (qy < 0 ? 10 : 9);
+    let have = items.filter((it) => inQ(Math.floor(it.x), Math.floor(it.z))).length;
+    const cx = arr[0] + qx * 7, cy = arr[1] + qy * 5;
+    for (const [sx, sy] of spots.filter(([x, y]) => inQ(x, y)).sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy))) {
+      if (have >= 3) break;
+      if (nearest(sx, sy) < 3) continue;
+      const order = fillers.map((c, i) => [c, hash2(sx, sy, 17 + i)]).sort((a, b) => a[1] - b[1]).map((e) => e[0]);
+      const plan = fitAt(sx, sy, order);
+      if (plan) { commit(plan, sx, sy); have += plan.length; }
+    }
+  }
+  // then two passes: the scenes, spread round the square; then one-piece fillers (a brazier, a planter, a barrel and
+  // crate) in the gaps left between them
+  // (the fillers only round the arrival, so the far square keeps its open floor for townsfolk and walking)
+  for (const fill of [false, true]) for (const [sx, sy] of spots) {
+    if (items.length >= (fill ? max : max - 30)) break;      // the scenes leave room for the fillers
+    if (fill && Math.hypot(sx - arr[0], sy - arr[1]) > fillR) continue;
+    const near = nearest(sx, sy);
+    if (near < (fill ? 4 : 6)) continue;
+    const wd = wallD(sx, sy);
+    const capped = (c) => c.parts.some(([kind]) => (count[kind] || 0) >= (caps[kind] == null ? 99 : caps[kind])) || (c.small && (count['@' + c.name] || 0) >= 12);
+    const pool = clusters.filter((c) => (c.near === 'wall' ? wd <= 2 : c.near === 'open' ? wd >= 2 : true) && !!c.small === fill && !capped(c));
+    if (!pool.length) continue;
+    // try the scenes in an order picked per spot until one fits
+    const order = pool.map((c, i) => [c, hash2(sx, sy, 7 + i)]).sort((a, b) => a[1] - b[1]).map((e) => e[0]);
+    const plan = fitAt(sx, sy, order);
+    if (plan) commit(plan, sx, sy);
+  }
+  // flat pieces: drains beside the worn paths, or rugs laid out by the stalls (Saffron). Never on or next to a point
+  // of interest, a decor piece or a prop; drains at least 7 tiles apart.
+  const flats = [];
+  const poiNear = new Set(); for (const p of pois) grow(p.x, p.y, 1, poiNear);
+  const flatOk = (x, y) => inReg(x, y) && walk(x, y) && !poiNear.has(K(x, y)) && !decorNear.has(K(x, y)) && !used.has(K(x, y)) && terr[y][x] === 'plaza';
+  const spaced = (x, y, r) => flats.every((f) => Math.max(Math.abs(f.tiles[0][0] - x), Math.abs(f.tiles[0][1] - y)) >= r);
+  if (look.flat === 'drain') {
+    for (const k of [...walks].sort((a, b) => a - b)) {
+      const x = k % W, y = (k / W) | 0;
+      if (Math.abs(x - hub[0]) + Math.abs(y - hub[1]) < 3 || hash2(x, y, 41) > 0.3 || !spaced(x, y, 7)) continue;
+      // beside the path, not in its middle: the drain sits on the edge of the worn lane
+      const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [x + dx, y + dy]).find(([a, b]) => !walks.has(K(a, b)) && flatOk(a, b));
+      if (!side) continue;
+      flats.push({ kind: 'drain', x: side[0] + 0.5, z: side[1] + 0.5, ry: side[0] !== x ? Math.PI / 2 : 0, tiles: [side] });
+      used.add(K(side[0], side[1]));
+    }
+  } else if (look.flat === 'rug') {
+    for (const it of items) {
+      if (it.kind !== 'stall' && it.kind !== 'jars') continue;
+      const xs = it.tiles.map((t) => t[0]), ys = it.tiles.map((t) => t[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      for (const [rx, ry, turn] of [[x0, y1 + 1, 0], [x0, y0 - 1, 0], [x1 + 1, y0, 1], [x0 - 1, y0, 1]]) {
+        const tiles = turn ? [[rx, ry], [rx, ry + 1]] : [[rx, ry], [rx + 1, ry]];
+        if (!tiles.every(([a, b]) => flatOk(a, b)) || !spaced(rx, ry, 3)) continue;
+        flats.push({ kind: 'rug', x: turn ? rx + 0.5 : rx + 1, z: turn ? ry + 1 : ry + 0.5, ry: turn ? Math.PI / 2 : 0, tiles });
+        for (const [a, b] of tiles) used.add(K(a, b));
+        break;
+      }
+    }
+  }
+  return { items, flats, keep, walks, pois, hub, box, exits, region: reg, look };
+}
+const ROUND = new Set(['barrel', 'sack', 'jars', 'planter', 'brazier']);
+
+/**
+ * The square's second ground (look2, 2026-12-01): per tile 0..255, inside the square only (0 elsewhere, so every other
+ * zone draws exactly as before):
+ *   path  worn earth along the walks from the town's lantern to every door, NPC and way out (the kept lanes)
+ *   flag  flagstones round the lantern and the well, and a doorstep at each door
+ *   seam  moss, grass, ash or drifted sand in the gaps: thick by the walls, in loose patches on open floor, thin on paths
+ * ground_kit.js packs these into its mask texture (G, B, A) and the cobble shader draws them.
+ */
+export function planGround(zone, plan) {
+  const W = zone.w, H = zone.h, N = W * H;
+  const path = new Uint8Array(N), flag = new Uint8Array(N), seam = new Uint8Array(N);
+  if (!plan) return { path, flag, seam };
+  const reg = plan.region, look = plan.look || {};
+  const inReg = (x, y) => x >= reg.x && y >= reg.y && x < reg.x + reg.w && y < reg.y + reg.h;
+  const walk = (x, y) => x >= 0 && y >= 0 && x < W && y < H && zone.collision[y][x] === '.';
+  const put = (a, x, y, v) => { if (inReg(x, y)) { const i = y * W + x; if (v > a[i]) a[i] = Math.min(255, Math.round(v)); } };
+  // worn paths: the walk itself, fading over two tiles
+  for (const k of plan.walks) {
+    const x = k % W, y = (k / W) | 0;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const r = Math.max(Math.abs(dx), Math.abs(dy));
+      put(path, x + dx, y + dy, r === 0 ? 255 : r === 1 ? 95 : 20);
+    }
+  }
+  // flagstones: a round apron on the lantern and the well, doorsteps
+  const centres = [plan.hub];
+  for (const d of zone.decor || []) if (d.t === 'well' && inReg(d.x, d.y)) centres.push([d.x + 1, d.y + 1]);
+  for (const [cx, cy] of centres) {
+    for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+      const r = Math.hypot(dx, dy * 1.1), edge = 2.3 + 1.4 * vnoise((cx + dx) / 2.5, (cy + dy) / 2.5, 57);   // a ragged rim
+      put(flag, cx + dx, cy + dy, 255 * (1 - Math.max(0, Math.min(1, (r - edge) / 1.3))));
+    }
+  }
+  for (const p of plan.pois) if (p.kind === 'door') for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) put(flag, p.x + dx, p.y + dy, dx || dy ? 140 : 255);
+  // seams: by the walls (any solid tile within 2), and loose patches on open floor
+  const k = look.seamK == null ? 1 : look.seamK;
+  for (let y = reg.y; y < reg.y + reg.h; y++) for (let x = reg.x; x < reg.x + reg.w; x++) {
+    if (!walk(x, y)) continue;
+    let wd = 3;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (!walk(x + dx, y + dy)) wd = Math.min(wd, Math.max(Math.abs(dx), Math.abs(dy)));
+    const n = vnoise(x / 4.5, y / 4.5, 53), n2 = vnoise(x / 2.2, y / 2.2, 54);
+    let v = wd === 1 ? 0.55 + 0.45 * n2 : wd === 2 ? 0.25 + 0.35 * n2 : 0;
+    v = Math.max(v, Math.max(0, n - 0.58) / 0.42 * 1.4 * (0.6 + 0.4 * n2));
+    v *= 1 - (path[y * W + x] / 255) * 0.95;
+    v *= 1 - (flag[y * W + x] / 255) * 0.6;
+    put(seam, x, y, 255 * Math.min(1, v * k));
+  }
+  return { path, flag, seam };
 }
 
 // ---------- the shown zone's ground height (renderer3d.js sets it; actors.js and the ground marks read it) ----------
