@@ -52,6 +52,7 @@ import { createLegendDrops } from './legend_drops.js';
 import { createMounts } from './mounts.js';
 import { createRealmMech } from './realm_mech.js';   // wave 3: the start realms' lava, Gate waves and tide
 import { createLamps } from './lamps.js';   // cap 45: Lampfall's lamp rule, the Lampblack Mine's cages (src/sim/lamps.js)
+import { createMarginInk } from './margin_ink.js';   // cap 50: the Far Margin's ink rule (src/sim/margin_ink.js)
 import { createRealms2 } from './realms2.js';   // wave 3 realms2: the sandstorm and the lantern watch
 import { createEmotes } from './emotes.js';
 import { entsOfKind, touchEnts } from './entcache.js';   // speed2: entity lists by kind (perf only)
@@ -239,6 +240,10 @@ function wrap(state, content0, rng, systems) {
   const LP = combatOn ? createLamps({ state, content, emit, get: (id) => index.get(id) || null, add, tileToSub, ai: () => C.ai, combat: () => C.combat,
     quests: () => QS, bagAdd, spawnMob: (spec) => spawnMob(spec) }) : null;
   C.lamps = LP;
+  // cap 50: the ink rule (the Far Margin's survey marks, drafted ground, the Unwritten rise; src/sim/margin_ink.js)
+  const MI = combatOn ? createMarginInk({ state, content, emit, get: (id) => index.get(id) || null, add, tileToSub, quests: () => QS, bagAdd,
+    grantXp: (e, amount, reason, extra) => C.prog.grantXp(e, amount, reason, extra) }) : null;
+  C.marginInk = MI;
   const EM = createEmotes({ state, emit, mounted: (e) => !!(MT && MT.mountOf(e)) });   // wave 7 anim (src/sim/emotes.js)
   function questKill(mob, killer) {
     const p = index.get(mob.tagger) || (killer && killer.kind === 'player' ? killer : null);
@@ -454,6 +459,7 @@ function wrap(state, content0, rng, systems) {
         if (MT) MT.restore(e, spec);               // mounts owned (save `mounts`, missing = none; the summons are in `known` too)
         if (RD) RD.restore(e, spec);               // wave 9 riddles: the riddles solved count (save `riddles`, missing = 0)
         if (LP) LP.restore(e, spec);               // cap 45: the lamps a hero saw lit (save `lamps`, missing = none)
+        if (MI) MI.restore(e, spec);               // cap 50: the Far Margin marks a hero inked (save `margin`, missing = none)
       }
       add(e);
       emit({ type: 'join', id: e.id, name: e.name });
@@ -499,6 +505,7 @@ function wrap(state, content0, rng, systems) {
       if (C.renown) Object.assign(out, C.renown.saveOf(e));            // Renown after the cap (missing = none; SAVE_VERSION stays 2)
       if (RD) Object.assign(out, RD.saveOf(e));                       // wave 9 riddles: the riddles solved count; missing = 0
       if (LP) Object.assign(out, LP.saveOf(e));                       // cap 45: the lamps' holds left (save `lamps`, missing = none)
+      if (MI) Object.assign(out, MI.saveOf(e));                       // cap 50: the marks inked (save `margin`, missing = none)
       return out;
     },
     get(id) { return index.get(id) || null; },
@@ -605,6 +612,7 @@ function wrap(state, content0, rng, systems) {
       if (PF) PF.tick();                         // professions: node respawns, the gather and craft casts
       if (RM) RM.tick();                         // wave 3: Emberpeak's lava and Gate waves, Valewyn's tide
       if (LP) LP.tick();                         // cap 45: the lamps gutter, the Unlisted snuff them, the Wick-Eater drinks
+      if (MI) MI.tick();                         // cap 50: the ink casts, the Unwritten's once-a-fight reset
       // 4) systems (quests): read this tick's events, may call grantXp / emit
       for (const s of systems) if (s && s.tick) s.tick(w, events);
       state.rng = rng.state;
@@ -790,6 +798,7 @@ function wrap(state, content0, rng, systems) {
           if (distPx(e, t) > INTERACT_RANGE_PX) { emit({ type: 'interact_fail', src: id, id: t.id, reason: 'range' }); return; }
           if (t.dchest) { if (DG) DG.openChest(e, t); return; }      // a dungeon or cave chest (src/sim/dungeons.js)
           if (t.node.lamp) { if (LP) LP.interact(e, t); return; }     // cap 45: relight a lamp cairn (src/sim/lamps.js)
+          if (t.node.mark) { if (MI) MI.interact(e, t); return; }     // cap 50: ink a survey mark (src/sim/margin_ink.js)
           if (t.node.gather) { if (PF) PF.gather(e, t); return; }    // a gathering node (src/sim/professions.js)
           if (QS) QS.interact(e, t);
           return;
@@ -1189,6 +1198,7 @@ function wrap(state, content0, rng, systems) {
         if (PF && e.work) o.work = PF.workView(e);      // professions: a hero mining or crafting (the 3D pickaxe)
         if (TV) Object.assign(o, TV.publicOf(e));                            // travel: home, flights, hearth, flight
         if (MT) Object.assign(o, MT.publicOf(e));                            // mounts: mount (kind ridden | null), mounts (owned)
+        if (MI) Object.assign(o, MI.publicOf(e));                            // cap 50: margin (the Far Margin marks this hero inked)
       }
     }
     if (e.kind === 'npc') { const job = e.job !== undefined ? e.job : ((content.npcs || {})[e.template] || {}).job; if (job) o.job = job; }   // wave 7 anim: the work loop (a routine may set e.job)

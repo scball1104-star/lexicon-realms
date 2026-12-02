@@ -108,10 +108,10 @@ export const tests = [
         eq(pool.points.length, BIG[pool.area] || 30, `${pool.area} ${pool.kind}`);
         for (const [x, y] of pool.points) { assert(Z.collision[y][x] === '.' && seen[y * Z.w + x] === 1, `${pool.area} ${pool.kind} ${x},${y}`); pts++; }
       }
-      eq(pts, 360 + 2 * (72 + 66), 'spawn points');
-      eq(Object.keys(NODE_POINTS).length, 8, 'eight areas (cap 45: + Lampfall, whose pools join when the Keeper rows do: then 360 points and 120 up)');
+      eq(pts, 420 + 2 * (72 + 66), 'spawn points (cap 50: + the Far Margin`s 60)');
+      eq(Object.keys(NODE_POINTS).length, 9, 'nine areas (cap 45: + Lampfall; cap 50: + the Far Margin)');
       const w = world();
-      eq(nodes(w).length, 120 + 2 * (24 + 22), 'a third up');
+      eq(nodes(w).length, 140 + 2 * (24 + 22), 'a third up (cap 50: + 20 in the Far Margin)');
       for (const [id, pool] of Object.entries(C.professions.pools)) eq(nodes(w, (e) => e.node.gather.pool === id).length, Math.round(pool.points.length / 3), id);
       eq(nodeColor(1, 1), 'orange'); eq(nodeColor(26, 1), 'yellow'); eq(nodeColor(51, 1), 'green'); eq(nodeColor(76, 1), 'gray'); eq(nodeColor(29, 30), 'red');
       eq(recipeColor(9, 0), 'orange'); eq(recipeColor(10, 0), 'yellow'); eq(recipeColor(20, 0), 'green'); eq(recipeColor(30, 0), 'gray');

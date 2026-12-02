@@ -68,7 +68,7 @@ export const tests = [
       eq(`${back.tx},${back.ty}`, LAMPFALL_GATE.back.join(), 'and back below the gate');
       assert(spotFree(W, back.tx, back.ty), 'a free cell on the moor');
       // only one way in (decision 4: not the north-cliff cleft)
-      eq(Object.values(ZONES).filter((z) => z.kind !== 'cave' && z.kind !== 'dungeon').flatMap((z) => (z.joins || []).filter((x) => x.to === 'lampfall')).length, 1, 'one way into Lampfall (the mine`s exit aside)');
+      eq(Object.values(ZONES).filter((z) => z.kind !== 'cave' && z.kind !== 'dungeon' && z.id !== 'far_margin').flatMap((z) => (z.joins || []).filter((x) => x.to === 'lampfall')).length, 1, 'one way into Lampfall (the mine`s exit and, cap 50, the Far Margin`s road back aside)');
       // the kites: Last Lamp and the outer yard, both level 40, routed to each other and to the Lower Cloister
       eq(LF_POINTS.last_lamp.minLevel, LAMPFALL_MIN_LEVEL); eq(LF_POINTS.outer_yard.minLevel, LAMPFALL_MIN_LEVEL);
       const R = C.travel.routes;

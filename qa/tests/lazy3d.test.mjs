@@ -79,7 +79,9 @@ export const tests = [
       for (const id of ['keepers_terrace', 'sealed_stacks']) assert(terrace.includes(id), `${id} asks for terrace3d.js`);
       assert(content.zones.world, 'the one world exists');
       const w = z.zoneDressNeeds(content.zones.world);
-      assert(!w.mill && !w.terrace && !w.lampfall, 'the one world (the title and the start) asks for none of them');
+      assert(!w.mill && !w.terrace && !w.lampfall && !w.margin, 'the one world (the title and the start) asks for none of them');
+      assert(z.zoneDressNeeds(content.zones.far_margin).margin, 'cap 50: the Far Margin asks for margin3d.js');
+      assert(!z.zoneDressNeeds(content.zones.lampfall).margin, 'cap 50: Lampfall does not');
       for (const id of ['lampfall', 'lampblack_mine']) assert(z.zoneDressNeeds(content.zones[id]).lampfall, `cap 45: ${id} asks for lampfall3d.js`);
       assert(mill.length <= 4 && terrace.length <= 6, `few zones ask: mill ${mill}, terrace ${terrace}`);
     }),
@@ -100,7 +102,7 @@ export const tests = [
       assert(direct === a.terrace, 'it is the module itself');
       const m = await z.loadZoneDress(content.zones.millrace);
       assert(m.mill && typeof m.mill.buildMill3d === 'function', 'the Millrace gets mill3d.js');
-      eq(JSON.stringify(z.zoneDressLoaded()), JSON.stringify({ mill: true, terrace: true, lampfall: false }), 'both in (cap 45: lampfall3d.js not yet)');
+      eq(JSON.stringify(z.zoneDressLoaded()), JSON.stringify({ mill: true, terrace: true, lampfall: false, margin: false }), 'both in (cap 45: lampfall3d.js not yet; cap 50: margin3d.js not yet)');
       // the ticks: the Millrace's wheel turns through zone3d.js's tickMill3d
       const g = new THREE.Group();
       const h = m.mill.buildMill3d(content.zones.millrace, g);

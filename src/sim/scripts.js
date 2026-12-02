@@ -170,7 +170,8 @@ export function createScripts(C) {
       return amount - part;
     },
 
-    cheatDeath(dst) {
+    cheatDeath(dst, src) {
+      if (dst.kind === 'mob' && C.marginInk && C.marginInk.rise(dst, src)) return true;   // cap 50: the Unwritten rise once on drafted ground (src/sim/margin_ink.js)
       if (!has(dst, 'the_lantern_holds') || (dst.cd.warden_lantern_holds || 0) > now()) return false;
       dst.cd.warden_lantern_holds = now() + T(300);
       dst.hp = Math.max(1, Math.round(dst.hpMax * 0.2));

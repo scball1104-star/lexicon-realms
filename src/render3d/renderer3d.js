@@ -59,6 +59,7 @@ import { tickRealm3d, makeVehicle } from './realm3d.js';   // wave 3: lava glow,
 // to mill3d.js and terrace3d.js once a zone that needs them has loaded them (lazy3d lane, 2026-11-29)
 import { tickMill3d, tickTerrace3d } from './zone3d.js';
 import { tickLampfall3d } from './zone3d.js';   // cap 45: Lampfall's lamps, the mine's cages (lampfall3d.js, lazy)
+import { tickMargin3d } from './zone3d.js';     // cap 50: the Far Margin's inked and drafted ground (margin3d.js, lazy)
 import { duskTod } from '../data/lampfall.js';   // cap 45: Lampfall's late-dusk light floor (decision 5)
 import { createActors } from './actors.js';
 import { createCreature } from './creatures.js';
@@ -927,6 +928,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     if (shown) tickRealm3d(shown.group, snap.tick, now);
     if (shown) tickTerrace3d(shown.group, snap.tick, now);
     if (shown) tickLampfall3d(shown.group, snap, now, state.zoneId, view.followId);   // cap 45: the lamps, rings, cages, snuff rings, the soot blind
+    if (shown) tickMargin3d(shown.group, snap, now, state.zoneId, view.followId);     // cap 50: the followed hero's own map (inked or drafted ground)
     if (shown) tickMill3d(shown.group, now, snap.entities.some((e) => e.template === 'wheel_keeper' && !e.dead && e.zone === state.zoneId && e.hpMax > 0 && e.hp <= e.hpMax * 0.5));   // the Weir Works: the wheel runs fast at half
     animateLineup(now, dt);
     renderer.info.reset();

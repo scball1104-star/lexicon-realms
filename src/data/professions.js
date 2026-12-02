@@ -407,6 +407,7 @@ export const NODE_AREAS = {
   drovers_reach: { zone: 'drovers_reach', name: "Drovers' Reach", ore: 'embersteel_vein', herb: 'moorstar', level: 27 },
   ...NODE_AREAS3,
   lampfall: { zone: 'lampfall', name: 'Lampfall', ore: 'lampstone_seam', herb: 'wickreed_bed', level: 42 },   // Keeper (cap 45)
+  far_margin: { zone: 'far_margin', name: 'The Far Margin', ore: 'lampstone_seam', herb: 'wickreed_bed', level: 47 },   // Keeper (cap 50, lane s4zone): the brief's rich tier 7 (decision 15: no new rank)
 };
 export const YIELD = { qtyWeights: [[1, 0.25], [2, 0.25], [3, 0.5]], stone: 0.3, sand: 0.2, rare: 0.03 };
 
