@@ -190,7 +190,7 @@ T('The Penknife: calling Mirrorshade gives 10 s of finishers (Spill, Bleed Line)
 // ------------------------------------------------------------------------------------------------ the band, each worn
 // The gate's own fight (qa/sim/builds2.mjs) with the class's scriptorium legendary's power on the hero over her design
 // gear (the gate's gear; design mode never lists powers, so the hook puts the item on e.powers after every recalc).
-// At the cap today (45): lane s4sys raises the gate to 50.
+// At the cap (50, stage 4 integration): the items need level 48.
 const wornHook = (d) => {
   const p = d.p, id = MARGIN[p.cls], S = d.C.stats, orig = S.recalc;
   if (!S.__margin) { S.recalc = (e) => { orig(e); if (e.__margin) e.powers = [...new Set([...(e.powers || []), e.__margin])]; }; S.__margin = true; }
@@ -198,14 +198,14 @@ const wornHook = (d) => {
   p.res.cur = p.res.kind === 'resolve' ? 0 : p.res.max;
 };
 for (const cls of Object.keys(MARGIN)) {
-  T(`the band with ${MARGIN[cls]} worn: every ${cls} build at 45 wins, never dies, one plain foe in 9 to 14 s (the gate's 20 runs), the slowest within 25% of the fastest`, () => {
+  T(`the band with ${MARGIN[cls]} worn: every ${cls} build at 50 wins, never dies, one plain foe in 9 to 14 s (the gate's 20 runs), the slowest within 25% of the fastest`, () => {
     const t = [];
     try {
       setHeroHook(wornHook, { items: ITEMS });
       for (const b of NAMED_ALL[cls]) {
-        const r = runBuild(b, 45, 20);
+        const r = runBuild(b, 50, 20);
         t.push(r.ttk);
-        assert(bandOk(r) && targetOk(r), `${b.id} at 45 wearing ${MARGIN[cls]}: ${JSON.stringify({ ttk: r.ttk, deaths: r.deaths, wins: r.wins })}`);
+        assert(bandOk(r) && targetOk(r), `${b.id} at 50 wearing ${MARGIN[cls]}: ${JSON.stringify({ ttk: r.ttk, deaths: r.deaths, wins: r.wins })}`);
       }
     } finally { setHeroHook(null); }
     eq(t.length, 3, 'three builds');

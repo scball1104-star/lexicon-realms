@@ -293,6 +293,7 @@ export function bandPlace(level, dungeons = DUNGEONS, need = 'rare') {
   for (const d of Object.values(dungeons)) {
     if (!d || d.rift || !d[need] || !d.levels || !(d.bosses || []).length) continue;
     if (need === 'legendary' && !d.legend) continue;
+    if (need === 'legendary' && d.levels[0] > level) continue;   // stage 4: a rift never rolls legendaries from a place above its level (the scriptorium's five)
     const mid = (d.levels[0] + d.levels[1]) / 2, dd = Math.abs(mid - level);
     if (dd < bd) { bd = dd; best = d; }
   }
