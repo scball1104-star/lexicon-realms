@@ -426,6 +426,7 @@ Object.assign(R, {
   sc_fair_copy: V(R.ink_wraith, { seed: 469, size: 1.8, aura: 1.4, palette: { base: '#141a2c', robe: '#101626', hood: '#0c1020', glow: '#e8e0c8', eyes: '#fff8e8' } }),
   sc_ink_copy: V(R.ink_wraith, { seed: 471, size: 1.05, aura: 0.4, ghost: 0.9, palette: { base: '#1a2238', robe: '#141a2e', hood: '#101426', glow: '#7a9aff', eyes: '#d8e4ff' } }),
   sc_hand_at_the_desk: V(R.ink_blot, { seed: 473, size: 0.8, palette: { base: '#0e1430', belly: '#1a2450', glow: '#7ab8ff', sheen: '#c8dcff' } }),
+});
 // ======== the Far Margin (46 to 50, cap 50 stage 4; src/data/far_margin_foes.js): live recipes retinted to the salt coast
 // (bleached greys, pencil graphite, the scriptorium's ink blue). No new art.
 Object.assign(R, {

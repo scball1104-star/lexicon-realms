@@ -156,7 +156,7 @@ export const tests = [
         if (!DUNGEONS[id]) { assert(!PLACES[id] && !ZONES[id], `${id}: not a place yet`); }
       }
       const idx = read('src/data/maps/index.js');
-      assert(/import scriptorium from '\.\/scriptorium\.js'/.test(idx) && /import tollhall from '\.\/tollhall\.js'/.test(idx), 'index.js imports both stubs (Wave B touches no shared file)');
+      assert(/from '\.\/scriptorium\.js'/.test(idx) && /from '\.\/tollhall\.js'/.test(idx), 'index.js imports both places (the stubs, replaced by the real maps at the stage 4 merge)');
     },
   },
   {

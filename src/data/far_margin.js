@@ -149,7 +149,7 @@ g('scriptorium_step_boots', 'Scriptorium Step Boots', 'feet', 'class', 49); g('c
 export const FM_NAMED_ROWS = [
   ['salt_wind_helm', 'Salt Wind Helm', 'head', 'class', 48, { main: 9, sta: 9 }],
   ['ruled_page_gauntlets', 'Ruled Page Gauntlets', 'hands', 'class', 48, { main: 9, sta: 8 }],
-  ['blank_margin_charm', 'Blank Margin Charm', 'trinket', null, 48, { main: 8, sta: 9 }],
+  ['salt_pan_charm', 'Salt Pan Charm', 'trinket', null, 48, { main: 8, sta: 9 }],
   ['shingle_walker_leggings', 'Shingle Walker Leggings', 'legs', 'class', 48, { main: 9, sta: 10 }],
 ];
 export const FM_NAMED_BAND = Object.freeze({ from: 46, to: 50, chance: 0.01, zone: 'far_margin', items: FM_NAMED_ROWS.map((r) => r[0]) });
