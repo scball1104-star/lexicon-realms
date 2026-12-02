@@ -59,6 +59,7 @@ import { createDlootUI } from './dloot_ui.js';   // wave 10 dloot: the drop's co
 import { createBossHud, bossFrameRect } from './boss_hud.js';   // wave 10 dbosses: the boss fight call-out
 import { NEWS } from '../data/news.js';   // the welcome screen's New this week card (title.js)
 import { createDoorHint, doorHintLine } from './wdoor_marks.js';   // wdoorux: a line at a shut word door
+import { marginRuns } from './margin_marks.js';   // cap 50: the Far Margin's drafted ground shows blank on the minimap
 
 const SIDE = ['character', 'bags'];
 const CENTER = ['talents', 'quests', 'map', 'menu', 'help', 'prof', 'glyphs'];
@@ -518,6 +519,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (demoExtra) m = applyDemo(m);
       lastModel = m;
       setWornEquip(m.equip);
+      // cap 50: the Far Margin's drafted ground (the mark areas this hero has not inked) is blank paper on the minimap
+      if (m.minimap && zones[m.minimap.zone] && zones[m.minimap.zone].marks) { const meI = snap.entities.find((e) => e.id === playerId); m.minimap.margin = marginRuns(zones[m.minimap.zone], (meI && meI.margin) || []); }
       // wdoorux: walking up to a shut word door says what it is and how to use it (the map draws it shut too)
       if (m.minimap && m.minimap.wdoors && m.minimap.wdoors.length && !st.wdoor) {
         const meE = snap.entities.find((e) => e.id === playerId);

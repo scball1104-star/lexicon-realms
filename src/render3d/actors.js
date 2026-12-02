@@ -132,6 +132,7 @@ function objectLook(e, low = false) {
   if (e.node) {
     if (/^mr_ledger/.test(sp)) { /* the Millrace's washed ledgers: mill3d.js draws the ledger, the node is its glow */ }
     else if (/^lf_lamp$/.test(sp)) { /* Lampfall (cap 45): a dark lamp cairn you can relight; lampfall3d.js draws the cairn, the node is its glint */ }
+    else if (/^fm_mark$/.test(sp)) { /* the Far Margin (cap 50): a survey mark you can ink; margin3d.js draws the pillar, the node is its glint */ }
     else if (/^lf_scraped_lamp/.test(sp)) {
       // Scraper's Cut (cap 45): a road lamp lying in the heather, its glass scraped clean
       const iron = new THREE.MeshStandardMaterial({ color: '#2a2a2e', roughness: 0.5, metalness: 0.7 });
@@ -173,6 +174,7 @@ function objectLook(e, low = false) {
     else { const c = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.5), new THREE.MeshStandardMaterial({ color: '#8a6a40', roughness: 0.9 })); c.position.y = 0.25; c.castShadow = true; g.add(c); }
     const s = new THREE.Sprite(NODE_GLOW); s.scale.setScalar(0.9); s.position.y = 0.9; g.add(s); g.userData.glow = s;
     if (/^lf_lamp$/.test(sp)) s.position.y = 1.4;   // cap 45: a dark lamp's glint, at the cell beside its cairn (the use spot)
+    if (/^fm_mark$/.test(sp)) s.position.y = 1.2;   // cap 50: a survey mark's glint, at the use spot south of its pillar
     g.userData.h = 1.0; return g;
   }
   // traps, ground zones, ink doubles: a glowing disc of the sim radius (or a small trap)

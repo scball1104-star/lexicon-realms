@@ -5,6 +5,7 @@
 import { W, H, trackerRows, inRect } from './layout.js';
 import { drawMarkers } from './minimap.js';
 import { drawDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door on the minimap
+import { drawMarginMarks } from './margin_marks.js';   // cap 50: the Far Margin's drafted ground, blank on the minimap
 import { abilityInfo, abilityTooltip, autoTooltip, classInfo, resourceWord, liveStats } from './gamedata.js';
 import { targetCast, threatTag, buffRow, partyExtras } from './group_ui.js';
 import { bossFrameRect, drawBossFrame } from './boss_hud.js';   // wave 10 dbosses: the boss frame
@@ -254,6 +255,7 @@ export function createHud(env) {
       const cw = Math.min(inner.w, img.width), chh = Math.min(inner.h, img.height);
       ctx.fillStyle = '#14101e'; ctx.fillRect(inner.x, inner.y, inner.w, inner.h);
       ctx.drawImage(img, sx, sy, cw, chh, inner.x, inner.y, cw, chh);
+      if (m.margin && m.margin.length) { ctx.save(); ctx.beginPath(); ctx.rect(inner.x, inner.y, inner.w, inner.h); ctx.clip(); drawMarginMarks(ctx, m.margin, inner.x - sx, inner.y - sy, ppt, 1, 'flat'); ctx.restore(); }   // cap 50: drafted ground, under the quest areas
       drawAreas(ctx, m.areas, inner, ppt, sx, sy, m.zone, 1);
       if (m.wdoors && m.wdoors.length) { ctx.save(); ctx.beginPath(); ctx.rect(inner.x, inner.y, inner.w, inner.h); ctx.clip(); drawDoorMarks(ctx, m.wdoors, inner.x - sx, inner.y - sy, ppt, 1, 'flat'); ctx.restore(); }
       drawMarkers(g, ctx, m.markers, inner, ppt, sx, sy);

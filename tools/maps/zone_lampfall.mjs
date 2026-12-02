@@ -29,6 +29,9 @@ export const LAMPFALL_MIN_LEVEL = 40;
 // the road gate from the High Moor: its cells on this side (the south edge), where a hero lands coming in, and where
 // they land on the moor going back (the moor's gate: world tiles 149..150, 0; zone_moor.mjs LAMPFALL_GATE)
 export const GATE = { x: 71, y: 95, w: 2, h: 1, arrive: [71, 92], back: [149, 4] };
+// cap 50 stage 4 (lane s4zone, D:/LQOnline/stage4/BRIEF_cap50_far_margin.md decision 4): the road over the Ridge's north rim
+// down to the Far Margin, a level 45 join (tools/maps/zone_far_margin.mjs GATE); a hero coming back lands at `back`
+export const MARGIN_ROAD = { x: 71, y: 0, w: 2, h: 1, arrive: [71, 92], back: [71, 3], minLevel: 45 };
 // the Lampblack Mine's adit in the rock face at Scraper's Cut; the walkable cell in front of it
 export const MINE_DOOR = { x: 22, y: 40, w: 1, h: 1, out: [22, 42], dir: 'up' };
 // Last Lamp: the flagged yard (an ellipse) round the beacon, and the hub's named spots (tiles)
@@ -167,6 +170,8 @@ export function build(db) {
   const path = (pts) => k.road(pts, { ch: 'd', verge: 0 });
   path(ROAD); path(SPUR_W); path(SPUR_E);
   path([[GATE.x + 1, 95], [GATE.x + 1, 89]]);
+  // cap 50: the road on over the Ridge's north rim to the Far Margin (the top rows open only here)
+  for (let y = 0; y <= 3; y++) for (let x = MARGIN_ROAD.x; x < MARGIN_ROAD.x + MARGIN_ROAD.w; x++) k.open(x, y, 'd');
   path([[61, 82], [52, 84]]); path([[83, 82], [90, 82]]);
   // the climb: a stone riser across the road every 8 or 9 tiles, a cut bank on the uphill (north) side either end
   for (const [x, y] of RISERS) {
@@ -312,6 +317,8 @@ export function build(db) {
     flavour: 'The lamps go out one by one. Somebody is collecting the dark.',
     joins: [
       { x: GATE.x, y: GATE.y, w: GATE.w, h: GATE.h, to: 'world', tx: GATE.back[0], ty: GATE.back[1], dir: 'down' },
+      // cap 50 stage 4: the road over the Ridge to the Far Margin, open to a hero of level 45
+      { x: MARGIN_ROAD.x, y: MARGIN_ROAD.y, w: MARGIN_ROAD.w, h: MARGIN_ROAD.h, to: 'far_margin', tx: MARGIN_ROAD.arrive[0], ty: MARGIN_ROAD.arrive[1], dir: 'up', minLevel: MARGIN_ROAD.minLevel },
     ],
   });
 }

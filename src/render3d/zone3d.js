@@ -42,32 +42,37 @@ import { barkPart, lodCell, unLodCell, trunkFirst, trimOn, trimOff } from './lod
 let millP = null, terraceP = null, millM = null, terraceM = null;
 let lampP = null, lampM = null;   // cap 45: lampfall3d.js (Lampfall and the Lampblack Mine), the same lazy way
 let scrP = null, scrM = null;     // s4dun: scriptorium3d.js (the List-Writer's Scriptorium), the same lazy way
-/** Which dressing modules a zone needs: { mill, terrace, lampfall } (booleans). */
+let marginP = null, marginM = null;   // cap 50: margin3d.js (the Far Margin), the same lazy way
+/** Which dressing modules a zone needs: { mill, terrace, lampfall, scriptorium, margin } (booleans). */
 export function zoneDressNeeds(zone) {
   const decor = (zone && zone.decor) || [];
   const mill = !!(zone && ((Array.isArray(zone.millProps) && zone.millProps.length) || (zone.style === 'mill' && decor.some((d) => d.t === 'x1_trough'))));
   const terrace = !!(zone && (zone.wet3d || (Array.isArray(zone.rootGates) && zone.rootGates.length) || decor.some((d) => /^(kt|ss)_/.test(d.t))));
   const lampfall = !!(zone && ((Array.isArray(zone.lamps) && zone.lamps.length) || decor.some((d) => /^lf_/.test(d.t))));
   const scriptorium = decor.some((d) => /^sc_/.test(d.t));   // s4dun
-  return { mill, terrace, lampfall, scriptorium };
+  const margin = !!(zone && ((Array.isArray(zone.marks) && zone.marks.length) || decor.some((d) => /^fm_/.test(d.t))));
+  return { mill, terrace, lampfall, scriptorium, margin };
 }
-/** Loads the dressing modules a zone needs; resolves { mill: module | null, terrace: module | null, lampfall: module | null }. */
+/** Loads the dressing modules a zone needs; resolves { mill, terrace, lampfall, margin } (each a module or null). */
 export function loadZoneDress(zone) {
   const n = zoneDressNeeds(zone), jobs = [];
   if (n.mill) jobs.push(millP || (millP = import('./mill3d.js').then((m) => (millM = m), (e) => { millP = null; throw e; })));
   if (n.terrace) jobs.push(terraceP || (terraceP = import('./terrace3d.js').then((m) => (terraceM = m), (e) => { terraceP = null; throw e; })));
   if (n.lampfall) jobs.push(lampP || (lampP = import('./lampfall3d.js').then((m) => (lampM = m), (e) => { lampP = null; throw e; })));
   if (n.scriptorium) jobs.push(scrP || (scrP = import('./scriptorium3d.js').then((m) => (scrM = m), (e) => { scrP = null; throw e; })));   // s4dun
-  return Promise.all(jobs).then(() => ({ mill: n.mill ? millM : null, terrace: n.terrace ? terraceM : null, lampfall: n.lampfall ? lampM : null, scriptorium: n.scriptorium ? scrM : null }));
+  if (n.margin) jobs.push(marginP || (marginP = import('./margin3d.js').then((m) => (marginM = m), (e) => { marginP = null; throw e; })));
+  return Promise.all(jobs).then(() => ({ mill: n.mill ? millM : null, terrace: n.terrace ? terraceM : null, lampfall: n.lampfall ? lampM : null, scriptorium: n.scriptorium ? scrM : null, margin: n.margin ? marginM : null }));
 }
 /** Which dressing modules are in so far (tests, dev). */
-export function zoneDressLoaded() { return { mill: !!millM, terrace: !!terraceM, lampfall: !!lampM }; }
+export function zoneDressLoaded() { return { mill: !!millM, terrace: !!terraceM, lampfall: !!lampM, margin: !!marginM }; }
 /** Every frame for the shown zone (renderer3d.js): the Millrace's wheels turn (mill3d.js). */
 export function tickMill3d(group, now, fast = false) { if (millM) millM.tickMill3d(group, now, fast); }
 /** Every frame for the shown zone (renderer3d.js): Keepers' Terrace's root knots, the Stacks' drip rings (terrace3d.js). */
 export function tickTerrace3d(group, tick, now = 0) { if (terraceM) terraceM.tickTerrace3d(group, tick, now); }
 /** Every frame for the shown zone (renderer3d.js): Lampfall's lamps and rings, the mine's cages and snuff rings (lampfall3d.js). */
 export function tickLampfall3d(group, snap, now = 0, zoneId = null, followId = null) { if (lampM) lampM.tickLampfall3d(group, snap, now, zoneId, followId); }
+/** Every frame for the shown zone (renderer3d.js): the Far Margin's inked and drafted ground for the followed hero (margin3d.js). */
+export function tickMargin3d(group, snap, now = 0, zoneId = null, followId = null) { if (marginM) marginM.tickMargin3d(group, snap, now, zoneId, followId); }
 
 const CH = 48;   // chunk size (m): the town is one chunk, the big fields a few
 // Instanced models (trees, rocks, grass and the like) in a big zone (the one world, 296 x 196 m) go in 16 m chunks
@@ -537,6 +542,13 @@ function styleKit(zone) {
     wallTint: '#c4c8b4', roofTint: '#4e5e3a', plaza: 'cobble', plazaTint: '#9a9c8a',
     farWall: '#8a8e80', farRoof: '#3e4a30',
   };
+  // cap 50: Unmarked's houses (BRIEF_cap50_far_margin.md 1.1; the mock's tints, under the bloom threshold): whitewash,
+  // blue-grey slate, a pale flagged yard
+  if (zone.style === 'salt') return {
+    house: (t, def) => ({ ...def, style: 'plaster' }),
+    wallTint: '#d4d2cc', roofTint: '#4a5462', plaza: 'cobble', plazaTint: '#c8c6be',
+    farWall: '#d8d6d0', farRoof: '#3c4450',
+  };
   // cap 45: Lampfall's crofts (BRIEF_cap45_lampfall.md 1.1): dark granite walls, slate roofs, a flagged yard
   if (zone.style === 'croft') return {
     house: (t, def) => (t === 'x1_turf_hut' ? def : { ...def, style: 'brick' }),
@@ -905,6 +917,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
   if (dress.terrace) dress.terrace.buildStacksWet(zone, group);    // s2polish (terrace3d.js): only a zone with wet3d (the Sealed Stacks): the wet floor, puddles, drip rings
   if (dress.terrace) dress.terrace.buildTerrace3d(zone, group);     // cap 40 (src/render3d/terrace3d.js): only a zone with rootGates (Keepers' Terrace): its root knots   // cap 35 (src/render3d/mill3d.js): only a zone with millProps (the Millrace, the Weir Works); their prop lights
   { const lh = dress.lampfall && dress.lampfall.buildLampfall3d(zone, group, kit ? kit : null); if (lh) for (const l of lh.lights) lamps.push(l); }   // cap 45 (lampfall3d.js): the lamp heads, rings, the mine's cages
+  { const mh = dress.margin && dress.margin.buildMargin3d(zone, group, kit ? kit : null); if (mh) for (const l of mh.lights) lamps.push(l); }   // cap 50 (margin3d.js): the marks, the paper over drafted ground, the sketched props
   await step();
 
   // water: one plane over the zone; a per-tile mask (R deep water, G shallows, B ink) with noise-broken edges gives a
@@ -1148,6 +1161,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
       else if (/^(kt|ss)_/.test(t)) { const s2 = dress.terrace && dress.terrace.stage2Decor(t, d); if (s2) { B.mergeGroup(s2.g); for (const l of s2.lights || []) lamp(l); } }   // cap 40 (terrace3d.js)
       else if (/^lf_/.test(t)) { const s3 = dress.lampfall && dress.lampfall.stage3Decor(t, d); if (s3) { B.mergeGroup(s3.g); for (const l of s3.lights || []) lamp(l); } }   // cap 45 (lampfall3d.js)
       else if (/^sc_/.test(t)) { const s4 = dress.scriptorium && dress.scriptorium.scriptoriumDecor(t, d); if (s4) { B.mergeGroup(s4.g); for (const l of s4.lights || []) lamp(l); } }   // s4dun (scriptorium3d.js)
+      else if (/^fm_/.test(t)) { const s4 = dress.margin && dress.margin.marginDecor(t, d); if (s4) { B.mergeGroup(s4.g); for (const l of s4.lights || []) lamp(l); } }   // cap 50 (margin3d.js; the live fm_sketch_* return null)
       if (++n % 20 === 0) { await Promise.all(jobs.splice(0)); await step(); if (pi === 0) report(0.35 + 0.3 * n / Math.max(1, decorN)); }
     }
     await Promise.all(jobs.splice(0));

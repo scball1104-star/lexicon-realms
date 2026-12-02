@@ -284,7 +284,7 @@ for (const d of Object.values(DUNGEONS)) {
 const outdoor = [];
 // the start realms reached by a ride, not a walk (wave 3: Emberpeak's ore cart, Valewyn's ferry): no pass, no chain of joins
 const RIDE_REALMS = ['emberpeak', 'valewyn'];
-for (const id of ['rootbound', 'larchhill', 'drovers_reach', 'millrace', 'keepers_terrace', 'lampfall', ...RIDE_REALMS, ...REALMS2_ZONES]) {   // cap 35: + the Millrace; cap 40: + Keepers' Terrace; cap 45: + Lampfall
+for (const id of ['rootbound', 'larchhill', 'drovers_reach', 'millrace', 'keepers_terrace', 'lampfall', 'far_margin', ...RIDE_REALMS, ...REALMS2_ZONES]) {   // cap 35: + the Millrace; cap 40: + Keepers' Terrace; cap 45: + Lampfall; cap 50: + the Far Margin
   if (!fs.existsSync(path.join(path.dirname(fileURLToPath(import.meta.url)), `zone_${id}.mjs`))) { problems.push(`outdoor ${id}: no zone_${id}.mjs`); continue; }
   const z = (await import(`./zone_${id}.mjs`)).build(db);
   z.source = `tools/maps/zone_${id}.mjs`;

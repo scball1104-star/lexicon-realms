@@ -426,6 +426,27 @@ Object.assign(R, {
   sc_fair_copy: V(R.ink_wraith, { seed: 469, size: 1.8, aura: 1.4, palette: { base: '#141a2c', robe: '#101626', hood: '#0c1020', glow: '#e8e0c8', eyes: '#fff8e8' } }),
   sc_ink_copy: V(R.ink_wraith, { seed: 471, size: 1.05, aura: 0.4, ghost: 0.9, palette: { base: '#1a2238', robe: '#141a2e', hood: '#101426', glow: '#7a9aff', eyes: '#d8e4ff' } }),
   sc_hand_at_the_desk: V(R.ink_blot, { seed: 473, size: 0.8, palette: { base: '#0e1430', belly: '#1a2450', glow: '#7ab8ff', sheen: '#c8dcff' } }),
+// ======== the Far Margin (46 to 50, cap 50 stage 4; src/data/far_margin_foes.js): live recipes retinted to the salt coast
+// (bleached greys, pencil graphite, the scriptorium's ink blue). No new art.
+Object.assign(R, {
+  // Erasers: the page wraith gone chalk-pale, graphite at the hem, a cold blue where the eyes should be
+  fm_eraser: V(R.page_wraith, { seed: 461, ghost: 0.86, palette: { base: '#d8d6d0', robe: '#cac8c2', hood: '#e2e0da', paper: '#f0eee8', glow: '#b8ccff', eyes: '#e8f0ff', skin: '#dcdad4' } }),
+  // salt gulls: the gorse crow bleached to gull grey and white, a yellow beak
+  fm_salt_gull: V(R.gorse_crow, { seed: 463, size: 1.15, palette: { base: '#9ea2a8', belly: '#e4e6e8', accent: '#5a5e66', crest: '#d8dadc', beak: '#d8b040', eyes: '#2a2a2e' } }),
+  // the Half-Drawn: a shade in outline, pale paper and pencil grey
+  fm_half_drawn: V(GHOST, { seed: 465, ghost: 0.9, palette: { base: '#bcb8ac', robe: '#a8a498', hood: '#8e8a80', skin: '#d4d0c4', glow: '#e8e4d8', eyes: '#3a3a42' } }),
+  // copyists: the scriptorium's clerks in grey, ink to the wrists, a ledger
+  fm_copyist: V(PERSON, { human: { hair: 'Hair_SimpleParted', hairColor: '#3a342c' }, seed: 467, head: { kind: 'hood' }, weapon: 'quill', parts: ['belt', 'satchel', 'cloak:short'], proportions: { bulk: 0.95 },
+    palette: { base: '#6a6c70', cloth2: '#4a4c52', robe: '#5a5c62', cloak: '#3e4046', skin: '#c8b09a', eyes: '#2a2420', metal: '#2a3a6a' } }),
+  fm_ink_copyist: V(PERSON, { human: { hair: 'Hair_SimpleParted', hairColor: '#1e1c1a' }, seed: 469, head: { kind: 'hood' }, weapon: 'quill', parts: ['belt', 'satchel', 'apron'], proportions: { bulk: 0.95 },
+    palette: { base: '#4a4c52', cloth2: '#2e3038', robe: '#3e4048', apron: '#1a2244', skin: '#c8b09a', eyes: '#2a2420', metal: '#2a3a6a' } }),
+  // the Blank Surveyor: tall, a long coat gone pale as paper, the chain (a halberd reads as it), a brass plumb at the belt
+  fm_blank_surveyor: V(PERSON, { human: { beard: 'Hair_Beard', hairColor: '#d8d6d0', shoulders: true }, seed: 471, size: 1.35, aura: 0.6, head: { kind: 'hat' }, weapon: 'halberd', parts: ['belt', 'bracers', 'cloak:short', 'pauldrons'],
+    proportions: { bulk: 1.2, height: 1.95, weaponLen: 1.3 },
+    palette: { base: '#d0cec6', cloth2: '#a8a69e', hat: '#3a3e48', cloak: '#bcbab2', skin: '#c8b8a6', hair: '#d8d6d0', eyes: '#2a3a6a', metal: '#b08a48', glow: '#b8ccff' } }),
+  // the board's two: a big grey gull, a wide grey smudge of an Eraser
+  fm_old_scold: V(R.gorse_crow, { seed: 473, size: 1.6, aura: 0.6, palette: { base: '#6e7278', belly: '#c8cacc', accent: '#3a3e44', crest: '#9a9ea4', beak: '#c8a030', eyes: '#ffd27a' } }),
+  fm_the_smudge: V(R.page_wraith, { seed: 475, size: 1.3, ghost: 0.8, aura: 0.6, proportions: { bulk: 1.3 }, palette: { base: '#7a7a7e', robe: '#5e5e62', hood: '#6a6a6e', paper: '#9a9a9e', glow: '#9ab0e0', eyes: '#dce4ff', skin: '#8a8a8e' } }),
 });
 for (const [id, r] of Object.entries(R)) r.id = id;
 export const RECIPES = R;
@@ -450,6 +471,7 @@ export const ZONES = {
   stacks: ['ss_unread', 'ss_shelver', 'ss_blotter', 'ss_blotter_half', 'ss_underreader'],   // cap 40 stage 2: the Sealed Stacks
   lampfall: ['lf_dusk_hound', 'lf_unlisted', 'lf_scraper', 'lf_soot_thrower', 'lf_the_snuffer', 'lf_old_smoke', 'lf_wick_annet'],   // cap 45 stage 3
   lampblack: ['lb_soot_blot', 'lb_soot_drop', 'lb_lamp_cage', 'lb_wick_eater'],   // cap 45 stage 3: the Lampblack Mine
+  far_margin: ['fm_eraser', 'fm_salt_gull', 'fm_half_drawn', 'fm_copyist', 'fm_ink_copyist', 'fm_blank_surveyor', 'fm_old_scold', 'fm_the_smudge'],   // cap 50 stage 4
   millrace: ['weir_rat', 'drowned_drover', 'silt_hound', 'name_washer', 'weir_count', 'mr_old_gnaw', 'mr_long_drover', 'wheel_keeper'],   // cap 35 stage 1 (+ the Weir Works' boss)
   scriptorium: ['sc_copyist', 'sc_loose_leaf', 'sc_ledger_warden', 'sc_rubricator', 'sc_fair_copy', 'sc_ink_copy', 'sc_hand_at_the_desk'],   // cap 50 stage 4 (s4dun): the List-Writer's Scriptorium
   endmarket: ['fair_drover', 'fair_stallholder', 'fair_dog', 'em_hurdle', 'em_turnpike', 'em_old_shep', 'fair_lot_buyer', 'em_chain_ring', 'em_weighmaster', 'em_crier', 'em_catchpole'],   // wave 10 draid

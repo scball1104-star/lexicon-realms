@@ -4,6 +4,7 @@
 // skin's maps, and the instant stand-in under the Lantern skin's vellum map art (below) until its pieces arrive.
 import { zoneFields } from './mapart.js';
 import { drawDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door, over the baked map (never rebaked)
+import { drawMarginMarks } from './margin_marks.js';   // cap 50: the Far Margin's drafted ground, blank paper over the baked map
 
 const TERRAIN = {
   grass: '#4f8f3a', tallgrass: '#3f7d33', dirt: '#9a7148', plaza: '#a49c8e', sand: '#d6c08a', water: '#3a6fc4',
@@ -325,6 +326,7 @@ export function createMapPass(book, makeCanvas) {
     const ry0 = Math.max(0, Math.floor((sy - m) / D / CHUNK)), ry1 = Math.floor((Math.min(zh, sy + bh + m) - 1) / D / CHUNK);
     for (let cy = ry0; cy <= ry1; cy++) for (let cx = rx0; cx <= rx1; cx++) if (cx < cx0 || cx > cx1 || cy < cy0 || cy > cy1) art.chunk(r.zone, D, cx, cy, 0);
     const ox = bx - sx, oy = by - sy;
+    drawMarginMarks(ctx, r.margin, ox, oy, D, b, 'vellum');   // cap 50: drafted ground (margin_marks.js), under the quest areas
     areasAt(ctx, r.areas, r.zone, ox, oy, D, b, 1, null, bx, by, bw, bh);
     drawDoorMarks(ctx, r.wdoors, ox, oy, D, b, 'vellum');
     markersAt(ctx, r.markers, ox, oy, D, b, bx, by, bw, bh, false);
@@ -420,7 +422,7 @@ export function createMapPass(book, makeCanvas) {
     /** The minimap: inner box (HUD px) and its model { zone, x, y (px), markers, areas, goal, wdoors }. */
     mini(box, m) {
       mini.on = true; mini.x = box.x; mini.y = box.y; mini.w = box.w; mini.h = box.h;
-      mini.zone = m.zone; mini.px = m.x; mini.py = m.y; mini.markers = m.markers; mini.areas = m.areas; mini.goal = m.goal; mini.wdoors = m.wdoors || null;
+      mini.zone = m.zone; mini.px = m.x; mini.py = m.y; mini.markers = m.markers; mini.areas = m.areas; mini.goal = m.goal; mini.wdoors = m.wdoors || null; mini.margin = m.margin || null;
     },
     /** The world map: { key, x, y, w, h (the map box, HUD px), zone, ppt, sx, sy, tx0, ty0, tw, th, labels, flights,
      *  doors, markers, areas, look, exit, wdoors (shut word doors, wdoor_marks.js) }. */

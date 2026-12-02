@@ -32,6 +32,7 @@ import keepersTerrace from './keepers_terrace.js';    // cap 40 stage 2: Keepers
 import sealedStacks from './sealed_stacks.js';        // cap 40 stage 2: the Sealed Stacks, its dungeon (tools/maps/zone_sealed_stacks.mjs)
 import lampfall from './lampfall.js';                // cap 45 stage 3: Lampfall (tools/maps/zone_lampfall.mjs)
 import lampblackMine from './lampblack_mine.js';     // cap 45 stage 3: the Lampblack Mine, its cave (tools/maps/zone_lampblack_mine.mjs)
+import farMargin from './far_margin.js';             // cap 50 stage 4: the Far Margin (tools/maps/zone_far_margin.mjs)
 import { composeWorld } from './compose.js';
 import { withDoors } from './doors.js';
 import { withCopies, zoneBase, addZoneMaker } from './copies.js';   // wave 10 drift: + addZoneMaker
@@ -77,6 +78,7 @@ import { applyTerrace } from '../terrace_quests.js';    // cap 40 stage 2: the T
 import { applySealedStacks } from '../sealed_stacks.js';   // cap 40 stage 2: the Sealed Stacks' bosses (on import), fights, drops, quests
 import { applyLampfall } from '../lampfall_quests.js';     // cap 45 stage 3: Lampfall's people, foes (on import), quests, board, the lamp rule
 import { applyLampblackMine } from '../lampblack_mine.js'; // cap 45 stage 3: the Lampblack Mine's foes (on import), the Wick-Eater's cages, drops, quests
+import { applyFarMargin } from '../far_margin.js';        // cap 50 stage 4: the Far Margin's people, foes (on import), quests, board, the ink rule
 import { applyCrossSets } from '../sets_cross.js';   // sets lane: the two cross-class sets (Wanderer's Road, Lanternbearer's) and their drops
 import { placeMoorBand, applyMoorBand } from '../moor_band.js';   // quests20: 25 more quests for levels 13 to 20 on the moor
 
@@ -113,6 +115,8 @@ OUTDOOR.millrace.decor = [...OUTDOOR.millrace.decor, ...MILL_HOOK.decor.map(([t,
 OUTDOOR.keepers_terrace = { ...withDoors(keepersTerrace, DUNGEONS, PLACES), flavour: 'The Keepers kept a garden. The roots kept the list.' };
 // cap 45 stage 3: Lampfall, past the road gate in the Watchtower's outer yard (level 40); the Lampblack Mine's adit at Scraper's Cut
 OUTDOOR.lampfall = { ...withDoors(lampfall, DUNGEONS, PLACES), flavour: 'The lamps go out one by one. Somebody is collecting the dark.' };
+// cap 50 stage 4: the Far Margin, over Lampfall's Ridge (a level 45 join); the scriptorium's door in its south gable (s4dun)
+OUTDOOR.far_margin = { ...withDoors(farMargin, DUNGEONS, PLACES), flavour: 'Past the last list the map is only pencil. Somebody is still drawing it.' };
 Object.assign(OUTDOOR, R2_OUTDOOR);                   // wave 3 realms2: Saffron Haven, the Nameless Hollow
 export const ZONES = withCopies({ [WORLD_ID]: WORLD, ...OUTDOOR, ...PLACES });
 // wave 10 drift: a word rift's zone is made on first use (content.zones['rift_ember_22']); its door out is in front of the
@@ -221,5 +225,6 @@ export function buildContent() {
   // cap 35 stage 1: the Millrace's foes, quests, mill board and named drops (src/data/millrace_quests.js)
   // cap 40 stage 2: Keepers' Terrace (src/data/terrace_quests.js) and the Sealed Stacks under it (src/data/sealed_stacks.js)
   // cap 45 stage 3: Lampfall (src/data/lampfall_quests.js) and the Lampblack Mine under it (src/data/lampblack_mine.js)
-  return applyCrossSets(applyDepths(applyRaid(applyBossFights(applyMoorBand(applyScriptorium(applyLampblackMine(applyLampfall(applySealedStacks(applyTerrace(applyWeirWorks(applyMillrace(applyBand(out)))))))), worldQuests)))));   // s4dun: applyScriptorium (after the Far Margin's own apply, so Odile Fenn and #11 are found)   // sets lane: the cross-class sets last   // wave 10 dtiers: Depths (content.depths)   // wave 10 dbosses (boss fights that need the party), then draid (the Endmarket raid)
+  // cap 50 stage 4: the Far Margin (src/data/far_margin.js), after Lampfall (its first quest is Ysolde's)
+  return applyCrossSets(applyDepths(applyRaid(applyBossFights(applyMoorBand(applyScriptorium(applyFarMargin(applyLampblackMine(applyLampfall(applySealedStacks(applyTerrace(applyWeirWorks(applyMillrace(applyBand(out))))))))), worldQuests)))));   // sets lane: the cross-class sets last   // wave 10 dtiers: Depths (content.depths)   // wave 10 dbosses (boss fights that need the party), then draid (the Endmarket raid)   // s4dun: applyScriptorium after applyFarMargin (Odile Fenn and #11)
 }

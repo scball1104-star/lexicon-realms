@@ -37,6 +37,7 @@ export const ZONE_BEDS = {
   millrace: { id: 'river_birds', volume: 0.95 },      // cap 35: the mill hamlet in flood (water and birds)
   keepers_terrace: { id: 'moor_wind', volume: 0.6 },  // cap 40: the Keepers' high garden above the moor (wind, the moor's bed)
   lampfall: { id: 'moor_wind', volume: 0.75 },        // cap 45: the high cold moor past the Watchtower at dusk (the moor's wind, stronger)
+  far_margin: { id: 'wind_valley', volume: 0.85 },    // cap 50: the open salt coast at the edge of the map (a strong open wind)
 };
 // the roads between the world's regions (no region): a light wind
 export const ROAD_BED = { id: 'wind_valley', volume: 0.55 };

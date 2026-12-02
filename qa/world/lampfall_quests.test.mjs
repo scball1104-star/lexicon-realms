@@ -127,7 +127,8 @@ export const tests = [
     fn() {
       const C = content(), Z = C.zones.lampfall;
       const B = C.bounties.boards.find((b) => b.id === 'lampfall');
-      assert(B && B === C.bounties.boards[C.bounties.boards.length - 1], 'after the others');
+      const after = C.bounties.boards.filter((x) => x.id !== 'far_margin');   // cap 50: Odile's board (the Far Margin) comes after Ysolde's
+      assert(B && B === after[after.length - 1], 'after the others');
       const [bx, by] = Z.spots.bountyBoard, y = Z.npcs.find((n) => n.npc === B.npc);
       assert(y && Math.hypot(y.x - bx, y.y - by) <= 3, 'Ysolde by the board');
       const spawns = lfSpawns();

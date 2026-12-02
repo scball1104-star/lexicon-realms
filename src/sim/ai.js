@@ -114,6 +114,7 @@ export function createAi(C) {
     r += stats.mod(p, 'noticeRange').add;
     if (C.realms2) r = C.realms2.sense(m, p, r);     // realms2: the storm hides you, a lantern finds you (src/sim/realms2.js)
     if (C.lamps) { const lr = C.lamps.sense(m, p, r); if (lr < 0) return 0; r = lr; }   // cap 45: a lit ring hides you from plain foes (-1), the dark shows you (src/sim/lamps.js)
+    if (C.marginInk) { const ir = C.marginInk.sense(m, p, r); if (ir < 0) return 0; r = ir; }   // cap 50: the Half-Drawn leave you be on ground you inked (src/sim/margin_ink.js)
     return Math.max(16, r);
   }
 

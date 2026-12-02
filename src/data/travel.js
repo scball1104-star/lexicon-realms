@@ -15,6 +15,7 @@ import { R2_INNS, R2_FLIGHT_POINTS, R2_FLIGHT_ROUTES, R2_TRAVEL_NPCS, R2_TRAVEL_
 import { MR_INNS, MR_POINTS, MR_ROUTES, MR_TRAVEL_NPCS, MR_TRAVEL_NPC_SPAWNS } from './millrace.js';   // cap 35: the Wet Wheel and Ferrick's Mill
 import { KT_INNS, KT_POINTS, KT_ROUTES, KT_TRAVEL_NPCS, KT_TRAVEL_NPC_SPAWNS } from './terrace.js';   // cap 40: the Warming Room and the Lower Cloister
 import { LF_INNS, LF_POINTS, LF_ROUTES, LF_TRAVEL_NPCS, LF_TRAVEL_NPC_SPAWNS } from './lampfall.js';   // cap 45: the Banked Fire, Last Lamp, the outer yard
+import { FM_INNS, FM_POINTS, FM_ROUTES, FM_TRAVEL_NPCS, FM_TRAVEL_NPC_SPAWNS } from './far_margin.js';   // cap 50: the Blank House, Unmarked, three mark kites
 
 export const STONE = Object.freeze({ item: 'lantern_stone', castSec: 10, cooldownSec: 30 * 60 });
 
@@ -37,6 +38,7 @@ export const INNS = Object.freeze({
   ...MR_INNS,
   ...KT_INNS,
   ...LF_INNS,
+  ...FM_INNS,
 });
 export const DEFAULT_HOME = 'hob';
 
@@ -57,6 +59,7 @@ export const FLIGHT = Object.freeze({
     ...MR_POINTS,               // a point with its own minLevel (Ferrick's Mill: 30) flies there only for a hero that high
     ...KT_POINTS,               // cap 40: the Lower Cloister (35)
     ...LF_POINTS,               // cap 45: Last Lamp and the outer yard gate (40)
+    ...FM_POINTS,               // cap 50: Unmarked and the kite posts at three survey marks (45)
   }),
   // the routes between points, each a list of legs { zone, pts: [[x, y] tiles] } in flying order (reversed for the way
   // back). A route between two zones ends one leg at the pass and starts the next where the pass lands.
@@ -74,6 +77,7 @@ export const FLIGHT = Object.freeze({
     ...MR_ROUTES.map((r) => Object.freeze(r)),
     ...KT_ROUTES.map((r) => Object.freeze(r)),
     ...LF_ROUTES.map((r) => Object.freeze(r)),
+    ...FM_ROUTES.map((r) => Object.freeze(r)),
   ]),
 });
 
@@ -97,6 +101,7 @@ export const TRAVEL_NPCS = Object.freeze({
   ...MR_TRAVEL_NPCS,
   ...KT_TRAVEL_NPCS,
   ...LF_TRAVEL_NPCS,
+  ...FM_TRAVEL_NPCS,
 });
 
 /** Where the travel npcs stand (spawns, CONTRACTS 7: zone, x, y tiles). */
@@ -113,6 +118,7 @@ export const TRAVEL_NPC_SPAWNS = Object.freeze([
   ...MR_TRAVEL_NPC_SPAWNS,
   ...KT_TRAVEL_NPC_SPAWNS,
   ...LF_TRAVEL_NPC_SPAWNS,
+  ...FM_TRAVEL_NPC_SPAWNS,
 ]);
 
 /** Rides (wave 3): an ore cart or a ferry from one npc to one place, about half a minute, free, from level 1. */

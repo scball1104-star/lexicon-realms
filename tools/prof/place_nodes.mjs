@@ -30,7 +30,7 @@ import { buildContent } from '../../src/data/maps/index.js';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, '..', '..', 'src', 'data', 'prof_nodes.js');
 const AREAS = ['valley', 'downs', 'moor'];
-const ZONE_AREAS = ['millrace', 'keepers_terrace', 'lampfall'];   // cap 45 (lane s3zone): + Lampfall's tier 7 (Keeper) seams and beds
+const ZONE_AREAS = ['millrace', 'keepers_terrace', 'lampfall', 'far_margin'];   // cap 45 (lane s3zone): + Lampfall's tier 7 (Keeper) seams and beds; cap 50 (lane s4zone): + the Far Margin's
 const BIG_ZONES = ['larchhill', 'drovers_reach'];
 const PER_AREA = 6;
 const PER_KIND = 30;
@@ -113,6 +113,7 @@ function zoneCandidates(Z, kind, extraOuts = []) {
   for (const h of Z.hooks || []) if (h.x != null) outs.push([h.x, h.y, 4]);
   for (const s of Z.signs || []) if (s.x != null) outs.push([s.x, s.y, 3]);
   for (const g of Z.rootGates || []) { for (const [x, y] of g.cells) outs.push([x, y, 3]); if (g.chime) outs.push([g.chime[0], g.chime[1], 3]); }
+  for (const m of Z.marks || []) outs.push([m.x, m.y, 3]);   // cap 50: the Far Margin's survey marks and their use cells
   outs.push(...extraOuts);
   const safe = (Z.areas || []).filter((a) => a.safe);
   const out = [];

@@ -249,7 +249,7 @@ export const tests = [
       // FNV-1a of every other zone's levels, its areas' and regions' levels, and the four world areas' levels, computed on
       // origin/main ca94df7 (before this lane). The brief: do not re-level Willowmere, the Downs, the Moor, the start
       // realms, Larchhill or Drovers' Reach.
-      const ids = Object.keys({ ...OUTDOOR, ...PLACES, world: 1 }).filter((i) => i !== 'millrace' && i !== 'weir_works' && i !== 'keepers_terrace' && i !== 'sealed_stacks' && i !== 'lampfall' && i !== 'lampblack_mine' && i !== 'scriptorium' && i !== 'tollhall').sort();   // + the Millrace's own cave (cap 35); + cap 40's Terrace and Stacks; + cap 45's Lampfall and its mine (new zones); + cap 50's scriptorium (s4dun) and Tollhall (s4raid)
+      const ids = Object.keys({ ...OUTDOOR, ...PLACES, world: 1 }).filter((i) => i !== 'millrace' && i !== 'weir_works' && i !== 'keepers_terrace' && i !== 'sealed_stacks' && i !== 'lampfall' && i !== 'lampblack_mine' && i !== 'scriptorium' && i !== 'tollhall' && i !== 'far_margin').sort();   // + the Millrace's own cave (cap 35); + cap 40's Terrace and Stacks; + cap 45's Lampfall and its mine (new zones); + cap 50's scriptorium (s4dun) and Tollhall (s4raid); + cap 50's Far Margin (s4zone)
       const out = {};
       for (const id of ids) {
         const z = ZONES[id];
@@ -262,7 +262,7 @@ export const tests = [
       eq(h.toString(16), 'ac685b1e', 'the other zones\' levels');
       eq(ZONES.drovers_reach.levels.join(','), '25,30'); eq(ZONES.larchhill.levels.join(','), '20,25'); eq(REGIONS.downs.levels.join(','), '5,13');
       // no camp outside the Millrace moved past the live cap of 30
-      for (const sp of content().spawns) if (sp.zone !== 'millrace' && sp.zone !== 'keepers_terrace' && sp.zone !== 'lampfall' && sp.mob && sp.level) assert(sp.level <= 30, `${sp.mob} in ${sp.zone} at ${sp.level}`);
+      for (const sp of content().spawns) if (sp.zone !== 'millrace' && sp.zone !== 'keepers_terrace' && sp.zone !== 'lampfall' && sp.zone !== 'far_margin' && sp.mob && sp.level) assert(sp.level <= 30, `${sp.mob} in ${sp.zone} at ${sp.level}`);
     },
   },
 ];
