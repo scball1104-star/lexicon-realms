@@ -8,7 +8,7 @@ import { assert, eq } from './_helpers.mjs';
 import { castNow, fixtureContent } from '../sim/_fixtures.mjs';
 import { createWorld } from '../../src/sim/index.js';
 import { buildContent } from '../../src/data/maps/index.js';
-import { SKILL_LEGENDARIES } from '../../src/data/legendary_powers.js';
+import { SKILL_LEGENDARIES, SKILL_POWERS } from '../../src/data/legendary_powers.js';
 import { soundsFor } from '../../src/audio/sfx_table.js';
 
 function stubDocument() {
@@ -24,7 +24,7 @@ const { heroSpec, dress } = await import('../../src/render3d/gear.js');
 
 const CONTENT = buildContent();
 const ITEMS = CONTENT.items;
-const ROWS = SKILL_LEGENDARIES.map((r) => ({ id: r[0], slot: r[2] === 'two' ? 'main' : r[2], cls: { tolling_rod: 'mender', errata: 'scribe', unwritten_step: 'inkblade', second_fall: 'warden', far_tether: 'wayfinder' }[r[7]] }));
+const ROWS = SKILL_LEGENDARIES.map((r) => ({ id: r[0], slot: r[2] === 'two' ? 'main' : r[2], cls: SKILL_POWERS[r[7]].cls }));   // the scriptorium five too (s4legend)
 const wearing = (row) => ({ [row.slot]: { item: row.id, inst: { ilvl: ITEMS[row.id].level, rarity: 'legendary', affixes: [] } } });
 
 /** A bare skeleton with the bones the gear sockets use (hero.js parent chain), standing in for an assembled hero. */

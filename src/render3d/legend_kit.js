@@ -16,6 +16,7 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { radial, canvasTex, woodTex, leatherTex, seeded } from './textures.js';
 import { SKILL_LEGENDARIES } from '../data/legendary_powers.js';
+import { MARGIN_LEGENDS, dressMarginLegend } from './margin_legends.js';   // the scriptorium five (cap 50, s4legend)
 
 export const LEGEND_ORANGE = '#ff8a2a';          // the rarity colour (gear.js RAR_GLOW.legendary), unchanged
 export const TELL_BUDGET = Object.freeze({ recipes: 1, particles: 40 });
@@ -344,6 +345,8 @@ export function dressLegend(ch, spec, layer, { low = false, wield, upright } = {
       const m = motes(cw.userData.hem, layer, { n: 3, color: '#0c0a12', blend: 'normal', size: 0.05, vel: [0, -0.5, 0], spread: 0.05, life: 0.55, fade: [0.08, 0.55], seed: 13 });
       ch.fx.push((dt) => { m.step(dt); m.pts.visible = !live().ink; });
       tell(id, m.count, true);
+    } else if (MARGIN_LEGENDS.includes(id)) {
+      dressMarginLegend(id, ch, out, { low, wield, upright, layer, tell, motes, flatTint });   // margin_legends.js
     } else if (id === 'second_fall_sabatons') {
       const pair = [];
       // the foot bones' own axes are not the body's: the socket undoes the rest pose, so the plate sits flat and
