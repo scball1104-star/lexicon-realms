@@ -21,6 +21,7 @@ import { GEAR3_IDS } from '../../src/data/professions3.js';    // 2026-11-29 Gra
 import { GEAR4_IDS } from '../../src/data/professions4.js';    // 2026-11-29 Keeper (cap 45): the crafted pieces of 225 to 300 are new, no save holds them
 import { LF_ITEMS } from '../../src/data/lampfall_quests.js';  // cap 45 stage 3: Lampfall's rewards and named drops, new the same way
 import { LB_ITEMS } from '../../src/data/lampblack_mine.js';   // cap 45 stage 3: the Lampblack Mine's rares, rewards and named drops
+import { SC_ITEMS, SC_CRAFTED } from '../../src/data/scriptorium.js';   // s4dun (cap 50): the scriptorium's rares, rewards, named drops and crafted Pattern pieces are new, no save holds them
 
 const C = buildContent();
 const DL = createDloot(C);
@@ -35,7 +36,7 @@ export const tests = [
   { name: 'dloot: every weapon and armor piece a save can hold resolves exactly as before the build (hash taken on main 1e495f1)', fn() {
     const out = {};
     for (const d of Object.values(C.items)) {
-      if ((d.kind !== 'weapon' && d.kind !== 'armor') || d.retold || d.skillPower || (d.dungeon && String(d.dungeon).startsWith('endmarket')) || MR_ITEMS[d.id] || WW_ITEMS[d.id] || KT_ITEMS[d.id] || SS_ITEMS[d.id] || CROSS_ITEMS[d.id] || LATE_SET.has(d.id) || GEAR3_IDS[d.id] || GEAR4_IDS[d.id] || LF_ITEMS[d.id] || LB_ITEMS[d.id]) continue;   // wave 10 integrate: the raid's set and Street gear are new (draid), no save holds them; 2026-11-26: the skill legendaries are new too
+      if ((d.kind !== 'weapon' && d.kind !== 'armor') || d.retold || d.skillPower || (d.dungeon && String(d.dungeon).startsWith('endmarket')) || MR_ITEMS[d.id] || WW_ITEMS[d.id] || KT_ITEMS[d.id] || SS_ITEMS[d.id] || CROSS_ITEMS[d.id] || LATE_SET.has(d.id) || GEAR3_IDS[d.id] || GEAR4_IDS[d.id] || LF_ITEMS[d.id] || LB_ITEMS[d.id] || SC_ITEMS[d.id] || SC_CRAFTED[d.id]) continue;   // wave 10 integrate: the raid's set and Street gear are new (draid), no save holds them; 2026-11-26: the skill legendaries are new too
       for (const cls of Object.keys(C.classGear)) out[`${d.id}|${cls}`] = resolveItem(C, { item: d.id, inst: { ilvl: d.level, rarity: d.rarity, affixes: [] } }, cls);
     }
     const rng = createRng(77);

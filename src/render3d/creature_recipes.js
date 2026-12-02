@@ -403,6 +403,21 @@ Object.assign(R, {
   lb_wick_eater: V(R.gutterwick, { seed: 451, size: 2.1, aura: 1.0, rough: 0.5, metal: 0.3,
     palette: { base: '#0e0d0c', belly: '#1a1714', pattern: '#2e2620', sheen: '#9a7a50', glow: '#ff8a30', eyes: '#ffd27a' } }),
 });
+// ======== the List-Writer's Scriptorium (47 to 50, cap 50 stage 4, lane s4dun; src/data/scriptorium.js): live recipes
+// retinted to a cold hall of writing (ink blue-black, pale paper, the Rubricator's red). No new art. The Hand at the Desk
+// itself is the scriptorium's code-built prop (src/render3d/scriptorium3d.js sc_hand); its foe is the pool of cold blue
+// ink at the foot of the desk, where the list comes off it.
+Object.assign(R, {
+  sc_copyist: V(R.page_binder, { seed: 461, palette: { base: '#3c3a44', robe: '#2a2834', hood: '#22202c', glow: '#8ab0ff', eyes: '#e0ecff' } }),
+  sc_loose_leaf: V(R.page_wraith, { seed: 463, size: 0.8, ghost: 0.85, palette: { base: '#d8d2c0', robe: '#b8b2a0', hood: '#98927e', glow: '#a8c8ff', eyes: '#f0f6ff' } }),
+  sc_ledger_warden: V(SENTINEL, { seed: 465, size: 1.45, aura: 0.5, weapon: 'hammer', parts: ['core', 'runes', 'chains'], proportions: { girth: 0.48, shoulders: 0.62 },
+    palette: { base: '#3a2a1e', belly: '#4a3626', accent: '#22180e', metal: '#8a7448', eyes: '#c8d8ff', glow: '#8ab0ff', dark: '#0e0a06' } }),
+  sc_rubricator: V(R.page_binder, { seed: 467, size: 1.75, aura: 1.3, ghost: 0.55, proportions: { height: 1.9 },
+    palette: { base: '#5a1410', robe: '#7a1a16', hood: '#3a0c0a', glow: '#ff5a40', eyes: '#ffd0c0' } }),
+  sc_fair_copy: V(R.ink_wraith, { seed: 469, size: 1.8, aura: 1.4, palette: { base: '#141a2c', robe: '#101626', hood: '#0c1020', glow: '#e8e0c8', eyes: '#fff8e8' } }),
+  sc_ink_copy: V(R.ink_wraith, { seed: 471, size: 1.05, aura: 0.4, ghost: 0.9, palette: { base: '#1a2238', robe: '#141a2e', hood: '#101426', glow: '#7a9aff', eyes: '#d8e4ff' } }),
+  sc_hand_at_the_desk: V(R.ink_blot, { seed: 473, size: 0.8, palette: { base: '#0e1430', belly: '#1a2450', glow: '#7ab8ff', sheen: '#c8dcff' } }),
+});
 for (const [id, r] of Object.entries(R)) r.id = id;
 export const RECIPES = R;
 
@@ -427,5 +442,6 @@ export const ZONES = {
   lampfall: ['lf_dusk_hound', 'lf_unlisted', 'lf_scraper', 'lf_soot_thrower', 'lf_the_snuffer', 'lf_old_smoke', 'lf_wick_annet'],   // cap 45 stage 3
   lampblack: ['lb_soot_blot', 'lb_soot_drop', 'lb_lamp_cage', 'lb_wick_eater'],   // cap 45 stage 3: the Lampblack Mine
   millrace: ['weir_rat', 'drowned_drover', 'silt_hound', 'name_washer', 'weir_count', 'mr_old_gnaw', 'mr_long_drover', 'wheel_keeper'],   // cap 35 stage 1 (+ the Weir Works' boss)
+  scriptorium: ['sc_copyist', 'sc_loose_leaf', 'sc_ledger_warden', 'sc_rubricator', 'sc_fair_copy', 'sc_ink_copy', 'sc_hand_at_the_desk'],   // cap 50 stage 4 (s4dun): the List-Writer's Scriptorium
   endmarket: ['fair_drover', 'fair_stallholder', 'fair_dog', 'em_hurdle', 'em_turnpike', 'em_old_shep', 'fair_lot_buyer', 'em_chain_ring', 'em_weighmaster', 'em_crier', 'em_catchpole'],   // wave 10 draid
 };

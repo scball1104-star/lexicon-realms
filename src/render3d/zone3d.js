@@ -41,13 +41,15 @@ import { barkPart, lodCell, unLodCell, trunkFirst, trimOn, trimOff } from './lod
 // nothing until their module is in: no zone group carries their handles before then.
 let millP = null, terraceP = null, millM = null, terraceM = null;
 let lampP = null, lampM = null;   // cap 45: lampfall3d.js (Lampfall and the Lampblack Mine), the same lazy way
+let scrP = null, scrM = null;     // s4dun: scriptorium3d.js (the List-Writer's Scriptorium), the same lazy way
 /** Which dressing modules a zone needs: { mill, terrace, lampfall } (booleans). */
 export function zoneDressNeeds(zone) {
   const decor = (zone && zone.decor) || [];
   const mill = !!(zone && ((Array.isArray(zone.millProps) && zone.millProps.length) || (zone.style === 'mill' && decor.some((d) => d.t === 'x1_trough'))));
   const terrace = !!(zone && (zone.wet3d || (Array.isArray(zone.rootGates) && zone.rootGates.length) || decor.some((d) => /^(kt|ss)_/.test(d.t))));
   const lampfall = !!(zone && ((Array.isArray(zone.lamps) && zone.lamps.length) || decor.some((d) => /^lf_/.test(d.t))));
-  return { mill, terrace, lampfall };
+  const scriptorium = decor.some((d) => /^sc_/.test(d.t));   // s4dun
+  return { mill, terrace, lampfall, scriptorium };
 }
 /** Loads the dressing modules a zone needs; resolves { mill: module | null, terrace: module | null, lampfall: module | null }. */
 export function loadZoneDress(zone) {
@@ -55,7 +57,8 @@ export function loadZoneDress(zone) {
   if (n.mill) jobs.push(millP || (millP = import('./mill3d.js').then((m) => (millM = m), (e) => { millP = null; throw e; })));
   if (n.terrace) jobs.push(terraceP || (terraceP = import('./terrace3d.js').then((m) => (terraceM = m), (e) => { terraceP = null; throw e; })));
   if (n.lampfall) jobs.push(lampP || (lampP = import('./lampfall3d.js').then((m) => (lampM = m), (e) => { lampP = null; throw e; })));
-  return Promise.all(jobs).then(() => ({ mill: n.mill ? millM : null, terrace: n.terrace ? terraceM : null, lampfall: n.lampfall ? lampM : null }));
+  if (n.scriptorium) jobs.push(scrP || (scrP = import('./scriptorium3d.js').then((m) => (scrM = m), (e) => { scrP = null; throw e; })));   // s4dun
+  return Promise.all(jobs).then(() => ({ mill: n.mill ? millM : null, terrace: n.terrace ? terraceM : null, lampfall: n.lampfall ? lampM : null, scriptorium: n.scriptorium ? scrM : null }));
 }
 /** Which dressing modules are in so far (tests, dev). */
 export function zoneDressLoaded() { return { mill: !!millM, terrace: !!terraceM, lampfall: !!lampM }; }
@@ -1144,6 +1147,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
       else if (t === 'x1_roots_stile') jobs.push(placeModel('nature/TwistedTree_3.gltf', cx, d.y + 0.5, { h: 2.5, ry: 1 }));
       else if (/^(kt|ss)_/.test(t)) { const s2 = dress.terrace && dress.terrace.stage2Decor(t, d); if (s2) { B.mergeGroup(s2.g); for (const l of s2.lights || []) lamp(l); } }   // cap 40 (terrace3d.js)
       else if (/^lf_/.test(t)) { const s3 = dress.lampfall && dress.lampfall.stage3Decor(t, d); if (s3) { B.mergeGroup(s3.g); for (const l of s3.lights || []) lamp(l); } }   // cap 45 (lampfall3d.js)
+      else if (/^sc_/.test(t)) { const s4 = dress.scriptorium && dress.scriptorium.scriptoriumDecor(t, d); if (s4) { B.mergeGroup(s4.g); for (const l of s4.lights || []) lamp(l); } }   // s4dun (scriptorium3d.js)
       if (++n % 20 === 0) { await Promise.all(jobs.splice(0)); await step(); if (pi === 0) report(0.35 + 0.3 * n / Math.max(1, decorN)); }
     }
     await Promise.all(jobs.splice(0));

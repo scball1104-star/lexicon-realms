@@ -86,6 +86,7 @@ export const REGIONS = { willowmere, valley, downs, moor };
 // the world. A party's copy is the zone under the id `<place>#<key>` (copies.js): ZONES resolves it to the place's data.
 export const PLACES = { barrow, watchtower, rootcellar, smugglers_cut: smugglersCut, tarn_hollow: tarnHollow, larch_mine: larchMine, barrow_deep: barrowDeep, endmarket_gate: endmarketGate, endmarket_streets: endmarketStreets, weir_works: weirWorks, sealed_stacks: sealedStacks, lampblack_mine: lampblackMine };   // wave 10 draid: + the Endmarket's two wings; cap 45: + the Lampblack Mine
 // the loading card's one line of flavour (src/ui/loading.js reads zone.flavour)
+import scriptoriumMap from './scriptorium.js'; import { applyScriptorium } from '../scriptorium.js'; PLACES.scriptorium = scriptoriumMap;   // s4dun: cap 50, the List-Writer's Scriptorium (tools/maps/zone_scriptorium.mjs; applyScriptorium in buildContent below)
 for (const [id, z] of Object.entries(PLACES)) if (DUNGEONS[id] && DUNGEONS[id].flavour) PLACES[id] = { ...z, flavour: DUNGEONS[id].flavour };
 // patrols you must time (src/data/patrols.js): a place's patrol pairs spawn with its other foes
 for (const [id, z] of Object.entries(PLACES)) { const pats = placePatrolSpawns(id); if (pats.length) PLACES[id] = { ...z, spawns: [...(z.spawns || []), ...pats] }; }
@@ -219,5 +220,5 @@ export function buildContent() {
   // cap 35 stage 1: the Millrace's foes, quests, mill board and named drops (src/data/millrace_quests.js)
   // cap 40 stage 2: Keepers' Terrace (src/data/terrace_quests.js) and the Sealed Stacks under it (src/data/sealed_stacks.js)
   // cap 45 stage 3: Lampfall (src/data/lampfall_quests.js) and the Lampblack Mine under it (src/data/lampblack_mine.js)
-  return applyCrossSets(applyDepths(applyRaid(applyBossFights(applyMoorBand(applyLampblackMine(applyLampfall(applySealedStacks(applyTerrace(applyWeirWorks(applyMillrace(applyBand(out))))))), worldQuests)))));   // sets lane: the cross-class sets last   // wave 10 dtiers: Depths (content.depths)   // wave 10 dbosses (boss fights that need the party), then draid (the Endmarket raid)
+  return applyCrossSets(applyDepths(applyRaid(applyBossFights(applyMoorBand(applyScriptorium(applyLampblackMine(applyLampfall(applySealedStacks(applyTerrace(applyWeirWorks(applyMillrace(applyBand(out)))))))), worldQuests)))));   // s4dun: applyScriptorium (after the Far Margin's own apply, so Odile Fenn and #11 are found)   // sets lane: the cross-class sets last   // wave 10 dtiers: Depths (content.depths)   // wave 10 dbosses (boss fights that need the party), then draid (the Endmarket raid)
 }
