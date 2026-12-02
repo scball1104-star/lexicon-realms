@@ -13,15 +13,17 @@ import { renownWaitText } from '../../src/ui/menus.js';
 import { RENOWN } from '../../src/data/renown.js';
 import { SAVE_VERSION, STATE_VERSION, migrate } from '../../src/ui/save.js';
 
-const CAP = PROGRESSION.maxLevel;   // 45 since cap 45 stage 3 (40 in stage 2)
+const CAP = PROGRESSION.maxLevel;   // 50 since cap 50 stage 4 (45 in stage 3, 40 in stage 2)
+// the rank in force at the cap (stage 4: 44,240 a rank and a 600 gold chest at 50; 19,200 and 200 below it)
+const [, NEED, CHEST] = PROGRESSION.renown.byCap.find((r) => CAP <= r[0]);
 
 export const tests = [
-  { name: 'renown: overflow XP at the cap (45) fills Renown, not gold; a full level is pending on the character panel', fn() {
+  { name: 'renown: overflow XP at the cap (50) fills Renown, not gold; a full level is pending on the character panel', fn() {
     const { world: w, pid, p } = duelWorld({ cls: 'warden', level: CAP });
     p.gold = 40;
-    const need = RENOWN.xpToNext;
-    eq(need, 19200);
-    eq(PROGRESSION.renown.xpToNext, need);
+    const need = NEED;
+    eq(need, 44240, 'the cap 50 rank (stage 4)');
+    eq(PROGRESSION.renown.xpToNext, 19200, 'the flat rank, in force below a cap of 50');
     w.grantXp(pid, 100);
     eq(p.level, CAP, 'still at the cap');
     eq(p.xp, 0, 'no XP bar at the cap');
@@ -39,9 +41,9 @@ export const tests = [
     eq(hud.xp.renown.pending, 1);
     assert(hud.xp.renown.choices.length >= 6, 'five stats plus glow plus gold');
   } },
-  { name: 'renown: a pending pick of +1% stamina raises the sheet; gold chest pays 200; glow is a lasting lantern aura', fn() {
+  { name: 'renown: a pending pick of +1% stamina raises the sheet; gold chest pays its 600 at 50; glow is a lasting lantern aura', fn() {
     const { world: w, pid, p } = duelWorld({ cls: 'warden', level: CAP });
-    w.grantXp(pid, RENOWN.xpToNext * 3);
+    w.grantXp(pid, NEED * 3);
     eq(p.renown.pending, 3);
     const sta0 = p.stats.sta;
     w.enqueue(pid, { t: 'renown_pick', choice: 'stat_sta' });
@@ -58,12 +60,12 @@ export const tests = [
     const gold0 = p.gold || 0;
     w.enqueue(pid, { t: 'renown_pick', choice: 'gold' });
     const e3 = w.step();
-    eq(p.gold, gold0 + 200, 'gold chest');
+    eq(p.gold, gold0 + CHEST, 'gold chest');
     eq(p.renown.pending, 0);
     const fail = (() => { w.enqueue(pid, { t: 'renown_pick', choice: 'gold' }); return w.step(); })();
     assert(fail.some((e) => e.type === 'renown_fail' && e.reason === 'none'), 'no reward waiting');
     // glow cannot be taken twice even with a later level
-    w.grantXp(pid, RENOWN.xpToNext);
+    w.grantXp(pid, NEED);
     const offer = w.internals.renown.offer(p);
     assert(!offer.choices.some((c) => c.id === 'glow'), 'glow is one-time');
     assert(offer.choices.some((c) => c.id === 'gold'), 'gold chest stays repeatable');
@@ -72,14 +74,14 @@ export const tests = [
     eq(SAVE_VERSION, 2, 'SAVE_VERSION stays 2: Renown is an additive field');
     eq(STATE_VERSION, 2);
     const { world: w, pid, p } = duelWorld({ cls: 'mender', level: CAP });
-    w.grantXp(pid, RENOWN.xpToNext * 12);
-    eq(p.renown.pending, 12);
+    w.grantXp(pid, NEED * 11);   // 11, not 12: Standing 12 (cap 50) gives the glow and the pick is then not offered
+    eq(p.renown.pending, 11);
     for (let i = 0; i < 10; i++) { w.enqueue(pid, { t: 'renown_pick', choice: 'stat_int' }); w.step(); }
     eq(p.renown.stats.int, 10);
     w.enqueue(pid, { t: 'renown_pick', choice: 'stat_sta' });
     const blocked = w.step();
     assert(blocked.some((e) => e.type === 'renown_fail' && e.reason === 'bad'), 'eleventh stat pick is refused');
-    eq(p.renown.pending, 2, 'pending kept');
+    eq(p.renown.pending, 1, 'pending kept');
     w.enqueue(pid, { t: 'renown_pick', choice: 'glow' });
     w.step();
     w.enqueue(pid, { t: 'renown_pick', choice: 'gold' });
@@ -115,7 +117,7 @@ export const tests = [
     const id4 = w4.addPlayer({ name: 'Bad', cls: 'scribe', level: CAP, renown: { level: -3, xp: 999999, pending: 'no', stats: { sta: 99, luck: 4 }, glow: 1, picks: [1, 'gold'] } });
     const b = w4.get(id4);
     eq(b.renown.level, 0);
-    eq(b.renown.xp, RENOWN.xpToNext - 1, 'xp past a level is clamped to one level minus one');
+    eq(b.renown.xp, NEED - 1, 'xp past a level is clamped to one level minus one');
     eq(b.renown.pending, 0);
     eq(b.renown.stats.sta, 10, 'sta clamped to the cap');
     assert(!b.renown.stats.luck, 'unknown stats dropped');
@@ -123,7 +125,7 @@ export const tests = [
   } },
   { name: 'renown: the character model shows Renown on the bar, and event lines name the reward', fn() {
     const { world: w, pid, p } = duelWorld({ cls: 'inkblade', level: CAP });
-    w.grantXp(pid, RENOWN.xpToNext);
+    w.grantXp(pid, NEED);
     const snap = w.snapshot();
     // modelFrom needs a bit of the live shape; the hud payload is enough to check the player fields
     const h = w.internals.hud.build(p);
@@ -181,7 +183,7 @@ export const tests = [
     w.enqueue(id, { t: 'renown_pick', choice: 'gold' });
     w.step();
     eq(p.renown.pending, 0, 'spent below the cap');
-    eq(p.gold, 200, 'the chest pays');
+    eq(p.gold, CHEST, 'the chest pays');
     const w2 = createWorld({ seed: 33, content: fixtureContent() });
     const id2 = w2.addPlayer({ name: 'Two', cls: 'scribe', level: 30, xp: 20000, renown: { level: 0, xp: 19199, pending: 0, picks: [], glow: false, stats: {} } });
     const q = w2.get(id2);
@@ -212,12 +214,12 @@ export const tests = [
     eq(q.renown.xp, 8000); eq(q.renown.level, 3);
     const hud = w2.internals.hud.build(q);
     assert(hud.xp.cap && !hud.xp.renown.waiting, 'the Renown bar at the cap');
-    eq(hud.xp.renown.need, RENOWN.xpToNext);
+    eq(hud.xp.renown.need, NEED);
   } },
   // Cap 40 stage 2 (BRIEF_cap40_terrace_stacks.md section 6): the rule already live does the work; these pin it at the new cap
   { name: 'renown (cap 40): a hero saved at 35 with 6,000 Renown XP and one rank gets 6,000 character XP, keeps the rank, and the next grant levels toward 36', fn() {
     assert(PROGRESSION.maxLevel >= 40, 'cap 40 or past it (45 since cap 45 stage 3)');
-    eq(RENOWN.xpToNext, 19200, 'rank size stays 19,200 at 40 and 45 (decision 3; stage 3 decision 9)');
+    eq(RENOWN.xpToNext, 19200, 'rank size stays 19,200 at 40 and 45 (decision 3; stage 3 decision 9; 44,240 at 50 by byCap, stage 4)');
     const save = { level: 1, xp: 6000, pending: 0, picks: ['stat_str'], glow: false, stats: { str: 1 } };
     const w = createWorld({ seed: 40, content: fixtureContent() });
     const id = w.addPlayer({ name: 'ThirtyFive', cls: 'warden', level: 35, xp: 0, gold: 1234, renown: save });
@@ -242,7 +244,7 @@ export const tests = [
     const p = w.get(id);
     w.grantXp(id, PROGRESSION.xpAtLevel[CAP] - PROGRESSION.xpAtLevel[35] - 1);
     eq(p.level, CAP - 1, 'one XP short of the cap'); eq(p.renown.xp, 0, 'nothing to Renown below the cap');
-    w.grantXp(id, 1 + RENOWN.xpToNext + 7);
+    w.grantXp(id, 1 + NEED + 7);
     eq(p.level, CAP); eq(p.xp, 0);
     eq(p.renown.level, 11, 'a rank at the cap'); eq(p.renown.xp, 7); eq(p.renown.pending, 1);
     const hud = w.internals.hud.build(p);

@@ -77,7 +77,7 @@ T('data: every named build is spelled out (picks at 1, 3, 6 and 14, a signature 
     eq(b.signatures.length, 3, `${b.id} signature order`); eq(b.signatures[0], b.signature, `${b.id} first signature`);
     assert(b.forks.length >= 2 && b.keystone, `${b.id} forks and keystone`);
     for (const f of [...b.forks, b.keystone]) assert(BUILDS2[cls].nodes[nid(cls, Object.values(BUILDS2[cls].nodes).find((n) => n.id.endsWith(`_${f}`)).track, f)], `${b.id} names ${f}`);
-    eq(b.path.length, 45, `${b.id} 45 points (the cap 45; 40 before it, 35 before cap 40, 30 before cap 35, 20 before cap 30, 15 before phase 5)`);
+    eq(b.path.length, 50, `${b.id} 50 points (the cap 50, levels 46 to 50 in qa/tests/cap50.test.mjs; 45 before it, 35 before cap 40, 30 before cap 35, 20 before cap 30, 15 before phase 5)`);
     for (let L = 1; L <= 45; L++) {
       const { p, C } = duelWorld({ cls, level: L, learnAll: false, builds2: true });
       p.build.firstKill = true;

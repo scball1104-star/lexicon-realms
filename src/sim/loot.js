@@ -22,13 +22,14 @@ import { markSeen } from './letters_seen.js';   // wave 9 music: letters ever fo
 
 import { rollMinor, minorDef } from './affixes.js';
 import { statScale, powerAt } from './dloot_q.js';   // wave 10 dloot: quality on a dropped named piece
+import { standingBagSlots } from './renown.js';   // cap 50: Standing 8 adds a bag slot
 
 // ---------------------------------------------------------------- bags
 export function bagCapacity(e, content) {
   const items = content.items || {};
   let n = 0;
   for (const b of e.bags || ['starter_satchel']) n += (items[b] && items[b].bagSlots) || 0;
-  return (n || 12) + satchelGrowth(e.level);
+  return (n || 12) + satchelGrowth(e.level) + standingBagSlots(e, content.progression && content.progression.renown);
 }
 // the satchel grows with you at milestones (Scott 2026-11-20): +2 slots at levels 5, 10, 15 and 20 (12 -> 20)
 export const SATCHEL_GROWTH = Object.freeze([5, 10, 15, 20]);

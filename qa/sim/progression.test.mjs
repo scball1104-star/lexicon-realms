@@ -42,7 +42,7 @@ export const tests = [
       void ev;
     }
     eq(total, 649830, 'total');
-    eq(PROGRESSION.maxLevel, 45, 'cap 45 (cap 45 stage 3; 40 in stage 2, 35 in stage 1, 30 in phase 10, 20 in phase 5)');
+    assert(PROGRESSION.maxLevel >= 45, 'cap 45 or past it (50 since cap 50 stage 4, qa/tests/cap50.test.mjs; 40 in stage 2, 35 in stage 1, 30 in phase 10, 20 in phase 5)');
     for (const [L, t] of levels) eq(t, PROGRESSION.xpAtLevel[L], `reached ${L} at its cumulative XP`);
     eq(levels.find(([L]) => L === 15)[1], 41000, '41,000 XP still lands on 15 (levels 1 to 14 unchanged)');
     eq(levels.find(([L]) => L === 20)[1], 81640, '81,640 XP still lands on 20');
@@ -77,12 +77,13 @@ export const tests = [
     C.combat.kill(m, p);
     eq(p.xp - x0, 40, 'kill XP to the tagger');
   } },
-  { name: 'xp: at the cap (45) overflow XP fills Renown, not gold; banked gold stays', fn() {
-    const { world: w, pid, p } = duelWorld({ cls: 'warden', level: 45 });
+  { name: 'xp: at the cap (50 since stage 4) overflow XP fills Renown, not gold; banked gold stays', fn() {
+    const CAP = PROGRESSION.maxLevel;
+    const { world: w, pid, p } = duelWorld({ cls: 'warden', level: CAP });
     p.gold = 7;
     w.grantXp(pid, 120); eq(p.gold, 7, 'overflow is not sold'); eq(p.renown.xp, 120, 'banks toward Renown');
     w.grantXp(pid, 30); eq(p.gold, 7, 'still unsold'); eq(p.renown.xp, 150);
-    eq(p.level, 45, 'still 45'); eq(p.xp, 0, 'no XP bar at the cap');
+    eq(p.level, CAP, 'still at the cap'); eq(p.xp, 0, 'no XP bar at the cap');
   } },
   { name: 'xp: a hero saved at the old cap 15 (banked cap gold, any leftover XP) loads at 15, keeps both, and levels on to 16', fn() {
     const content = rateOff(buildContent());

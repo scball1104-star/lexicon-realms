@@ -53,7 +53,7 @@ export const tests = [
   {
     name: 's3follow rifts: the cap is 45 (as the level cap); a level 45 rift spans 45, a 44 spans 44 and 45; ids past 45 are refused',
     fn() {
-      eq(RIFT_RULES.maxLevel, PROGRESSION.maxLevel, 'rifts follow the level cap');
+      assert(RIFT_RULES.maxLevel <= PROGRESSION.maxLevel, 'rifts never pass the level cap (they stay at 45 until a level 46 to 50 epic pool lands, q_s4sys_rift50)');
       eq(RIFT_RULES.maxLevel, 45);
       eq(parseRiftId('rift_ember_45').level, 45); eq(parseRiftId('rift_ember_46'), null);
       const z44 = buildRift('EMBER', { level: 44 }), z45 = buildRift('EMBER', { level: 45 });

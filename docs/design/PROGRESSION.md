@@ -6,7 +6,12 @@ section 9.4 so the engine agent can port it to a node test.
 
 ---
 
-## 1. The XP curve (levels 1 to 45)
+## 1. The XP curve (levels 1 to 50)
+
+**Cap 50 (stage 4, the Far Margin, 2026-12-01; BRIEF_cap50_far_margin.md section 6.1).** Levels 1 to 44 keep their
+numbers; 45 to 49 are appended on the same rule, so 50 comes at 856,300 XP. The stage holds 206,470 XP and 248 target
+minutes. Tuning goes in an `xpRate` row, never in the table. Renown at 50 is the quieter track: 44,240 a rank (the last
+level's cost), a 600 gold chest, no new power; ranks earned at 50 also count as Standing (section 6.2 of the brief).
 
 **Cap 45 (stage 3, Lampfall and the Lampblack Mine, 2026-11-29; BRIEF_cap45_lampfall.md section 4).** Levels 1 to 39
 keep their numbers; 40 to 44 extend the same rule (target minutes 36 + 0.8 x (L - 30)), so 45 comes at 649,830 XP. The
@@ -83,7 +88,12 @@ of pure levelling: the chain plus one day of the bounty boards, 2.4).
 | 42 | 34,290 | 542,900 | 45.6 |
 | 43 | 35,640 | 577,190 | 46.4 |
 | 44 | 37,000 | 612,830 | 47.2 |
-| 45 | cap | **649,830** | |
+| 45 | 38,400 | **649,830** | 48 |
+| 46 | 39,820 | 688,230 | 48.8 |
+| 47 | 41,270 | 728,050 | 49.6 |
+| 48 | 42,740 | 769,320 | 50.4 |
+| 49 | 44,240 | 812,060 | 51.2 |
+| 50 | cap | **856,300** | |
 
 How it was built: `xp_to_next(L) = 4 * kill_xp(L) * minutes(L)`, rounded to tens, which is "30% of the level from
 about 1.2 kills a minute". Past 14 the target minutes are `20 + (L - 14)` (BUILDS_2 5.2). A hero saved at 15 under the

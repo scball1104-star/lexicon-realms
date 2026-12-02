@@ -81,6 +81,15 @@ export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, 
       : `Renown ${ev.level}.` }] : [];
     case 'renown_pick': return ev.id === me ? [{ ch: 'system', text: ev.label ? `Renown: ${ev.label}.` : 'Renown reward taken.' }] : [];
     case 'renown_fail': return ev.id === me ? [{ ch: 'error', text: ev.reason === 'none' ? 'No Renown reward waiting.' : 'That Renown choice is not available.' }] : [];
+    // cap 50 (src/sim/renown.js, src/sim/titles.js): Standing, titles, Lantern Recall
+    case 'standing': return ev.id === me ? [{ ch: 'system', text: ev.rewards && ev.rewards.length ? `Standing ${ev.q}: ${ev.rewards.join(', ')}.` : `Standing ${ev.q}.` }] : [];
+    case 'title_earned': return ev.id === me ? [{ ch: 'system', text: `New title: ${ev.text}. Show it from Character (C).` }] : [];
+    case 'title_set': return ev.id === me ? [{ ch: 'system', text: ev.text ? `Title shown: ${ev.text}.` : 'No title shown.' }] : [];
+    case 'title_fail': return ev.id === me ? [{ ch: 'error', text: 'You have not earned that title.' }] : [];
+    case 'recall_start': return ev.id === me ? [{ ch: 'system', text: 'Lantern Recall: hold still for 10 seconds.' }] : [];
+    case 'recall_stop': return ev.id === me ? [{ ch: 'error', text: 'Lantern Recall broken.' }] : [];
+    case 'recall': return ev.id === me ? [{ ch: 'system', text: 'You return to your lantern.' }] : [];
+    case 'recall_fail': return ev.id === me ? [{ ch: 'error', text: { locked: 'Lantern Recall comes at Standing 5.', used: 'Lantern Recall is used for today.', indoors: 'Lantern Recall works only outdoors.', no_lantern: 'Your lantern is not outdoors.', combat: 'Not in a fight.', busy: 'You are busy.', dead: 'Not while dead.' }[ev.reason] || 'Lantern Recall cannot start now.' }] : [];
     case 'loot': {
       if (ev.id !== me) return [];
       const out = [];

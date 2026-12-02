@@ -1189,6 +1189,7 @@ function wrap(state, content0, rng, systems) {
         if (PF && e.work) o.work = PF.workView(e);      // professions: a hero mining or crafting (the 3D pickaxe)
         if (TV) Object.assign(o, TV.publicOf(e));                            // travel: home, flights, hearth, flight
         if (MT) Object.assign(o, MT.publicOf(e));                            // mounts: mount (kind ridden | null), mounts (owned)
+        if (C.renown) Object.assign(o, C.renown.publicOf(e));                // cap 50: title (the nameplate line; src/sim/titles.js)
       }
     }
     if (e.kind === 'npc') { const job = e.job !== undefined ? e.job : ((content.npcs || {})[e.template] || {}).job; if (job) o.job = job; }   // wave 7 anim: the work loop (a routine may set e.job)

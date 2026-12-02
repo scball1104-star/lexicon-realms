@@ -163,7 +163,7 @@ export const tests = [
     fn() {
       let cum = 0;
       const cap = PROGRESSION.maxLevel;
-      eq(cap, 45, 'cap 45 (stage 3; 40 in stage 2)');
+      eq(cap, 50, 'cap 50 (stage 4; 45 in stage 3, 40 in stage 2)');
       for (let L = 1; L <= cap; L++) {
         eq(PROGRESSION.xpAtLevel[L], cum, `cumulative at ${L}`);
         if (L === 15) eq(cum, 41000, 'total to 15 (unchanged)');
@@ -172,7 +172,8 @@ export const tests = [
       eq(PROGRESSION.xpAtLevel[30], 226920, 'total to 30 (unchanged)');
       eq(PROGRESSION.xpAtLevel[35], 338350, 'total to 35 (unchanged)');
       eq(PROGRESSION.xpAtLevel[40], 478250, 'total to 40 (unchanged)');
-      eq(cum, 649830, 'total to 45');
+      eq(PROGRESSION.xpAtLevel[45], 649830, 'total to 45 (unchanged)');
+      eq(cum, 856300, 'total to 50');
       eq(PROGRESSION.xpAtLevel[20], 81640, 'total to 20 (unchanged)');
       let rowsXp = 0, rowsMob = 0;
       const txt = doc('PROGRESSION.md');

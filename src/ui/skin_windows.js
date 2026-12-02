@@ -6,6 +6,7 @@ import { menuRect } from './layout.js';
 import { itemInfo, RARITY_COLOR, RARITY_NAME, statsAt, classInfo, abilityInfo, abilityTooltip, liveStats, npcInfo, questInfo, allQuests } from './gamedata.js';
 import { itemTooltip, itemCard, renownWaitText } from './menus.js';
 import { scrollLines } from './textscroll.js';
+import { drawTitleRow, standingText, recallLabel } from './titles_ui.js';   // cap 50: titles, Standing, Lantern Recall
 
 const SLOT_ICON = { head: 'icon_helm', chest: 'icon_armor', legs: 'icon_mantle', feet: 'icon_boots', main: 'icon_sword', off: 'icon_shield', hands: 'icon_charm', trinket: 'icon_star' };
 const SLOT_NAME = { head: 'Head', chest: 'Chest', legs: 'Legs', feet: 'Feet', main: 'Main hand', off: 'Off hand', hands: 'Hands', trinket: 'Trinket' };
@@ -286,6 +287,7 @@ export function drawCharacterSkin(ctx, env, m, st, regions, act, sk) {
   charArt.portrait(ctx, p.cls, p.look, r.x + 10, r.y + 26, 32, 32);
   g.text(ctx, p.name, r.x + 48, r.y + 25, 'white', { large: true });
   g.text(ctx, `Level ${p.level} ${p.clsName}`, r.x + 48, r.y + 42, 'gray', { large: big });
+  drawTitleRow(ctx, env, p.titles, regions, act, r.x + 48, r.y + 42 + lh + (big ? 2 : 1), r.x + r.w - 10 - 120 - 6 - (r.x + 48));   // cap 50: the title shown
   const xpw = 120, gxp = r.x + r.w - 10 - xpw;
   if (p.xpToLevel) {
     const capLbl = p.renown && !p.renown.waiting ? `Renown ${p.renown.level}` : 'XP';
@@ -418,6 +420,11 @@ export function drawCharacterSkin(ctx, env, m, st, regions, act, sk) {
         y += bh + 2;
       }
     }
+    // cap 50: Standing and Lantern Recall (src/ui/titles_ui.js), while they fit on the page
+    if (rn.standing && y + lh <= sy + sh - 2) { sk.ink(ctx, g.clip(standingText(rn.standing), iw - 8, big), ix + 4, y, C.inkText, { big }); y += lh + 2; }
+    const rc = recallLabel(rn.recall), rbh = Math.max(16, (L.minHit || 0) > 24 ? 20 : 16);
+    if (rc && rc.ok && y + rbh <= sy + sh - 2) { button(ctx, env, regions, ix + 4, y, iw - 8, rbh, rc.text, 'blue', 'cream', () => act.send({ t: 'renown_pick', recall: true }), sk, { label: 'renown:recall' }); y += rbh + 2; }
+    else if (rc && y + lh <= sy + sh - 2) { sk.ink(ctx, rc.text, ix + 4, y, C.sepia, { big }); y += lh + 2; }
   }
   if (!m.stats) sk.ink(ctx, g.clip('Base stats from the class table.', iw, big), ix, sy + sh - lh - 4, C.sepia, { big });
 

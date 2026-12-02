@@ -283,6 +283,7 @@ async function boot() {
       riddles: s.riddles,                                                    // wave 9 riddles: the riddles solved count (optional)
       mounts: s.mounts, mountPick: s.mountPick,                              // mounts owned, the last ridden (src/sim/mounts.js); optional
       lamps: s.lamps,                                                        // cap 45: Lampfall's lamps this hero saw lit (src/sim/lamps.js); optional
+      renown: s.renown, titles: s.titles, title: s.title,                    // Renown and Standing (src/sim/renown.js), titles (src/sim/titles.js); optional
       app: s.app || c.app || null };                                         // wave 6: the hero's own look (the mirror's last word is in state)
   }
   /** Where a brand-new hero starts: its class's start realm (chosen on creation, the default) or Willowmere ({}). */
