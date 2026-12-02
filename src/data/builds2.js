@@ -179,7 +179,7 @@ const MENDER_TRACKS = [
   { id: 'hearth', name: 'Hearth', kind: 'strength', trait: 'S1', purpose: 'Strength: the best healer', axis: 'Group heal vs Self heal', chip: 'Group vs Self' },
   { id: 'tide', name: 'Tide', kind: 'strength', trait: 'S2', purpose: 'Strength: outlasts anything', axis: 'Direct vs Over time', chip: 'Direct vs Over time' },
   { id: 'dawnbrand', name: 'Dawnbrand', kind: 'strength', trait: 'S3', purpose: 'Strength: light that drains', axis: 'Magic attack vs Physical attack', chip: 'Magic vs Physical' },
-  { id: 'bell', name: 'Bell', kind: 'weakness', trait: 'W1', purpose: 'Patches: crowds rattle her', axis: 'Area vs Single target', chip: 'Area vs Single' },
+  { id: 'bell', name: 'Bell', kind: 'weakness', trait: 'W1', purpose: 'Patches: crowds rattle a Mender', axis: 'Area vs Single target', chip: 'Area vs Single' },
   { id: 'sunfire', name: 'Sunfire', kind: 'weakness', trait: 'W2', purpose: 'Patches: slow to kill', axis: 'Heal vs Damage', chip: 'Heal vs Damage' },
   { id: 'wardlight', name: 'Wardlight', kind: 'weakness', trait: 'W3', purpose: 'Patches: cloth and no escape', axis: 'Magic armor vs Physical armor', chip: 'Spell vs Physical' },
 ];
@@ -312,7 +312,7 @@ const MENDER_BUILDS = [
     picks: { 1: 'mender_brand', 3: 'mender_steady_name', 6: 'mender_blessing_stone', 14: 'mender_purify' },
     path: [...rep(P('tide', 'deep_well'), 2), ...rep(P('tide', 'long_vigil'), 2), P('wardlight', 'steadfast_ward'), ...rep(P('dawnbrand', 'searing_name'), 2),
       ...rep(P('dawnbrand', 'bright_drain'), 2), P('tide', 'undertow'), P('dawnbrand', 'pure_light'), P('wardlight', 'steadfast_ward'), P('tide', 'deep_well'), ...rep(P('tide', 'ebb'), 2)] },
-  { id: 'battle_mender', name: 'Battle Mender', line: 'A cloth brawler with a rod who heals off her own hits.', tracks: ['dawnbrand', 'wardlight', 'hearth'], signature: 'mender_riptide_step', signatures: ['mender_riptide_step', 'mender_tolling_hammers', 'mender_kindred_light'],
+  { id: 'battle_mender', name: 'Battle Mender', line: 'A cloth brawler with a rod who heals off every hit.', tracks: ['dawnbrand', 'wardlight', 'hearth'], signature: 'mender_riptide_step', signatures: ['mender_riptide_step', 'mender_tolling_hammers', 'mender_kindred_light'],
     picks: { 1: 'mender_brand', 3: 'mender_steady_name', 6: 'mender_blessing_stone', 14: 'mender_purify' }, melee: true,
     path: [...rep(P('wardlight', 'steadfast_ward'), 2), ...rep(P('wardlight', 'blessed_cloth'), 2), ...rep(P('dawnbrand', 'searing_name'), 2),
       ...rep(P('dawnbrand', 'bright_drain'), 2), P('wardlight', 'tideplate'), P('dawnbrand', 'bell_and_rod'),

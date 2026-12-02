@@ -145,7 +145,7 @@ export const RB_QUESTS = {
     objectives: [
       { kind: 'talk', npc: 'rb_tobin', where: [at(267, 68, 1.5)], label: 'Meet Tobin the binder' },
       { kind: 'talk', npc: 'rb_innkeeper', where: [at(306, 68, 1.5)], label: 'Meet Bryony at the Lamplit Shelf' },
-      { kind: 'talk', npc: 'rb_kitemaster', where: [at(296, 64, 1.5)], label: 'Meet the kitemaster' },
+      { kind: 'talk', npc: 'rb_kitemaster', where: [at(296, 64, 1.5)], label: 'Meet Pell the kitemaster' },
     ],
     rewards: { xp: 100, gold: 5 },
     text: {

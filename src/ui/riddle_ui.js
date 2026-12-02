@@ -486,8 +486,10 @@ export function createRiddleUI({ st, send, toast, say, storage, hero, placeName 
     const w = [...regions].reverse().find((r) => r.kind === 'window' && r.id === 'quests');
     if (!w) return;
     const { g } = env, r = w.rect;
-    const bw = g.textW(RW.riddles) + 18, bh = 14;
-    button(g, ctx, regions, r.x + r.w - bw - 70, r.y + 5, bw, bh, RW.riddles, () => { st.open.delete('quests'); st.riddle = { mode: 'book' }; }, 'violet', 'white');
+    // a phone: 20 tall, not 14 (rcfirst 2026-12-01: the smallest tap target in the first hour, 14 css px on an 844x390 phone)
+    const touch = !!(env.L && env.L.touch);
+    const bw = g.textW(RW.riddles) + (touch ? 24 : 18), bh = touch ? 20 : 14;
+    button(g, ctx, regions, r.x + r.w - bw - 70, r.y + (touch ? 2 : 5), bw, bh, RW.riddles, () => { st.open.delete('quests'); st.riddle = { mode: 'book' }; }, 'violet', 'white');
   }
   function onEvent(ev, me) {
     if (!ev) return false;

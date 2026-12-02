@@ -54,6 +54,8 @@ export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, 
       const bits = [ev.crit ? 'critical' : '', ev.glancing ? 'glancing' : '', ev.result === 'block' && ev.blocked ? `${ev.blocked} blocked` : '',
         ev.resisted ? `${ev.resisted} resisted` : '', ev.absorbed ? `${ev.absorbed} absorbed` : ''].filter(Boolean);
       const tail = `${bits.map((b) => ` (${b})`).join('')}.`;
+      // the ground itself (src/sim/realm_mech.js: Emberpeak's lava sends src = dst = the hero): it read "Your attack burns you"
+      if (ev.ability === 'realm_lava' && ev.dst === me) return [{ ch: 'damage_in', text: `The lava burns you for ${amount}${tail}` }];
       if (ev.src === me) return [{ ch, text: `Your ${a || 'attack'} ${ev.periodic ? 'burns' : 'hits'} ${who(ev.dst)} for ${amount}${tail}` }];
       return [{ ch, text: `${Who(ev.src)}${a ? `'s ${a}` : ''} hits you for ${amount}${tail}` }];
     }

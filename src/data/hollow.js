@@ -152,7 +152,7 @@ export const NH_QUESTS = {
     objectives: [
       { kind: 'talk', npc: 'nh_vessa', where: [at(87, 188, 1.5)], label: 'Meet Vessa the fence' },
       { kind: 'talk', npc: 'nh_innkeeper', where: [at(108, 188, 1.5)], label: 'Meet Old Moll at the Blank Sign' },
-      { kind: 'talk', npc: 'nh_kitemaster', where: [at(96, 190, 1.5)], label: 'Meet the kitemaster' },
+      { kind: 'talk', npc: 'nh_kitemaster', where: [at(96, 190, 1.5)], label: 'Meet Teodor the kitemaster' },
     ],
     rewards: { xp: 100, gold: 5 },
     text: {

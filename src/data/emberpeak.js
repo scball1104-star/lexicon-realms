@@ -163,7 +163,7 @@ export const EP_QUESTS = {
     objectives: [
       { kind: 'talk', npc: 'ep_bess', where: [at(295, 198, 1.5)], label: "Meet Bess at her canteen" },
       { kind: 'talk', npc: 'ep_innkeeper', where: [at(308, 199, 1.5)], label: 'Meet Mags at the Bellows Inn' },
-      { kind: 'talk', npc: 'ep_kitemaster', where: [at(294, 206, 1.5)], label: 'Meet the kitemaster' },
+      { kind: 'talk', npc: 'ep_kitemaster', where: [at(294, 206, 1.5)], label: 'Meet Rook the kitemaster' },
       { kind: 'explore', zone: 'emberpeak', area: 'ep_cross_road', where: [at(238, 136, 4)], label: 'Look at the lava crossing' },
     ],
     rewards: { xp: 100, gold: 5 },
@@ -247,7 +247,7 @@ export const EP_QUESTS = {
     ],
     rewards: { xp: 740, gold: 23, choice: ['crew_breaker_gloves', 'ember_gate_charm'] },
     text: {
-      offer: 'Through the Gate and north east are the Foundry\'s outer works, and Brask\'s Crew camps there. Six raiders and two of their fire-throwers. A fire-thrower holds the flask over its head for a long breath before it throws. Hit it then and it fumbles.',
+      offer: 'Through the Gate and north-east are the Foundry\'s outer works, and Brask\'s Crew camps there. Six raiders and two of their fire-throwers. A fire-thrower holds the flask over its head for a long breath before it throws. Hit it then and it fumbles.',
       progress: 'The outer works, past the Gate. Stop the flasks before they fly.',
       complete: 'That will hurt them. They will come at the Gate for it. Go and tell the Captain I said so.',
     } }),
@@ -265,7 +265,7 @@ export const EP_QUESTS = {
     objectives: [{ kind: 'kill', mob: 'ep_brask', count: 1, where: [at(518, 258, 8)], label: 'Brask the Bellowsman' }],
     rewards: { xp: 1060, gold: 33, choice: ['bellowsmans_seal', 'furnace_tongs', 'railsworth_boots'] },
     text: {
-      offer: 'Brask is in the Foundry yard, south east past the Gate, with his furnace golems round him. When he draws the bellows back, the air in front of him goes red: get out of it. When the sky over you glows, move. Bring a friend if you have one. Bring two.',
+      offer: 'Brask is in the Foundry yard, south-east past the Gate, with his furnace golems round him. When he draws the bellows back, the air in front of him goes red: get out of it. When the sky over you glows, move. Bring a friend if you have one. Bring two.',
       progress: 'The Foundry yard. Out of the red air, out from under the glow.',
       complete: 'The furnaces are dark. The whole mountain is dark and the whole town is cheering. And in his coat, this: a page. A list of names, in a cold hand. And at the bottom, more names.',
     } }),
