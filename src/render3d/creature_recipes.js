@@ -304,6 +304,15 @@ const R = {
     palette: { base: '#7a2622', robe: '#5a3c2c', hood: '#3a2a22', glow: '#ffc46a', eyes: '#ffe8c0', hat: '#d6c8a2' } }),
   em_catchpole: V(GHOST, { human: { out: 'Ranger', shoulders: true }, seed: 313, size: 1.55, ghost: 0.7, aura: 1.3, head: { kind: 'hood' }, weapon: 'halberd', parts: ['ghost', 'cloak', 'pauldrons', 'chains', 'wisps'], proportions: { height: 1.9 },
     palette: { base: '#3a2a28', robe: '#4a322c', hood: '#2a1a18', glow: '#ffc46a', eyes: '#ffe08a', metal: '#b08a3c' } }),
+  // s4raid: the Tollhall (raid wing 3): Late Bidders on the benches, Lot!'s called bidders, the Toll-Clerk, the Lot-Caller
+  th_late_bidder: V(GHOST, { seed: 321, ghost: 0.72, head: { kind: 'hat' }, weapon: 'book', parts: ['ghost', 'claws', 'cuffs'],
+    palette: { base: '#3a3240', robe: '#4a3a44', hood: '#2a2230', glow: '#ffd08a', eyes: '#ffe8c0', hat: '#2e5a58' } }),
+  th_called_bidder: V(GHOST, { seed: 323, size: 0.85, ghost: 0.6, head: { kind: 'hat' }, parts: ['ghost', 'wisps'],
+    palette: { base: '#d6c8a2', robe: '#b8a888', hood: '#8a7a60', glow: '#ffe8c0', eyes: '#fff4d8', hat: '#7a2622' } }),
+  th_toll_clerk: V(SENTINEL, { size: 1.9, seed: 325, aura: 1.4, weapon: 'halberd', parts: ['core', 'runes', 'helm:plume', 'chains'], proportions: { weaponLen: 1.3, girth: 0.44 },
+    palette: { base: '#5a4a3a', belly: '#c8a050', accent: '#7a2622', metal: '#c8a050', glow: '#ffd88a', eyes: '#ffe08a', plume: '#d6c8a2' } }),
+  th_lot_caller: V(GHOST, { human: { out: 'Ranger', shoulders: true }, seed: 327, size: 1.6, ghost: 0.72, aura: 1.4, head: { kind: 'hat' }, weapon: 'book', parts: ['ghost', 'cloak', 'cuffs', 'wisps'], proportions: { height: 1.9 },
+    palette: { base: '#7a2622', robe: '#3a2228', hood: '#2a1a1e', glow: '#ffc46a', eyes: '#ffe8c0', hat: '#1a1424', metal: '#c8a050' } }),
 };
 // ======== the Millrace (30 to 34, cap 35 stage 1; src/data/millrace_foes.js): live recipes reproportioned and retinted in
 // the silt palette (wet browns, grey-green water, lantern gold eyes). No new art. Every name a draft.
@@ -444,4 +453,5 @@ export const ZONES = {
   millrace: ['weir_rat', 'drowned_drover', 'silt_hound', 'name_washer', 'weir_count', 'mr_old_gnaw', 'mr_long_drover', 'wheel_keeper'],   // cap 35 stage 1 (+ the Weir Works' boss)
   scriptorium: ['sc_copyist', 'sc_loose_leaf', 'sc_ledger_warden', 'sc_rubricator', 'sc_fair_copy', 'sc_ink_copy', 'sc_hand_at_the_desk'],   // cap 50 stage 4 (s4dun): the List-Writer's Scriptorium
   endmarket: ['fair_drover', 'fair_stallholder', 'fair_dog', 'em_hurdle', 'em_turnpike', 'em_old_shep', 'fair_lot_buyer', 'em_chain_ring', 'em_weighmaster', 'em_crier', 'em_catchpole'],   // wave 10 draid
+  tollhall: ['th_late_bidder', 'th_called_bidder', 'th_toll_clerk', 'th_lot_caller'],   // s4raid: the Endmarket's wing 3
 };

@@ -1,8 +1,11 @@
 // The Endmarket, wing 2: the Fair Streets (wave 10 draid, wave B; a raid for 4 at level 30). Through the door beside
 // the Fair Gate in Drovers' Reach: the Street Gate, the stall street, the Weigh Yard, the Crier's Ring, Bailiff's Lane
 // and the shut Tollhall doors. Halls 8 wide, rock elsewhere; dressed with the dungeon kit's dg_* pieces and the fair's
-// own dg_fair_* pieces (src/render3d/fair3d.js). The auction block (dg_fair_block) is reserved for wing 3. Generated
+// own dg_fair_* pieces (src/render3d/fair3d.js). The auction block (dg_fair_block) is wing 3's. Generated
 // into src/data/maps/endmarket_streets.js. Every name is a DRAFT for Scott.
+// s4raid (stage 4): the Tollhall Doors open for a level 50 hero who finished The Streets Still Selling. They open onto the
+// Tollhall's own door on the Fair Gate street (src/data/raid_places.js `tollhall`), so the hero steps through it into the
+// party's copy of wing 3 (a door from one place straight into another is not a join the sim makes a copy for).
 import { carveDungeon, pack, boss } from './dungeon_kit.mjs';
 import { DUNGEONS } from '../../src/data/dungeons.js';
 
@@ -47,6 +50,12 @@ export function build() {
     ],
   });
   z.joins = z.joins.map((j) => ({ ...j, to: D.door.zone }));
+  // s4raid: the Tollhall Doors (39-41,4 in the north wall): out onto the Fair Gate street in front of the Tollhall's own
+  // door (its `out` tile, facing it: one more step up and the party is in its copy; a join never lands inside another,
+  // qa/tests/architecture.test.mjs). The join waits on the quest only: inside the Fair Streets a hero is level-synced to
+  // 30 (src/sim/delve.js), so the level 50 gate is the street door's, checked at the hero's own level once they are out.
+  const TD = DUNGEONS.tollhall && DUNGEONS.tollhall.door;
+  if (TD) z.joins.push({ x: 39, y: 4, w: 3, h: 1, to: TD.zone, tx: TD.out[0], ty: TD.out[1], dir: 'up', door: 'tollhall', needs: TD.needs, notYet: TD.notYet });
   z.dungeon.label = D.raid.label;
   z.dungeon.raid = { ...D.raid };
   z.lighting = { ...z.lighting, dark: 0.4 };
@@ -87,9 +96,12 @@ export function build() {
   put('dg_chain', 30, 30); put('dg_chain', 48, 30);
   for (const [x, y] of [[29, 25], [50, 25], [29, 40], [50, 40]]) put('dg_brazier', x, y);
   put('dg_bones', 32, 36);
-  for (const x of [28, 34, 46, 52]) put('dg_torch', x, 3, { face: 's' });
+  for (const x of [28, 33, 47, 52]) put('dg_torch', x, 3, { face: 's' });
+  // s4raid: the Tollhall Doors in the north wall over the join (39-41,4). Authored two tiles east and drawn back by ox, so
+  // the prop's own tile stays clear of the way out (qa/render/dungeon.test.mjs)
+  put('dg_fair_th_doors', 42, 4, { ox: -2 });
   put('dg_fair_arch', 40, 10);
-  put('dg_banner', 36, 3, { face: 's' }); put('dg_banner', 44, 3, { face: 's' });
+  put('dg_banner', 35, 3, { face: 's' }); put('dg_banner', 45, 3, { face: 's' });
   for (const [x, y] of [[27, 5], [52, 5], [27, 18], [52, 18]]) put('dg_brazier', x, y);
   put('dg_skulls', 30, 12); put('dg_rubble', 50, 14);
   z.decor.push(...dec);

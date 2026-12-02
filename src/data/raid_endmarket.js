@@ -21,6 +21,7 @@ import { MOBS, MOB_SPRITES, mobStats } from './mobs.js';
 import { makeGear } from './rares.js';
 import { bandQuest, whereIn } from './band20.js';
 import { STREET_RULES, STREET_ABILITIES, STREET_MOBS, STREET_ITEMS, STREET_QUESTS, STREET_QUEST_ORDER } from './raid_endmarket_streets.js';
+import { TOLL_RULES, TOLL_ABILITIES, TOLL_MOBS, TOLL_ITEMS, TOLL_SETS, TOLL_GATE_CLEAR, TOLL_GATE_DECOR } from './raid_endmarket_tollhall.js';   // s4raid: wing 3
 
 const T = (o) => o;
 
@@ -180,7 +181,8 @@ export const RAID_NPCS = {
   em_tally: N({ id: 'em_tally', name: 'Mother Tally', sprite: 'npc_old_woman', title: 'The Fair\'s Last Honest Clerk',
     talk: ['Every lot has a ticket, and every ticket has a name. Bring me yours and I will see you are paid what you are owed.',
       'Four go in, love. Two at the least. The fair does not pay a lone bidder.', 'Once a week the Purse is full. Mondays, as it always was.',
-      'The streets past the Fold still sell names. Pay Going In, then the door beside this gate will open to you.'] }),
+      'The streets past the Fold still sell names. Pay Going In, then the door beside this gate will open to you.',
+      'The Tollhall opens at fifty, love, and only to those who quieted the streets. The door is down the street, or up past the Catchpole.'] }),
 };
 const at = whereIn('drovers_reach');
 const MAEL = { zone: 'world', x: 168 * 16 + 8, y: 144 * 16 + 8, r: 24 };
@@ -226,10 +228,14 @@ export function fairGateDecor(z) {
   const decor = (z.decor || []).filter(clear);
   const add = (t, x, y) => decor.push({ t, x, y, region: 'dr_olddrove' });
   add('lamp_post', 299, 77); add('lamp_post', 307, 77); add('lamp_post', 297, 84); add('lamp_post', 309, 84);
-  add('market_stall_cloth', 293, 79); add('market_stall_fruit', 311, 80);
+  add('market_stall_cloth', 288, 80);   // s4raid: out of the Tollhall door's way (was 293,79) add('market_stall_fruit', 311, 80);
   add('x1_haybale', 296, 81); add('x1_haybale', 310, 86); add('x1_trough', 293, 86); add('crates_barrels', 312, 83);
   add('x1_sack_stack', 297, 79); add('barrel', 309, 79); add('signboard', 300, 88);
   add('signboard', 311, 78);   // the Fair Streets door (306-308,74; out 307,76) has its own board, off the door tiles
+  // s4raid: the Tollhall door (292-294,74; out 293,76), its lamps and board (raid_endmarket_tollhall.js)
+  const [cx0, cy0, cx1, cy1] = TOLL_GATE_CLEAR;
+  for (let i = decor.length - 1; i >= 0; i--) { const d = decor[i]; if (d.x >= cx0 && d.x <= cx1 && d.y >= cy0 && d.y <= cy1 && !(d.deep && d.y < 73)) decor.splice(i, 1); }
+  for (const [t, x, y] of TOLL_GATE_DECOR) add(t, x, y);
   return { ...z, decor, npcs: [...(z.npcs || []), { npc: 'em_tally', x: 306, y: 78, dir: 'left' }] };
 }
 
@@ -237,19 +243,20 @@ export function fairGateDecor(z) {
 export function applyRaid(C) {
   return {
     ...C,
-    mobs: { ...C.mobs, ...EM_MOBS, ...STREET_MOBS },
-    mobAbilities: { ...C.mobAbilities, ...EM_MOB_ABILITIES, ...STREET_ABILITIES },
-    items: { ...C.items, ...RAID_ITEMS, ...STREET_ITEMS },
-    sets: { ...C.sets, ...RAID_SETS },
+    mobs: { ...C.mobs, ...EM_MOBS, ...STREET_MOBS, ...TOLL_MOBS },
+    mobAbilities: { ...C.mobAbilities, ...EM_MOB_ABILITIES, ...STREET_ABILITIES, ...TOLL_ABILITIES },
+    items: { ...C.items, ...RAID_ITEMS, ...STREET_ITEMS, ...TOLL_ITEMS },
+    sets: { ...C.sets, ...RAID_SETS, ...TOLL_SETS },
     npcs: { ...C.npcs, ...RAID_NPCS },
     quests: { ...C.quests, ...RAID_QUESTS, ...STREET_QUESTS },
     sideQuests: [...(C.sideQuests || []), ...RAID_QUEST_ORDER, ...STREET_QUEST_ORDER],
     raid: {
       ...RAID_RULES,
       ...STREET_RULES,
-      places: [...RAID_RULES.places],
-      ticketSlots: { ...RAID_RULES.ticketSlots, ...STREET_RULES.ticketSlots },
-      purses: { ...(RAID_RULES.purses || {}), ...(STREET_RULES.purses || {}) },
+      ...TOLL_RULES,
+      places: [...RAID_RULES.places, ...TOLL_RULES.places],
+      ticketSlots: { ...RAID_RULES.ticketSlots, ...STREET_RULES.ticketSlots, ...TOLL_RULES.ticketSlots },
+      purses: { ...(RAID_RULES.purses || {}), ...(STREET_RULES.purses || {}), ...(TOLL_RULES.purses || {}) },
     },
   };
 }
