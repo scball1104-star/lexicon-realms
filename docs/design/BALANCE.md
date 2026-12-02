@@ -300,3 +300,96 @@ crashes, no errors; 6 invariant notes, all the known `node_never_gives` (hay, a 
 - A Step Away rule for casters (step 4 tiles back when struck in melee) was tried and taken out: it raised Warden field
   deaths from about 6 to 9 per run. Found on the way: a self-cast `blink` (the Page Wraith's Scatter) moves the mob along
   its facing, toward the hero, not away; left as it was.
+
+## XP pace by band: the Phase 5 balance loop (lane tune1, 2026-12-02)
+
+Input: the rcbots measurement (D:\LQOnline\rc\bots_report.md, punch list 1, 2 and 2b). Rule (plan section 6): change one
+number, run the questbot for the band, keep it only if the band moves toward its target and no other band leaves its
+range (within 15% of PROGRESSION.md section 1 per class). The XP tables are never rewritten; only `PROGRESSION.xpRate`
+rows or quest levels. Tags: **Fact** = measured here, **Reported** = from the rcbots runs or a doc, **Inference** = a
+projection.
+
+### Method
+
+- Runner: `qa/rc/bandrun.mjs` (the rcbots band runner, with a `--xprate` / `--qlevel` override so a candidate runs beside
+  the live rows without editing the data), queued by `qa/rc/tune1_queue.sh` and `tune1_queue2.sh` (at most 3 node
+  processes, held by `xargs -P 3` and by START/END lines in the log, never by a process count). Tables:
+  `python qa/rc/tune1_summary.py`. Run files: D:\LQOnline\rc\tune1\runs\ (tag_class_build_from-to_seed).
+- Band start at 40 (the rcbots harness): a level 40 hero at Lampfall's lf_last_lamp in design gear, every non-bounty quest
+  under 40 done, the bot that relights lamps (so Lampfall's Keep It Lit chain is played). Default builds (A): Warden
+  shieldwheel, Mender tidehammer, Scribe ellipsis_duelist, Wayfinder falconer, Inkblade night_letter. Seeds 3, 4 and 5,
+  on origin/main 2fb65fa (cap 50). Time caps 270 to 280 sim minutes; a capped run is shown as "over" with a projection
+  from the share of the band's XP it earned.
+- "Before" = the live rows `[[3, 1], [19, 0.75]]` (40 to 44 earn full XP).
+
+### Change kept: 40 to 44 earn 0.7 (`xpRate: [[3, 1], [19, 0.75], [39, 1], [44, 0.7]]`)
+
+`[39, 1]` is needed because the first matching row wins; it keeps 20 to 39 at full XP exactly as before. 45 to 50 have no
+row and stay at full XP. So no level outside 40 to 44 earns a different share (Fact: qa/tests/xp_rate.test.mjs pins every
+level 20 to 50), and no other band can move: 45 to 50 was not re-measured for that reason (a band start at 45 marks the
+same quests done and earns the same XP either way).
+
+40 to 45, minutes (target 228, range 194 to 262), band start at 40, default builds:
+
+| class | before (live rows), seeds 3 / 4 / 5 | mean | x 228 | after (40 to 44 at 0.7), seeds 3 / 4 / 5 | mean | x 228 | in range after |
+|---|---|---|---|---|---|---|---|
+| Warden | 100 / 108 / 102 | 104 | 0.45x | 219 / 224 / 216 | 219 | 0.96x | yes |
+| Wayfinder | 102 / 102 / 97 | 101 | 0.44x | 210 / 213 / 213 | 212 | 0.93x | yes |
+| Inkblade | 114 / 109 / 110 | 111 | 0.49x | 255 / 247 / 249 | 250 | 1.10x | yes |
+| Mender | 134 / 133 / 130 | 132 | 0.58x | 279 / over 270 (proj 274) / over 270 (proj 277) | 277 | 1.22x | no, over |
+| Scribe | over 280 (proj 290) / 159 / 160 | 203 | 0.89x | over 280 (proj 288) / over 270 (proj 300) / over 270 (proj 297) | 295 | 1.29x | no, over |
+
+30 runs (15 before, 15 after), 5 classes x seeds 3, 4, 5 each, Fact. Per level after (means): 40 about 15 to 31, 41 about
+29 to 43, 42 about 51 to 73, 43 about 36 to 78, 44 about 63 to 87 minutes (targets 44 to 47); before, 44 was the only
+slow level (40 to 53) and 41 took 6 to 29. Lampfall quests done: 9 of 10 in every finished run, before and after.
+
+Steps (one number at a time, seed 3 first):
+
+1. **0.6** (the rcbots proposal): too far. Warden 100 to over 280 minutes (L44 at the cap), Mender 134 to over 280
+   (projected 324, 1.42x), Scribe projected 367. Not kept. Why so much more than 1 / 0.6 (Fact, XP by source): the quest
+   and bounty XP is a fixed pool (9 of 10 Lampfall quests in every run, before and after), so a trim moves the rest onto
+   kills, which are also trimmed; kill XP went from 34% of the band to 54 to 60%.
+2. **0.7**: kept. Warden and Wayfinder land at 0.93x to 0.98x, Inkblade at about 1.1x, Mender at about 1.2x.
+
+Reading it:
+
+- Four of five classes move toward 228 (Fact: Warden, Mender, Wayfinder, Inkblade, from 0.44x to 0.58x before to 0.93x
+  to 1.22x after). Three of five land in range; the Mender lands just over (about 1.2x).
+- The Mender is the slow killer of the five in Lampfall (before: 132 against Warden 104 and Wayfinder 101, 1.27x to
+  1.31x apart). One xpRate row is global, so it cannot close a class spread that exists at full XP. 0.75 would bring the
+  Mender toward 1.1x and put Warden and Wayfinder near 0.8x (Inference, from the 0.6 / 0.7 / 1.0 points); 0.7 keeps three
+  in range instead of one or two.
+- The Scribe is not readable at 40 to 45 with this bot: 104 to 181 deaths a run (34 to 40 an hour, before and after), the
+  Lampfall respawn loop of rcbots punch 5. Before, one seed capped (projected 290) and two finished in 159 and 160; after,
+  every seed capped at level 44 (projected 288 to 300). So the Scribe is the one class that moves away from 228 and out
+  of range on the mean (0.89x before, about 1.3x after). It is kept anyway because the Scribe's band is set by the bot's
+  respawn loop, not by the XP row (the two clean seeds before were 0.70x, as far under as the after runs are over), and
+  every other class moves into or toward range. Re-measure the Scribe after the punch 5 bot fix; if it stays over
+  1.15x then, that is a Scribe kill-speed question for Lampfall, not an xpRate one. **This is the judgment call in this
+  change.**
+- Deaths an hour (Fact): about the same before and after for each class (Warden 10 to 13 vs 9 to 12, Wayfinder 6 to 11 vs
+  7 to 10, Mender 4 vs 2 to 3, Inkblade 9 to 16 vs 16 to 18); the longer band means more deaths a run, not a harder band.
+- Rejected at 0.6 and kept at 0.7, logged here so the next pass starts from both points.
+
+### Not changed: level 19 earning full XP (rcbots punch 2)
+
+The proposal (`[[3, 1], [18, 0.75]]`, so level 19 earns full XP) shortens level 19 and nothing else, so the 10 to 20 band
+can only get faster. That band is already under its 205 target in every measured run (Reported, rcbots 1-20 runs, seed 1,
+one run per class): Warden 190 (0.93x), Wayfinder 189 (0.92x), Inkblade 186 (0.91x), Mender 164 (0.80x); the Scribe did
+not reach 20 (a bounty bug, punch 4). Level 19 took 48 to 61 minutes (target 25) in those runs. If level 19 earned full XP
+it would take about 0.75 of that (Inference): 10 to 20 would fall to about 177 (0.86x), 174 (0.85x), 174 (0.85x) and
+151 (0.74x), so the band moves away from its target and two or three classes reach the 0.85x edge. 1 to 20 (target 300)
+would fall too (Mender 248 to about 236). By the rule the change is not made. The wall at 19 is a supply problem (the
+High Moor's quests end near 18), so the fix belongs in content: a level 19 quest thread, with 10 to 18 left as they are.
+No band runs were spent on it (a from-scratch 1 to 20 run is about 250 to 300 sim minutes a class and seed); a
+3-seed 10 to 20 measurement is still owed before any XP change below 20.
+
+### Not changed: two Keepers' Terrace quests re-levelled to 39 (rcbots punch 2b)
+
+Reported (rcbots 35-40 runs, seed 1): the walled Mender and Wayfinder did both level 39 quests (The Pruner, Whose List) by
+minute 115 to 118 and then ground for about 145 more minutes without finishing 39, out of mana in the north-east yard
+(punch 6). Warden (41) and Inkblade (34) finished 39 near its 43 target. The chain limits which quests can move: only Hour by
+Hour (36) and Crossed Off (37) can go to 39 without putting a 39 quest ahead of a 37 or 38 one, and both have `minLevel = level - 1`, so a player would do them at 38, not 39 (Inference). A re-level
+changes the whole 35 to 40 band for every class, and keeping it needs 35 to 40 runs for five classes and three seeds
+(about 30 runs of 130 to 260 sim minutes), which did not fit this lane's 3 hours. Not made. The wall itself looks like
+the bot lock-up of punch 6 (Inference from the stuck and resource-fail counts); measure again after that bot fix.
