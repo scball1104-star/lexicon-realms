@@ -31,6 +31,7 @@ import { buildRealm3d } from './realm3d.js';   // wave 3: the start realms' prop
 // built: see loadZoneDress below (lazy3d lane, 2026-11-29)
 import { poolCells, waterPlan, surfaceUniforms, patchSurface, buildFalls, tickWaterKit } from './water_kit.js';   // wave 7 water kit
 import { createGroundKit } from './ground_kit.js';   // wave 5 ground kit: hills, cobbles, grass, square dressing (desktop only)
+import { plazaTilesWithoutKit } from './low_ground.js';   // look3: which plazas the Low tier still draws as tiles (planks only)
 import { barkPart, lodCell, unLodCell, trunkFirst, trimOn, trimOff } from './lod_kit.js';   // wave 8: the horizon camera's level of detail (off for today's camera)
 
 // ---- the zone dressing modules, loaded on demand (lazy3d lane, 2026-11-29). Since cap 40 the title loaded mill3d.js and
@@ -901,7 +902,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
   { const mh = dress.mill && dress.mill.buildMill3d(zone, group); if (mh) for (const l of mh.lights) lamps.push(l); }
   if (dress.terrace) dress.terrace.buildStacksWet(zone, group);    // s2polish (terrace3d.js): only a zone with wet3d (the Sealed Stacks): the wet floor, puddles, drip rings
   if (dress.terrace) dress.terrace.buildTerrace3d(zone, group);     // cap 40 (src/render3d/terrace3d.js): only a zone with rootGates (Keepers' Terrace): its root knots   // cap 35 (src/render3d/mill3d.js): only a zone with millProps (the Millrace, the Weir Works); their prop lights
-  { const lh = dress.lampfall && dress.lampfall.buildLampfall3d(zone, group, kit ? kit : null); if (lh) for (const l of lh.lights) lamps.push(l); }   // cap 45 (lampfall3d.js): the lamp heads, rings, the mine's cages
+  { const lh = dress.lampfall && dress.lampfall.buildLampfall3d(zone, group, kit ? kit : null, gmat); if (lh) for (const l of lh.lights) lamps.push(l); }   // cap 45 (lampfall3d.js): the lamp heads, rings, the mine's cages; look3: the heath's moonlight floor on gmat
   await step();
 
   // water: one plane over the zone; a per-tile mask (R deep water, G shallows, B ink) with noise-broken edges gives a
@@ -966,14 +967,19 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
     const myLamps = [];
     const lamp = (l) => { lamps.push(l); myLamps.push(l); };
 
-    // cobbles on the plaza, planks on bridges
+    // cobbles on the plaza, planks on bridges. Plaza tiles only where the ground kit's shader cobbles are off AND the
+    // plaza is planks (low_ground.js, look3 2026-12-01): at Low quality (phones) a stone plaza is drawn by the ground
+    // shader's own stone class, in the zone's plaza colour with noise-broken edges, as desktop draws its cobbles. The
+    // old tiles' brick texture blurred to mush at phone size, and a dark style tint (Lampfall's granite) made the yard a
+    // black, stair-stepped void at dusk.
     const cob = await P('village/Floor_UnevenBrick.gltf');
     const cobK = 1 / Math.max(0.01, cob.box.max.x - cob.box.min.x);
     const plank = await P('village/Floor_WoodDark.gltf');
     const plankK = 1 / Math.max(0.01, plank.box.max.x - plank.box.min.x);
+    const plazaTiles = plazaTilesWithoutKit(zone);
     for (let y = 0; y < H; y++) {
       if (!inPart.row(y)) continue;
-      for (let x = 0; x < W; x++) if ((terr[y][x] === 'plaza' ? !(kit && kit.cobbles) : terr[y][x] === 'lr_dfloor') && inPart(x, y)) {
+      for (let x = 0; x < W; x++) if ((terr[y][x] === 'plaza' ? !(kit && kit.cobbles) && plazaTiles : terr[y][x] === 'lr_dfloor') && inPart(x, y)) {
         const sk = styleKit(zone);
         const wood = terr[y][x] === 'plaza' && sk && sk.plaza === 'wood';
         const proto = wood ? plank : cob, pk = wood ? plankK : cobK;
