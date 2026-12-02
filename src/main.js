@@ -475,26 +475,17 @@ async function boot() {
   // frame timing for drivers (60 fps check): a rolling window of rAF deltas
   const frames = { last: 0, dts: [] };
   // ---- the welcome screen's scene (render-only; see render below)
-  // look1 (2026-12-01, the critic's title note: a lamp post cut through the menu column and an NPC hid behind the well):
-  // the camera now stands in the square, past the lantern post at the south lane's mouth (it was 3 m in front of the
-  // lens, on the menu's side), so the column sits over the chapel's lit front and open cobbles and the hero stands
-  // beside the well. Nobody stands half hidden at the well, and no NPC stands behind the menu column, in this frame.
-  // The yaw drifts TITLE_CAM.drift degrees either way and the column stays clear (qa/tests/look1.test.mjs projects it).
-  const TITLE_TILE = [21, 16];          // Willowmere tiles: beside the well, the chapel and the inn's lit windows behind
-  // fwd / side: the look point, m ahead of / right of the spot; touch: a phone's own (its wider view sees more of the near left)
-  const TITLE_CAM = { yaw: 0, pitch: 11, dist: 5.5, fwd: 0, side: -1, fwdSelect: 0, sideSelect: 0.3, drift: 4, touch: { dist: 4.6, yaw: 8, side: 0.2 } };
-  const TITLE_WELL = [23, 17.5], TITLE_WELL_R = 2.2;   // tiles: the well's centre, and how far round it nobody stands in this frame
-  const TITLE_MENU = [-46, -15];        // degrees left of the view's centre (desktop and phone): the menu column's wedge
+  const TITLE_TILE = [21, 19];          // Willowmere tiles: in front of the well, the inn's lit windows behind
   const TITLE_HERO = -7;                // the stand-in's id: never a sim id
   function titleSpot() {
     const zw = content.zones.willowmere, corner = (content.regionAt || {}).willowmere;
-    if (corner) return { zone: content.worldId, x: (corner[0] + TITLE_TILE[0]) * TILE + 8, y: (corner[1] + TITLE_TILE[1]) * TILE + 15, ox: corner[0] * TILE, oy: corner[1] * TILE };
-    return zw ? { zone: 'willowmere', x: TITLE_TILE[0] * TILE + 8, y: TITLE_TILE[1] * TILE + 15, ox: 0, oy: 0 } : null;
+    if (corner) return { zone: content.worldId, x: (corner[0] + TITLE_TILE[0]) * TILE + 8, y: (corner[1] + TITLE_TILE[1]) * TILE + 15 };
+    return zw ? { zone: 'willowmere', x: TITLE_TILE[0] * TILE + 8, y: TITLE_TILE[1] * TILE + 15 } : null;
   }
   function titleHero(c, at) {
     const s = c.state || {};
     const equip = s.equip || ((content.classes[c.cls] || {}).startGear || {});
-    return { id: TITLE_HERO, kind: 'player', zone: at.zone, x: at.x, y: at.y, dir: at.face || 'down', moving: false, name: c.name, level: c.level || 1,
+    return { id: TITLE_HERO, kind: 'player', zone: at.zone, x: at.x, y: at.y, dir: 'down', moving: false, name: c.name, level: c.level || 1,
       faction: 'friendly', hp: 1, hpMax: 1, res: null, target: null, cast: null, auras: [], cd: {}, gcdUntil: 0, dead: false,
       cls: c.cls, look: c.look, app: s.app || c.app || null, equip, emote: null, mount: null };
   }
@@ -508,24 +499,11 @@ async function boot() {
     view.zone = at.zone; view.sceneAt = { x: at.x, y: at.y }; view.ownLoadBar = true;
     view.tod = 0.78; view.weather = 'clear';
     // a slow drift of a few degrees so the square never looks frozen; the hero sits right of the menu (title) or centre (select)
-    const TC = view.touch ? { ...TITLE_CAM, ...TITLE_CAM.touch } : TITLE_CAM;
-    const yawR = TC.yaw * Math.PI / 180, fx = Math.sin(yawR), fz = -Math.cos(yawR);   // the camera looks along (fx, fz); its right is (-fz, fx)
-    at.face = Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 'left' : 'right') : (fz > 0 ? 'up' : 'down');   // the stand-in faces the camera
-    view.cam = { mode: 'horizon', yaw: (360 + TC.yaw + Math.sin(t / 9) * TC.drift) % 360, pitch: TC.pitch, dist: TC.dist, minPitch: 5 };
-    const sel = want.frame === 'select', fwd = sel ? TC.fwdSelect : TC.fwd, side = sel ? TC.sideSelect : TC.side;
-    view.photo = { dx: fx * fwd - fz * side, dz: fz * fwd + fx * side, clean: true };
+    view.cam = { mode: 'horizon', yaw: (360 + Math.sin(t / 9) * 4) % 360, pitch: 11, dist: view.touch ? 5.2 : 5.5, minPitch: 5 };
+    view.photo = { dx: want.frame === 'select' ? 0.3 : -1.8, dz: 0, clean: true };
     // nobody stands between the camera and the hero, or right beside it (the renderer fades a body that close to the hero):
-    // npcs and foes in that box, from just behind the spot to the camera, are left out of this frame; nor at the well, nor
-    // behind the menu column (seen from about where the camera stands: back from the look point, 0.8 m to its right)
-    const camAhead = -(TC.dist * Math.cos(TC.pitch * Math.PI / 180)), camLat = side + 0.8;
-    const lane = (e) => {
-      if (e.zone !== at.zone || (e.kind !== 'npc' && e.kind !== 'mob')) return true;
-      const rx = (e.x - at.x) / TILE, rz = (e.y - at.y) / TILE, ahead = rx * fx + rz * fz, lat = -rx * fz + rz * fx;
-      if (Math.abs(lat) < 5 && ahead < 3 && ahead > -10) return false;
-      const bearing = Math.atan2(lat - camLat, ahead - fwd - camAhead) * 180 / Math.PI;
-      if (bearing > TITLE_MENU[0] && bearing < TITLE_MENU[1]) return false;
-      return Math.hypot((e.x - at.ox) / TILE - TITLE_WELL[0], (e.y - at.oy) / TILE - TITLE_WELL[1]) > TITLE_WELL_R;
-    };
+    // npcs and foes in that box, from just behind the spot to the camera, are left out of this frame
+    const lane = (e) => !(e.zone === at.zone && (e.kind === 'npc' || e.kind === 'mob') && Math.abs(e.x - at.x) < 5 * TILE && e.y > at.y - 3 * TILE && e.y < at.y + 10 * TILE);
     const hero = want.hero ? titleHero(want.hero, at) : null;
     const dress = (sn) => (sn ? { ...sn, entities: sn.entities.filter(lane).concat(hero ? [hero] : []) } : sn);
     view.followId = hero ? TITLE_HERO : null; view.targetId = null;
