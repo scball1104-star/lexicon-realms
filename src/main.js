@@ -14,6 +14,7 @@
 import { bagAdd } from './sim/loot.js';
 import { createWorld, restoreWorld, TICK_HZ } from './sim/index.js';
 import { swappableWorld } from './net/resilience.js';   // netfix: the next host adopts the old host's world (docs/NET.md)
+import { markOpenedCaches } from './net/frames.js';   // chestsync: the open-cache flag on a copy, never the guest's frame state
 import { buildContent } from './data/maps/index.js';
 import { placeAt } from './data/maps/compose.js';
 import { loadAssets, MANIFEST } from './core/assets.js';
@@ -526,8 +527,9 @@ async function boot() {
     view.inset = ui.mode === 'game' ? insets : null;   // title screens: the art covers the notch strips too
     view.talk = ui.talkView(snap);                     // wave 6 quest scenes: the talk camera (null: today's)
     photoView();                                       // wave 8 photo: this client's own time, weather and camera step
-    // secret caches this hero has opened draw open, without their glint
-    for (const e of snap.entities) if (e.node && e.node.secret) e.opened = (e.node.openedBy || []).includes(playerId);
+    // secret caches this hero has opened draw open, without their glint (on a copy: a guest's snapshot entities are its
+    // frame state, and a flag written there made the co-op desync check fail at every chest, src/net/frames.js)
+    markOpenedCaches(snap, playerId);
     // the welcome screen (src/ui/title.js): before a hero is in the world, the 3D view is Willowmere's Lantern Square at
     // dusk with the chosen hero standing in it. Render-only: the hero is a stand-in drawn from the save, never added to the
     // sim, so the title starts nothing and writes nothing (approved by Scott 2026-11-27, docs/handoff/briefs/BRIEF_welcome_screen.md)
