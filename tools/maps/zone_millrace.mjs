@@ -33,6 +33,8 @@ export const WORLD_GATE = { arrive: [100, 190] };
 export const STILE = { x: 127, y: 43, w: 1, h: 3, arrive: [122, 44], minLevel: 35, needs: 'mr_pages_to_the_east' };
 export const WEIR_WORKS_DOOR = { x: 77, y: 35, w: 1, h: 2, out: [77, 38], dir: 'left' };
 // the hub's named spots (tiles)
+export const YARD_WHEEL = { x: 104, y: 50, w: 4, h: 2 };   // look5: the yard's pit wheel
+export const YARD_FLUME = { pts: [[120.5, 51], [106.75, 51]], legs: [[108.6, 51], [111.3, 51], [114, 51], [116.7, 51]] };   // look5: the flume that feeds it
 export const HUB = {
   plaza: { x0: 78, y0: 40, x1: 108, y1: 55 }, lantern: [92, 48], board: [86, 42], kitemaster: [106, 47], land: [106, 48],
   inn: [91, 42], innkeeper: [92, 41], vendor: [102, 41], clerk: [83, 41], hand: [79, 45], child: [98, 50],
@@ -262,8 +264,13 @@ export function build(db) {
   k.dress({ line: 'tree_willow', lineAlt: 'tree_pine', deep: 'tree_pine', step: 2, deepStep: 3, skip: 0.16, lineR: 2 });
 
   // ---- code-built props (src/render3d/mill3d.js): x, y in tiles; the wheel's axle runs east to west (r: degrees)
+  // look5: the yard wheel's pit and the flume's trestle legs are solid
+  for (let y = YARD_WHEEL.y; y < YARD_WHEEL.y + YARD_WHEEL.h; y++) for (let x = YARD_WHEEL.x; x < YARD_WHEEL.x + YARD_WHEEL.w; x++) coll[y][x] = '#';
+  for (const [lx, lz] of [...YARD_FLUME.legs, YARD_FLUME.pts[0]]) for (const y of [Math.floor(lz - 0.46), Math.floor(lz + 0.46)]) coll[y][Math.floor(lx)] = '#';
   const millProps = [
     { t: 'mr_wheel', x: 73, y: 37, r: 0, scale: 1 },                  // the great wheel in the race, beside the mill
+    { t: 'mr_pitwheel', ...YARD_WHEEL },                              // look5: the yard's wheel in its pit
+    { t: 'mr_flume', x: 120, y: 51, pts: YARD_FLUME.pts, legs: YARD_FLUME.legs },   // look5: the flume on its trestles
     { t: 'mr_undercroft', x: WEIR_WORKS_DOOR.x + 1, y: WEIR_WORKS_DOOR.y, h: WEIR_WORKS_DOOR.h },   // the undercroft door in the mill's west wall
     { t: 'mr_board', x: HUB.board[0], y: HUB.board[1] },              // the bounty board by the mill door
     { t: 'mr_chain_down', x: 89, y: 82, w: 7 },                        // Ferrick's chain, lying slack across the road
