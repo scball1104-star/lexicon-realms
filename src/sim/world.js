@@ -50,6 +50,7 @@ import { createRiddles } from './riddles.js';   // wave 9 riddles: riddle trails
 import { createTravel } from './travel.js';
 import { createLegendDrops } from './legend_drops.js';
 import { createMounts } from './mounts.js';
+import { chainReward } from './scripts_s4.js';   // s4dun: the scriptorium chain's reward hook
 import { createRealmMech } from './realm_mech.js';   // wave 3: the start realms' lava, Gate waves and tide
 import { createLamps } from './lamps.js';   // cap 45: Lampfall's lamp rule, the Lampblack Mine's cages (src/sim/lamps.js)
 import { createRealms2 } from './realms2.js';   // wave 3 realms2: the sandstorm and the lantern watch
@@ -234,6 +235,7 @@ function wrap(state, content0, rng, systems) {
   // ---- mounts (src/sim/mounts.js): the stable's goods teach a summon; riding is an aura (content.mounts)
   const MT = combatOn && content.mounts ? createMounts(C) : null;
   C.mounts = MT;
+  if (combatOn && content.s4Chain) { const prevEmit = onEmit; onEmit = (ev) => { if (prevEmit) prevEmit(ev); chainReward(C, ev, (id) => index.get(id) || null); }; }   // s4dun: the scriptorium chain teaches the Vellum Grey (src/sim/scripts_s4.js)
   const RM = combatOn ? createRealmMech(C) : null;   // the start realms' signatures (src/sim/realm_mech.js)
   // cap 45: the lamp rule (Lampfall's rings, the dark, relights, the Unlisted) and the Wick-Eater's cages (src/sim/lamps.js)
   const LP = combatOn ? createLamps({ state, content, emit, get: (id) => index.get(id) || null, add, tileToSub, ai: () => C.ai, combat: () => C.combat,

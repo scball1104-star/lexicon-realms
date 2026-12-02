@@ -151,6 +151,30 @@ export const DUNGEONS = {
     chest: { gold: [120, 170], rarity: 'magic', ilvl: 44 },
     daily: { gold: [250, 330], glyphs: 5, rarity: 'rare', ilvl: 45, xpMinutes: 55 },
   },
+  // cap 50 stage 4 (2026-12-01, D:/LQOnline/stage4/BRIEF_cap50_far_margin.md section 2, Scott's 24 h default): the capstone
+  // dungeon on the Last Headland of the Far Margin (tools/maps/zone_scriptorium.mjs; its foes, the three fights' data, the
+  // chain, Patterns and words in src/data/scriptorium.js; the fights' own rules in src/sim/scripts_s4.js). The door is in
+  // the scriptorium's south gable (lane s4zone's zone_far_margin.mjs SCRIPT_DOOR), which the Far Margin draws itself, so
+  // `mouth: false`. Level 47 to open it. The last boss rolls the five scriptorium legendaries (lane s4legend's
+  // SKILL_LEGENDARIES rows with dungeon 'scriptorium', listed below) on the live rule, 10%, +2.5% a miss, class-aware, at
+  // ilvl 50. The roll itself (`legend`, `legendIlvl`) is added by applyScriptorium (src/data/scriptorium.js SC_LEGEND),
+  // which also keeps only the ids the content has: rift.js bandPlace reads this static table and wants both `legendary`
+  // and `legend` before it takes a place's roll, so the list alone here changes no rift.
+  scriptorium: {
+    id: 'scriptorium', flavour: 'Every list you were ever on was copied here. Somebody is still writing.', name: "The List-Writer's Scriptorium", kind: 'dungeon', levels: [47, 50],
+    adds: { hp: 0.45, dmg: 0.45 },
+    trash: { hp: 0.75, dmg: 0.55 },               // packs in a copy: lighter than the open world's (a solo hero, no second pull)
+    door: { zone: 'far_margin', x: 72, y: 17, w: 1, h: 1, out: [72, 19], dir: 'up', mouth: false, minLevel: 47 },
+    bosses: ['sc_rubricator', 'sc_fair_copy', 'sc_hand_at_the_desk'], last: 'sc_hand_at_the_desk',
+    drops: {
+      sc_rubricator: ['rubricators_red_maul', 'ruling_knives', 'margin_line_longbow', 'red_letter_rod', 'rubricators_mantle', 'ruled_page_charm'],   // rares, ilvl 49
+      sc_fair_copy: ['fair_copy_maul', 'copied_knives', 'second_draft_longbow', 'copy_desk_rod', 'fair_copy_mantle', 'ink_double_charm'],
+    },
+    rare: ['hand_at_the_desk_cowl', 'still_wet_charm', 'listed_leggings', 'cold_nib_rod'],   // the Hand's rare, ilvl 50
+    legendary: ['margin_door', 'last_desk_lamp', 'the_fair_copy', 'surveyors_brim', 'penknife'],   // lane s4legend's five (its roll: applyScriptorium)
+    chest: { gold: [140, 190], rarity: 'rare', ilvl: 49 },
+    daily: { gold: [280, 360], glyphs: 5, rarity: 'rare', ilvl: 50, xpMinutes: 55 },
+  },
 };
 // the 20 to 30 band's cave (src/data/band_dungeons.js: the Larch Mine, its door in Larchhill)
 Object.assign(DUNGEONS, BAND_DUNGEONS);

@@ -17,6 +17,7 @@
 // stays dead in that copy. The copy resets (every entity in it goes, and the place spawns fresh on the next entry) when no
 // hero has been inside for DUNGEON_RULES.resetSec of sim time.
 import { createBossMech } from './boss_mech.js';   // wave 10 dbosses: boss fights that need the party
+import { createScriptsS4 } from './scripts_s4.js';   // s4dun: the List-Writer's Scriptorium's three fights (content.s4Bosses)
 export const COPY_SEP = '#';
 export const zoneBase = (id) => { const s = String(id); const i = s.indexOf(COPY_SEP); return i < 0 ? s : s.slice(0, i); };
 const WRAPPED = new WeakSet();
@@ -52,6 +53,7 @@ export function createDungeons(D) {
   // wave 10 dtiers: Depths (src/sim/depths.js, content.depths)
   const DP = content.depths && content.depths.rules && D.stats ? createDepths({ state, content, emit, get: D.get, combat: D.combat, stats: D.stats, spawnMob: D.spawnMob,
     summon: (m, s, b) => summon(m, s, b), addChest: (...a) => addChest(...a), destroy: (z, r) => destroy(z, r), copies: () => copies(), DL, rollGear: D.rollGear, bagAdd: D.bagAdd, onBag: D.onBag }) : null;
+  const S4 = content.s4Bosses && D.combat ? createScriptsS4({ state, content, emit, get: D.get, combat: D.combat, summon: (m, s, b) => summon(m, s, b), remove: (e) => D.remove(e), recalc: (a) => { if (D.stats) D.stats().recalc(a); } }) : null;   // s4dun
   const BM = content.bossFights && content.bossRules && D.combat ? createBossMech({ state, content, emit, get: D.get, combat: D.combat, summon: (m, s, b) => summon(m, s, b), dun: (p) => dun(p), recalc: (a) => { if (D.stats) D.stats().recalc(a); } }) : null;
 
   const placeOf = (zid) => PL[zoneBase(zid)] || null;
@@ -230,6 +232,7 @@ export function createDungeons(D) {
     const mt = (content.mobs || {})[tpl] || {};
     if (mt.fight || mt.boss || mt.rare) {
       if (BM) BM.onDeath(mob);                        // wave 10 dbosses: a clear of this boss for each hero in the copy
+      if (S4) S4.onDeath(mob);                        // s4dun: the Hand's page with the party's names
       emit({ type: 'boss', id: mob.id, kind: 'death', template: tpl, zone: mob.zone, ...(mt.deathLine ? { text: mt.deathLine } : {}) });
       if (mob.ai && mob.ai.boss) for (const aid of mob.ai.boss.adds || []) { const a = D.get(aid); if (a && !a.dead && a.ai && a.ai.mode !== 'combat') { D.remove(a); emit({ type: 'despawn', id: a.id, template: a.template, zone: a.zone, kind: 'mob' }); } }
     }
@@ -341,6 +344,7 @@ export function createDungeons(D) {
       emit({ type: 'boss', id: m.id, kind: 'frenzy', template: m.template, zone: m.zone });
     }
     if (BM) BM.tick(m, b);                            // wave 10 dbosses
+    if (S4) S4.tick(m, b);                            // s4dun: the scriptorium's ruled walls, ink copies, Listing and the Margin
     if (DP) DP.bossTick(m, b);                        // wave 10 dtiers: Second Draft, Wide Margins
   }
   function summon(m, s, b) {
@@ -380,6 +384,7 @@ export function createDungeons(D) {
     if (!b) return;
     for (const aid of b.adds || []) { const a = D.get(aid); if (a && !a.dead) { D.remove(a); emit({ type: 'despawn', id: a.id, template: a.template, zone: a.zone, kind: 'mob', reason: 'boss_reset' }); } }
     if (BM) BM.reset(m);                              // wave 10 dbosses
+    if (S4) S4.reset(m);                              // s4dun
     m.ai.boss = null;
     emit({ type: 'boss', id: m.id, kind: 'reset', template: m.template, zone: m.zone });
   }
@@ -388,7 +393,8 @@ export function createDungeons(D) {
    *  and lootSummary (src/sim/dloot.js) of one hero's list. Kept on the copy (state.copies[zid].loot) until it resets. */
   function lootOf(zid) { const c = copies()[zid]; return c && c.loot ? JSON.parse(JSON.stringify(c.loot)) : {}; }
   function lootSummaryOf(zid, id) { return lootSummary(content, (lootOf(zid)[id]) || []); }
-  return { bossView: (m) => (BM ? BM.view(m) : null), bossMarks: () => [...(BM ? BM.marks() : []), ...(DP ? DP.marks() : [])],   // wave 10 dbosses; wave 10 dtiers: blots
+  return { bossView: (m) => { const v = BM ? BM.view(m) : null; const c = v && S4 ? S4.call(m) : null; return c ? { ...v, call: c } : v; },   // s4dun: the scriptorium's call line
+    bossMarks: () => [...(BM ? BM.marks() : []), ...(DP ? DP.marks() : []), ...(S4 ? S4.marks() : [])],   // wave 10 dbosses; wave 10 dtiers: blots; s4dun
     depths: DP,   // wave 10 dtiers
     isPlace, placeOf, info, enter, leave, tick, onKill, openChest, bossTick, bossReset, loadSpec, doorOut, destroy, doneToday, fits,
     copies: () => copies(), lootOf, lootSummaryOf };
