@@ -148,7 +148,7 @@ its level at the same 0.91 x its curve health: 1,945 at 14, 2,670 at 19.
 | -2 | 0.75 |
 | -3 | 0.55 |
 | -4 | 0.35 |
-| -5 or less | 0 (grey: no XP, no loot table rolls, only coin) |
+| -5 or less | 0 (grey: no XP, no loot table rolls, only coin; except an item a quest the hero holds still needs, 2026-12-02 bounty10) |
 
 Mob type: elite x2.5, `weak` x0.6. In a party (phase 2) XP splits evenly, then each member gets +10% per extra member.
 

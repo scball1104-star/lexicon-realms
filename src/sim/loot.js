@@ -194,7 +194,7 @@ export function bandRule(rules, source, level) {
   const b = list.find(([upTo]) => level <= upTo) || list[list.length - 1];
   return b[1];
 }
-/** The drop of a dead mob for `player` (its tagger). Grey mobs (5+ levels below) give coin only. */
+/** The drop of a dead mob for `player` (its tagger). Grey mobs (5+ levels below) give coin and needed quest items only. */
 export function rollKill(ctx, mob, player) {
   const C = ctx.content;
   const t = C.mobs[mob.template];
@@ -203,14 +203,18 @@ export function rollKill(ctx, mob, player) {
   const L = mob.level;
   const [g0, g1] = t.loot.gold || [Math.floor(L / 3), L];
   out.gold = ctx.rng.int(g0, Math.max(g0, g1));
-  if (player && L - player.level <= -5) return out;
+  // bounty10 (bots report item 4): a grey foe still drops an item a quest the hero holds needs, and nothing else. Quests
+  // and board bounties have no top level, and a quest item's foes stand at fixed levels (bounty_wm_fangs: thornbacks of
+  // level 6 or less), so without this a hero 5+ levels over every source could never finish one he holds or takes.
+  const grey = !!(player && L - player.level <= -5);
   // quest items: only while the player's quest still needs them
   for (const e of t.loot.table || []) {
     if (e.minLevel && L < e.minLevel) continue;
     if (e.maxLevel && L > e.maxLevel) continue;
-    if (e.quest && !(ctx.questNeeds && ctx.questNeeds(player, e.item))) continue;
+    if ((e.quest || grey) && !(ctx.questNeeds && ctx.questNeeds(player, e.item))) continue;
     if (ctx.rng.chance(e.chance)) out.items.push({ item: e.item, qty: e.qty || 1 });
   }
+  if (grey) return out;
   // junk
   if (t.loot.junk && ctx.rng.chance(C.dropRules.junkChance)) out.items.push({ item: t.loot.junk, qty: 1 });
   // gear

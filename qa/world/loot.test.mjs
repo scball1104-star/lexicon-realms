@@ -45,7 +45,10 @@ export const tests = [
       const run = (seed) => { const rng = createRng(seed); const out = []; for (let i = 0; i < 200; i++) out.push(rollKill({ content: C, rng, questNeeds: () => true }, { template: 'briar_wolf', level: 4 }, { level: 4, cls: 'inkblade' })); return JSON.stringify(out); };
       eq(run(9), run(9), 'same seed, same drops');
       const rng = createRng(2);
-      for (let i = 0; i < 50; i++) eq(rollKill({ content: C, rng, questNeeds: () => true }, { template: 'ink_slime', level: 1 }, { level: 9, cls: 'warden' }).items.length, 0, 'grey: coin only');
+      for (let i = 0; i < 50; i++) eq(rollKill({ content: C, rng, questNeeds: () => false }, { template: 'ink_slime', level: 1 }, { level: 9, cls: 'warden' }).items.length, 0, 'grey: coin only');
+      // bounty10: a grey foe still drops an item a held quest needs (its loot table entries only; never junk or gear)
+      const slimeTable = new Set(C.mobs.ink_slime.loot.table.map((e) => e.item));
+      for (let i = 0; i < 50; i++) for (const it of rollKill({ content: C, rng, questNeeds: () => true }, { template: 'ink_slime', level: 1 }, { level: 9, cls: 'warden' }).items) eq(slimeTable.has(it.item), true, `grey: only a needed quest item (${it.item})`);
       const n = { common: 0, magic: 0, rare: 0 };
       for (let i = 0; i < 4000; i++) {
         const g = rollGear({ content: C, rng }, { ilvl: 1 + (i % 15), source: 'normal', cls: CLASSES[i % 5] });
