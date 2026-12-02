@@ -5,11 +5,13 @@
 //
 //   const kit = createGroundKit(zone, { terr, quality, place, tilesDb })        null when off (or a dungeon or cave)
 //   kit.geometry()        the ground plane with gentle visual-only hills (flat on roads, squares, water and near props)
-//   kit.material(mat)     adds per-pixel cobbles with colour variety on plaza tiles and a worn road rim to today's shader
+//   kit.material(mat)     adds per-pixel cobbles with colour variety on plaza tiles and a worn road rim to today's shader;
+//                         on a start square also its second ground (look2): worn paths, flagstones, moss or ash seams
 //   kit.cobbles           true: the plaza is drawn by the shader (zone3d skips its cobble tiles there)
 //   kit.h(x, z)           the visible ground height (m); bodies, grass, props and ground marks stand on it
 //   kit.tree(t, x, y, edge, under)  a model url for a little tree variety (kit oaks among the pines), or null
-//   kit.dress(B, lamp)    a start-realm square's dressing (ground_plan.js planSquare): stalls, carts, barrels, lamps
+//   kit.dress(B, lamp)    a start-realm square's dressing (ground_plan.js planSquare): stalls, carts, barrels, lamps,
+//                         the realm's own scenes (planters, braziers, jars, stall lamps), drains or rugs lying flat
 //   kit.attach(group)     the swaying grass and the flower patches: two instanced meshes (two draw calls) for the
 //                         chunks near the hero, refilled when the hero crosses into a new chunk (kit.cull)
 //   kit.cull(x, z)        keep the grass round (x, z) m        kit.dispose()
@@ -17,7 +19,7 @@
 //   kit.density           1 (all) or less: the share of grass clumps and flowers drawn (the renderer's Quality steps)
 //   tickGround(t)         the wind clock (the renderer calls it with the fx clock, so a pinned clock pins the grass)
 import * as THREE from '../vendor/three/three.module.min.js';
-import { groundMasks, grassChunk, hash2, heightField, kitOn, planSquare } from './ground_plan.js';
+import { groundMasks, grassChunk, hash2, heightField, kitOn, planGround, planSquare } from './ground_plan.js';
 
 const U_TIME = { value: 0 };
 /** The wind clock (s). */
@@ -92,69 +94,158 @@ function swayMat({ groundTex, W, H, flower = false }) {
   return m;
 }
 
-// ---------- square props (code-built, shared materials so the zone batcher merges them per material) ----------
-const PM = (c, r = 0.85, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...extra });
-const PMAT = {
-  wood: PM('#7a5434'), woodD: PM('#4e3420'), iron: PM('#3a3a40', 0.5, { metalness: 0.6 }), hay: PM('#d8b860', 1, { flatShading: true }),
-  sack: PM('#b8a070', 1), glass: PM('#ffd890', 0.3, { emissive: '#ffb050', emissiveIntensity: 1.2, name: 'lr_kit_lampglass' }),
-  cloth: ['#b8402e', '#2e6ab8', '#d8b040', '#3e8a4a', '#8a3a8a'].map((c) => PM(c, 0.9, { side: THREE.DoubleSide })),
-  fruit: ['#d84a2a', '#e8c040', '#7ab040', '#a83a6a'].map((c) => PM(c, 0.6)),
-  bloom: ['#e84a6a', '#f0d040', '#ffffff', '#a060e0'].map((c) => PM(c, 0.6)),
+/// ---------- square props (code-built) ----------
+// look2 (2026-12-01): every piece is coloured per vertex on ONE shared material (cloth and flat pieces on a second,
+// two-sided one), so the zone batcher merges a whole square's dressing into one or two draw calls per 48 m cell
+// instead of one per colour. The lamp glass keeps its own glowing material.
+const PROP_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, name: 'lr_kit_prop' });
+const CLOTH_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide, name: 'lr_kit_cloth' });
+const GLOW_MAT = new THREE.MeshStandardMaterial({ color: '#ffd890', roughness: 0.3, emissive: '#ffb050', emissiveIntensity: 1.2, name: 'lr_kit_lampglass' });
+const EMBER_MAT = new THREE.MeshStandardMaterial({ color: '#c85a28', roughness: 0.7, emissive: '#e04810', emissiveIntensity: 0.75, name: 'lr_kit_ember' });
+const C = {
+  wood: '#7a5434', woodD: '#4e3420', iron: '#3a3a40', hay: '#d8b860', sack: '#b8a070', stone: '#8a8478', soil: '#3a2c20',
+  leaf: ['#3e6a2a', '#4e7a32', '#35602a'], fruit: ['#d84a2a', '#e8c040', '#7ab040', '#a83a6a'], bloom: ['#e84a6a', '#f0d040', '#ffffff', '#a060e0'],
+  pot: ['#b8683a', '#a85a30', '#c8906a'], ore: '#4a4440', log: '#6a4a2e', logEnd: '#b08a5a',
 };
-const GEO = { box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(1, 1, 1, 10), cyl12: new THREE.CylinderGeometry(1, 1, 1, 12), ball: new THREE.SphereGeometry(1, 8, 6), ico: new THREE.IcosahedronGeometry(1, 1) };
-function piece(g, geo, mat, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
-  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz); g.add(m); return m;
+const CLOTH_DEF = ['#b8402e', '#2e6ab8', '#d8b040', '#3e8a4a', '#8a3a8a'];
+const GEO = {
+  box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(1, 1, 1, 10), cyl12: new THREE.CylinderGeometry(1, 1, 1, 12), ball: new THREE.SphereGeometry(1, 8, 6),
+  ico: new THREE.IcosahedronGeometry(1, 1), bowl: new THREE.CylinderGeometry(1, 0.55, 1, 10), cone: new THREE.ConeGeometry(1, 1, 8), plane: new THREE.PlaneGeometry(1, 1),
+};
+const tintCache = new Map();
+/** geo with every vertex coloured hex (cached per geometry and colour). */
+function tinted(geo, hex) {
+  const k = geo.uuid + hex;
+  let g = tintCache.get(k);
+  if (!g) {
+    g = geo.clone();
+    const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    tintCache.set(k, g);
+  }
+  return g;
 }
+const GLOW = 'glow', EMBER = 'ember';
+function piece(g, geo, col, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0, cloth = false) {
+  const m = col === GLOW ? new THREE.Mesh(geo, GLOW_MAT) : col === EMBER ? new THREE.Mesh(geo, EMBER_MAT) : new THREE.Mesh(tinted(geo, col), cloth ? CLOTH_MAT : PROP_MAT);
+  m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz); g.add(m); return m;
+}
+const pick = (a, r) => a[Math.floor(r * a.length) % a.length];
 const MAKE = {
-  barrel(g, R) { const k = 0.9 + R(1) * 0.2; piece(g, GEO.cyl12, PMAT.wood, 0, 0.4 * k, 0, 0.32 * k, 0.8 * k, 0.32 * k); for (const y of [0.15, 0.65]) piece(g, GEO.cyl12, PMAT.iron, 0, y * k, 0, 0.335 * k, 0.05, 0.335 * k); },
-  crate(g, R) { const s = 0.5 + R(2) * 0.25; piece(g, GEO.box, R(3) < 0.5 ? PMAT.wood : PMAT.woodD, 0, s / 2, 0, s, s, s); piece(g, GEO.box, PMAT.woodD, 0, s / 2, s / 2, s * 1.02, 0.06, 0.06, 0, 0, 0.78); },
-  sack(g, R) { piece(g, GEO.ball, PMAT.sack, 0, 0.36, 0, 0.3, 0.39, 0.27); if (R(4) < 0.6) piece(g, GEO.ball, PMAT.sack, 0.35, 0.3, 0.1, 0.26, 0.33, 0.24); },
-  stall(g, R) {
-    const c = PMAT.cloth[Math.floor(R(5) * PMAT.cloth.length)];
-    piece(g, GEO.box, PMAT.wood, 0, 0.9, 0, 2.2, 0.08, 1.1);
-    for (const [x, z] of [[-1, -0.5], [1, -0.5], [-1, 0.5], [1, 0.5]]) piece(g, GEO.box, PMAT.woodD, x, z < 0 ? 1.15 : 0.95, z, 0.08, z < 0 ? 2.3 : 1.9, 0.08);
-    const aw = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.4), c); aw.position.set(0, 2.1, 0); aw.rotation.x = -Math.PI / 2 + 0.35; g.add(aw);
-    for (let i = 0; i < 6; i++) piece(g, GEO.ball, PMAT.fruit[i % 4], -0.8 + i * 0.32, 1.0, (R(10 + i) - 0.5) * 0.5, 0.09, 0.09, 0.09);
+  barrel(g, R) { const k = 0.9 + R(1) * 0.2; piece(g, GEO.cyl12, C.wood, 0, 0.4 * k, 0, 0.32 * k, 0.8 * k, 0.32 * k); for (const y of [0.15, 0.65]) piece(g, GEO.cyl12, C.iron, 0, y * k, 0, 0.335 * k, 0.05, 0.335 * k); },
+  crate(g, R) { const s = 0.5 + R(2) * 0.25; piece(g, GEO.box, R(3) < 0.5 ? C.wood : C.woodD, 0, s / 2, 0, s, s, s); piece(g, GEO.box, C.woodD, 0, s / 2, s / 2, s * 1.02, 0.06, 0.06, 0, 0, 0.78); },
+  sack(g, R) { piece(g, GEO.ball, C.sack, 0, 0.36, 0, 0.3, 0.39, 0.27); if (R(4) < 0.6) piece(g, GEO.ball, C.sack, 0.35, 0.3, 0.1, 0.26, 0.33, 0.24); },
+  stall(g, R, L) {
+    piece(g, GEO.box, C.wood, 0, 0.9, 0, 2.2, 0.08, 1.1);
+    for (const [x, z] of [[-1, -0.5], [1, -0.5], [-1, 0.5], [1, 0.5]]) piece(g, GEO.box, C.woodD, x, z < 0 ? 1.15 : 0.95, z, 0.08, z < 0 ? 2.3 : 1.9, 0.08);
+    piece(g, GEO.plane, pick(L.cloth, R(5)), 0, 2.1, 0, 2.4, 1.4, 1, -Math.PI / 2 + 0.35, 0, 0, true);
+    for (let i = 0; i < 6; i++) piece(g, GEO.ball, C.fruit[i % 4], -0.8 + i * 0.32, 1.0, (R(10 + i) - 0.5) * 0.5, 0.09, 0.09, 0.09);
   },
   cart(g) {
-    piece(g, GEO.box, PMAT.wood, 0, 0.7, 0, 1.6, 0.12, 1.0);
-    for (const z of [-0.5, 0.5]) piece(g, GEO.box, PMAT.woodD, 0, 0.9, z, 1.6, 0.35, 0.06);
-    for (const z of [-0.58, 0.58]) piece(g, GEO.cyl, PMAT.woodD, -0.2, 0.45, z, 0.45, 0.08, 0.45, Math.PI / 2);
-    piece(g, GEO.box, PMAT.woodD, 1.4, 0.55, 0, 1.4, 0.06, 0.06, 0, 0, 0.25);
-    piece(g, GEO.ico, PMAT.hay, 0, 1.0, 0, 0.7, 0.28, 0.44);
+    piece(g, GEO.box, C.wood, 0, 0.7, 0, 1.6, 0.12, 1.0);
+    for (const z of [-0.5, 0.5]) piece(g, GEO.box, C.woodD, 0, 0.9, z, 1.6, 0.35, 0.06);
+    for (const z of [-0.58, 0.58]) piece(g, GEO.cyl, C.woodD, -0.2, 0.45, z, 0.45, 0.08, 0.45, Math.PI / 2);
+    piece(g, GEO.box, C.woodD, 1.4, 0.55, 0, 1.4, 0.06, 0.06, 0, 0, 0.25);
+    piece(g, GEO.ico, C.hay, 0, 1.0, 0, 0.7, 0.28, 0.44);
   },
-  banner(g, R) {
-    piece(g, GEO.cyl, PMAT.woodD, 0, 1.8, 0, 0.055, 3.6, 0.055);
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 1.5), PMAT.cloth[Math.floor(R(6) * PMAT.cloth.length)]); f.position.set(0.38, 2.7, 0); g.add(f);
-    piece(g, GEO.box, PMAT.woodD, 0.38, 3.45, 0, 0.9, 0.05, 0.05);
+  banner(g, R, L) {
+    piece(g, GEO.cyl, C.woodD, 0, 1.8, 0, 0.055, 3.6, 0.055);
+    piece(g, GEO.plane, pick(L.cloth, R(6)), 0.38, 2.7, 0, 0.7, 1.5, 1, 0, 0, 0, true);
+    piece(g, GEO.box, C.woodD, 0.38, 3.45, 0, 0.9, 0.05, 0.05);
   },
   lamp(g) {
-    piece(g, GEO.cyl, PMAT.iron, 0, 1.4, 0, 0.075, 2.8, 0.075);
-    piece(g, GEO.box, PMAT.iron, 0.22, 2.75, 0, 0.5, 0.05, 0.05);
-    piece(g, GEO.box, PMAT.glass, 0.45, 2.55, 0, 0.22, 0.3, 0.22);
+    piece(g, GEO.cyl, C.iron, 0, 1.4, 0, 0.075, 2.8, 0.075);
+    piece(g, GEO.box, C.iron, 0.22, 2.75, 0, 0.5, 0.05, 0.05);
+    piece(g, GEO.box, GLOW, 0.45, 2.55, 0, 0.22, 0.3, 0.22);
   },
   flowerbox(g, R) {
-    piece(g, GEO.box, PMAT.woodD, 0, 0.2, 0, 1.2, 0.4, 0.4);
-    for (let i = 0; i < 7; i++) piece(g, GEO.ico, PMAT.bloom[i % 4], -0.5 + i * 0.17, 0.48 + R(20 + i) * 0.08, (R(30 + i) - 0.5) * 0.2, 0.11, 0.11, 0.11);
+    piece(g, GEO.box, C.woodD, 0, 0.2, 0, 1.2, 0.4, 0.4);
+    for (let i = 0; i < 7; i++) piece(g, GEO.ico, C.bloom[i % 4], -0.5 + i * 0.17, 0.48 + R(20 + i) * 0.08, (R(30 + i) - 0.5) * 0.2, 0.11, 0.11, 0.11);
   },
-  bench(g) { piece(g, GEO.box, PMAT.wood, 0, 0.45, 0, 1.5, 0.08, 0.45); for (const x of [-0.6, 0.6]) piece(g, GEO.box, PMAT.woodD, x, 0.22, 0, 0.08, 0.44, 0.4); piece(g, GEO.box, PMAT.wood, 0, 0.75, -0.2, 1.5, 0.3, 0.05); },
-  hay(g) { piece(g, GEO.cyl, PMAT.hay, 0, 0.35, 0, 0.4, 0.7, 0.4, 0, 0, Math.PI / 2); },
-  well(g) { piece(g, GEO.cyl, PM('#8a8478', 0.95), 0, 0.4, 0, 1.0, 0.8, 1.0); },
+  bench(g) { piece(g, GEO.box, C.wood, 0, 0.45, 0, 1.5, 0.08, 0.45); for (const x of [-0.6, 0.6]) piece(g, GEO.box, C.woodD, x, 0.22, 0, 0.08, 0.44, 0.4); piece(g, GEO.box, C.wood, 0, 0.75, -0.2, 1.5, 0.3, 0.05); },
+  hay(g) { piece(g, GEO.cyl, C.hay, 0, 0.35, 0, 0.4, 0.7, 0.4, 0, 0, Math.PI / 2); },
+  well(g) { piece(g, GEO.cyl, C.stone, 0, 0.4, 0, 1.0, 0.8, 1.0); },
+  // look2 pieces
+  planter(g, R, L) {
+    piece(g, GEO.box, L.planter || C.stone, 0, 0.28, 0, 0.82, 0.56, 0.82);
+    piece(g, GEO.box, C.soil, 0, 0.57, 0, 0.7, 0.04, 0.7);
+    for (let i = 0; i < 3; i++) piece(g, GEO.ico, C.leaf[i], (R(40 + i) - 0.5) * 0.35, 0.8 + R(43 + i) * 0.15, (R(46 + i) - 0.5) * 0.35, 0.3, 0.26 + R(49 + i) * 0.1, 0.3);
+    const fl = L.blooms || C.bloom;
+    for (let i = 0; i < 5; i++) piece(g, GEO.ico, fl[i % fl.length], (R(50 + i) - 0.5) * 0.5, 0.95 + R(55 + i) * 0.12, (R(60 + i) - 0.5) * 0.5, 0.07, 0.07, 0.07);
+  },
+  brazier(g) {
+    for (let i = 0; i < 3; i++) { const a = i * 2.09; piece(g, GEO.cyl, C.iron, Math.cos(a) * 0.22, 0.4, Math.sin(a) * 0.22, 0.03, 0.8, 0.03, Math.sin(a) * 0.15, 0, -Math.cos(a) * 0.15); }
+    piece(g, GEO.bowl, C.iron, 0, 0.88, 0, 0.36, 0.22, 0.36);
+    piece(g, GEO.cyl, '#1e1a18', 0, 0.97, 0, 0.3, 0.06, 0.3);                        // a bed of dark coal
+    for (let i = 0; i < 4; i++) piece(g, GEO.ico, EMBER, (i % 2 - 0.5) * 0.18, 1.0, ((i >> 1) - 0.5) * 0.18, 0.08, 0.05, 0.08);
+  },
+  jars(g, R) {
+    const n = 2 + Math.floor(R(70) * 2);
+    for (let i = 0; i < n; i++) {
+      const s = 0.75 + R(71 + i) * 0.45, x = (i - (n - 1) / 2) * 0.36, z = (R(75 + i) - 0.5) * 0.3, c = pick(C.pot, R(78 + i));
+      piece(g, GEO.ball, c, x, 0.26 * s, z, 0.2 * s, 0.26 * s, 0.2 * s);
+      piece(g, GEO.cyl, c, x, 0.52 * s, z, 0.08 * s, 0.12 * s, 0.08 * s);
+    }
+  },
+  orecart(g, R) {
+    MAKE.cart(g, R);
+    g.children[g.children.length - 1].removeFromParent();      // no hay: ore
+    for (let i = 0; i < 6; i++) piece(g, GEO.ico, C.ore, -0.5 + (i % 3) * 0.45, 1.0, (i < 3 ? -0.2 : 0.2), 0.24, 0.2, 0.22, R(80 + i), R(86 + i), 0);
+    piece(g, GEO.ico, EMBER, 0.1, 1.12, 0.05, 0.09, 0.07, 0.09);
+  },
+  lampstall(g, R, L) {
+    MAKE.stall(g, R, L);
+    piece(g, GEO.box, C.iron, 1.0, 2.05, 0.75, 0.04, 0.04, 0.5);
+    piece(g, GEO.box, GLOW, 1.0, 1.85, 0.95, 0.2, 0.28, 0.2);
+  },
+  woodpile(g, R) {
+    for (let i = 0; i < 6; i++) {
+      const row = i < 3 ? 0 : i < 5 ? 1 : 2, k = row === 0 ? i : row === 1 ? i - 3 + 0.5 : 1;
+      piece(g, GEO.cyl, C.log, 0, 0.13 + row * 0.22, -0.3 + k * 0.27, 0.12, 1.6 + R(90 + i) * 0.2, 0.12, 0, 0, Math.PI / 2);
+    }
+  },
+  // flat pieces: no shadow, walkable
+  drain(g, R, L) {
+    piece(g, GEO.box, L.drainRim || '#3a3836', 0, 0.012, 0, 0.9, 0.024, 0.56);
+    piece(g, GEO.box, '#141210', 0, 0.02, 0, 0.74, 0.012, 0.42);
+    for (let i = 0; i < 5; i++) piece(g, GEO.box, C.iron, -0.3 + i * 0.15, 0.03, 0, 0.05, 0.02, 0.44);
+  },
+  rug(g, R, L) {
+    const n = L.cloth.length, i = Math.floor(R(95) * n) % n, a = L.cloth[i], b = L.cloth[(i + 2) % n];   // two different cloths
+    piece(g, GEO.box, a, 0, 0.012, 0, 1.9, 0.02, 0.95, 0, 0, 0, true);
+    for (const z of [-0.3, 0.3]) piece(g, GEO.box, b, 0, 0.024, z, 1.7, 0.01, 0.1, 0, 0, 0, true);
+    piece(g, GEO.box, b, 0, 0.024, 0, 0.3, 0.01, 0.3, 0, Math.PI / 4, 0, true);
+  },
 };
-/** A square prop as a group at (x, z), turned ry (code-built, deterministic by position). */
-export function squareProp(kind, x, z, ry = 0, y = 0) {
+/** Lights: where a square prop's flame or glass is (relative to the prop, before its turn), and its colour. */
+const PROP_LIGHT = {
+  lamp: { at: [0.45, 2.5, 0], color: '#ffb35c', k: 0.9 },
+  lampstall: { at: [1.0, 1.85, 0.95], color: '#ffb35c', k: 0.8 },
+  brazier: { at: [0, 1.3, 0], color: '#ff7a30', k: 0.9, fire: true },
+};
+/** A square prop as a group at (x, z), turned ry (code-built, deterministic by position); look: SQUARE_LOOK colours. */
+export function squareProp(kind, x, z, ry = 0, y = 0, look = null) {
   const g = new THREE.Group();
   const R = (s) => hash2(Math.round(x * 8), Math.round(z * 8), 300 + s);
-  (MAKE[kind] || MAKE.crate)(g, R);
+  const L = { cloth: CLOTH_DEF, ...(look || {}) };
+  (MAKE[kind] || MAKE.crate)(g, R, L);
   g.position.set(x, y, z); g.rotation.y = ry;
   return g;
 }
+/** The materials the square props draw with (tests: the dressing stays within a few draw calls). */
+export const PROP_MATERIALS = [PROP_MAT, CLOTH_MAT, GLOW_MAT, EMBER_MAT];
 
-// ---------- the ground material: cobbles with colour variety, a worn road rim ----------
-function kitMask(masks) {
+// ---------- the ground material: cobbles with colour variety, a worn road rim, the square's second ground ----------
+// The mask: R plaza (cobbles), and on a start realm's square (ground_plan.js planGround) G worn path, B flagstones,
+// A moss or ash in the gaps. Every other zone has G, B and A at 0 and draws exactly as before.
+function kitMask(masks, sq = null) {
   const { W, H, plaza } = masks;
   const d = new Uint8Array(W * H * 4);
-  for (let i = 0; i < W * H; i++) { d[i * 4] = plaza[i] ? 255 : 0; d[i * 4 + 3] = 255; }
+  for (let i = 0; i < W * H; i++) {
+    d[i * 4] = plaza[i] ? 255 : 0;
+    if (sq) { d[i * 4 + 1] = sq.path[i]; d[i * 4 + 2] = sq.flag[i]; d[i * 4 + 3] = sq.seam[i]; }
+  }
   // DataTexture rows run bottom-up against the ground's canvas textures (flipY): store row y at H - 1 - y
   const f = new Uint8Array(W * H * 4);
   for (let y = 0; y < H; y++) f.set(d.subarray(y * W * 4, (y + 1) * W * 4), (H - 1 - y) * W * 4);
@@ -166,7 +257,8 @@ const COBBLE_GLSL = `
       {
         // cobbles (ground kit): a stone per Voronoi cell, each its own shade (warm, cool, dark, pale), dark mortar with a
         // little moss in it, a bevel at the stone's rim; the mask's edge is broken by the same jitter as the classes
-        float pm = smoothstep(0.32, 0.68, texture2D(tKit, uv).r);
+        vec4 kk = texture2D(tKit, uv);
+        float pm = smoothstep(0.32, 0.68, kk.r);
         if (pm > 0.002) {
           vec2 cp = tc * 1.9;
           vec2 ci = floor(cp), cf = fract(cp);
@@ -185,6 +277,53 @@ const COBBLE_GLSL = `
           stone *= mix(1.0, 0.9, smoothstep(0.55, 0.85, mac.g));                  // big soft patches: wear and damp
           vec3 mort = mix(col * 0.5, vec3(0.16, 0.2, 0.1), 0.3 * smoothstep(0.4, 0.8, jn.b));
           vec3 cob = mix(mort, stone * (0.8 + 0.2 * smoothstep(0.05, 0.3, e)), smoothstep(0.02, 0.06, e));
+          // look2: a start square's second ground (ground_plan.js planGround; tints SQUARE_LOOK, on the plaza's own colour: base, the zone3d.js ground colour)
+          if (kk.g + kk.b + kk.a > 0.004) {
+            vec3 pl = base * (0.85 + 0.3 * mac.r);              // the plaza's own colour without the stone detail picture
+            // moss, grass, ash or drifted sand: the gaps fill first, then whole patches
+            float sm = kk.a * (0.55 + 0.9 * jn.g);
+            vec3 seamC = uSqSeam * (0.7 + 0.6 * mac.b) * (0.85 + 0.3 * h2);
+            float gap = 1.0 - smoothstep(0.02, 0.07 + 0.22 * sm, e);
+            cob = mix(cob, seamC, clamp(sm, 0.0, 1.0) * gap);
+            cob = mix(cob, seamC * (0.85 + 0.3 * h1), smoothstep(0.7, 1.15, sm) * 0.75);
+            // worn earth along the walks to the doors and ways out: most cobbles gone, a few sunk in it, grit, pebbles
+            float pa = clamp(kk.g * 1.3 - 0.12 + (jn.r - 0.5) * 0.5, 0.0, 1.0);
+            if (pa > 0.002) {
+              float gr = texture2D(tMacro, tc * 1.3 + vec2(0.11, 0.53)).r * 0.55 + texture2D(tMacro, tc * 3.7 + vec2(0.7, 0.2)).g * 0.45;
+              vec3 dirt = pl * uSqPath * (0.58 + 0.84 * gr) * (0.88 + 0.24 * mac.r);
+              vec2 pq = tc * 6.0, pc = floor(pq), pf = fract(pq) - 0.5 - (vec2(lrH(pc + 1.3), lrH(pc + 5.9)) - 0.5) * 0.4;
+              float peb = smoothstep(0.24, 0.14, length(pf * vec2(1.0, 1.3))) * step(0.66, lrH(pc));
+              dirt = mix(dirt, pl * (0.6 + 0.7 * lrH(pc + 3.7)), peb * 0.9);
+              dirt *= 1.0 - 0.18 * smoothstep(0.55, 0.85, jn.g) * pa;                       // ruts, damp
+              // stone by stone: a cobble is worn away where the path is stronger than its own hash (a crisp, broken
+              // edge, a few stones left sunk in the middle), and the earth fills the gaps first
+              float gone = step(h1, pa * 1.05 - 0.04) * smoothstep(0.0, 0.03, e + 0.01);
+              float gapD = (1.0 - smoothstep(0.02, 0.05 + 0.25 * pa, e)) * smoothstep(0.05, 0.3, pa);
+              cob = mix(cob * (1.0 - 0.12 * pa), dirt, max(gone, gapD));
+            }
+            // flagstones: big flat irregular slabs (a coarse Voronoi), each its own shade, worn rims, thin joints
+            float fl = smoothstep(0.3, 0.6, kk.b + (jn.b - 0.5) * 0.35);
+            if (fl > 0.002) {
+              vec2 fp = tc * vec2(0.68, 0.82);
+              vec2 fi = floor(fp), ff = fract(fp);
+              float f1 = 8.0, f2 = 8.0; vec2 fid = fi;
+              for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+                vec2 g = vec2(float(x), float(y));
+                vec2 o = vec2(lrH(fi + g + 2.2), lrH(fi + g + 6.1)) * 0.7 + 0.15;
+                vec2 dv = abs(g + o - ff);
+                float d = max(dv.x, dv.y) * 0.6 + length(dv) * 0.4;                          // squarish slabs
+                if (d < f1) { f2 = f1; f1 = d; fid = fi + g; } else if (d < f2) f2 = d;
+              }
+              float fe = f2 - f1, s1 = lrH(fid + 4.2), s2 = lrH(fid + 8.6);
+              vec3 slab = pl * uSqFlag * (0.84 + 0.22 * s1) * (0.92 + 0.16 * mac.g);
+              slab *= mix(vec3(1.0), vec3(1.05, 1.0, 0.9), step(0.72, s2));
+              slab *= mix(vec3(1.0), vec3(0.94, 0.97, 1.02), step(s2, 0.2));
+              slab *= 0.84 + 0.16 * smoothstep(0.02, 0.16, fe);                              // worn, darker rims
+              vec3 joint = mix(pl * 0.32, seamC, clamp(kk.a * 1.5, 0.0, 1.0) * 0.6);
+              slab = mix(joint, slab, smoothstep(0.014, 0.034, fe));
+              cob = mix(cob, slab, fl);
+            }
+          }
           col = mix(col, cob, pm);
         }
         // a worn rim where a road meets the grass: a little darker, as if trodden
@@ -202,7 +341,9 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
   const h = hf ? hf.at : () => 0;
   let hasPlaza = false;
   for (let i = 0; i < W * H; i++) if (masks.plaza[i]) { hasPlaza = true; break; }
-  const mask = hasPlaza ? kitMask(masks) : null;
+  const plan = planSquare(zone, terr, tilesDb);            // a start realm's square (null elsewhere)
+  const look = plan ? plan.look : null;
+  const mask = hasPlaza ? kitMask(masks, plan ? planGround(zone, plan) : null) : null;
   let grassMesh = null, flowerMesh = null, groundTex = null, live = '';
   const chunks = new Map();   // 'i,j' -> { grass: Float32Array, flowers: Float32Array, used }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
@@ -223,11 +364,14 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
       mat.onBeforeCompile = (sh, r) => {
         prev(sh, r);
         sh.uniforms.tKit = { value: mask };
+        sh.uniforms.uSqPath = { value: new THREE.Vector3(...(look ? look.path : [0.92, 0.74, 0.52])) };
+        sh.uniforms.uSqFlag = { value: new THREE.Vector3(...(look ? look.flag : [1, 0.98, 0.92])) };
+        sh.uniforms.uSqSeam = { value: new THREE.Color(look ? look.seam : '#4a6a2a') };
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform sampler2D tKit;\nfloat lrH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }')
+          .replace('#include <common>', '#include <common>\nuniform sampler2D tKit; uniform vec3 uSqPath, uSqFlag, uSqSeam;\nfloat lrH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }')
           .replace('        diffuseColor.rgb *= col;', COBBLE_GLSL);
       };
-      mat.customProgramCacheKey = () => 'lr_ground2_kit1';
+      mat.customProgramCacheKey = () => 'lr_ground2_kit2';
       return mat;
     },
     /** A little tree variety: some inland pines on open grass become kit oaks (CommonTree), a few on the moor dead. */
@@ -237,17 +381,26 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
       if (/moor|heath/.test(under || '')) return r < 0.12 ? 'nature/DeadTree_3.gltf' : null;
       return r < 0.34 ? `nature/CommonTree_${1 + Math.floor(hash2(x, y, 62) * 5)}.gltf` : null;
     },
-    /** The start-realm square's dressing, merged by the zone batcher; lamp posts also give a light spot. */
+    /** The start-realm square's dressing, merged by the zone batcher (one shared vertex-coloured material, so a few
+     *  draw calls per cell); lamps, stall lamps and braziers also give a light spot; drains and rugs lie flat. */
     dress(B, lamp) {
-      const plan = planSquare(zone, terr, tilesDb);
       if (!plan) return 0;
       for (const it of plan.items) {
-        const g = squareProp(it.kind, it.x, it.z, it.ry, h(it.x, it.z));
+        const g = squareProp(it.kind, it.x, it.z, it.ry, h(it.x, it.z), look);
         B.mergeGroup(g);
-        if (it.kind === 'lamp' && lamp) lamp({ pos: new THREE.Vector3(it.x + 0.45 * Math.cos(it.ry), 2.5, it.z - 0.45 * Math.sin(it.ry)), color: '#ffb35c', k: 0.9 });
+        const li = PROP_LIGHT[it.kind];
+        if (li && lamp) {
+          const [ax, ay, az] = li.at, c = Math.cos(it.ry), s = Math.sin(it.ry);
+          lamp({ pos: new THREE.Vector3(it.x + ax * c + az * s, ay + h(it.x, it.z), it.z - ax * s + az * c), color: li.color, k: li.k, ...(li.fire ? { fire: true } : {}) });
+        }
+      }
+      for (const f of plan.flats) {                         // flat on the ground: no shadow to cast
+        const g = squareProp(f.kind, f.x, f.z, f.ry, h(f.x, f.z), look);
+        g.updateMatrixWorld(true);
+        g.traverse((m) => { if (m.isMesh) B.mergeGeo(m.geometry, m.material, m.matrixWorld, false); });
       }
       kit.plan = plan;
-      return plan.items.length;
+      return plan.items.length + plan.flats.length;
     },
     attach(group) {
       if (!quality.grass || !groundTex) return;

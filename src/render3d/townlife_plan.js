@@ -374,7 +374,8 @@ export function loopPose(F, t) {
   const legs = F.legs;
   if (!legs.length) return null;
   if (legs.length === 1 || F.loop >= 1e8) { const L = legs[0]; return { x: L.x, z: L.z, yaw: L.yaw || 0, walking: false, phase: 0, talk: !!L.talk }; }
-  let u = ((t % F.loop) + F.loop) % F.loop;
+  // to the microsecond: t and t + loop land on the same pose bit for bit (a float remainder differs in its last bits)
+  let u = Math.round((((t % F.loop) + F.loop) % F.loop) * 1e6) / 1e6;
   for (let k = 0; k < legs.length; k++) {
     const L = legs[k];
     const d = L.path ? L.dur : L.dwell;
