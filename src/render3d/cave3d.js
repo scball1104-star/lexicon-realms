@@ -4,8 +4,11 @@
 //   dressCave(B, zone, plan) -> a THREE.Group holding the additive glows (fungus light pools); counts on userData
 //
 // What it adds, every piece placed by hashXY of its cell (the same cave always looks the same, no rng):
-//   floor patches   soft darker and lighter blotches, damp stains and a little moss on the open floor (one lit,
-//                   transparent mesh)
+//   floor sheet     (look5, 2026-12-02) one lit, transparent sheet over the open floor at half-tile vertices: slow,
+//                   low-contrast light and dark ground (cells about 7 tiles, so no blotches) and a dark soot rim that
+//                   deepens within about 2.4 tiles of the walls. It replaced the per-cell patches (olive moss and pale
+//                   dust in 1 to 3 tile blobs), which read as camouflage under the ember light (rescore 2026-12-01).
+//                   floorSheet / sheetMesh / wallDistance / fbm are shared with barrow3d.js (the Barrow's floor)
 //   gravel          a few pebbles here and there (merged, one draw call)
 //   stalagmites     short rock spikes in clusters of 1 to 3 against the back and side walls (never against a south wall,
 //                   where they would stand between the camera and the hero)
@@ -24,8 +27,8 @@ let MATS = null;
 function mats() {
   if (MATS) return MATS;
   MATS = {
-    // lit (a patch in the dark stays dark), soft edged by the dot's alpha
-    patch: std({ map: softDot(), vertexColors: true, transparent: true, depthWrite: false, opacity: 0.55, roughness: 1, name: 'cv_patch' }),
+    // lit (the sheet in the dark stays dark); its alpha is per vertex (sheetMesh)
+    sheet: sheetMat('cv_floor'),
     rock: std({ color: '#6a5c4c', roughness: 1, flatShading: true, vertexColors: true, name: 'cv_rock' }),
     pebble: std({ color: '#5a5048', roughness: 1, flatShading: true, name: 'cv_pebble' }),
     stem: std({ color: '#b8c8b0', roughness: 0.8, name: 'cv_stem' }),
@@ -35,6 +38,82 @@ function mats() {
   };
   return MATS;
 }
+// ---------------------------------------------------------------- the floor sheet (shared with barrow3d.js)
+/** Smooth value noise in 0..1 at (x, z) (unit cells, seeded). */
+export function vnoise(x, z, s = 0) {
+  const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi;
+  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  const a = hashXY(xi, zi, s), b = hashXY(xi + 1, zi, s), c = hashXY(xi, zi + 1, s), d = hashXY(xi + 1, zi + 1, s);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+/** Two octaves of vnoise, 0..1. */
+export const fbm = (x, z, s = 0) => vnoise(x, z, s) * 0.65 + vnoise(x * 2.1 + 17.3, z * 2.1 + 5.1, s + 1) * 0.35;
+export const smooth = (e0, e1, v) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+/** (px, pz) -> distance in tiles to the nearest solid cell's edge, looked for within R cells (R + 0.5 when none). */
+export function wallDistance(solid, R = 3) {
+  return (px, pz) => {
+    const cx = Math.floor(px), cz = Math.floor(pz);
+    let best = R + 0.5;
+    for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+      if (!solid(cx + i, cz + j)) continue;
+      const dx = Math.max(0, Math.abs(px - (cx + i + 0.5)) - 0.5), dz = Math.max(0, Math.abs(pz - (cz + j + 0.5)) - 0.5);
+      const d = Math.hypot(dx, dz);
+      if (d < best) best = d;
+    }
+    return best;
+  };
+}
+/** The sheet's arrays over every open floor cell ('.'): step x step quads with shared vertices at height y.
+ *  colour(x, z, d) -> [r, g, b, a] (linear, 0..1) for a vertex d tiles from the nearest wall. Returns { pos, col, ind }
+ *  (plain arrays: a caller may add its own quads, then sheetMesh builds the one mesh). */
+export function floorSheet(zone, colour, { step = 0.5, y = 0.02 } = {}) {
+  const { W, H, solid, floor } = cells(zone);
+  const n = Math.max(1, Math.round(1 / step)), VW = W * n + 1;
+  const dist = wallDistance(solid);
+  const at = new Map(), pos = [], col = [], ind = [];
+  const vert = (i, j) => {
+    const k = j * VW + i;
+    let v = at.get(k);
+    if (v === undefined) { const x = i / n, z = j / n; v = pos.length / 3; pos.push(x, y, z); col.push(...colour(x, z, dist(x, z))); at.set(k, v); }
+    return v;
+  };
+  for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {
+    if (!floor(cx, cy)) continue;
+    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+      const i = cx * n + a, j = cy * n + b;
+      const v00 = vert(i, j), v10 = vert(i + 1, j), v01 = vert(i, j + 1), v11 = vert(i + 1, j + 1);
+      ind.push(v00, v01, v10, v10, v01, v11);
+    }
+  }
+  return { pos, col, ind };
+}
+/** The sheet's material: lit, transparent, alpha per vertex, drawn just over the floor (polygon offset, no z-fight).
+ *  Lambert, not standard: a matte layer needs no specular, and it is shaded over the whole floor under every torch. */
+export function sheetMat(name) {
+  return new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, name });
+}
+/** One mesh from floorSheet's arrays (null when empty); normals straight up, colour RGBA. */
+export function sheetMesh(S, mat, name) {
+  if (!S.ind.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(S.pos, 3));
+  const nrm = new Float32Array(S.pos.length); for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(S.col, 4));
+  g.setIndex(S.ind);
+  g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, mat); m.name = name; m.receiveShadow = true; m.renderOrder = 0;
+  return m;
+}
+/** A cave floor vertex: broad light and dark ground (cells about 7 tiles), a soot rim near the walls. */
+export function caveFloorColour(x, z, d) {
+  const t = smooth(0.2, 0.8, fbm(x / 7, z / 7, 151));
+  let r = 0.15 + 0.2 * t, g = 0.115 + 0.15 * t, b = 0.09 + 0.11 * t, a = 0.14 + 0.12 * Math.abs(2 * t - 1);
+  const k = 1 - smooth(0, 2.4, d);                 // soot: full at the wall foot, gone 2.4 tiles out
+  r += (0.04 - r) * k; g += (0.034 - g) * k; b += (0.03 - b) * k; a += (0.8 - a) * k;
+  return [r, g, b, a];
+}
+
 const M4 = (x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(sx, sy, sz));
 
 /** A short rock spike with its base a little darker (vertex colours: lit tips, dark roots). */
@@ -66,7 +145,7 @@ export function dressCave(B, zone, plan) {
   for (const c of (zone.dungeon && zone.dungeon.chests) || []) near(c.x, c.y, 1);
   for (const p of plan.props || []) keep.add(key(p.x, p.y + (p.face === 's' ? 1 : 0)));
   const free = (x, y) => floor(x, y) && !keep.has(key(x, y));
-  const patchPos = [], patchUv = [], patchCol = [], glowPos = [], glowUv = [];
+  const glowPos = [], glowUv = [];
   const quad = (pos, uv, x, z, rx, rz, y, rot) => {
     const c = Math.cos(rot), s = Math.sin(rot);
     const P = [[-rx, -rz], [rx, -rz], [rx, rz], [-rx, rz]].map(([a, b]) => [x + a * c - b * s, y, z + a * s + b * c]);
@@ -77,15 +156,6 @@ export function dressCave(B, zone, plan) {
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
     if (!floor(x, y)) continue;
     const cx = x + 0.5, cz = y + 0.5;
-    // ---- floor patches: dark damp, pale dust, a little moss
-    const h0 = hashXY(x, y, 101);
-    if (h0 < 0.42) {
-      const kind = hashXY(x, y, 102);
-      const col = kind < 0.55 ? [0.2, 0.15, 0.11] : kind < 0.85 ? [0.5, 0.42, 0.33] : [0.26, 0.33, 0.17];
-      const r = 0.55 + hashXY(x, y, 103) * 0.9;
-      quad(patchPos, patchUv, cx + (hashXY(x, y, 104) - 0.5) * 0.6, cz + (hashXY(x, y, 105) - 0.5) * 0.6, r, r * (0.55 + hashXY(x, y, 106) * 0.45), 0.012 + h0 * 0.004, hashXY(x, y, 107) * 3.14);
-      for (let i = 0; i < 6; i++) patchCol.push(...col);
-    }
     if (!free(x, y)) continue;
     // ---- gravel
     if (hashXY(x, y, 111) < 0.14) {
@@ -136,14 +206,11 @@ export function dressCave(B, zone, plan) {
       puddles++;
     }
   }
-  if (patchPos.length) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(patchPos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(patchUv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(patchCol, 3));
-    B.mergeGeo(g, M.patch, new THREE.Matrix4(), false);
-  }
   const out = new THREE.Group(); out.name = 'cv_glows';
-  out.userData = { spikes, fungus, puddles };
+  // the floor sheet: one draw call for the whole cave (the patches it replaced were one per 48 m chunk)
+  const sheet = sheetMesh(floorSheet(zone, caveFloorColour, { step: 0.5, y: 0.014 }), M.sheet, 'cv_floor');
+  if (sheet) out.add(sheet);
+  out.userData = { spikes, fungus, puddles, sheet: !!sheet };
   if (glowPos.length) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(glowPos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(glowUv, 2));

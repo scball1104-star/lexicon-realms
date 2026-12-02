@@ -186,9 +186,15 @@ float lrD = 0.0, lrSp = 0.0, lrFoam = 0.0, lrK = 0.0, n2b = 0.5; vec2 lrFl = vec
         vec3 shallowC = vec3(0.30, 0.47, 0.42), midC = vec3(0.10, 0.27, 0.32), deepC = vec3(0.025, 0.10, 0.15);
         vec3 wc = mix(shallowC, midC, smoothstep(0.0, 0.35, d));
         wc = mix(wc, deepC, smoothstep(0.3, 1.0, d));
-        // foam: the shore line laps in and out; streaks ride the current where it runs fast
-        float lap = 0.5 + 0.5 * sin(uT * 1.4 - d * 26.0 + j.g * 6.0);
-        float shore = (1.0 - smoothstep(0.01, 0.07 + 0.05 * lap, d)) * (0.35 + 0.45 * j.b);
+        // foam: the shore line laps in and out; streaks ride the current where it runs fast.
+        // look5 (2026-12-02): the shore foam is a thin rim on the water's own edge, not a cloud. It went by the depth,
+        // which the shallows scale down (0.35), so beside a catwalk or a bank of shallows it spread a tile and more and
+        // read as a smeared white cloud (rescore 2026-12-01, the Flood Lanes). Now it follows the mask's wet weight
+        // (the sum of its kinds: no line where deep meets shallow), which is what places the visible edge, a band
+        // about a third of a tile wide that laps a little.
+        float lrWet = clamp(m.r + m.g + m.b, 0.0, 1.0);
+        float lap = 0.5 + 0.5 * sin(uT * 1.4 + j.g * 6.0 + (vWW.x + vWW.y) * 0.9);
+        float shore = smoothstep(0.3, 0.4, lrWet) * (1.0 - smoothstep(0.5, 0.6 + 0.08 * lap, lrWet)) * (0.55 + 0.3 * j.b);
         vec2 fw = vWW - lrFl * lrSp * uT * 1.1;
         float streak = texture2D(tJit, fw * vec2(0.55, 0.55) + vec2(0.37, 0.11)).g;
         float carried = smoothstep(0.62, 0.8, streak) * smoothstep(0.35, 0.8, lrSp) * 0.55;
