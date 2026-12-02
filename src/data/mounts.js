@@ -13,12 +13,14 @@
 // Millrace Courser at level 35 for 2,500 gold (+120%), sold by Wynn and by Dace Millward at Ferrick's Mill. Since the
 // Courser, you ride every mount you own at the pace of your fastest one (MOUNT_PACE). The Lampfall Elk at level 45 for
 // 8,000 gold (+140%), the last speed step, sold by Wynn and by Brannoch at Last Lamp in Lampfall.
+// The Vellum Grey (cap 50, stage 4) is never sold: a reward (REWARD_MOUNTS, grantRewardMount in src/sim/mounts.js), at the
+// Elk's +140%, per hero. MOUNT_ORDER is the stable's stock (Wynn sells every one of it); MOUNT_KINDS is every mount.
 // Text is original; no em dashes.
 
 export const MOUNT_FLAG = 'mounted';          // the aura flag every mount's riding aura carries
 export const SUMMON_SECS = 1.5;
 
-/** The five mounts. `look` is what the renderers read (model, coat, blanket, trim, barding). */
+/** The six mounts (five sold, one earned). `look` is what the renderers read (model, coat, blanket, trim, barding). */
 export const MOUNTS = Object.freeze({
   bay_horse: Object.freeze({ id: 'bay_horse', name: 'Bay Horse', level: 10, price: 100, speed: 0.6, rarity: 'magic',
     item: 'mount_bay_horse', ability: 'mount_bay_horse', icon: 'mount_bay_horse',
@@ -48,15 +50,33 @@ export const MOUNTS = Object.freeze({
     item: 'mount_lampfall_elk', ability: 'mount_lampfall_elk', icon: 'mount_lampfall_elk',
     look: Object.freeze({ model: 'stag', coat: '#9a7246', blanket: '#34465e', trim: '#b8924e', elk: true }),
     text: 'A great highland elk off the Lampfall heights, two small lanterns hung from its antlers. Riding: 140% faster.' }),
+  // cap 50 (stage 4, 2026-12-01, D:/LQOnline/stage4/BRIEF_cap50_far_margin.md section 4, decision 9, Scott's 24 h default):
+  // the cap 50 look, not a faster ride. A pale list-horse (the horse model recoloured, the 3D look is mount3d.js VELLUM)
+  // under a long ink-blue caparison ruled like a page, with a gold margin and a red capital, a pale quill plume on the
+  // brow, an ink-blue mane and tail and a brass inkwell charm on the breast strap. +140%, the Elk's speed. NEVER SOLD
+  // (price 0, in no vendor's stock, not in MOUNT_ORDER): earned from the scriptorium chain or Renown Standing 3, per hero.
+  vellum_grey: Object.freeze({ id: 'vellum_grey', name: 'Vellum Grey', level: 50, price: 0, speed: 1.4, rarity: 'epic',
+    item: 'mount_vellum_grey', ability: 'mount_vellum_grey', icon: 'mount_vellum_grey',
+    look: Object.freeze({ model: 'horse', coat: '#b0a898', blanket: '#1c2648', trim: '#c8a050', vellum: true }),
+    text: 'A pale list-horse under an ink-blue caparison ruled like a page. Earned, never sold. Riding: 140% faster.' }),
 });
+/** The stable's stock, in shop order: every mount a vendor sells (Wynn sells them all). */
 export const MOUNT_ORDER = Object.freeze(['bay_horse', 'moor_stag', 'grey_charger', 'millrace_courser', 'lampfall_elk']);
+/** Mounts no vendor sells: earned only (src/sim/mounts.js grant / grantRewardMount). `sources` are the reward hooks that
+ *  may give it (brief decision 9: whichever comes first, the scriptorium chain "A Page With Your Name" or Standing 3 on
+ *  the cap 50 Renown track); a grant from any other source is refused. */
+export const REWARD_MOUNTS = Object.freeze({
+  vellum_grey: Object.freeze({ sources: Object.freeze(['scriptorium_chain', 'renown_standing']) }),
+});
+/** Every mount: the stable's stock, then the earned ones (summons, items, the owned list and the pace rule read this). */
+export const MOUNT_KINDS = Object.freeze([...MOUNT_ORDER, ...Object.keys(REWARD_MOUNTS)]);
 
 /** The pace rule (brief decision 1, Scott 2026-11-28): 'best' = you ride any mount you own at the pace of the fastest
  *  one you own (the Moor Stag keeps up once you have the Courser); 'own' = each mount at its own speed (the rule before). */
 export const MOUNT_PACE = 'best';
 
 /** The summons (the abilities.js shape). A riding aura: no end, a speed mod, flag 'mounted', broken by any damage. */
-export const MOUNT_ABILITIES = Object.freeze(Object.fromEntries(MOUNT_ORDER.map((k) => {
+export const MOUNT_ABILITIES = Object.freeze(Object.fromEntries(MOUNT_KINDS.map((k) => {
   const m = MOUNTS[k];
   return [m.ability, Object.freeze({
     id: m.ability, name: `Summon ${m.name}`, icon: m.icon, cls: null, learnLevel: m.level, school: 'physical',
@@ -67,11 +87,13 @@ export const MOUNT_ABILITIES = Object.freeze(Object.fromEntries(MOUNT_ORDER.map(
   })];
 })));
 
-/** The stable's goods (the items.js shape). kind 'mount': buying one teaches its summon (src/sim/mounts.js), no bag item. */
-export const MOUNT_ITEMS = Object.freeze(Object.fromEntries(MOUNT_ORDER.map((k) => {
+/** The stable's goods (the items.js shape). kind 'mount': buying one teaches its summon (src/sim/mounts.js), no bag item.
+ *  A reward mount has an item too (its name, icon and text for the UI), flagged `reward`: no vendor stocks it, and
+ *  src/sim/mounts.js buy refuses it. */
+export const MOUNT_ITEMS = Object.freeze(Object.fromEntries(MOUNT_KINDS.map((k) => {
   const m = MOUNTS[k];
   return [m.item, Object.freeze({ id: m.item, name: m.name, rarity: m.rarity, kind: 'mount', slot: null, stack: 1, price: m.price, value: 0,
-    level: m.level, reqLevel: m.level, icon: m.icon, bound: true, mount: k, text: m.text })];
+    level: m.level, reqLevel: m.level, icon: m.icon, bound: true, mount: k, text: m.text, ...(REWARD_MOUNTS[k] ? { reward: true } : {}) })];
 })));
 
 /** Wynn, the Stable Master, and Brannoch at Last Lamp (the npcs.js shape). */
@@ -149,6 +171,6 @@ export const LAMP_HOOK = Object.freeze({
 /** content.mounts (src/data/maps/index.js buildContent; src/sim/mounts.js reads it). */
 export function mountsContent() {
   const byItem = {}, byAbility = {};
-  for (const k of MOUNT_ORDER) { byItem[MOUNTS[k].item] = k; byAbility[MOUNTS[k].ability] = k; }
-  return { kinds: MOUNTS, order: MOUNT_ORDER, byItem, byAbility, flag: MOUNT_FLAG, pace: MOUNT_PACE, stable: STABLE, millHook: MILL_HOOK, lampHook: LAMP_HOOK };
+  for (const k of MOUNT_KINDS) { byItem[MOUNTS[k].item] = k; byAbility[MOUNTS[k].ability] = k; }
+  return { kinds: MOUNTS, order: MOUNT_KINDS, shop: MOUNT_ORDER, rewards: REWARD_MOUNTS, byItem, byAbility, flag: MOUNT_FLAG, pace: MOUNT_PACE, stable: STABLE, millHook: MILL_HOOK, lampHook: LAMP_HOOK };
 }

@@ -34,6 +34,12 @@
    0,
    24,
    24
+  ],
+  "mount_vellum_grey": [
+   120,
+   0,
+   24,
+   24
   ]
  },
  "note": "mount icons, code-drawn by tools/mounts/make_icons.py"

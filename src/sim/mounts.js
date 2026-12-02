@@ -11,6 +11,11 @@
 //   rideable(zone)                          open land? zone.mounts (true | false) wins, else zone.kind 'field' (the default)
 //   M.isMountItem(itemId)                   a stable good (items kind 'mount')
 //   M.buy(e, def)                           a vendor buy of one (world.js vendorBuy): checks, then teaches the summon
+//                                           (a reward mount, content.mounts.rewards, is never sold: 'not_sold')
+//   M.grant(e, kind, source)                the reward hook: teach an earned mount (the Vellum Grey) for free; null = taught,
+//                                           else 'no_mount' | 'not_reward' | 'source' | 'known' (no level check: the
+//                                           caller's own rule is the gate). grantRewardMount(C, e, kind, source) below
+//                                           is the same call for a caller that holds the world's context
 //   M.command(e, cmd)                       'mount' { kind? }: on your mount, get off; else summon `kind` (or your pick)
 //   M.mountOf(e)                            the kind ridden, or null
 //   M.dismount(e, reason)                   get off now (emits aura_remove and `dismount { id, kind, reason }`)
@@ -20,7 +25,7 @@
 //   M.restore(e, spec) / M.saveOf(e)        save fields: mounts (owned kinds), mountPick; missing = none
 //   M.publicOf(e)                           snapshot fields: mount (kind | null), mounts (owned)
 //
-// Events: mount_learn { id, kind, name, ability }, mount_fail { id, reason: none | known | level | combat | indoors },
+// Events: mount_learn { id, kind, name, ability, source? (a reward: its source) }, mount_fail { id, reason: none | known | level | combat | indoors },
 // dismount { id, kind, reason: cancel | action | damage | indoors | flight | cast | sit | dead }.
 
 export const MOUNT_FLAG = 'mounted';         // the riding aura's flag (src/data/mounts.js MOUNT_FLAG says the same)
@@ -61,7 +66,7 @@ export function createMounts(C) {
   function isMountItem(id) { return !!(MT && MT.byItem[id]); }
   function mountOf(e) { const a = mountAura(e); return a ? (a.def.mount || (MT && MT.byAbility[a.id]) || null) : null; }
 
-  function learn(e, k) {
+  function learn(e, k, source = null) {
     const m = kinds[k];
     if (!m) return false;
     // the first mount goes on the bar like a skill; later ones wait in the spare skills (Z rides the last one bought)
@@ -72,17 +77,32 @@ export function createMounts(C) {
       if (Array.isArray(e.barOff) && !e.barOff.includes(m.ability)) e.barOff.push(m.ability);
     }
     e.mountPick = k;
-    emit({ type: 'mount_learn', id: e.id, kind: k, name: m.name, ability: m.ability });
+    emit({ type: 'mount_learn', id: e.id, kind: k, name: m.name, ability: m.ability, ...(source ? { source } : {}) });
     return true;
   }
+  const rewardOf = (k) => (MT && MT.rewards && MT.rewards[k]) || null;
 
   /** A vendor buy (world.js has checked the range, the stock entry and the gold): returns a fail reason or null. */
   function buy(e, def) {
     const k = MT && MT.byItem[def.id];
     if (!k) return 'no_item';
+    if (rewardOf(k)) return 'not_sold';                                      // earned, never bought
     if ((e.known || []).includes(kinds[k].ability)) return 'known';
     if ((def.reqLevel || 1) > (e.level || 1)) return 'level';
     learn(e, k);
+    return null;
+  }
+
+  /** The reward hook (stage 4, brief decision 9): the scriptorium chain's last quest ("A Page With Your Name", Wave B)
+   *  and Renown Standing 3 (lane s4sys) each call grant(e, 'vellum_grey', <its source>); whichever comes first teaches
+   *  it, the second is a quiet 'known'. Per hero (e.known and the save's mounts list, as a bought mount). */
+  function grant(e, kind, source) {
+    const r = rewardOf(kind);
+    if (!kinds[kind]) return 'no_mount';
+    if (!r) return 'not_reward';                                             // a stable mount is bought, never handed out
+    if (!r.sources.includes(source)) return 'source';
+    if ((e.known || []).includes(kinds[kind].ability)) return 'known';
+    learn(e, kind, source);
     return null;
   }
 
@@ -138,5 +158,13 @@ export function createMounts(C) {
     return { mount: mountOf(e), ...(list.length ? { mounts: list } : {}) };
   }
 
-  return { isMountItem, mountOf, buy, command, dismount, tickPlayer, restore, saveOf, publicOf, owned, rideable, bestSpeed };
+  return { isMountItem, mountOf, buy, grant, command, dismount, tickPlayer, restore, saveOf, publicOf, owned, rideable, bestSpeed };
+}
+
+/** The reward hook for a caller that holds the world's context C (C.mounts is createMounts(C); a world without combat
+ *  has none): grantRewardMount(C, e, 'vellum_grey', 'scriptorium_chain' | 'renown_standing'). Returns null when taught,
+ *  else the reason (M.grant's, or 'no_mounts' when the world has no mount rules). */
+export function grantRewardMount(C, e, kind, source) {
+  if (!C || !C.mounts || !e) return 'no_mounts';
+  return C.mounts.grant(e, kind, source);
 }
