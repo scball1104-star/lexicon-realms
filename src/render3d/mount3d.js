@@ -12,6 +12,14 @@
 // antler tips. Each lantern asks the renderer's light pool for a warm light (through the rider's light list, like a
 // hero's lit gear): a LOOK ONLY, the sim never sees it (brief decision 6: not a lit lamp ring). The tack is sized from
 // the Stag's own barrel, and the rider's legs open round it (the mock's rider sank into the barrel).
+// The Vellum Grey (cap 50, stage 4, 2026-12-01, D:/LQOnline/stage4/BRIEF_cap50_far_margin.md section 4): the horse at 2.2 m
+// recoloured a pale vellum grey with an ink-blue mane and tail, a long ink-blue caparison shaped to the measured barrel and
+// ruled like a page (pale rules, a gold margin, a red capital with a gold V), a pale quill plume rising off the brow and
+// swept back, a brow band with a brass brow plate, and a brass inkwell charm on a breast strap. The rider sits on the
+// measured back with the legs opened round the cloth (the mock still 4's rider sank into the barrel).
+// Draw calls (stage 4, lane s4mount): mergeByMaterial(root, mats) also bakes code-built pieces whose materials differ
+// only in colour into one mesh (the colour moves into the vertices), and mergeBody does the same for the model's own
+// skinned parts (the horse's eight, the stag's five): the same shapes, places and colours, fewer draws for every mount.
 //
 //   const m = await createMount(L, 'bay_horse')   m.o (feet at 0, facing +z)  m.seatY  m.update(dt, moving, speed)  m.setOpacity(k)
 //   const R = createRider(L, quality)              per hero actor (actors.js; quality.low halves the wade splash):
@@ -29,7 +37,7 @@ import { MOUNTS, STABLE, MILL_HOOK, LAMP_HOOK } from '../data/mounts.js';
 import { groundY } from './ground_plan.js';
 
 const MODEL = { horse: { url: 'animals/Horse.glb', h: 2.05 }, stag: { url: 'animals/Stag.glb', h: 2.25 } };
-const HEIGHT = { grey_charger: 2.2, millrace_courser: 2.1, lampfall_elk: 2.7 };
+const HEIGHT = { grey_charger: 2.2, millrace_courser: 2.1, lampfall_elk: 2.7, vellum_grey: 2.2 };
 // The Elk's coat on the Stag's materials (Material = the body, .003 = the pale underside, legs and throat, .010 = the
 // muzzle, .001 = the antlers and hooves). A warm tan body (the mock's #8c7a60 read grey under dusk and lamplight), dark
 // brown points, a near black muzzle, the antlers a weathered pale bone so the lanterns read against them.
@@ -37,6 +45,13 @@ const ELK = { Material: '#9c7448', 'Material.003': '#3c2a1c', 'Material.010': '#
 // The Courser's coat: a mouse-dun body, darker points, a near black mane, a mealy pale muzzle (brief decision 3: one
 // step lighter than the mock's, for contrast on the mill's dark planks; the wet sheen kept)
 const COURSER = { Main: '#544838', Main_Dark: '#2a241c', Main_Light: '#857660', Hair: '#1c1814', Muzzle: '#bcb092', Hooves: '#1c1a16' };
+// The Vellum Grey's coat: pale as a page, warm grey points, a dark muzzle, an ink-blue mane and tail (a step brighter
+// than the caparison so it reads against the pale neck: the mock's #1a2242 barely showed)
+const VELLUM = { Main: '#b0a898', Main_Dark: '#7a746a', Main_Light: '#d2cbbb', Hair: '#2c3c84', Muzzle: '#6e685e', Hooves: '#26262c' };
+const VELLUM_CLOTH = 0.05;     // m the caparison stands out from the barrel (the rider's legs open round it)
+// the rider on the Vellum Grey: the knees just clear the caparison's sloped shoulder, the calves hang outside its drop
+// (the Elk's measured pose, made for a barrel half again as wide, splayed the legs out too far on a horse)
+const VELLUM_LEG = { pitch: 0.75, splay: 0.75, calf: -0.05, calfOut: 0.25 };
 const HOOF = /LowerLeg\.?[LR]_end$/;     // the hoof tips (leaf bones; GLTFLoader drops the dot)
 /** QA counters: wade splash bursts thrown, and how many drops the last one threw (Low quality throws half). */
 export const mountFx = { bursts: 0, lastDrops: 0 };
@@ -48,31 +63,62 @@ export function mountKindOf(e) {
   return null;
 }
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
+/** A material's look apart from its colour: two plain (untextured, not vertex coloured) standard or physical materials
+ *  with the same key draw the same once the colour is in the vertices. null = never merged across materials. */
+const lookKey = (mat) => {
+  if (!mat || !(mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) || mat.vertexColors) return null;
+  for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'lightMap', 'bumpMap', 'envMap']) if (mat[k]) return null;
+  const j = mat.toJSON();
+  delete j.uuid; delete j.name; delete j.color; delete j.metadata;
+  return JSON.stringify(j);
+};
+/** Colour each vertex of `geo` (a clone) with `color` (three's linear working colour, as the material held it). */
+function paint(geo, color) {
+  const n = geo.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[i * 3] = color.r; a[i * 3 + 1] = color.g; a[i * 3 + 2] = color.b; }
+  geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return geo;
+}
+/** The material a colour-merged mesh draws with: the first piece's, white, reading the vertex colours. */
+function tinted(src, mats) {
+  const m = src.clone();
+  m.color.set('#ffffff'); m.vertexColors = true; m.name = (src.name || 'merged') + '+tint';
+  if (mats) mats.push(m);
+  return m;
+}
 /** One draw per material (loadtrim lane, 2026-11-29): the code-built meshes under `root` (a group riding one bone, or
  *  the rail) that share a material are baked into one mesh in root's space. Same shapes, same places, same materials:
  *  nothing changes on screen, but the Courser's blanket, fringe, millwheels, sacks and bridle drop from about 80 draws
- *  (twice that with shadows) to about 15. Returns the merged geometries (dispose() frees them). */
-export function mergeByMaterial(root) {
+ *  (twice that with shadows) to about 15. Returns the merged geometries (dispose() frees them).
+ *  With `mats` (the mount's material list, stage 4 lane s4mount): pieces whose materials differ only in colour (lookKey)
+ *  merge too, each piece's colour baked into its vertices and drawn with one white vertex-colour material (pushed to
+ *  `mats`, so setOpacity and dispose reach it). The leather and the dark leather, the burlap and the fringe: one draw. */
+export function mergeByMaterial(root, mats = null) {
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const groups = new Map();
   root.traverse((m) => {
     if (m === root || !m.isMesh || m.isSkinnedMesh || Array.isArray(m.material) || !m.geometry.index) return;
-    const k = `${m.material.uuid}|${m.castShadow}|${m.receiveShadow}|${m.visible}`;
+    const look = mats ? lookKey(m.material) : null;
+    const k = `${look != null ? look : m.material.uuid}|${m.castShadow}|${m.receiveShadow}|${m.visible}`;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(m);
   });
   const out = [], gone = new Set();
   for (const list of groups.values()) {
     if (list.length < 2) continue;
-    const geos = list.map((m) => m.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
+    const mixed = list.some((m) => m.material !== list[0].material);
+    const geos = list.map((m) => {
+      const g = m.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+      return mixed ? paint(g, m.material.color) : g;
+    });
     // every piece must carry the same attributes to merge (three's primitives do: position, normal, uv)
     const keys = Object.keys(geos[0].attributes).sort().join();
     if (geos.some((g) => Object.keys(g.attributes).sort().join() !== keys)) { for (const g of geos) g.dispose(); continue; }
     const geo = mergeGeometries(geos, false);
     for (const g of geos) g.dispose();
     if (!geo) continue;
-    const src = list[0], mm = new THREE.Mesh(geo, src.material);
+    const src = list[0], mm = new THREE.Mesh(geo, mixed ? tinted(src.material, mats) : src.material);
     mm.castShadow = src.castShadow; mm.receiveShadow = src.receiveShadow; mm.frustumCulled = src.frustumCulled;
     root.add(mm); out.push(geo);
     for (const m of list) gone.add(m);
@@ -84,6 +130,43 @@ export function mergeByMaterial(root) {
   return out;
 }
 const wsOf = (b) => b.getWorldScale(new THREE.Vector3()).x;
+/** The model's own skinned parts (one per material in the file: the horse's body, mane, points, muzzle, hooves, eyes)
+ *  that share a parent, a skeleton, a bind and a look apart from colour become one skinned mesh with the colours in its
+ *  vertices (stage 4, lane s4mount). The Horse draws 1 body mesh, not 8; the Stag 1, not 5; the Courser 3 (its wet coat,
+ *  its dry hair and hooves, the eyes). The source geometries are the loader's shared ones: left alone. Returns the new
+ *  geometries (dispose() frees them). */
+export function mergeBody(inner, mats) {
+  const groups = new Map();
+  inner.traverse((m) => {
+    if (!m.isSkinnedMesh || Array.isArray(m.material) || !m.skeleton) return;
+    const look = lookKey(m.material);
+    if (look == null) return;
+    // (SkeletonUtils.clone gives each part its own Skeleton object over the same bones: the bones are the key)
+    const k = [m.parent.uuid, m.skeleton.bones.map((b) => b.uuid).join(), m.bindMatrix.elements.map((v) => v.toFixed(6)).join(), m.position.toArray().join(),
+      m.quaternion.toArray().join(), m.scale.toArray().join(), m.castShadow, m.receiveShadow, m.visible, look].join('|');
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(m);
+  });
+  const out = [];
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map((m) => paint(m.geometry.clone(), m.material.color));
+    const keys = Object.keys(geos[0].attributes).sort().join();
+    if (geos.some((g) => Object.keys(g.attributes).sort().join() !== keys || !!g.index !== !!geos[0].index)) { for (const g of geos) g.dispose(); continue; }
+    const geo = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (!geo) continue;
+    const src = list[0], sm = new THREE.SkinnedMesh(geo, tinted(src.material, mats));
+    sm.name = src.name; sm.position.copy(src.position); sm.quaternion.copy(src.quaternion); sm.scale.copy(src.scale);
+    sm.castShadow = src.castShadow; sm.receiveShadow = src.receiveShadow; sm.frustumCulled = src.frustumCulled;
+    sm.userData.body = true; sm.userData.parts = list.map((m) => m.material.name);
+    sm.bind(src.skeleton, src.bindMatrix);
+    src.parent.add(sm);
+    for (const m of list) m.parent.remove(m);
+    out.push(geo);
+  }
+  return out;
+}
 
 export async function createMount(L, kind = 'bay_horse') {
   const def = MOUNTS[kind] || MOUNTS.bay_horse;
@@ -100,6 +183,7 @@ export async function createMount(L, kind = 'bay_horse') {
     if (recolour && /^Main/.test(m.material.name)) m.material.color.set(/Dark/.test(m.material.name) ? '#6f6d69' : /Light/.test(m.material.name) ? '#e8e6e0' : look.coat);
     if (recolour && /Hair/.test(m.material.name)) m.material.color.set('#f2f0ea');
     if (look.elk && ELK[m.material.name]) m.material.color.set(ELK[m.material.name]);
+    if (look.vellum && VELLUM[m.material.name]) m.material.color.set(VELLUM[m.material.name]);
     if (look.courser && COURSER[m.material.name]) {
       // wet to the flanks: a clearcoat sheen over the coat (the race water); hair and hooves stay nearly matte
       const wet = /^Main/.test(m.material.name);
@@ -121,7 +205,7 @@ export async function createMount(L, kind = 'bay_horse') {
   inner.traverse((b) => { if (!b.isBone) return; if (b.name === 'Torso') torso = b; if (b.name === 'Head') head = b; if (b.name === 'Torso2') saddleBone = b; });
   // the Elk's saddle sits in the dip of the back behind the withers (the Stag's Torso bone is back over the loins); the
   // live Moor Stag too since lane s3follow (q_s3elk_stag_seat): every stag-model mount is measured, so no rider sinks
-  const measured = look.elk || look.model === 'stag';
+  const measured = look.elk || look.model === 'stag' || look.vellum;     // the Vellum Grey: the horse's Torso2, measured
   if (!measured || !saddleBone) saddleBone = torso;
   const ws = (b) => b.getWorldScale(new THREE.Vector3()).x;
   const k = H / 2.05;
@@ -129,15 +213,17 @@ export async function createMount(L, kind = 'bay_horse') {
   // the Elk and the Moor Stag: the barrel measured off the Stag's own body at the saddle (half width, top of the back), so
   // the tack sits on it and the rider's legs open round it
   const sp = measured && saddleBone ? saddleBone.getWorldPosition(new THREE.Vector3()) : null;
-  const barrel = sp ? measureBarrel(inner, sp) : null;
+  // the Vellum Grey's caparison hangs a cloth's width out from the barrel: the rider's legs open round that
+  const barrel = sp ? measureBarrel(inner, sp, look.vellum ? VELLUM_CLOTH : 0) : null;
+  if (barrel && look.vellum) barrel.leg = VELLUM_LEG;
   const seatY = barrel ? barrel.top + 0.1 : tp.y + 0.26 * k;        // a little above the Torso bone (it runs inside the barrel of the body)
   let lanterns = [];
   // saddle, blanket, stirrups on the Torso bone, in metres, turned to the body's own up and forward
   if (saddleBone && barrel) {
     const tack = orientTo(saddleBone);
-    elkTack(tack, barrel, sp, k, look);
+    if (look.vellum) vellumTack(tack, barrel, sp, k, look, inner); else elkTack(tack, barrel, sp, k, look);
     tack.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; if (!mats.includes(m.material)) mats.push(m.material); } });
-    merged.push(...mergeByMaterial(tack));
+    merged.push(...mergeByMaterial(tack, mats));
   } else if (torso) {
     const tack = new THREE.Group(); tack.scale.setScalar(1 / ws(torso)); torso.add(tack);
     torso.updateMatrixWorld(true);
@@ -171,10 +257,12 @@ export async function createMount(L, kind = 'bay_horse') {
       }
     }
     tack.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; mats.push(m.material); } });
-    merged.push(...mergeByMaterial(tack));
+    merged.push(...mergeByMaterial(tack, mats));
   }
   if (look.courser) merged.push(...courserExtras(inner, head, k, mats));
   if (look.elk) { const ex = elkExtras(inner, head, k, mats); merged.push(...ex.merged); lanterns = ex.lanterns; }
+  if (look.vellum) merged.push(...vellumExtras(inner, head, k, mats));
+  merged.push(...mergeBody(inner, mats));      // last: the measures above read the model's own parts
   const hooves = [];
   inner.traverse((b) => { if (HOOF.test(b.name)) hooves.push(b); });
   // the reins: a thin strap from the bit (the head) back to the rider's hands, re-laid every frame (world space child)
@@ -283,7 +371,7 @@ function courserExtras(inner, head, k, mats) {
     const f = new THREE.Mesh(new THREE.SphereGeometry(0.11 * k, 10, 8), feather); f.scale.set(1, 1.4, 1); gp.add(f); all.push(f);
   }
   for (const m of all) { m.castShadow = true; m.receiveShadow = true; if (!mats.includes(m.material)) mats.push(m.material); }
-  return hg ? mergeByMaterial(hg) : [];      // the bridle and charm: one draw per material (the feathering rides four bones)
+  return hg ? mergeByMaterial(hg, mats) : [];      // the bridle and charm: one draw per look (the feathering rides four bones)
 }
 
 /** A group on `bone` in metres, its axes the body's own at build time: +y up, +z forward (the way the animal faces). */
@@ -308,10 +396,18 @@ function bodyPoints(inner, keep) {
   return out;
 }
 const isHorns = (m) => /Horns/.test(m.name || '');
+/** The first point a ray meets on the model's own body (its parts in the bind pose; not the code-built tack), or null. */
+function rayHit(inner, from, dir) {
+  inner.updateMatrixWorld(true);
+  const meshes = [];
+  inner.traverse((m) => { if (m.isMesh && m.userData.body && !isHorns(m)) meshes.push(m); });
+  const hit = new THREE.Raycaster(from, dir.clone().normalize(), 0, 20).intersectObjects(meshes, false)[0];
+  return hit ? hit.point.clone() : null;
+}
 let elkGlowTex = null;
 /** The Elk's barrel at the saddle: its half width and the top of the back (world metres, the mount's own frame), measured
  *  off the body a hand either side of the Torso bone; and the rider's legs opened to clear it. */
-function measureBarrel(inner, tp) {
+function measureBarrel(inner, tp, cloth = 0) {
   const pts = bodyPoints(inner, (v, m) => !isHorns(m) && Math.abs(v.z - tp.z) < 0.16);
   let halfW = 0.3, top = tp.y + 0.3;
   if (pts.length) { halfW = Math.max(...pts.map((v) => Math.abs(v.x - tp.x))); top = Math.max(...pts.map((v) => v.y)); }
@@ -319,7 +415,7 @@ function measureBarrel(inner, tp) {
   // proportion and the calves hang out past the blanket's side drops
   // (the Elk's barrel is about half again as wide, round and high: the thighs go out more than down so the knees clear
   // its widest line, and the calves hang down outside the blanket's side drops)
-  const wide = Math.max(1, halfW / 0.33);
+  const wide = Math.max(1, (halfW + cloth) / 0.33);
   return { halfW, top, leg: { pitch: 0.8 / wide, splay: 0.75 * wide, calf: -0.05, calfOut: 0.3 * wide } };
 }
 
@@ -368,6 +464,139 @@ function elkTack(g, B, tp, k, look) {
   add(new THREE.BoxGeometry(0.38, 0.14, 0.07), dark, 0, top + 0.11, -0.23);
 }
 
+/** The Vellum Grey's caparison, saddle and breast strap (on Torso2's group: metres, +y up, +z forward, origin at the bone).
+ *  A long ink-blue cloth shaped to the measured barrel (a flat top, sloped shoulders, deep side drops), each drop ruled
+ *  like a page: pale rules, a gold margin inside a gold hem, and a red capital with a gold V in the front upper corner.
+ *  The breast strap rounds the chest (measured off the body) with a brass inkwell charm at its middle. Every piece is one
+ *  of three looks (cloth, metal, leather), so the whole of it is three draws once merged. */
+function vellumTack(g, B, tp, k, look, inner) {
+  const cloth = (c) => std(c, { roughness: 0.95 }), metal = (c) => std(c, { metalness: 0.6, roughness: 0.42 }), hide = (c) => std(c, { roughness: 0.6 });
+  const ink = cloth(look.blanket), rule = cloth('#d6d0c0'), red = cloth('#9a1c1c'), stopper = cloth('#141a30');
+  const gold = metal(look.trim), iron = metal('#4c4c52');
+  const leather = hide('#3c2a1a'), dark = hide('#241810');
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+  const top = B.top - tp.y, w = B.halfW, Lz = 1.2 * k, z0 = -0.02;
+  const a = w * 0.5, h1 = 0.16 * k, drop = 0.6 * k, th = 0.03;
+  add(new THREE.BoxGeometry(2 * a + 0.04, th, Lz), ink, 0, top + 0.012, z0);                                 // over the back
+  const zf = z0 + Lz / 2, zb = z0 - Lz / 2;                                                                   // the front, back edges
+  for (const sx of [-1, 1]) {
+    const x0 = sx * a, x1 = sx * (w + VELLUM_CLOTH - 0.015), y0 = top + 0.01, y1 = top - h1;
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    add(new THREE.BoxGeometry(len + 0.03, th, Lz), ink, (x0 + x1) / 2, (y0 + y1) / 2, z0).rotation.z = Math.atan2(y1 - y0, x1 - x0);
+    const xs = sx * (w + VELLUM_CLOTH), yt = y1 + 0.01, yb = y1 - drop + 0.01;
+    add(new THREE.BoxGeometry(th, drop, Lz), ink, xs, (yt + yb) / 2, z0);                                     // the side drop: the page
+    add(new THREE.BoxGeometry(th + 0.014, 0.035, Lz + 0.012), gold, xs, yb + 0.012, z0);                       // the hem
+    const fx = xs + sx * (th / 2 + 0.004);                                                                    // on the page's face
+    const m = 0.05 * k, fw = 0.018;
+    // the gold margin: a ruled frame inside the hem
+    add(new THREE.BoxGeometry(0.008, fw, Lz - 2 * m), gold, fx, yt - m, z0);
+    add(new THREE.BoxGeometry(0.008, fw, Lz - 2 * m), gold, fx, yb + m + 0.02, z0);
+    add(new THREE.BoxGeometry(0.008, yt - yb - 2 * m - 0.02, fw), gold, fx, (yt + yb + 0.02) / 2, zf - m);
+    add(new THREE.BoxGeometry(0.008, yt - yb - 2 * m - 0.02, fw), gold, fx, (yt + yb + 0.02) / 2, zb + m);
+    // the red capital in the front upper corner, a gold V on it (the Vellum's own letter)
+    const cs = 0.17 * k, cz = zf - m - 0.03 - cs / 2, cy = yt - m - 0.03 - cs / 2;
+    add(new THREE.BoxGeometry(0.008, cs, cs), red, fx, cy, cz);
+    add(new THREE.BoxGeometry(0.008, cs + 0.02, 0.008), gold, fx, cy, cz - cs / 2 - 0.01);                   // its gold rim, behind
+    add(new THREE.BoxGeometry(0.008, 0.008, cs + 0.02), gold, fx, cy - cs / 2 - 0.01, cz);                   // and below
+    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.01, cs * 0.72, 0.022), gold, fx + sx * 0.002, cy, cz + s * cs * 0.13).rotation.x = s * 0.33;
+    // the pale rules, the page's lines, stopping short of the capital
+    const gap = 0.05 * k, yr0 = yt - m - 0.05, yr1 = yb + m + 0.06;
+    for (let y = yr0; y > yr1; y -= gap) {
+      const z1 = y > cy - cs / 2 - 0.02 ? cz - cs / 2 - 0.04 : zf - m - 0.04, z2 = zb + m + 0.04;
+      if (z1 - z2 < 0.1) continue;
+      add(new THREE.BoxGeometry(0.006, 0.009, z1 - z2), rule, fx, y, (z1 + z2) / 2);
+    }
+    // stirrups hang clear of the cloth
+    add(new THREE.BoxGeometry(0.014, 0.36, 0.024), leather, sx * (w + VELLUM_CLOTH + 0.035), top - 0.2, 0.05);
+    add(new THREE.TorusGeometry(0.05, 0.012, 6, 12), iron, sx * (w + VELLUM_CLOTH + 0.04), top - 0.4, 0.05).rotation.y = Math.PI / 2;
+  }
+  // the saddle: rider sized, dark leather
+  add(new THREE.BoxGeometry(0.42, 0.09, 0.48), leather, 0, top + 0.06, 0);
+  add(new THREE.BoxGeometry(0.32, 0.12, 0.08), dark, 0, top + 0.1, 0.25);
+  add(new THREE.BoxGeometry(0.38, 0.14, 0.07), dark, 0, top + 0.11, -0.23);
+  // the breast strap round the chest (measured off the body at strap height) and the brass inkwell at its middle
+  const yc = B.top - 0.46 * k;
+  const zc = rayHit(inner, new THREE.Vector3(tp.x, yc, tp.z + 4), new THREE.Vector3(0, 0, -1));           // the chest's front
+  if (zc) {
+    const sideAt = (zz) => { const h = rayHit(inner, new THREE.Vector3(tp.x + 4, yc, zz), new THREE.Vector3(-1, 0, 0)); return h ? h.x - tp.x : 0; };
+    const R = Math.max(0.12, sideAt(zc.z - 0.18), sideAt(zc.z - 0.3));
+    const y = yc - tp.y, zr = zc.z - tp.z - R;
+    const strap = add(new THREE.TorusGeometry(R + 0.02, 0.018, 4, 20, Math.PI), leather, 0, y, zr);
+    strap.rotation.x = Math.PI / 2; strap.scale.set(1, (zc.z - tp.z - zr + 0.025) / (R + 0.02), 1);          // an oval round the chest
+    const zw = zc.z - tp.z + 0.06;
+    add(new THREE.TorusGeometry(0.022, 0.006, 4, 10), gold, 0, y - 0.035, zw - 0.02);                        // the ring
+    add(new THREE.CylinderGeometry(0.045 * k, 0.055 * k, 0.07 * k, 10), gold, 0, y - 0.1, zw);                // the well
+    add(new THREE.CylinderGeometry(0.025 * k, 0.03 * k, 0.025 * k, 8), gold, 0, y - 0.1 + 0.045 * k, zw);     // its neck
+    add(new THREE.SphereGeometry(0.024 * k, 8, 6), stopper, 0, y - 0.1 + 0.065 * k, zw);                      // the ink
+  }
+}
+
+/** A feather's vane as a thin two-sided solid in the y-z plane (x = 0 is its middle): `path` [{ y, z, t }] runs up the
+ *  quill from base to tip; the vane is bare at the base, widest past the middle and comes to a point, the trailing side
+ *  a little wider than the leading one. Indexed, with position, normal and uv (the primitives' attributes, so it merges
+ *  with them). */
+function featherGeometry(path, width, th) {
+  const pos = [], nor = [], uv = [], idx = [];
+  const n = path.length;
+  const half = (t) => (t < 0.12 ? 0.15 * t / 0.12 : Math.pow(Math.sin(Math.PI * Math.min(1, (t - 0.12) / 0.88) * 0.92 + 0.12), 0.8));
+  for (const side of [1, -1]) {                                       // the face toward +x, then toward -x
+    const base = pos.length / 3;
+    for (let i = 0; i < n; i++) {
+      const p = path[i], q = path[Math.min(n - 1, i + 1)], r = path[Math.max(0, i - 1)];
+      let ty = q.y - r.y, tz = q.z - r.z; const tl = Math.hypot(ty, tz) || 1; ty /= tl; tz /= tl;
+      const ny = -tz, nz = ty;                                        // across the quill, in the y-z plane (forward)
+      const w = width * half(p.t);
+      for (const [k, u] of [[0.8, 0], [-1.15, 1]]) {                  // the leading (front) and trailing (back) barbs
+        pos.push(side * th, p.y + ny * w * k, p.z + nz * w * k); nor.push(side, 0, 0); uv.push(u, p.t);
+      }
+    }
+    for (let i = 0; i < n - 1; i++) {
+      const a = base + i * 2, b = a + 1, c = a + 2, d = a + 3;
+      if (side > 0) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+
+/** The Vellum Grey's head: the quill plume (a pale feather rising off the brow between the ears, taller than they are and
+ *  swept back, in a brass socket on a brass brow plate) and a brow band. Three looks: three draws once merged. */
+function vellumExtras(inner, head, k, mats) {
+  if (!head) return [];
+  const hg = orientTo(head);
+  const hp = head.getWorldPosition(new THREE.Vector3());
+  const cloth = (c) => std(c, { roughness: 0.95 }), metal = (c) => std(c, { metalness: 0.6, roughness: 0.42 });
+  const vane = cloth('#eee6d2'), shaft = cloth('#9a8a6c'), brass = metal('#c8a050'), leather = std('#2a1e14', { roughness: 0.6 });
+  const all = [];
+  const B = (geo, mat, x, y, z, par = hg) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); par.add(m); all.push(m); return m; };
+  // the brow: the top of the head between the ears, a little forward of the head bone
+  const brow = bodyPoints(inner, (v) => Math.abs(v.x - hp.x) < 0.04 && v.z > hp.z - 0.02 && v.z < hp.z + 0.14 && v.y > hp.y - 0.1);
+  const by = brow.length ? Math.max(...brow.map((v) => v.y)) - hp.y : 0.08, bz = 0.05;
+  // the headstall: a brow band behind the ears' roots, a brass plate on the brow
+  B(new THREE.TorusGeometry(0.15 * k, 0.014, 5, 16, Math.PI), leather, 0, by - 0.1 * k, bz - 0.02).rotation.set(-0.5, 0, 0);
+  B(new THREE.BoxGeometry(0.09 * k, 0.012, 0.11 * k), brass, 0, by + 0.004, bz + 0.03).rotation.x = -0.25;
+  // the socket and the plume: one long quill feather, rising and swept back, curling further back toward its tip
+  const sock = B(new THREE.CylinderGeometry(0.022, 0.032, 0.08, 8), brass, 0, by + 0.035, bz);
+  sock.rotation.x = -0.5;
+  const fl = 0.8 * k, path = [];
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 14, ang = 0.5 + 1.0 * t * t;                       // radians back from straight up
+    const prev = path[i - 1];
+    path.push(prev ? { y: prev.y + Math.cos(ang) * fl / 14, z: prev.z - Math.sin(ang) * fl / 14, ang, t } : { y: by + 0.06, z: bz - 0.01, ang, t });
+  }
+  B(featherGeometry(path, 0.075 * k, 0.006), vane, 0, 0, 0);
+  for (let i = 0; i < path.length - 1; i++) {                       // the quill's shaft, down the vane's middle
+    const p0 = path[i], p1 = path[i + 1], l = Math.hypot(p1.y - p0.y, p1.z - p0.z);
+    B(new THREE.CylinderGeometry(0.004 + 0.004 * (1 - p1.t), 0.004 + 0.004 * (1 - p0.t), l * 1.05, 5), shaft, 0, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2).rotation.x = -Math.atan2(p0.z - p1.z, p1.y - p0.y);
+  }
+  for (const m of all) { m.castShadow = true; m.receiveShadow = true; if (!mats.includes(m.material)) mats.push(m.material); }
+  return mergeByMaterial(hg, mats);
+}
+
 /** The Elk's ruff (a shaggy dark mane down the throat) and the antler lanterns: two small iron lanterns on short chains
  *  from the outermost antler tips, warm glass, a soft glow, and a light request each (renderer pool; a look only). */
 function elkExtras(inner, head, k, mats) {
@@ -397,7 +626,7 @@ function elkExtras(inner, head, k, mats) {
       all.push(m);
     }
     for (const m of all) { m.castShadow = true; m.receiveShadow = true; }
-    for (const g of groups) out.push(...mergeByMaterial(g));
+    for (const g of groups) out.push(...mergeByMaterial(g, mats));
   }
   const lanterns = [];
   if (head) {
@@ -441,7 +670,7 @@ function elkExtras(inner, head, k, mats) {
       const mark = new THREE.Object3D(); mark.position.copy(gl.position); hg.add(mark);
       lanterns.push({ obj: mark, color: '#ffb35c', k: 1.5, lantern: true });
     }
-    out.push(...mergeByMaterial(hg));
+    out.push(...mergeByMaterial(hg, mats));
   }
   for (const m of all) if (!mats.includes(m.material)) mats.push(m.material);
   if (!mats.includes(ruff)) mats.push(ruff);
