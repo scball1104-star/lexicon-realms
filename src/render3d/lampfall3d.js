@@ -4,11 +4,12 @@
 // lf_ ids, the way mill3d.js and terrace3d.js load.
 //
 //   stage3Decor(t, d)                 -> { g, lights: [{ pos, color, k }] } | null   one static prop, merged by zone3d.js
-//   buildLampfall3d(zone, group, kit) once per zone build: the live parts kept on group.userData.lampfall: each lamp
-//                                     cairn's lantern head (warm glass lit, soot-black guttered), its ring of light on the
-//                                     ground (the rule's radius, read at a glance), a thread of smoke when out; in the
+//   buildLampfall3d(zone, group, kit, groundMat)   once per zone build: the live parts kept on group.userData.lampfall:
+//                                     each lamp cairn's lantern head (warm glass lit, soot-black guttered), its soft pool
+//                                     of light on the ground (the rule's radius), a thread of smoke when out; in the
 //                                     mine the four fight cages' glass and light, and the snuff rings. Returns { lights }
-//                                     (light spots the zone's light pool picks from; their k is set every frame)
+//                                     (light spots the zone's light pool picks from; their k is set every frame). With
+//                                     groundMat (zone3d.js's ground material), outdoor Lampfall's moonlight floor (moonFloor)
 //   tickLampfall3d(group, snap, now, zoneId, followId)   every frame for the shown zone (renderer3d.js): the glass, the
 //                                     rings (scaled by the gutter), the lights and the smoke follow snap.lamps (src/sim/
 //                                     lamps.js view); the cages follow their foes; the snuff rings follow their heroes;
@@ -25,6 +26,41 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { canvasTex, seeded, woodTex, softDot } from './textures.js';
 
+/** The lamp pool's opacity at t (0 at the cairn, 1 at the rule's radius): a soft radial falloff with no rim. It is
+ *  highest at the centre, never rises outward, and eases to 0 at the radius (a wide smooth edge, not a line). */
+export function poolAlpha(t) {
+  if (!(t >= 0) || t >= 1) return 0;
+  // warm at the lamp and a steady glow across the pool (on a phone no lamp light reaches the ground, so the pool itself
+  // must show the safe radius), then a smoothstep out to nothing over the last quarter: an edge you can see, not a line
+  const core = 0.19 + 0.19 * (1 - t * t) * (1 - t * t);
+  const e = Math.min(1, Math.max(0, (t - 0.74) / 0.26)), edge = 1 - e * e * (3 - 2 * e);
+  return core * edge;
+}
+/** The pool's colour at t: pale warm amber at the lamp, a deeper orange toward the edge (0..255 sRGB). */
+export function poolColor(t) {
+  const k = Math.min(1, Math.max(0, t));
+  return [255, Math.round(200 - 40 * k), Math.round(130 - 50 * k)];
+}
+// Lampfall's moonlight floor (look3 lane, 2026-12-01): at its late-dusk light floor the Hound Heath read near-black
+// (rclook: "near-black mush"). The zone's ground gets a dim cool fill: its own colour (the tile paint and the splat
+// detail, so grass, peat and stone still read) times MOON, added after the lights, as a faint moon on the heath would.
+// The lamps stay several times brighter and warm against it, which is Lampfall's point. One multiply-add in the ground
+// shader, outdoor Lampfall only (a zone with a duskFloor); no new light, so no other material recompiles.
+export const MOON = [0.24, 0.28, 0.38];
+export function moonFloor(mat) {
+  if (!mat || !mat.isMaterial || (mat.userData && mat.userData.lfMoon)) return false;
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  const U = { value: new THREE.Color().setRGB(MOON[0], MOON[1], MOON[2]) };
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    sh.uniforms.uLfMoon = U;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uLfMoon;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uLfMoon * diffuseColor.rgb;   // lampfall3d.js moonFloor');
+  };
+  mat.customProgramCacheKey = () => (key ? key.call(mat) : '') + '_lfmoon1';
+  mat.userData.lfMoon = U;
+  return true;
+}
 const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
 let MAT = null;
 function mats() {
@@ -35,12 +71,19 @@ function mats() {
     for (let i = 0; i < 260; i++) { const c = Math.floor(rr.R(70, 170)); g.fillStyle = `rgba(${c},${c},${c + 6},0.35)`; g.fillRect(rr.R(0, w), rr.R(0, h), rr.R(1, 3), rr.R(1, 3)); }
     for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(90,110,70,0.25)'; g.beginPath(); g.ellipse(rr.R(0, w), rr.R(0, h), rr.R(6, 20), rr.R(4, 12), 0, 0, Math.PI * 2); g.fill(); }
   });
-  // the ring of light on the ground: a faint amber pool and a bright rim at the edge (the safe radius, read at a glance)
+  // the pool of light on the ground (the rule's radius): a soft warm pool, brightest at the cairn and fading out to nothing
+  // at the radius (poolAlpha below). It used to be a flat pool with a bright rim line at 0.92 that read as a painted
+  // decal, not light (rclook 2026-12-01, Hound Heath). Painted per pixel with a little dither so the faint outer part
+  // does not band into rings over the dark heath.
   const glow = canvasTex(256, 256, (g, w, h) => {
-    const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    gr.addColorStop(0, 'rgba(255,190,110,0.34)'); gr.addColorStop(0.55, 'rgba(255,170,90,0.14)'); gr.addColorStop(0.86, 'rgba(255,170,90,0.07)');
-    gr.addColorStop(0.92, 'rgba(255,210,140,0.42)'); gr.addColorStop(0.96, 'rgba(255,170,90,0.0)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const im = g.createImageData(w, h), rr = seeded(3201);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const t = Math.hypot(x + 0.5 - w / 2, y + 0.5 - h / 2) / (w / 2), i = (y * w + x) * 4;
+      const a = poolAlpha(t), [r, gg, b] = poolColor(t);
+      im.data[i] = r; im.data[i + 1] = gg; im.data[i + 2] = b;
+      im.data[i + 3] = a > 0 ? Math.max(0, Math.min(255, Math.round(a * 255 + rr.R(-0.5, 0.5)))) : 0;
+    }
+    g.putImageData(im, 0, 0);
   });
   // a snuff ring: a dark pool with a cold grey rim
   const dark = canvasTex(128, 128, (g, w, h) => {
@@ -296,7 +339,8 @@ export function stage3Decor(t, d) {
 
 // ---------------------------------------------------------------- the live parts
 /** The lamp heads, their rings and smoke, the fight cages' lamps, the snuff rings. Returns { lights } or null. */
-export function buildLampfall3d(zone, group, kit = null) {
+export function buildLampfall3d(zone, group, kit = null, groundMat = null) {
+  if (zone && zone.duskFloor) moonFloor(groundMat);   // the Hound Heath's moonlight floor (outdoor Lampfall)
   const lampsZ = (zone && zone.lamps) || [];
   const fightCages = ((zone && zone.decor) || []).filter((d) => d.t === 'lf_cage' && d.fight);
   if (!lampsZ.length && !fightCages.length) return null;
