@@ -323,7 +323,7 @@ export const tests = [
       w.quests.turnIn(p, SC_CHAIN_QUEST, 0);
       const out = run(w, 2);
       assert((p.questsDone || []).includes(SC_CHAIN_QUEST), 'turned in');
-      const learned = out.some((e) => e.type === 'mount_learn' && e.kind === 'vellum_grey' && e.source === 'scriptorium_chain');
+      const learned = (p.known || []).includes('mount_vellum_grey') || out.some((e) => e.type === 'mount_learn' && e.kind === 'vellum_grey' && e.source === 'scriptorium_chain');   // the turn-in runs before run(): read what the hero knows (stage 4 integration)
       const hookIn = !!(w.internals.mounts && typeof w.internals.mounts.grant === 'function');
       eq(learned, hookIn && !!(C50.mounts && C50.mounts.rewards && C50.mounts.rewards.vellum_grey), 'learned exactly when the hook and the mount exist');
     },
