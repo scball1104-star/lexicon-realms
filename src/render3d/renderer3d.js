@@ -22,7 +22,8 @@
 // the fog, far plane and draw distance pushed back at a low pitch. Off (view.cam null) everything above is unchanged.
 //
 // Cutaway: static scenery between the camera and the hero, and between the camera and the hero's target, fades to
-// about 25% (zone3d.js SEE). On top of that a building whose roof or upper walls cover the hero, the target or an NPC
+// about 25% (zone3d.js SEE); a low prop (zone3d.js LOW: a well with its roof, a cart, a fence) stays solid and thins
+// only where it hides the hero's head, so the spawn by a well shows no checker box (look1). On top of that a building whose roof or upper walls cover the hero, the target or an NPC
 // with a quest mark on screen fades its whole roof and upper walls out (smoothly, the same dither), while its lower
 // walls stay to show what blocks the way. Bodies outside the view frustum are hidden and not animated (draw calls, CPU).
 // Zones next to the shown one are built in the background in small time slices and their shaders compiled before

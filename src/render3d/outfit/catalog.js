@@ -42,7 +42,10 @@ export function tierOf(def = {}, inst = null) {
 const P = {
   warden: {
     bare: { primary: '#cbbd9e', secondary: '#3a3028', trim: '#8a7a5c', metal: '#9aa1aa' },
-    starter: { primary: '#b9a27a', secondary: '#5b4330', trim: '#7a5a3a', metal: '#9aa1aa' },
+    // look1 (2026-12-01): the padded jerkin was a pale tan that read as bare skin under torch light (the Warden looked
+    // shirtless in the Barrow, the Stacks, the mine and the raid); a slate grey-blue gambeson with a dark leather
+    // edge at the collar, cuffs and hem now reads as cloth in any light
+    starter: { primary: '#56657a', secondary: '#5b4330', trim: '#2e2620', metal: '#9aa1aa' },
     band1: { primary: 'cape', secondary: '#4f3a28', trim: '#b89a5a', metal: '#a7aeb7' },
     band2: { primary: 'cape', secondary: '#4a3424', trim: '#c9a24c', metal: '#b4bbc4' },
     band3: { primary: 'cape', secondary: '#3e2c1e', trim: '#d4ad52', metal: '#c0c7cf' },

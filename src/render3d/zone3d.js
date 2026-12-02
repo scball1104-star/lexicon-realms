@@ -32,6 +32,7 @@ import { buildRealm3d } from './realm3d.js';   // wave 3: the start realms' prop
 import { poolCells, waterPlan, surfaceUniforms, patchSurface, buildFalls, tickWaterKit } from './water_kit.js';   // wave 7 water kit
 import { createGroundKit } from './ground_kit.js';   // wave 5 ground kit: hills, cobbles, grass, square dressing (desktop only)
 import { barkPart, lodCell, unLodCell, trunkFirst, trimOn, trimOff } from './lod_kit.js';   // wave 8: the horizon camera's level of detail (off for today's camera)
+import { LOW_BLD, LOW_GLSL, disposeLowCopy, isLow, lowCopy } from './cutaway.js';   // look1: low props stay solid round the hero
 
 // ---- the zone dressing modules, loaded on demand (lazy3d lane, 2026-11-29). Since cap 40 the title loaded mill3d.js and
 // terrace3d.js up front for four zones: the Millrace, the Weir Works, Keepers' Terrace and the Sealed Stacks. Now
@@ -151,6 +152,7 @@ export function setBuildingFade(id, k) {
 /** Upload the building fades changed this frame (once per frame, before rendering). */
 export function flushBuildingFade() { if (bldDirty) { BLD_TEX.needsUpdate = true; bldDirty = false; } }
 export const BLD_CUT = { lo: 1.3, hi: 1.8, floor: 0.12 };   // the cut starts at lo..hi m; a fully faded roof keeps 12% coverage
+const lowBox = new THREE.Box3();   // look1: low props (cutaway.js)
 export const SEE = {
   uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uSeeR: { value: 2.8 },
   uFocus2: { value: new THREE.Vector3() }, uSeeR2: { value: 0 }, uBld: { value: BLD_TEX },
@@ -169,13 +171,11 @@ function seeThrough(mat) {
     if (sh.vertexShader.includes('vLrW')) return;   // a clone that copied an already patched hook (tinted kit pieces)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 varying vec3 vLrW; varying float vLrBld;
-#ifndef USE_INSTANCING
-attribute float lrBld;
-#endif`)
+attribute float lrBld;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 lrW = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
-        lrW = instanceMatrix * lrW; vLrBld = 0.0;
+        lrW = instanceMatrix * lrW; vLrBld = min(lrBld, 0.0);   // per instance: ${LOW_BLD} a low prop (a chunk without the attribute reads 0 or more)
       #else
         vLrBld = lrBld;
       #endif
@@ -191,10 +191,11 @@ float lrCover(vec3 P, vec3 F, float R) {
   if (t <= 0.0 || t > L - 0.45) return 1.0;
   float Rt = R * smoothstep(0.2, 0.75, t / L);
   return mix(0.25, 1.0, smoothstep(Rt * 0.55, Rt, length(P - (uCam + n * t))));
-}`)
+}
+${LOW_GLSL}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (vLrW.y > 0.3) {
-        float lrC = min(lrCover(vLrW, uFocus, uSeeR), lrCover(vLrW, uFocus2, uSeeR2));
+        float lrC = vLrBld < -0.5 ? lrLow(vLrW) : min(lrCover(vLrW, uFocus, uSeeR), lrCover(vLrW, uFocus2, uSeeR2));
         if (uNearR > 0.0) lrC = min(lrC, smoothstep(uNearR * 0.45, uNearR, length(vLrW - uCam)));
         if (vLrBld > 0.5) {
           float lrI = floor(vLrBld + 0.5);
@@ -204,7 +205,7 @@ float lrCover(vec3 P, vec3 F, float R) {
         if (lrC < 0.999 && lrC <= lrBayer(gl_FragCoord.xy) + 0.001) discard;
       }`);
   };
-  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|lr_see3';
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|lr_see4';
   mat.needsUpdate = true;
 }
 
@@ -252,6 +253,7 @@ function makeBatcher(group, { shadows, chInst = CH }) {
     instance(proto, m4, { tint = null, cast = true, tintMatch = null, small = false } = {}) {
       pos.setFromMatrixPosition(m4);
       const c = `${Math.floor(pos.x / chInst)},${Math.floor(pos.z / chInst)}`;
+      const low = isLow(proto.box ? lowBox.copy(proto.box).applyMatrix4(m4) : null);   // look1: a low prop (fence, bush, rock) is not cut round the hero
       proto.parts.forEach((p, i) => {
         const tm = !tint || !tintMatch || tintMatch.test(p.material.name) ? tint : null;
         const k = `${proto.url}#${i}|${tm}|${c}|${cast}|${small}`;
@@ -260,16 +262,20 @@ function makeBatcher(group, { shadows, chInst = CH }) {
           inst.set(k, { geometry: p.geometry, material: tintMat(p.material, tm), list: [], cast, small, lo: tree && i === barkPart(proto) ? { proto, part: i } : null,
             leaf: tree && /^Leaves/i.test(p.material.name) ? { proto, part: i } : null });   // speed2: far crowns thinned (lod_kit.js leafLo)
         }
-        inst.get(k).list.push(tmp.multiplyMatrices(m4, p.matrix).clone());
+        const e = inst.get(k);
+        e.list.push(tmp.multiplyMatrices(m4, p.matrix).clone());
+        (e.low || (e.low = [])).push(low ? LOW_BLD : 0);
       });
     },
     /** merge a one-off model or a code-built group (world matrix applied) */
     mergeModel(proto, m4, { tint = null, bld = 0 } = {}) {
+      if (!bld && proto.box && isLow(lowBox.copy(proto.box).applyMatrix4(m4))) bld = LOW_BLD;   // look1: a low prop (cart, stall, barrel)
       for (const p of proto.parts) this.mergeGeo(p.geometry, tintMat(p.material, tint), tmp.multiplyMatrices(m4, p.matrix), true, bld);
     },
     mergeGroup(g) {
       g.updateMatrixWorld(true);
-      g.traverse((m) => { if (m.isMesh) this.mergeGeo(m.geometry, m.material, m.matrixWorld); });
+      const bld = isLow(lowBox.setFromObject(g)) ? LOW_BLD : 0;   // look1: a low prop (well and its roof, sign, trough)
+      g.traverse((m) => { if (m.isMesh) this.mergeGeo(m.geometry, m.material, m.matrixWorld, true, bld); });
     },
     mergeGeo(geo, mat, m4, cast = true, bld = 0) {
       pos.setFromMatrixPosition(m4);
@@ -302,7 +308,11 @@ function makeBatcher(group, { shadows, chInst = CH }) {
       for (const v of inst.values()) seeThrough(v.material);
       for (const v of merge.values()) seeThrough(v.material);
       for (const v of inst.values()) {
-        const im = new THREE.InstancedMesh(v.geometry, v.material, v.list.length);
+        // look1: a chunk with low props carries a per-instance lrBld (-1 low, 0 not) on its own light copy of the
+        // geometry (the model's buffers shared, never disposed with the zone). Trees (lod swaps) are never low.
+        const lowGeo = !v.lo && !v.leaf && v.low && v.low.some((x) => x) ? lowCopy(v.geometry, v.low) : null;
+        const im = new THREE.InstancedMesh(lowGeo || v.geometry, v.material, v.list.length);
+        if (lowGeo) im.userData.lowGeo = true;
         v.list.forEach((m, i) => im.setMatrixAt(i, m));
         im.instanceMatrix.needsUpdate = true;
         im.computeBoundingSphere(); im.computeBoundingBox();
@@ -1269,6 +1279,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
       cancelled = true;
       for (const bb of buildings) setBuildingFade(bb.id, 0);
       group.traverse((m) => { if (((m.isMesh && !m.isInstancedMesh) || m.isPoints) && m.geometry) m.geometry.dispose(); });
+      group.traverse((m) => { if (m.isInstancedMesh && m.userData.lowGeo) disposeLowCopy(m.geometry); });   // look1: only its own lrBld buffer
       gtex.color.dispose(); gtex.weights.dispose(); apronMap.dispose(); if (waterTex) waterTex.dispose(); if (wplan) wplan.tex.dispose(); if (kit) kit.dispose();
     },
   };
