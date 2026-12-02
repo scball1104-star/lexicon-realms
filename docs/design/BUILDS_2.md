@@ -579,7 +579,7 @@ Keep Lexicon Quest's five ids and colors (Fact: live, Q9): common, magic, rare, 
 | common | 0 | unchanged |
 | magic | 1 to 2 | can roll a track affix (6.2) |
 | rare | 3 to 4 | from item level 15, 10% roll one **minor power** (a small legendary-like effect) |
-| legendary | 2 to 4 rolled + **one item power** | random drops from level 10 (today: placed only, Fact) |
+| legendary | 2 to 4 rolled + **one item power** | random drops from level 10 (built 2026-11-22 for world rares and lesser bosses only; see 6.8) |
 | set | fixed | part of a class set (6.5) |
 
 ### 6.2 Affix families
@@ -731,6 +731,12 @@ Heavy Knife, Greatblade, Hunting Spear and Bell and Rod need new held-weapon mod
 | 20 to 34 | 8% | 40 / 42 / 18 | 1 in 300; bosses 1 in 10 | sets from dungeon bosses |
 | 35 to 50 | 8% | 30 / 45 / 25 | 1 in 250 | 5-piece sets |
 
+- **Built today (Fact, legdrop lane 2026-12-02):** the legendary column above is NOT built. Normal and elite kills never roll a
+  random legendary. Only a world rare (2% a kill) or a boss that is not a place's last boss (2.5% a kill) rolls, from the
+  dropper's level 10, no bad-luck step (src/data/legendary_powers.js LEGEND_DROPS, src/sim/legend_drops.js). A place's last
+  boss keeps its own 10% roll plus 0.5% a miss (src/data/dungeons.js `legend`). Seeded sim: 0 random legendaries in 20,000
+  normal gear drops (this column would give about 55). Whether to build the column is open for Scott
+  (D:/LQOnline/roadmap/done/legdrop.md).
 - Target: an upgrade in some slot every 15 to 25 minutes of play (Inference; the bots measure it, section 7).
 - Bad-luck protection: each elite or boss kill without a legendary adds +0.5% to the next one's chance, reset on a drop.
 - The smith can **reforge** one affix on an item for gold (a sink, and a way to finish a build).
