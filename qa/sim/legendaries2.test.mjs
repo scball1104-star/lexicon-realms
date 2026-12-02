@@ -45,7 +45,7 @@ const castDone = (w, pid, ab, target, extra) => { const p = w.get(pid); free(w, 
 
 // ------------------------------------------------------------------------------------------------ data and drops
 T('one per class; each patch resolves against its skill; class-only legendary items in a level 10 to 20 dungeon roll; no em dashes', () => {
-  eq(SKILL_LEGENDARIES.length, 5);
+  eq(SKILL_LEGENDARIES.length, 10);   // these five, plus the scriptorium five at ilvl 50 (qa/tests/margin_legends.test.mjs, s4legend)
   for (const cls of CLASSES) {
     const row = itemFor(cls);
     assert(row, `${cls} has a skill legendary`);

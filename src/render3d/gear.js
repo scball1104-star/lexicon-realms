@@ -86,6 +86,10 @@ export function heroSpec(cls, look, equip = {}, items = null, app = null) {
   const legend = legendsWorn(equip);
   const cowl = legend.includes('unwritten_cowl') && it.head && it.head.id === 'unwritten_cowl';
   if (cowl) { helm = null; hood = true; }
+  // the Surveyor's Brim (margin_legends.js) is its own hat: no helm or CC0 hood, no hair through its crown; the outfit's
+  // head piece is worn close under it (as under a helm), and the hat is its one idle tell (no shoulder embers)
+  const brim = legend.includes('surveyors_brim') && it.head && it.head.id === 'surveyors_brim';
+  if (brim) { helm = null; hood = false; }
   if (hood && !cowl) parts.head = sx === 'Male' ? 'Male_Ranger_Head_Hood' : 'Female_Ranger_Head_Hood';
   const dye = {}, map = {};
   const per = { body: chest, arms: it.hands || chest, legs: it.legs, feet: it.feet, head: it.head, shoulders: chest };
@@ -101,7 +105,7 @@ export function heroSpec(cls, look, equip = {}, items = null, app = null) {
   const cape = chest && chest.rank >= 1 ? { color: lk.cape, rank: chest.rank, rarity: chest.rarity } : null;
   const weapons = CLASS_WEAPONS[C];
   const spec = {
-    kind: 'hero', cls: C, base: lk.base, hair: helm || hood ? null : lk.hair, beard: lk.beard || null, hairColor: lk.hairColor,
+    kind: 'hero', cls: C, base: lk.base, hair: helm || hood || brim ? null : lk.hair, beard: lk.beard || null, hairColor: lk.hairColor,
     skinTint: SKIN[lk.skin], parts, dye, map, helm,
     cape, main: main ? { kind: main.weapon || weapons[0], rank: main.rank, rarity: main.rarity } : null,
     off: it.off ? { kind: it.off.weapon || weapons[1], rank: it.off.rank, rarity: it.off.rarity } : null,
@@ -113,7 +117,8 @@ export function heroSpec(cls, look, equip = {}, items = null, app = null) {
   if (OUTFITS_ON) {
     // our own outfit: every armor slot's item picks its piece and tier (src/render3d/outfit/catalog.js)
     const dyeApp = a ? { dye: DYES[a.dye] && DYES[a.dye].hex, trim: DYES[a.trim] && DYES[a.trim].hex } : null;
-    spec.outfit = outfitFor({ cls: C, base: lk.base, equip, items, lk, app: dyeApp, helmed: !!helm });
+    spec.outfit = outfitFor({ cls: C, base: lk.base, equip, items, lk, app: dyeApp, helmed: !!helm || brim });
+    if (brim && spec.outfit.fx) spec.outfit = { ...spec.outfit, fx: null };
     spec.sig = JSON.stringify([spec.sig, spec.outfit.key]);
   }
   if (a) {     // the kit's finish (custom_kit.js) tones the skin, so no tint; height is the body's scale
@@ -470,7 +475,9 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
       if (gc) out.lights.push({ obj: b, color: gc, k: 0.8 });
     }
   }
-  if (off) {
+  // a scriptorium off-hand legendary (the Margin Door, the Last Desk Lamp, the Fair Copy) is drawn by margin_legends.js
+  const legendOff = (spec.legend || []).some((id) => LEGEND_ITEMS[id].slot === 'off');
+  if (off && !legendOff) {
     const gc = glowOf(off);
     let os = null;   // outfit6: the off-hand's socket (seatStow hides what it holds in the chair sit)
     if (off.kind === 'shield') {

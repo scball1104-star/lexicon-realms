@@ -6,6 +6,7 @@
 //           CONTRACTS 5.2 effect records
 //   text    the tooltip line (player-facing: no em dashes)
 // Powers here are for every class (the five dungeon legendaries can drop for anyone). Ability ids `lg_*` name the log line.
+import { SCRIBE_ABILITIES } from './builds2_scribe.js';   // the Fair Copy's second hound is Living Words' own summon
 export const LEGENDARY_POWERS = Object.freeze({
   // the Wethers' Barrow
   reeves_count: {
@@ -77,6 +78,7 @@ export const POWER_ABILITY_NAMES = Object.freeze({
   lg_kings_due: { id: 'lg_kings_due', name: "The Barrow-King's Due" },
   lg_retold_bell: { id: 'lg_retold_bell', name: 'Bell of the Second Name' },   // wave 10 dloot: the Retold powers' log names
   lg_retold_blot: { id: 'lg_retold_blot', name: 'Spreading Blot' },
+  lg_last_desk_lamp: { id: 'lg_last_desk_lamp', name: 'The Last Desk Lamp' },   // s4legend: the lamp's jump heal
 });
 
 // ---------------------------------------------------------------- rare minor powers (BUILDS_2 6.1, polish 2026-11-22)
@@ -107,6 +109,15 @@ export const MINOR_POWERS = Object.freeze({
 // Skill-changing legendary powers (BUILDS_2 6.3: "legendary item powers that change a skill"). `cls` gates the power to one
 // class; `modAbility` is the same patch record as a talent's (src/sim/data.js applies it while the item is worn). Data only
 // until an item carries it: the item, its drop source and its visible effect on the hero wait for the brief and stills.
+// The Fair Copy's second word: Living Words' own hound, written beside the first. It holds the foe's eye like the first
+// does not bite. Set against the builds2 band: two biting hounds per cast took every Scribe build 20 to 30% faster at
+// 45 (the Ellipsis Duelist from 9.3 to 6.6 s), half a bite still to 8.1 s; no bite keeps it at 9.8 s (20 runs).
+const SECOND_WORD = (() => {
+  const fx = JSON.parse(JSON.stringify(SCRIBE_ABILITIES.scribe_living_words.effects[0]));
+  fx.key = 'hound2';
+  fx.object.pet.effects = fx.object.pet.effects.filter((e) => e.type !== 'damage');
+  return fx;
+})();
 export const SKILL_POWERS = Object.freeze({
   // the Mender (Tidehammer): the Tolling Rod (BUILDS_2_PLAY 1.1). The Wethers' Barrow.
   tolling_rod: { id: 'tolling_rod', name: 'The Tolling Rod', cls: 'mender',
@@ -143,6 +154,47 @@ export const SKILL_POWERS = Object.freeze({
       { id: 'inkblade_inkwalk', path: 'effects.#walk.aura.duration', set: 2 },
       { id: 'inkblade_inkwalk', path: 'effects.#walk.aura.opener', set: null },
     ] },
+  // ---- the List-Writer's Scriptorium (cap 50, stage 4 brief section 5, s4legend 2026-12-01): each changes a signature
+  // the five above do not (two of each class's three now have one). Numbers set against qa/sim/builds2.mjs (the
+  // plain-foe band holds with each worn; qa/tests/margin_legends.test.mjs).
+  // the Warden: Gatewheel turns twice as long (twice the bounces), and each foe it strikes is Listed: 10% more damage
+  // from her (stats.js `selfOnly`) for 6 s
+  margin_door: { id: 'margin_door', name: 'The Margin Door', cls: 'warden',
+    text: 'Power, The Margin Door: Gatewheel turns twice as long, bouncing between up to 10 foes, and each foe it strikes is Listed for 6 s: it takes 10% more damage from you.',
+    modAbility: [
+      { id: 'warden_gatewheel', path: 'bounce.count', mul: 2 },
+      { id: 'warden_gatewheel', path: 'effects', push: { type: 'aura', key: 'listed', aura: { id: 'lg_margin_listed', name: 'Listed', icon: 'icon_letter', kind: 'debuff', duration: 6,
+        mods: [{ stat: 'damageTaken', mul: 1.1, selfOnly: true }] } } },
+    ] },
+  // the Mender: the spirit's light jumps once to a second friend. Each time Kindred Light's spirit tends her, it also
+  // tends her most hurt friend within 10 tiles (combat.js petTick `owner.effects`, target = the Mender)
+  last_desk_lamp: { id: 'last_desk_lamp', name: 'The Last Desk Lamp', cls: 'mender',
+    text: 'Power, The Last Desk Lamp: Kindred Light jumps once to a second friend. Each time the spirit heals you, its light also heals your most hurt friend within 10 tiles for 3% of their health.',
+    modAbility: [
+      { id: 'mender_kindred_light', path: 'effects.#spirit.object.pet.owner.effects', push: { type: 'heal', to: 'allies_near_target', radius: 160, maxTargets: 1,
+        pctMaxHp: 0.03, canCrit: false, noThreat: true, ability: 'lg_last_desk_lamp' } },
+    ] },
+  // the Scribe: Living Words writes two Ink Hounds per cast (a second summon of the same hound, SECOND_WORD; the cap
+  // stays 2). The second holds the foe's eye but does not bite
+  fair_copy: { id: 'fair_copy', name: 'The Fair Copy', cls: 'scribe',
+    text: "Power, The Fair Copy: Living Words writes two words, not one. Each cast writes two Ink Hounds at once; the second holds the foe's eye but does not bite.",
+    modAbility: [
+      { id: 'scribe_living_words', path: 'effects', push: SECOND_WORD },
+    ] },
+  // the Wayfinder: Storm Quiver's arrows jump to one more foe (its `cleave` mod, mods[1], from 1 to 2)
+  surveyors_brim: { id: 'surveyors_brim', name: "The Surveyor's Brim", cls: 'wayfinder',
+    text: "Power, The Surveyor's Brim: Storm Quiver's arrows chain once more. Each storm arrow jumps to two more foes within 3 tiles, not one.",
+    modAbility: [
+      { id: 'wayfinder_storm_quiver', path: 'effects.#storm.aura.mods.1.add', add: 1 },
+    ] },
+  // the Inkblade: the double copies her finishers too. Calling Mirrorshade gives her 10 s in which Spill and Bleed Line
+  // (the two Ink Mark finishers) deal 30% more (the double's copy of every other hit is unchanged)
+  penknife: { id: 'penknife', name: 'The Penknife', cls: 'inkblade',
+    text: 'Power, The Penknife: Mirrorshade copies your finishers too. For the 10 s after you call the double, Spill and Bleed Line deal 30% more damage.',
+    modAbility: [
+      { id: 'inkblade_mirrorshade', path: 'effects', push: { type: 'aura', key: 'penknife', to: 'self', aura: { id: 'lg_penknife', name: 'The Penknife', icon: 'icon_reflect', kind: 'buff', duration: 10,
+        mods: [{ stat: 'damageDone', mul: 1.3, ability: ['inkblade_spill', 'inkblade_bleed_line'] }] } } },
+    ] },
 });
 /** The skill legendaries as items (src/data/items.js): [id, name, slot, type, ilvl, stats, dungeon, power]. Class-only. */
 export const SKILL_LEGENDARIES = Object.freeze([
@@ -151,6 +203,13 @@ export const SKILL_LEGENDARIES = Object.freeze([
   ['unwritten_cowl', 'Cowl of the Unwritten Step', 'head', 'class', 16, { main: 6, sta: 6 }, 'tarn_hollow', 'unwritten_step'],
   ['second_fall_sabatons', 'Sabatons of the Second Fall', 'feet', 'class', 20, { main: 7, sta: 7 }, 'watchtower', 'second_fall'],
   ['far_tether_bow', 'The Far Tether', 'two', 'bow', 20, { agi: 8, sta: 4, crit: 1 }, 'watchtower', 'far_tether'],
+  // the List-Writer's Scriptorium (cap 50): the Hand at the Desk rolls them (its `legendary` list is lane s4dun's, in
+  // src/data/dungeons.js). Looks: src/render3d/margin_legends.js
+  ['margin_door', 'The Margin Door', 'off', 'shield', 50, { str: 12, sta: 14 }, 'scriptorium', 'margin_door'],
+  ['last_desk_lamp', 'The Last Desk Lamp', 'off', 'bell', 50, { int: 12, spi: 8, sta: 6 }, 'scriptorium', 'last_desk_lamp'],
+  ['the_fair_copy', 'The Fair Copy', 'off', 'book', 50, { int: 12, sta: 8, crit: 2 }, 'scriptorium', 'fair_copy'],
+  ['surveyors_brim', "The Surveyor's Brim", 'head', 'class', 50, { main: 14, sta: 14 }, 'scriptorium', 'surveyors_brim'],
+  ['penknife', 'The Penknife', 'main', 'dagger', 50, { agi: 14, sta: 6, crit: 2 }, 'scriptorium', 'penknife'],
 ]);
 /** The roll (src/sim/loot.js rollGear reads content.rarity[r].minor): from this item level, this chance, one of these. */
 export const MINOR_RULE = Object.freeze({ fromIlvl: 15, chance: 0.1, powers: MINOR_POWERS });
