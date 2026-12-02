@@ -163,6 +163,22 @@ export function applyFrame(st, msg) {
   return snap;
 }
 
+/** chestsync: mark the secret caches (dungeon chests, landscape caches) hero `me` has opened, for the renderer (`opened`:
+ *  drawn open, no glint). On a guest the snapshot's entities ARE the frame state (applyFrame keeps them in st.ents), so
+ *  the flag goes on a copy placed in the snapshot's own array: written in place it reached viewChecksum, the check
+ *  differed on `opened` and the host resent a full frame every 10 s. Returns the snapshot. */
+export function markOpenedCaches(snap, me) {
+  const list = snap && snap.entities;
+  if (!list) return snap;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (!e || !e.node || !e.node.secret) continue;
+    const opened = (e.node.openedBy || []).includes(me);
+    if (e.opened !== opened) list[i] = { ...e, opened };
+  }
+  return snap;
+}
+
 // ---------------------------------------------------------------- netfix: the desync checksum
 // Every CHECK_EVERY_TICKS the host adds ck to a guest's frame: a hash of what that guest should hold after the frame
 // (the entity fields last sent, the HUD block, the projectiles). The guest hashes its own frame state the same way. Field
