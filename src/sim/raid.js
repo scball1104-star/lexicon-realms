@@ -1,12 +1,15 @@
-// The raid's rules (wave 10 draid, 2026-11-25; Scott: "Go with your recommendations"; wing 2 2026-11-26; the data is
-// src/data/raid_endmarket.js, src/data/raid_endmarket_streets.js and src/data/raid_places.js, content.raid). Pure: no
-// clock, no Math.random (the world rng).
+// The raid's rules (wave 10 draid, 2026-11-25; Scott: "Go with your recommendations"; wing 2 2026-11-26; wing 3, the
+// Tollhall, stage 4 lane s4raid 2026-12-01; the data is src/data/raid_endmarket.js, src/data/raid_endmarket_streets.js,
+// src/data/raid_endmarket_tollhall.js and src/data/raid_places.js, content.raid). Pure: no clock, no Math.random (the
+// world rng).
 //
 //   const RD = createRaid(D)   D = { state, content, emit, rng, get, add, remove, spawnMob, bagAdd, onBag, combat, ai }
 //   RD.isRaid(zid)             is this zone a raid place (or a copy of one)
-//   RD.onKill(mob, p, drop)    per hero who shares the kill: the lockout, a Lot or Street Ticket, the Purse
-//   RD.useTicket(e, def, u)    a Lot Ticket or a Street Ticket turned into gear -> null, or the reason it failed
-//   RD.tick()                  once per world step: the bosses' party rules (toll, pen, Weigh the Lot, Sold!, Hook)
+//   RD.onKill(mob, p, drop)    per hero who shares the kill: the lockout, a Lot, Street or Toll Ticket, the Purse
+//   RD.useTicket(e, def, u)    a Lot, Street or Toll Ticket turned into gear, or a Redeemed token used -> null, or the
+//                              reason it failed
+//   RD.tick()                  once per world step: the bosses' party rules (toll, pen, Weigh the Lot, Sold!, Hook; wing 3:
+//                              the Bar, Lot!, the gavel, the Book of Lots)
 //   RD.weekOf(day)             the Eastern Monday week of a sim day
 //
 // The lockout. Loot once per hero, per boss, per Eastern calendar week: the week is worked out from the sim's day
@@ -49,12 +52,12 @@ export function createRaid(D) {
     p.raid.killed = p.raid.killed || []; p.raid.purse = p.raid.purse || [];
     return p.raid;
   }
-  const setFor = (cls) => Object.values(content.sets || {}).find((s) => s.tier === 'endmarket' && s.cls === cls) || null;
+  const setFor = (cls, tier = 'endmarket') => Object.values(content.sets || {}).find((s) => s.tier === tier && s.cls === cls) || null;
   function owns(p, id) {
     if (Object.values(p.equip || {}).some((x) => x && (typeof x === 'string' ? x : x.item) === id)) return true;
     return (p.bag || []).some((x) => x && x.item === id);
   }
-  const ticketId = (slot) => String(slot).startsWith('street_') ? `street_ticket_${slot.slice(7)}` : `lot_ticket_${slot}`;
+  const ticketId = (slot) => String(slot).startsWith('street_') ? `street_ticket_${slot.slice(7)}` : String(slot).startsWith('toll_') ? `toll_ticket_${slot.slice(5)}` : `lot_ticket_${slot}`;
   const holdsTicket = (p, slot) => (p.bag || []).some((x) => x && x.item === ticketId(slot));
   function streetIds(cls, kind) {
     const G = RR.streetGear || {};
@@ -64,6 +67,7 @@ export function createRaid(D) {
   }
   function ownsSlot(p, slot) {
     if (String(slot).startsWith('street_')) return streetIds(p.cls, slot.slice(7)).some((id) => owns(p, id)) || holdsTicket(p, slot);
+    if (String(slot).startsWith('toll_')) { const ts = setFor(p.cls, 'tollhall'), k = slot.slice(5); return !!(ts && ts.pieces[k] && owns(p, ts.pieces[k][0])) || holdsTicket(p, slot); }
     const set = setFor(p.cls);
     return !!(set && set.pieces[slot] && owns(p, set.pieces[slot][0])) || holdsTicket(p, slot);
   }
@@ -102,9 +106,11 @@ export function createRaid(D) {
     const tickets = [];
     const purseSlots = place.id === 'endmarket_streets'
       ? ['head', 'chest', 'legs', 'hands', 'feet', 'street_weapon', 'street_off', 'street_trinket']
-      : ['head', 'chest', 'legs', 'hands', 'feet'];
+      : place.id === 'tollhall' ? ['toll_head', 'toll_chest', 'toll_legs', 'toll_hands', 'toll_feet']      // s4raid: the Toll Purse
+        : ['head', 'chest', 'legs', 'hands', 'feet'];
     for (let i = 0; i < (pu.tickets || 0); i++) { const s = slotFor(p, purseSlots); drop.items.push({ item: ticketId(s), qty: 1 }); tickets.push(s); }
-    emit({ type: 'raid_purse', id: p.id, place: place.id, gold, glyphs, tickets, week: r.week });
+    if (pu.redeemed && items().th_redeemed) drop.items.push({ item: 'th_redeemed', qty: pu.redeemed });   // s4raid: Redeemed
+    emit({ type: 'raid_purse', id: p.id, place: place.id, gold, glyphs, tickets, week: r.week, ...(pu.redeemed ? { redeemed: pu.redeemed } : {}) });
   }
 
   /** A Street Ticket: the class weapon, off-hand or a trinket they lack (a Wayfinder's off ticket is a trinket). */
@@ -127,10 +133,37 @@ export function createRaid(D) {
     emit({ type: 'loot', id: e.id, from: e.id, gold: 0, items: [{ item: id, qty: 1, inst }] });
     return null;
   }
-  /** A Lot Ticket: the hero's class piece for its slot (a slot they already own a piece of becomes one they lack). */
+  /** s4raid: Redeemed. The first Lot or Street piece the hero holds below the Tollhall's ilvl (worn first, then the bags)
+   *  becomes that ilvl, its look kept (the same item: resolveItem scales a set piece's stats, armor and weapon damage by
+   *  inst.ilvl). A short "Redeemed" buff makes the sheet count it at once. */
+  function useRedeemed(e, def) {
+    const to = RR.tollIlvl || 50;
+    const G = RR.streetGear || {};
+    const street = new Set([...Object.values(G.weapon || {}), ...Object.values(G.off || {}), ...(G.trinket || [])]);
+    const old = (id) => { const d = items()[id]; return !!(d && ((d.set && (content.sets || {})[d.set] && content.sets[d.set].tier === 'endmarket') || street.has(id))); };
+    const lvl = (x) => (x && x.inst && x.inst.ilvl) || ((items()[x && x.item] || {}).level || 0);
+    let where = null;
+    for (const slot of ['head', 'chest', 'legs', 'hands', 'feet', 'main', 'two', 'off', 'trinket', 'trinket2']) {
+      const x = (e.equip || {})[slot];
+      if (!x) continue;
+      const entry = typeof x === 'string' ? { item: x } : x;
+      if (old(entry.item) && lvl(entry) < to) { where = { equip: slot, entry }; break; }
+    }
+    if (!where) { const i = (e.bag || []).findIndex((x) => x && old(x.item) && lvl(x) < to); if (i >= 0) where = { bag: i, entry: e.bag[i] }; }
+    if (!where) return 'no_item';
+    const d = items()[where.entry.item];
+    const inst = { ...(where.entry.inst || { rarity: d.rarity, affixes: [], armorType: d.armorType || null, weaponType: d.weaponType || null }), ilvl: to, redeemed: true };
+    if (where.equip) e.equip[where.equip] = { ...where.entry, inst };
+    else e.bag[where.bag] = { ...where.entry, inst };
+    K().applyAura(e, e, { id: 'th_redeemed', name: 'Redeemed', icon: 'icon_scroll', kind: 'buff', duration: 3 }, {});
+    emit({ type: 'raid_ticket', id: e.id, ticket: def.id, item: where.entry.item, kind: 'redeemed', ilvl: to, worn: !!where.equip });
+    return null;
+  }
+  /** A Lot Ticket (or a Toll Ticket): the hero's class piece for its slot (a slot they already own a piece of becomes one they lack). */
   function useTicket(e, def, u) {
     if ((u && u.ticket === 'street') || String(def.id || '').startsWith('street_ticket_')) return useStreetTicket(e, def, u);
-    const set = setFor(e.cls);
+    if (u && u.ticket === 'redeem') return useRedeemed(e, def);      // s4raid
+    const set = setFor(e.cls, u && u.ticket === 'toll' ? 'tollhall' : 'endmarket');
     if (!set) return 'no_set';
     let slot = u.slot;
     if (owns(e, set.pieces[slot][0])) { const lack = Object.keys(set.pieces).find((s) => !owns(e, set.pieces[s][0])); if (lack) slot = lack; }
@@ -138,7 +171,7 @@ export function createRaid(D) {
     const cg = (content.classGear || {})[e.cls];
     const inst = { ilvl: items()[id].level, rarity: 'set', affixes: [], armorType: cg ? cg.armor : set.armor };
     if (D.bagAdd(e, id, 1, inst, content) < 1) return 'bag_full';
-    emit({ type: 'raid_ticket', id: e.id, ticket: def.id, item: id, slot });
+    emit({ type: 'raid_ticket', id: e.id, ticket: def.id, item: id, slot, ...(u && u.ticket === 'toll' ? { kind: 'toll' } : {}) });
     emit({ type: 'loot', id: e.id, from: e.id, gold: 0, items: [{ item: id, qty: 1, inst }] });
     return null;
   }
@@ -360,7 +393,212 @@ export function createRaid(D) {
     emit({ type: 'yell', id: m.id, text: 'The hook finds you!' });
     emit({ type: 'raid_hook', id: m.id, zone: m.zone, kind: 'hooked', hero: h.id, ring: u.id });
   }
-  const RULES = { em_turnpike: toll, em_old_shep: herd, em_weighmaster: weigh, em_crier: sold, em_catchpole: hook };
+
+  // ---------------------------------------------------------------- wing 3, the Tollhall (s4raid)
+  const tileOf = (h) => [Math.floor(h.x / 256), Math.floor((h.y - 1) / 256)];
+  const inRect = (h, r) => { const [tx, ty] = tileOf(h); return tx >= r[0] && ty >= r[1] && tx < r[0] + r[2] && ty < r[1] + r[3]; };
+  const hasAura = (h, id) => (h.auras || []).some((a) => a.id === id);
+  const dropAura = (h, id, why = 'cancel') => { if (h) for (const a of [...(h.auras || [])]) if (a.id === id) K().removeAura(h, a, why); };
+  /** Who stands paid: each square lifts the bar (or holds off the gavel) for `per` heroes, the nearest its middle first. */
+  function paidHeroes(heroes, squares, per, solo) {
+    const paid = new Set();
+    for (const r of squares) {
+      const on = heroes.filter((h) => inRect(h, r));
+      const cx = (r[0] + r[2] / 2) * 256, cy = (r[1] + r[3] / 2) * 256;
+      on.sort((a, c) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(c.x - cx, c.y - cy) || a.id - c.id);
+      for (const h of on.slice(0, solo ? on.length : per)) paid.add(h.id);
+    }
+    return paid;
+  }
+  /** The Bar and the gavel cannot be stopped (the brief's mechanics are the room's, not a spell): a cast an interrupt or
+   *  a stun broke is put back with the time it had left, so the telegraph a hero sees is the one that comes down. */
+  function holdCast(m, rec, ability) {
+    if (m.cast && m.cast.ability === ability) { rec.end = m.cast.endTick; return; }
+    if (now() >= rec.end || m.dead) return;
+    m.cast = { ...rec.cast, endTick: rec.end };
+    emit({ type: 'cast_start', src: m.id, ability, target: rec.cast.target, castTicks: rec.end - now(), held: true });
+  }
+  // The Bar (the Toll-Clerk): his 3 s sweep cast; when it ends, everyone not paid on a square is hit and knocked down.
+  // From 50% the next sweep comes 10 to 24 s later (the bar reverses at random); alone it turns every 30 s.
+  function bar(m, b) {
+    const R = RR.bar;
+    if (!R) return;
+    if (!b.bar && m.cast && m.cast.ability === 'th_bar_sweep') {
+      b.bar = { end: m.cast.endTick, cast: { ...m.cast } };
+      emit({ type: 'raid_bar', id: m.id, zone: m.zone, kind: 'start', reverse: m.hp / m.hpMax <= R.reverseAt });
+    }
+    if (!b.bar) return;
+    holdCast(m, b.bar, 'th_bar_sweep');
+    if (now() < b.bar.end) return;
+    b.bar = null;
+    const heroes = heroesIn(m.zone, true).filter((h) => !hasAura(h, 'th_sold'));
+    if (!heroes.length) return;
+    const solo = heroesIn(m.zone, true).length === 1;
+    const paid = paidHeroes(heroes, R.squares, R.perSquare, solo);
+    const [px, py] = R.pivot, pv = tilePx([px, py]);
+    let hit = 0;
+    for (const h of heroes) {
+      if (paid.has(h.id)) continue;
+      hit++;
+      K().dealDamage(m, h, K().rawAmount(m, h, { mobHit: R.swings }, {}), { ability: 'th_bar_sweep', school: 'physical' });
+      if (!h.dead) {
+        K().applyAura(m, h, { id: 'th_knocked', name: 'Knocked Down', icon: 'stun', kind: 'debuff', duration: R.knockSec, flags: ['stun'], drFamily: null }, {});
+        knockFrom(h, pv.x, pv.y, R.knockTiles);
+      }
+    }
+    // the next sweep: every 20 s; alone every 30 s; from 50% at random, 10 to 24 s (the bar reverses)
+    const rev = m.hp / m.hpMax <= R.reverseAt;
+    const next = solo ? R.soloEvery : rev ? rng.int(R.reverse[0], R.reverse[1]) : R.every;
+    m.cd.th_bar_sweep = now() + T(next);
+    emit({ type: 'raid_bar', id: m.id, zone: m.zone, kind: 'swept', heroes: heroes.length, paid: paid.size, hit, solo, reverse: rev, next });
+  }
+  function clerk(m, b) {
+    if (!b.th) { b.th = true; m.cd.th_bar_sweep = Math.max(m.cd.th_bar_sweep || 0, now() + T(8)); }   // the first sweep 8 s in
+    toll(m, b); bar(m, b);
+  }
+
+  // Lot! (the Lot-Caller): a tag and three called bidders from the benches; one that reaches the hero sells them into a
+  // side pen (safe, out of the fight) until a friend breaks the hurdle or the time runs out.
+  function lotEnd(m, b, kind) {
+    const L = b.lot;
+    if (!L) return;
+    for (const id of L.walkers) { const u = D.get(id); if (u && !u.dead) { D.remove(u); emit({ type: 'despawn', id: u.id, template: u.template, zone: u.zone, kind: 'mob' }); } }
+    const h = D.get(L.hero);
+    dropAura(h, 'th_lot_called');
+    emit({ type: 'raid_lot', id: m.id, zone: m.zone, kind, hero: L.hero });
+    b.lot = null;
+  }
+  function soldEnd(m, b, kind) {
+    const S = b.sold3;
+    if (!S) return;
+    const h = D.get(S.hero), u = D.get(S.hurdle);
+    dropAura(h, 'th_sold');
+    if (u && !u.dead) { D.remove(u); emit({ type: 'despawn', id: u.id, template: u.template, zone: u.zone, kind: 'mob' }); }
+    emit({ type: 'raid_lot', id: m.id, zone: m.zone, kind, hero: S.hero });
+    b.sold3 = null;
+  }
+  function lot(m, b) {
+    const R = RR.lot;
+    if (!R) return;
+    if (b.sold3) {
+      const h = D.get(b.sold3.hero), u = D.get(b.sold3.hurdle);
+      if (!h || h.dead || h.zone !== m.zone) soldEnd(m, b, 'out');
+      else if (!u || u.dead) soldEnd(m, b, 'broken');
+      else if (now() >= b.sold3.until) soldEnd(m, b, 'opened');
+    }
+    if (b.lot) {
+      const L = b.lot, h = D.get(L.hero);
+      const alive = L.walkers.map((id) => D.get(id)).filter((u) => u && !u.dead && u.zone === m.zone);
+      if (!h || h.dead || h.zone !== m.zone) { lotEnd(m, b, 'out'); return; }
+      if (!alive.length) { lotEnd(m, b, 'saved'); return; }
+      if (now() >= L.until) { lotEnd(m, b, 'passed'); return; }
+      for (const u of alive) {
+        u.threat[h.id] = 1e9;
+        if (u.ai && u.ai.mode !== 'combat' && u.ai.mode !== 'reset') D.ai().engage(u, h, false);
+        if (u.ai) u.ai.reachTick = now();
+      }
+      if (alive.some((u) => distPx(u, h.x, h.y) <= R.reachPx)) {
+        // Sold: into the nearer side pen, safe and out of the fight, until a friend breaks the hurdle
+        lotEnd(m, b, 'sold');
+        const solo = heroesIn(m.zone, true).length === 1;
+        const pen = R.pens.slice().sort((a, c) => distPx(h, tilePx(a).x, tilePx(a).y) - distPx(h, tilePx(c).x, tilePx(c).y))[0];
+        const pp = tilePx(pen);
+        h.x = pp.x; h.y = pp.y; h.mx = 0; h.my = 0;
+        if (h.cast) K().cancelCast(h, 'move');
+        const dur = solo ? R.soloSoldSec : R.soldSec;
+        K().applyAura(m, h, { id: 'th_sold', name: 'Sold', icon: 'stun', kind: 'debuff', duration: dur, flags: solo ? ['stun', 'immune'] : ['stun', 'immune', 'untargetable'], drFamily: null }, {});
+        const [tx, ty] = freeNear(m.zone, pen[0], pen[1] + 1);
+        const u = D.spawnMob({ zone: m.zone, mob: 'em_hurdle', level: m.level, x: tx, y: ty, wander: 0, temporary: true });
+        u.raidPen = h.id;
+        b.sold3 = { hero: h.id, hurdle: u.id, at: now(), until: now() + T(dur) };
+        emit({ type: 'yell', id: m.id, text: `Sold, to the gentleman at the back! ${h.name || 'You'} is sold.` });
+        emit({ type: 'raid_lot', id: m.id, zone: m.zone, kind: 'pen', hero: h.id, hurdle: u.id, solo });
+      }
+      return;
+    }
+    if (now() < b.nextLot || b.sold3) return;
+    b.nextLot = now() + T(R.every);
+    const heroes = heroesIn(m.zone, true).filter((x) => !hasAura(x, 'th_sold'));
+    if (!heroes.length) return;
+    const solo = heroesIn(m.zone, true).length === 1;
+    const pool = heroes.length > 1 ? heroes.filter((x) => x.id !== m.ai.target) : heroes;
+    const h = pool[rng.int(0, pool.length - 1)];
+    K().applyAura(m, h, { id: 'th_lot_called', name: 'Lot!', icon: 'icon_scroll', kind: 'debuff', duration: R.maxSec, drFamily: null }, {});
+    const walkers = [];
+    for (let i = 0; i < R.bidders; i++) {
+      const [fx, fy] = R.from[i % R.from.length];
+      const u = D.spawnMob({ zone: m.zone, mob: 'th_called_bidder', level: m.level, x: fx, y: fy, wander: 0, temporary: true });
+      u.lotFor = h.id;
+      if (solo) K().applyAura(m, u, { id: 'th_slow_bid', name: 'Slow Bid', icon: 'icon_slow', kind: 'debuff', duration: R.maxSec + 2, mods: [{ stat: 'speed', mul: R.soloSpeed / R.speed }], drFamily: null }, {});
+      u.threat[h.id] = 1e9;
+      if (u.ai) D.ai().engage(u, h, false);
+      walkers.push(u.id);
+    }
+    b.lot = { hero: h.id, walkers, at: now(), until: now() + T(R.maxSec) };
+    emit({ type: 'yell', id: m.id, text: `Lot! ${h.name || 'This one'}, who will bid?` });
+    emit({ type: 'raid_lot', id: m.id, zone: m.zone, kind: 'called', hero: h.id, walkers, solo });
+  }
+  // Going once, going twice (the gavel): his 3 s count; on "gone" everyone not paid on a square takes a heavy hit
+  function gavel(m, b) {
+    const R = RR.gavel;
+    if (!R) return;
+    if (!b.gavel && m.cast && m.cast.ability === 'th_gavel') {
+      b.gavel = { end: m.cast.endTick, cast: { ...m.cast }, at: now(), said: 1 };
+      emit({ type: 'yell', id: m.id, text: 'Going once...' }); emit({ type: 'raid_gavel', id: m.id, zone: m.zone, kind: 'start' });
+    }
+    if (!b.gavel) return;
+    holdCast(m, b.gavel, 'th_gavel');
+    if (b.gavel.said === 1 && now() - b.gavel.at >= T(1.4)) { b.gavel.said = 2; emit({ type: 'yell', id: m.id, text: 'Going twice...' }); }
+    if (now() < b.gavel.end) return;
+    b.gavel = null;
+    emit({ type: 'yell', id: m.id, text: 'GONE!' });
+    const heroes = heroesIn(m.zone, true).filter((h) => !hasAura(h, 'th_sold'));
+    if (!heroes.length) return;
+    const solo = heroesIn(m.zone, true).length === 1;
+    const paid = paidHeroes(heroes, R.squares, R.perSquare, solo);
+    let hit = 0;
+    for (const h of heroes) {
+      if (paid.has(h.id)) continue;
+      hit++;
+      K().dealDamage(m, h, K().rawAmount(m, h, { mobHit: R.swings }, {}), { ability: 'th_gavel', school: 'physical' });
+    }
+    emit({ type: 'raid_gavel', id: m.id, zone: m.zone, kind: 'gone', heroes: heroes.length, paid: paid.size, hit, solo });
+  }
+  // The Book of Lots (from 35%): every hero is Listed (+25% damage taken) until they stand at the lectern a moment
+  function book(m, b) {
+    const R = RR.book;
+    if (!R) return;
+    const lec = tilePx(R.lectern);
+    if (!b.book) {
+      if (m.hp / m.hpMax > R.at) return;
+      b.book = { at: now(), until: now() + T(R.windowSec), listed: [], stand: {}, struck: [] };
+      for (const h of heroesIn(m.zone, true)) {
+        K().applyAura(m, h, { id: 'th_listed', name: 'Listed', icon: 'icon_scroll', kind: 'debuff', duration: 900, mods: [{ stat: 'damageTaken', mul: R.taken }], drFamily: null }, {});
+        b.book.listed.push(h.id);
+      }
+      emit({ type: 'yell', id: m.id, text: 'Every name in the Book is a lot! Strike yours out, if you can reach it.' });
+      emit({ type: 'raid_book', id: m.id, zone: m.zone, kind: 'open', heroes: b.book.listed.length, lectern: [...R.lectern] });
+      return;
+    }
+    for (const id of b.book.listed) {
+      if (b.book.struck.includes(id)) continue;
+      const h = D.get(id);
+      if (!h || h.dead || h.zone !== m.zone || !hasAura(h, 'th_listed')) continue;
+      if (distPx(h, lec.x, lec.y) <= R.reachPx && !hasAura(h, 'th_sold')) {
+        b.book.stand[id] = (b.book.stand[id] || 0) + 1;
+        if (b.book.stand[id] >= T(R.standSec)) {
+          dropAura(h, 'th_listed');
+          b.book.struck.push(id);
+          emit({ type: 'raid_book', id: m.id, zone: m.zone, kind: 'struck', hero: id, late: now() > b.book.until });
+        }
+      } else b.book.stand[id] = 0;
+    }
+  }
+  function caller(m, b) {
+    if (!b.th) { b.th = true; m.cd.th_gavel = Math.max(m.cd.th_gavel || 0, now() + T(14)); }          // the first count 14 s in
+    lot(m, b); gavel(m, b); book(m, b);
+  }
+  const RULES = { em_turnpike: toll, em_old_shep: herd, em_weighmaster: weigh, em_crier: sold, em_catchpole: hook, th_toll_clerk: clerk, th_lot_caller: caller };
 
 
   function tick() {
@@ -380,6 +618,7 @@ export function createRaid(D) {
         t0: now(), toll: null, pen: null, nextHerd: now() + T((RR.herd || {}).first || 10),
         weigh: null, sold: null, nextSold: now() + T((RR.sold || {}).first || 10),
         hook: null, nextHook: now() + T((RR.hook || {}).first || 12),
+        bar: null, lot: null, sold3: null, nextLot: now() + T((RR.lot || {}).first || 9), gavel: null, book: null,      // s4raid
       });
       RULES[m.template](m, b);
     }
@@ -392,6 +631,11 @@ export function createRaid(D) {
   }
   function raidClear(m, b) {
     if (b.pen) herdClear(m, b);
+    // s4raid: a wipe or a reset ends Lot!, opens the pen and closes the Book (Listed goes with it)
+    if (b.lot) lotEnd(m, b, 'out');
+    if (b.sold3) soldEnd(m, b, 'out');
+    if (b.book) { for (const id of b.book.listed) dropAura(D.get(id), 'th_listed'); b.book = null; }
+    b.bar = null; b.gavel = null;
     if (b.hook) hookClear(m, b, 'out');
     if (b.sold) {
       const h = D.get(b.sold.hero);

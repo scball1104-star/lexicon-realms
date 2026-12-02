@@ -21,6 +21,11 @@ const FM = {
   ringCold: new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.5, side: THREE.DoubleSide, name: 'fair_ring_cold' }),
   hay: std({ color: '#b89a52', roughness: 1, name: 'fair_hay' }),
   wicker: std({ color: '#7a5a34', roughness: 1, name: 'fair_wicker' }),
+  // s4raid: the Tollhall's gold (the paid squares glow faintly so they read through a telegraph) and its pale stone
+  gold: std({ color: '#c8a050', roughness: 0.35, metalness: 0.85, name: 'th_gold' }),
+  paid: new THREE.MeshStandardMaterial({ color: '#c8a050', emissive: '#7a5414', emissiveIntensity: 0.55, roughness: 0.4, metalness: 0.6, name: 'th_paid' }),
+  stone: std({ color: '#8a8478', roughness: 0.7, name: 'th_stone' }),
+  darkStone: std({ color: '#4a4640', roughness: 0.8, name: 'th_dark_stone' }),
 };
 const hash = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 const mesh = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); return m; };
@@ -183,6 +188,118 @@ const PROPS = {
     for (const sx of [-1, 1]) L.push({ pos: lantern(g, sx * (W / 2 - 0.6), 3.6, 0.5), color: '#ffb35c', k: 1.2 });
     tags(g, 0, 4.25, 0.3, 7, 0.5);
     g.position.set(p.x + 0.5, 0, p.y + 1.0);
+    return { g, lights: L.map((l) => ({ ...l, pos: l.pos.clone().add(g.position) })) };
+  },
+
+  // ---------------------------------------------------------------- the Tollhall (wing 3, lane s4raid; dg_fair_th_*)
+  // the Toll-Clerk's great striped bar on its iron pivot, resting across the hall (p.len tiles long, both arms)
+  dg_fair_th_bar(p) {
+    const g = new THREE.Group(), L = [], len = p.len || 16, n = Math.round(len);
+    g.add(mesh(cyl(0.55, 0.75, 1.5, 10), FM.iron, 0, 0.75, 0));
+    g.add(mesh(cyl(0.4, 0.4, 0.3, 10), FM.gold, 0, 1.6, 0));
+    g.add(mesh(new THREE.SphereGeometry(0.32, 10, 8), FM.brass, 0, 2.05, 0));
+    for (let i = 0; i < n; i++) g.add(mesh(bx(1.0, 0.42, 0.42), i % 2 ? FM.oxblood : FM.bone, -len / 2 + 0.5 + i, 1.45, 0));
+    for (const sx of [-1, 1]) { g.add(mesh(bx(0.3, 0.62, 0.62), FM.iron, sx * (len / 2 + 0.1), 1.45, 0)); g.add(mesh(cyl(0.08, 0.08, 1.45, 6), FM.iron, sx * (len / 2 - 0.3), 0.72, 0)); }
+    // a counterweight of old coin sacks and a hanging lantern on the pivot
+    g.add(mesh(cyl(0.35, 0.45, 0.6, 8), FM.hay, 0.9, 1.9, 0));
+    L.push({ pos: lantern(g, 0, 3.2, 0), color: '#ffc46a', k: 1.1 });
+    g.add(mesh(cyl(0.02, 0.02, 1.0, 3), FM.iron, 0, 2.6, 0));
+    g.position.set(p.x + 0.5, 0, p.y + 0.5);
+    return { g, lights: L.map((l) => ({ ...l, pos: l.pos.clone().add(g.position) })) };
+  },
+  // a gold paid square on the floor (p.w x p.h tiles from its corner), with a brass rim and PAID cut in the plate
+  dg_fair_th_paid(p) {
+    const g = new THREE.Group(), w = p.w || 2, h = p.h || 2;
+    g.add(mesh(bx(w - 0.12, 0.05, h - 0.12), FM.paid, w / 2, 0.03, h / 2));
+    for (const [sx, sz, ww, hh] of [[w / 2, 0.04, w, 0.08], [w / 2, h - 0.04, w, 0.08], [0.04, h / 2, 0.08, h], [w - 0.04, h / 2, 0.08, h]]) g.add(mesh(bx(ww, 0.08, hh), FM.brass, sx, 0.05, sz));
+    for (let i = 0; i < 4; i++) g.add(mesh(bx(0.12, 0.02, 0.5), FM.ink, w / 2 - 0.45 + i * 0.3, 0.065, h / 2));
+    g.position.set(p.x, 0, p.y);
+    return { g, lights: [] };
+  },
+  // an iron side pen, where a Sold hero waits for a friend to break the hurdle
+  dg_fair_th_pen(p) {
+    const g = new THREE.Group();
+    for (let i = 0; i <= 8; i++) for (const s of [-1, 1]) g.add(mesh(cyl(0.035, 0.035, 2.2, 5), FM.iron, -1.6 + i * 0.4, 1.1, s * 1.2));
+    for (let i = 1; i < 6; i++) g.add(mesh(cyl(0.035, 0.035, 2.2, 5), FM.iron, -1.6, 1.1, -1.2 + i * 0.4));
+    for (const y of [0.1, 2.2]) for (const s of [-1, 1]) g.add(mesh(bx(3.3, 0.06, 0.06), FM.iron, 0, y, s * 1.2));
+    for (const y of [0.1, 2.2]) g.add(mesh(bx(0.06, 0.06, 2.4), FM.iron, -1.6, y, 0));
+    g.add(mesh(bx(0.6, 0.4, 0.04), FM.paper, -1.62, 1.6, 0, 0, Math.PI / 2, 0));
+    g.add(mesh(bx(0.4, 0.05, 0.02), FM.ink, -1.65, 1.62, 0, 0, Math.PI / 2, 0));
+    g.position.set(p.x + 0.5, 0, p.y + 0.5);
+    return { g, lights: [] };
+  },
+  // a tall pale column with brass bands
+  dg_fair_th_pillar(p) {
+    const g = new THREE.Group();
+    g.add(mesh(bx(1.5, 0.5, 1.5), FM.darkStone, 0, 0.25, 0));
+    g.add(mesh(cyl(0.5, 0.56, 7.6, 12), FM.stone, 0, 4.3, 0));
+    for (const y of [1.1, 4.3, 7.5]) g.add(mesh(cyl(0.6, 0.6, 0.16, 12), FM.gold, 0, y, 0));
+    g.add(mesh(bx(1.5, 0.5, 1.5), FM.darkStone, 0, 8.3, 0));
+    g.position.set(p.x + 0.5, 0, p.y + 0.5);
+    return { g, lights: [] };
+  },
+  // a counting table: coin stacks and a little brass balance
+  dg_fair_th_counting(p) {
+    const g = new THREE.Group();
+    g.add(mesh(bx(3.0, 0.12, 1.2), FM.darkTimber, 0, 0.95, 0));
+    for (const [sx, sz] of [[-1.3, -0.5], [1.3, -0.5], [-1.3, 0.5], [1.3, 0.5]]) g.add(mesh(bx(0.1, 0.95, 0.1), FM.darkTimber, sx, 0.47, sz));
+    for (let i = 0; i < 8; i++) { const h = 0.06 + hash(p.x + i, p.y) * 0.24; g.add(mesh(cyl(0.08, 0.08, h, 8), FM.gold, -1.1 + i * 0.27, 1.01 + h / 2, (hash(i, p.x) - 0.5) * 0.6)); }
+    g.add(mesh(cyl(0.03, 0.03, 0.7, 6), FM.brass, 0.9, 1.35, 0.2)); g.add(mesh(bx(0.7, 0.03, 0.03), FM.brass, 0.9, 1.68, 0.2));
+    for (const sx of [-1, 1]) g.add(mesh(cyl(0.14, 0.1, 0.03, 10), FM.brass, 0.9 + sx * 0.33, 1.45, 0.2));
+    g.add(mesh(bx(0.7, 0.02, 0.5), FM.paper, -0.3, 1.02, -0.2, 0, 0.2, 0));
+    g.position.set(p.x + 0.5, 0, p.y + 0.5);
+    return { g, lights: [] };
+  },
+  // strings of paper lot tags overhead, p.len tiles wide, p.h metres up (every fifth tag oxblood)
+  dg_fair_th_lots(p) {
+    const g = new THREE.Group(), len = p.len || 16, y = p.h || 6.5;
+    g.add(mesh(bx(len, 0.03, 0.03), FM.iron, 0, y, 0));
+    const n = Math.round(len * 1.2);
+    for (let i = 0; i < n; i++) {
+      const x = -len / 2 + 0.4 + i * (len - 0.8) / (n - 1), sag = Math.sin((i / (n - 1)) * Math.PI) * 0.6;
+      g.add(mesh(cyl(0.006, 0.006, 0.3, 3), FM.iron, x, y - 0.15 - sag, 0));
+      g.add(mesh(bx(0.28, 0.42, 0.01), i % 5 === 0 ? FM.oxblood : FM.paper, x, y - 0.5 - sag, 0, 0, (hash(i, p.y) - 0.5) * 0.9, (hash(p.y, i) - 0.5) * 0.2));
+    }
+    g.position.set(p.x + 0.5, 0, p.y + 0.5);
+    return { g, lights: [] };
+  },
+  // the Book of Lots on its own tall lectern on the floor, open, with a candle: where a hero strikes out their name
+  dg_fair_th_lectern(p) {
+    const g = new THREE.Group(), L = [];
+    g.add(mesh(bx(0.9, 0.12, 0.9), FM.darkTimber, 0, 0.06, 0));
+    g.add(mesh(bx(0.3, 1.25, 0.3), FM.timber, 0, 0.7, 0));
+    g.add(mesh(bx(1.1, 0.08, 0.8), FM.timber, 0, 1.35, 0.05, -0.35));
+    for (const sx of [-1, 1]) g.add(mesh(bx(0.5, 0.06, 0.68), FM.paper, sx * 0.27, 1.42, 0.07, -0.35, 0, sx * 0.08));
+    for (let i = 0; i < 7; i++) for (const sx of [-1, 1]) g.add(mesh(bx(0.36, 0.012, 0.02), FM.ink, sx * 0.27, 1.46 - i * 0.03, -0.1 + i * 0.075, -0.35));
+    g.add(mesh(bx(0.3, 0.015, 0.02), FM.oxblood, 0.27, 1.43, 0.12, -0.35, 0, 0.3));      // a name struck out in red
+    g.add(mesh(cyl(0.04, 0.05, 0.25, 6), FM.paper, 0.5, 1.5, -0.2));
+    g.add(mesh(bx(0.03, 0.06, 0.03), FM.glow, 0.5, 1.66, -0.2));
+    L.push({ pos: new THREE.Vector3(0.5, 1.8, -0.2), color: '#ffd08a', k: 0.9 });
+    g.position.set(p.x + 0.5, 0, p.y + 0.5);
+    return { g, lights: L.map((l) => ({ ...l, pos: l.pos.clone().add(g.position) })) };
+  },
+  // the Tollhall Doors at the top of the Fair Streets: two great timber leaves under a striped lintel, ajar on the dark
+  // (p.ox shifts it along the wall in tiles, so the authored tile can sit clear of the join it dresses)
+  dg_fair_th_doors(p) {
+    const g = new THREE.Group(), L = [], W = 4.4, H = 5.2;
+    g.add(mesh(bx(W + 0.4, H, 0.3), new THREE.MeshBasicMaterial({ color: '#06040a', name: 'fair_hole' }), 0, H / 2, -0.35));
+    for (const sx of [-1, 1]) {
+      const leaf = new THREE.Group();
+      leaf.add(mesh(bx(W / 2 - 0.1, H - 0.3, 0.16), FM.darkTimber, sx * (W / 4), (H - 0.3) / 2, 0));
+      for (const y of [0.8, 2.4, 4.0]) leaf.add(mesh(bx(W / 2 - 0.2, 0.14, 0.04), FM.iron, sx * (W / 4), y, 0.1));
+      leaf.add(mesh(new THREE.TorusGeometry(0.16, 0.03, 6, 12), FM.brass, sx * 0.4, 2.2, 0.12));
+      leaf.position.set(sx * (W / 2), 0, 0); leaf.rotation.y = -sx * 0.32;
+      leaf.children.forEach((c) => { c.position.x -= sx * (W / 2); });
+      g.add(leaf);
+      g.add(mesh(bx(0.6, H + 0.8, 0.6), FM.darkStone, sx * (W / 2 + 0.3), (H + 0.8) / 2, -0.1));
+      L.push({ pos: lantern(g, sx * (W / 2 + 0.8), 3.2, 0.4), color: '#ffb35c', k: 1.1 });
+    }
+    const n = 12;
+    for (let i = 0; i < n; i++) g.add(mesh(bx((W + 1.2) / n, 0.5, 0.5), i % 2 ? FM.oxblood : FM.bone, -(W + 1.2) / 2 + (i + 0.5) * (W + 1.2) / n, H + 0.55, 0));
+    g.add(mesh(bx(3.4, 0.7, 0.08), FM.bone, 0, H + 1.3, 0.12));
+    for (let i = 0; i < 3; i++) g.add(mesh(bx(2.6 - i * 0.5, 0.06, 0.02), FM.ink, 0, H + 1.5 - i * 0.17, 0.17));
+    tags(g, 0, H + 0.2, 0.32, 9, 0.7);
+    g.position.set(p.x + 0.5 + (p.ox || 0), 0, p.y + 0.3);
     return { g, lights: L.map((l) => ({ ...l, pos: l.pos.clone().add(g.position) })) };
   },
 };

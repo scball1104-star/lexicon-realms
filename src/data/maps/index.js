@@ -85,6 +85,7 @@ export const REGIONS = { willowmere, valley, downs, moor };
 // Dungeons and caves (2026-11-22, src/data/dungeons.js): each its own zone (kind 'dungeon' | 'cave'), entered by a door on
 // the world. A party's copy is the zone under the id `<place>#<key>` (copies.js): ZONES resolves it to the place's data.
 export const PLACES = { barrow, watchtower, rootcellar, smugglers_cut: smugglersCut, tarn_hollow: tarnHollow, larch_mine: larchMine, barrow_deep: barrowDeep, endmarket_gate: endmarketGate, endmarket_streets: endmarketStreets, weir_works: weirWorks, sealed_stacks: sealedStacks, lampblack_mine: lampblackMine };   // wave 10 draid: + the Endmarket's two wings; cap 45: + the Lampblack Mine
+import tollhall from './tollhall.js'; PLACES.tollhall = tollhall;   // s4raid: the Endmarket's wing 3, the Tollhall (tools/maps/zone_tollhall.mjs)
 // the loading card's one line of flavour (src/ui/loading.js reads zone.flavour)
 for (const [id, z] of Object.entries(PLACES)) if (DUNGEONS[id] && DUNGEONS[id].flavour) PLACES[id] = { ...z, flavour: DUNGEONS[id].flavour };
 // patrols you must time (src/data/patrols.js): a place's patrol pairs spawn with its other foes

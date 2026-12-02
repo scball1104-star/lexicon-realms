@@ -249,7 +249,7 @@ export const tests = [
       // FNV-1a of every other zone's levels, its areas' and regions' levels, and the four world areas' levels, computed on
       // origin/main ca94df7 (before this lane). The brief: do not re-level Willowmere, the Downs, the Moor, the start
       // realms, Larchhill or Drovers' Reach.
-      const ids = Object.keys({ ...OUTDOOR, ...PLACES, world: 1 }).filter((i) => i !== 'millrace' && i !== 'weir_works' && i !== 'keepers_terrace' && i !== 'sealed_stacks' && i !== 'lampfall' && i !== 'lampblack_mine').sort();   // + the Millrace's own cave (cap 35); + cap 40's Terrace and Stacks; + cap 45's Lampfall and its mine (new zones)
+      const ids = Object.keys({ ...OUTDOOR, ...PLACES, world: 1 }).filter((i) => i !== 'millrace' && i !== 'weir_works' && i !== 'keepers_terrace' && i !== 'sealed_stacks' && i !== 'lampfall' && i !== 'lampblack_mine' && i !== 'tollhall').sort();   // + the Millrace's own cave (cap 35); + cap 40's Terrace and Stacks; + cap 45's Lampfall and its mine (new zones); + s4raid's Tollhall (raid wing 3)
       const out = {};
       for (const id of ids) {
         const z = ZONES[id];

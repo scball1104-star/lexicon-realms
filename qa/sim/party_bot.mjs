@@ -4,7 +4,9 @@
 // warnings, and the party rules of a raid boss are played as they are meant to be: the Turnpike's toll ring is shared
 // (everyone walks into it), whoever Old Shep pens is freed by the others breaking the hurdle, the Weighmaster's heavy
 // hero stands on the gold pan and the others on the blue, a Sold! tag walks to its stall, and a Catchpole hook is cut
-// by breaking the Chain Ring. Between pulls the party
+// by breaking the Chain Ring; in the Tollhall (s4raid) everyone takes a gold paid square (two to a square) when the Bar
+// sweeps or the gavel counts, the damage dealers kill Lot!'s called bidders and break the pen, and a Listed hero walks to
+// the Book of Lots. Between pulls the party
 // sits to full; a hero who dies releases once the fight ends and walks back from the inside lantern.
 // For dbosses and later raid waves too: any place, any party.
 //
@@ -31,6 +33,20 @@ export const BOSS_SEC = [60, 300];
 
 let BASE = null;
 const content = () => BASE || (BASE = { ...buildContent(), spawns: [], nightSpawns: [] });
+// s4raid: a copy of the content with the cap raised to `level` (the Tollhall is level 50; until lane s4sys ships cap 50 the
+// XP rows past the shipped cap repeat its last row). Bot and tests only; the game's numbers are never touched.
+const AT = new Map();
+export function contentAt(level) {
+  const C = content(), P = C.progression;
+  if (level <= P.maxLevel) return C;
+  if (!AT.has(level)) {
+    const xp = [...P.xpToNext], at = [...P.xpAtLevel];
+    for (let L = P.maxLevel; L < level; L++) if (xp[L] == null) xp[L] = xp[L - 1];
+    for (let L = P.maxLevel + 1; L <= level; L++) if (at[L] == null) at[L] = at[L - 1] + xp[L - 1];
+    AT.set(level, { ...C, progression: { ...P, maxLevel: level, xpToNext: xp, xpAtLevel: at } });
+  }
+  return AT.get(level);
+}
 
 function makeHero(w, build, level, name) {
   const pid = w.addPlayer({ name, cls: build.cls, level, gearMode: 'design' });
@@ -50,7 +66,7 @@ function makeHero(w, build, level, name) {
 /** One party clear: { place, party, level, cleared, minutes, deaths, wipes, bosses: { id: s }, low, toll: { shared, unpaid }, pens }. */
 export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin = 90, trace = false, day = 20417, withContent = null } = {}) {
   // withContent: a test's own copy of the content (cap 40: qa/world/sealed_stacks.test.mjs plays the Stacks at 40 on a copy)
-  const C0 = withContent || content();
+  const C0 = withContent || contentAt(level);
   const w = createWorld({ seed: 9100 + seed, content: C0, day });
   const heroes = party.map((cls, i) => w.get(makeHero(w, { ...NAMED_ALL[cls][0], cls }, level, ['Ash', 'Bryn', 'Cass', 'Dell'][i] || `H${i}`)));
   for (const h of heroes) w.setParty(h.id, 1);
@@ -136,15 +152,40 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
     // the toll ring: everyone stands in it (the shared rule), and keeps hitting from there
     const toll = fight.find((m) => m.cast && m.cast.ability === 'em_pay_toll' && m.cast.at);
     if (toll && Math.hypot(h.x - toll.cast.at.x, h.y - toll.cast.at.y) / SUB > 22) { walkToward(h, toll.cast.at.x, toll.cast.at.y); return; }
-    const d = !toll && !weigh && danger(h);
+    // s4raid: the Bar and the gavel: two to a gold square, the nearest free one (assigned in party order)
+    const sweep = C0.raid && fight.find((m) => m.cast && (m.cast.ability === 'th_bar_sweep' || m.cast.ability === 'th_gavel'));
+    if (sweep && C0.raid.bar && !(h.auras || []).some((a) => a.id === 'th_sold' || a.id === 'th_knocked')) {
+      const sq = sweep.cast.ability === 'th_bar_sweep' ? C0.raid.bar.squares : C0.raid.gavel.squares;
+      const cnt = sq.map(() => 0);
+      let mine = null;
+      for (const x of heroes.filter((y) => !y.dead)) {
+        const order = sq.map((r, i) => i).filter((i) => cnt[i] < 2).sort((a, c) => Math.hypot(x.x - (sq[a][0] + sq[a][2] / 2) * TILE, x.y - (sq[a][1] + sq[a][3] / 2) * TILE) - Math.hypot(x.x - (sq[c][0] + sq[c][2] / 2) * TILE, x.y - (sq[c][1] + sq[c][3] / 2) * TILE));
+        if (!order.length) continue;
+        cnt[order[0]]++;
+        if (x === h) mine = sq[order[0]];
+      }
+      if (mine) {
+        const [tx, ty] = tileOf(h);
+        const inside = tx >= mine[0] && ty >= mine[1] && tx < mine[0] + mine[2] && ty < mine[1] + mine[3];
+        if (!inside) { moveTo(h, mine[0] + Math.floor(mine[2] / 2), mine[1] + Math.floor(mine[3] / 2)); return; }
+      }
+    }
+    // s4raid: Listed by the Book of Lots: walk to the lectern and stand a moment (the Mender and the tank too)
+    if (C0.raid && C0.raid.book && (h.auras || []).some((a) => a.id === 'th_listed') && !sweep) {
+      const [lx, ly] = C0.raid.book.lectern, lpx = lx * TILE + 128, lpy = (ly + 1) * TILE - SUB;
+      if (Math.hypot(h.x - lpx, h.y - lpy) / SUB > 14) { moveTo(h, lx, ly); return; }
+      stop(h); return;
+    }
+    const d = !toll && !weigh && !sweep && danger(h);
     if (d) { dodge(h, d); return; }
     const hurdle = fight.find(isBreak) || foesIn().find(isBreak);
     let tgt = s.tgt && !s.tgt.dead && (fight.includes(s.tgt) || s.tgt === hurdle) ? s.tgt : null;
     if (h === tank) {
-      const loose = fight.find((m) => !isBreak(m) && m.ai.target != null && m.ai.target !== tank.id && !(m.spawn && m.spawn.temporary && m.bossAdd == null && isBreak(m)));
+      const loose = fight.find((m) => !isBreak(m) && m.template !== 'th_called_bidder' && m.ai.target != null && m.ai.target !== tank.id && !(m.spawn && m.spawn.temporary && m.bossAdd == null && isBreak(m)));
       if (loose && (tank.cd.warden_taunt || 0) <= w.tick && tank.known.includes('warden_taunt') && dpx(loose, tank) < 160 && !tank.cast) send(tank, { t: 'cast', ability: 'warden_taunt', target: loose.id });
       tgt = fight.find((m) => isBoss(m)) && !fight.some((m) => m.bossAdd) ? fight.find((m) => isBoss(m)) : (loose || fight.filter((m) => !isBreak(m)).sort((a, c) => dpx(a, tank) - dpx(c, tank))[0]);
     } else if (hurdle && h !== healer && (h.auras || []).every((a) => a.id !== 'em_penned' || true)) tgt = hurdle;
+    else if (h !== healer && foesIn().some((m) => m.template === 'th_called_bidder')) tgt = foesIn().filter((m) => m.template === 'th_called_bidder').sort((a, c) => dpx(a, h) - dpx(c, h))[0];   // s4raid: Lot!'s bidders first
     else { const tt = tank.target != null ? w.get(tank.target) : null; tgt = tt && !tt.dead && tt.zone === zid ? tt : fight[0]; }
     if (!tgt) return;
     if (s.tgt !== tgt) { s.tgt = tgt; send(h, { t: 'target', id: tgt.id }); if (!RANGED[cls] || cls === 'wayfinder') send(h, { t: 'attack', id: tgt.id }); }
@@ -178,8 +219,12 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
         if (e.type === 'raid_weigh') { if (e.kind === 'paid') R.weigh.paid++; else if (e.kind === 'solo') R.weigh.solo++; else if (e.kind === 'unpaid') R.weigh.unpaid++; }
         if (e.type === 'raid_sold') { if (e.kind === 'paid') R.sold.paid++; else if (e.kind === 'fail') R.sold.fail++; else if (e.kind === 'cleared') R.sold.cleared++; }
         if (e.type === 'raid_hook' && e.kind === 'hooked') R.hooks++;
+        if (e.type === 'raid_bar' && e.kind === 'swept') { R.bar = R.bar || { sweeps: 0, hit: 0 }; R.bar.sweeps++; R.bar.hit += e.hit; }      // s4raid
+        if (e.type === 'raid_gavel' && e.kind === 'gone') { R.gavel = R.gavel || { counts: 0, hit: 0 }; R.gavel.counts++; R.gavel.hit += e.hit; }
+        if (e.type === 'raid_lot') { R.lot = R.lot || {}; R.lot[e.kind] = (R.lot[e.kind] || 0) + 1; }
+        if (e.type === 'raid_book') { R.book = R.book || {}; R.book[e.kind] = (R.book[e.kind] || 0) + 1; }
         if (e.type === 'raid_loot') R.loot[e.kind] = (R.loot[e.kind] || 0) + 1;
-        if (trace === 2 && (e.type === 'boss' || e.type === 'raid_toll' || e.type === 'raid_pen' || e.type === 'raid_weigh' || e.type === 'raid_sold' || e.type === 'raid_hook' || e.type === 'yell')) console.log(`  t${w.tick} ${JSON.stringify(e)}`);
+        if (trace === 2 && (e.type === 'boss' || e.type === 'raid_bar' || e.type === 'raid_gavel' || e.type === 'raid_lot' || e.type === 'raid_book' || e.type === 'raid_toll' || e.type === 'raid_pen' || e.type === 'raid_weigh' || e.type === 'raid_sold' || e.type === 'raid_hook' || e.type === 'yell')) console.log(`  t${w.tick} ${JSON.stringify(e)}`);
       }
       for (const m of Object.keys(bossStart)) { const e = w.state.ents.find((x) => x.zone === zid && x.template === m); if (e && e.dead && R.bosses[m] == null) R.bosses[m] = +((w.tick - bossStart[m]) / 20).toFixed(1); }
       continue;
@@ -227,7 +272,7 @@ if (isMain) {
   for (let s = 1; s <= seeds; s++) {
     const r = partyRun(place, { party, level, seed: s, trace: args.includes('--trace2') ? 2 : args.includes('--trace') });
     rows.push(r);
-    console.log(`| ${place} | ${level} | ${r.party} | seed ${s} | ${r.cleared ? 'yes' : 'NO'} | ${r.minutes} min | deaths ${r.deaths} | wipes ${r.wipes} | low ${r.low}% | ${Object.entries(r.bosses).map(([k, v]) => `${k} ${v}s`).join(', ')} | toll ${JSON.stringify(r.toll)} pens ${r.pens} | loot ${JSON.stringify(r.loot)} |`);
+    console.log(`| ${place} | ${level} | ${r.party} | seed ${s} | ${r.cleared ? 'yes' : 'NO'} | ${r.minutes} min | deaths ${r.deaths} | wipes ${r.wipes} | low ${r.low}% | ${Object.entries(r.bosses).map(([k, v]) => `${k} ${v}s`).join(', ')} | toll ${JSON.stringify(r.toll)} pens ${r.pens} | loot ${JSON.stringify(r.loot)} |${r.bar || r.lot ? ` bar ${JSON.stringify(r.bar)} gavel ${JSON.stringify(r.gavel)} lot ${JSON.stringify(r.lot)} book ${JSON.stringify(r.book)} |` : ''}`);
   }
   const four = party.length === 4;
   const ok = rows.filter((r) => (four ? partyOk(r) : r.cleared)).length;
