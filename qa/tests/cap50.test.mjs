@@ -44,14 +44,14 @@ function standingHero(q, { cls = 'warden', content = null, x = 10, y = 15, day =
 
 export const tests = [
   {
-    name: 'cap 50 XP: levels 1 to 44 pinned, rows 45 to 49 only appended (38,400 / 39,820 / 41,270 / 42,740 / 44,240), each on the formula; xpRate untouched',
+    name: 'cap 50 XP: levels 1 to 44 pinned, rows 45 to 49 only appended (38,400 / 39,820 / 41,270 / 42,740 / 44,240), each on the formula; xpRate rows only (40 to 44 earn 0.7 since the balance loop)',
     fn() {
       eq(PROGRESSION.maxLevel, 50, 'cap 50');
       eq(PROGRESSION.xpToNext.length, 50, 'indexes 0 to 49 (50 is the cap)');
       for (let L = 0; L < 45; L++) eq(PROGRESSION.xpToNext[L], XP_TO_NEXT_45[L], `xp to next at ${L} unchanged`);
       eq([45, 46, 47, 48, 49].map((L) => PROGRESSION.xpToNext[L]).join(), '38400,39820,41270,42740,44240', 'the appended rows');
       for (let L = 15; L < 50; L++) eq(PROGRESSION.xpToNext[L], formula(L), `formula at ${L}`);
-      eq(JSON.stringify(PROGRESSION.xpRate), JSON.stringify([[3, 1], [19, 0.75]]), 'tuning goes in xpRate rows, and none is added yet (decision 17)');
+      eq(JSON.stringify(PROGRESSION.xpRate), JSON.stringify([[3, 1], [19, 0.75], [39, 1], [44, 0.7]]), 'tuning goes in xpRate rows (decision 17): the 40 to 44 row is the Phase 5 balance loop, BALANCE.md');
     },
   },
   {
