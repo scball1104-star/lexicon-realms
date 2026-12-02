@@ -20,7 +20,7 @@ export function helpSections(binds) {
       ['Sit and rest', k(b, 'sit'), 'Out of a fight you heal on your own'],
       ['Ride a mount', `${k(b, 'mount')} (buy one from Wynn in Willowmere)`, 'Horseshoe button'],
       ['Jump', k(b, 'jump'), 'Hold your portrait, then Jump'],
-      ['Emotes', `${k(b, 'emotes')}: wave, cheer, sit, dance. Party chat: /wave`, 'Hold your portrait'],
+      ['Emotes', `${k(b, 'emotes')}: wave, cheer, sit, dance. Chat: /wave`, 'Hold your portrait'],   // rcfirst: "Party chat: /wave" ran past its column
       ['Photo mode', `${k(b, 'photo')}: a postcard, out of a fight`, 'Hold your portrait, then Photo'],   // wave 8 photo (draft)
     ] },
     { title: 'Fighting', rows: [
@@ -46,6 +46,7 @@ export function helpSections(binds) {
       ['Map', `${k(b, 'map')}: bright circles for the quest you picked`, 'Map button: same'],
       ['Pick a quest', 'Click its tracker line, or Show on map', 'Tap its tracker line'],
       ['Gold arrow', 'At your feet: points the way', 'Same'],
+      ['Camera', 'Options: Camera (Horizon: right-drag)', 'Options: Camera (Horizon: two fingers)'],   // rcfirst: the 3D camera option was in no help row
     ] },
     { title: 'Menus and view', rows: [
       ['Windows', `${menus}`, 'Buttons along the top'],

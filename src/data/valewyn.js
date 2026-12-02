@@ -143,7 +143,7 @@ export const VW_QUESTS = {
     requires: { quests: [], cls: null, level: 1 }, chain: { id: 'valewyn', step: 1 },
     objectives: [
       { kind: 'talk', npc: 'vw_innkeeper', where: [at(276, 97, 1.5)], label: 'Meet Dorrit at the Dry Loft' },
-      { kind: 'talk', npc: 'vw_kitemaster', where: [at(306, 106, 1.5)], label: 'Meet the kitemaster' },
+      { kind: 'talk', npc: 'vw_kitemaster', where: [at(306, 106, 1.5)], label: 'Meet Sabine the kitemaster' },
       { kind: 'explore', zone: 'valewyn', area: 'vw_bridges', where: [at(350, 104, 6)], label: 'Cross the rope bridges' },
       { kind: 'explore', zone: 'valewyn', area: 'vw_market', where: [at(300, 124, 6)], label: 'Walk the low-tide market' },
     ],
@@ -176,7 +176,7 @@ export const VW_QUESTS = {
     objectives: [{ kind: 'kill', mob: 'vw_mudsnapper', count: 6, where: [at(420, 56, 28)], label: 'Orchard snappers' }],
     rewards: { xp: 350, gold: 11, choice: ['wet_feet_boots', 'tide_shell_charm'] },
     text: {
-      offer: 'The salt orchard north east of town grows the only apples that like the lake air. The snappers like them too. They have moved in under the trees. Six of them, and I will have cider to sell by spring. Over the rope bridge and up the hill.',
+      offer: 'The salt orchard north-east of town grows the only apples that like the lake air. The snappers like them too. They have moved in under the trees. Six of them, and I will have cider to sell by spring. Over the rope bridge and up the hill.',
       progress: 'Six snappers under the orchard trees.',
       complete: 'Six. The trees will thank you in apples, and I will thank you in coin. The coin comes first.',
     } }),
@@ -216,7 +216,7 @@ export const VW_QUESTS = {
     objectives: [{ kind: 'kill', mob: 'vw_brine_eel', count: 6, where: [at(476, 310, 30)], label: 'Brine eels' }],
     rewards: { xp: 590, gold: 19, choice: ['eelskin_gloves', 'bell_ringers_charm'] },
     text: {
-      offer: 'The brine eels in the south east channels spit at my boats from the water, and Tock does not like being spat at. Six eels. They take a breath before they spit. If you can knock the breath out of them, do.',
+      offer: 'The brine eels in the south-east channels spit at my boats from the water, and Tock does not like being spat at. Six eels. They take a breath before they spit. If you can knock the breath out of them, do.',
       progress: 'Six eels in the channels. Stop the spit if you can.',
       complete: 'Six. Tock has stopped sulking. Mostly.',
     } }),

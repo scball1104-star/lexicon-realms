@@ -62,7 +62,10 @@ export function createNotesUI({ g, st }) {
   function nearButton(ctx, L, regions) {
     const label = W8.leave;
     const w = g.textW(label) + 24, h = bh(L);
-    const x = Math.round(L.W / 2 - w / 2), y = L.touch ? Math.round(L.H * 0.62) : L.H - 92;
+    // a new hero comes in at a lantern with the first hint up above the bar (src/ui/onboard.js, drawn just before
+    // this): on a PC the button and its "at <place>" line go above that box, never over its words (rcfirst 2026-12-01)
+    const onb = L.touch ? null : regions.find((o) => o.id === 'onb' && o.kind === 'window');
+    const x = Math.round(L.W / 2 - w / 2), y = L.touch ? Math.round(L.H * 0.62) : Math.min(L.H - 92, onb ? onb.rect.y - 6 - h - (g.lh + 4) : L.H);
     btn(ctx, regions, x, y, w, h, label, 'ember', () => openWriter());
     if (!L.touch) { const s = W8.at(S.near.name), sw = g.textW(s) + 8; g.scrim(ctx, Math.round(L.W / 2 - sw / 2), y + h + 2, sw, g.lh + 2, 150); g.text(ctx, s, L.W / 2, y + h + 3, 'cream', { align: 'center' }); }
   }

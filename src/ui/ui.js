@@ -555,7 +555,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       // the Lantern Chest closes when the hero walks off (the sim stops sending its contents), dies or changes zone
       if (st.chest && (!m.player || m.player.dead || (!m.storage && st.now - st.chest.t0 > 0.5))) act.closeChest();
       if (m.player) {
-        if (st.levelUp) drawLevelUp(ctx, L, t);
+        // a level from a hand-in: the banner waits until the "Quest complete" card is done (they drew over each other)
+        if (st.levelUp) { if (talkUi.turnInUp && talkUi.turnInUp(st)) st.levelUp.t0 = t; else drawLevelUp(ctx, L, t); }
         // the npc window is a 640x360 design on desktop (centred on a wide layer), the phone's own on a phone
         // Text size: the desktop npc window; a phone's npc window is on the big legible play layer already
         if (st.dialog && talkUi.panel(st)) talkUi.drawPanel(ctx, env, m, st, regions, act);   // quest scenes: the talk panel
@@ -712,6 +713,20 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     if (st.b2Told !== st.charId && B.freeRespec && B.freeRespecWhy === 'builds2') {
       st.b2Told = st.charId;
       say('system', `New talents: your points came back and one respec is free. Open Talents (${L.touch ? 'star button' : 'N'}).`);
+    }
+    // rcfirst 2026-12-01: a new hero starts with a talent point (and a skill to pick) and no event says so (the level
+    // event brings the next ones), so a PC player (no badge) never learned it was there. Once a session, 20 s after it is
+    // seen and out of a fight or a window, one line and a toast point at Talents. DRAFT words for Scott.
+    const badge = st.b2PickTold !== st.charId && !st.open.has('talents') ? talentsBadge(m) : null;
+    if (badge) {
+      if (st.b2PickSeenChar !== st.charId) { st.b2PickSeenChar = st.charId; st.b2PickSeen = st.now; }
+      else if (st.now - st.b2PickSeen > 20 && !st.dialog && !st.open.size && !(m.player && (m.player.inCombat || m.player.dead))) {
+        st.b2PickTold = st.charId;
+        const key = L.touch ? 'star button' : 'N';
+        const what = badge === '!' ? 'A new skill is waiting for you to choose it' : `You have ${badge === '1' ? 'a talent point' : `${badge} talent points`} to spend`;
+        say('system', `${what}. Open Talents (${key}).`);
+        toast(`${badge === '!' ? 'A skill to choose' : 'A talent point to spend'} (${key})`, 4);
+      }
     }
     if (!L.touch || !L.menuBar || st.open.has('talents')) return;
     const b = L.menuBar.find((x) => x.id === 'talents');

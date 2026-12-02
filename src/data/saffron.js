@@ -158,7 +158,7 @@ export const SH_QUESTS = {
     objectives: [
       { kind: 'talk', npc: 'sh_haddu', where: [at(179, 190, 1.5)], label: 'Meet Haddu the trader' },
       { kind: 'talk', npc: 'sh_innkeeper', where: [at(200, 190, 1.5)], label: 'Meet Zafira at the Blue Sail' },
-      { kind: 'talk', npc: 'sh_kitemaster', where: [at(194, 186, 1.5)], label: 'Meet the kitemaster' },
+      { kind: 'talk', npc: 'sh_kitemaster', where: [at(194, 186, 1.5)], label: 'Meet Amri the kitemaster' },
     ],
     rewards: { xp: 100, gold: 5 },
     text: {

@@ -192,7 +192,7 @@ export const WAYFINDER_SIGNATURES = [
 ];
 
 export const WAYFINDER_BUILDS = [
-  { id: 'falconer', name: 'Falconer', line: 'The bird and the briars hold them while she walks and shoots.', tracks: ['snare', 'trailcraft', 'running'], answers: { caster: 10 },
+  { id: 'falconer', name: 'Falconer', line: 'The bird and the briars hold them while the Wayfinder walks and shoots.', tracks: ['snare', 'trailcraft', 'running'], answers: { caster: 10 },
     // Herbal Smoke (its second fork, a party heal) comes after level 15; the last points go on Barbs
     forks: ['thorn_garden', 'herbal_smoke'], keystone: 'hunters_ground', signature: 'wayfinder_sand_kestrel', signatures: ['wayfinder_sand_kestrel', 'wayfinder_grapple_line', 'wayfinder_storm_quiver'],
     picks: { 1: 'wayfinder_briar_trap', 3: 'wayfinder_aimed_shot', 6: 'wayfinder_hunters_mark', 14: 'wayfinder_hush_arrow' },
@@ -205,7 +205,7 @@ export const WAYFINDER_BUILDS = [
     buy: { 6: 'wayfinder_aimed_shot' },
     path: [...rep(P('longshot', 'steady_draw'), 3), ...rep(P('longshot', 'far_sight'), 2), P('longshot', 'rain_of_arrows'), ...rep(P('longshot', 'lethal_distance'), 2), P('close', 'point_blank'),
       P('longshot', 'horizon'), P('close', 'point_blank'), ...rep(P('running', 'loose'), 3), P('longshot', 'lethal_distance')] },
-  { id: 'grapple_skirmisher', name: 'Grapple Skirmisher', line: 'Yank in, spear, kick out, shoot: she never stands still.', tracks: ['close', 'windrunner', 'running'], answers: { caster: 1 },
+  { id: 'grapple_skirmisher', name: 'Grapple Skirmisher', line: 'Yank in, spear, kick out, shoot: the Wayfinder never stands still.', tracks: ['close', 'windrunner', 'running'], answers: { caster: 1 },
     // Hunting Spear (its second fork at 20) is left past the 15-point path: with it this build killed in 8 s at 15, 1.7x the others
     forks: ['skirmisher', 'hunting_spear'], keystone: 'dancing_bow', signature: 'wayfinder_grapple_line', signatures: ['wayfinder_grapple_line', 'wayfinder_sand_kestrel', 'wayfinder_storm_quiver'],
     // tuned 2026-11-19 (qa/sim/builds2.mjs spread): level 3 pick Volley, not Aimed Shot (BUILDS_2_PLAY 1.4); Aimed Shot's 2 s

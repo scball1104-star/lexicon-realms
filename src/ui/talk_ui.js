@@ -140,7 +140,10 @@ export function createTalkUI({ g, zones = {}, zoneNames = {}, hooks = {}, option
     const W0 = desk ? Math.min(440, L.W - 40) : dialogRectFor(L).w;
     const tw = W0 - 20;
     const all = g.wrap(text, tw);
-    const objs = offer ? (q.objectives || []).slice(0, 3).map((o) => `${o.count > 1 ? `${o.count} ` : ''}${o.label}`) : [];
+    // every objective up to four (the Warden's and the Mender's first quests have four: the fourth, the place to go
+    // look at, was cut off); five or more: three and a line that points at the log (rcfirst 2026-12-01)
+    const objAll = offer ? (q.objectives || []).map((o) => `${o.count > 1 ? `${o.count} ` : ''}${o.label}`) : [];
+    const objs = objAll.length > 4 ? [...objAll.slice(0, 3), `and ${objAll.length - 3} more in your quest log`] : objAll;
     const objH = objs.length ? lineH + objs.length * lineH + 2 : 0;
     const rw0 = q.rewards || {};
     const simRw = d.rewards && d.rewards[q.id];
@@ -393,6 +396,8 @@ export function createTalkUI({ g, zones = {}, zoneNames = {}, hooks = {}, option
   }
   return {
     frame, view, panel, drawPanel, drawUnder, drawOver, key, onEvent, end,
+    /** a "Quest complete" card is up (rcfirst 2026-12-01: the level-up banner waits for it; they sat on each other) */
+    turnInUp: (st) => fl.some((f) => f.kind === 'turnin' && st.now - f.t0 < TURNIN_SECS - 0.4),
     /** the npc whose quest mark hides while you talk to them */
     hiddenMark: (st) => (talk && active(st) ? talk.ent : null),
     get talking() { return !!talk; },

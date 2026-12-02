@@ -261,7 +261,15 @@ export function createHud(env) {
       drawMarkers(g, ctx, m.markers, inner, ppt, sx, sy);
       edgeArrow(ctx, m, inner, ppt, sx, sy);
     }
-    const z = L.zoneLabel;
+    let z = L.zoneLabel;
+    // a phone: the label is the minimap's width, so most names were cut ("The Rootbou.."); a longer one grows left into
+    // the free top-bar space, right-aligned to the minimap, never past the last menu button (rcfirst 2026-12-01)
+    const want = g.textW(zoneName || '') + 6;
+    if (L.touch && want > z.w) {
+      const mb = L.menuBar && L.menuBar.length ? L.menuBar[L.menuBar.length - 1] : null;
+      const w = Math.min(want, z.x + z.w - (mb ? mb.x + mb.w + 4 : z.x));
+      if (w > z.w) z = { ...z, x: z.x + z.w - w, w };
+    }
     g.scrim(ctx, z.x, z.y, z.w, z.h, 170);
     g.text(ctx, g.clip(zoneName || '', z.w - 4), z.x + Math.floor(z.w / 2), z.y + 1, 'cream', { align: 'center' });
     regions.push({ rect: r, kind: 'minimap' });
