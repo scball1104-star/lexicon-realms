@@ -106,6 +106,10 @@ export function build(db) {
   road([[190, 176], [200, 150], [204, 104]]);
   road([[214, 200], [248, 222], [272, 250], [300, 276], [318, 290], [350, 300], [386, 304], [412, 284], [446, 262], [462, 226], [482, 206], [500, 196]]);
   road([[190, 210], [194, 236], [196, 252]]);
+  // the south road crosses the oasis pool on a causeway (wayfix, 2026-12-02). A road skips water, so the pool cut the town
+  // off from the Oasis Wells, the first kill quest: the only way down was a 269-tile walk west through the Glass Flats
+  // (scorpions at levels 2 to 3) for a new hero's first quest. qa/tests/wayfix.test.mjs
+  k.ford(191, 220, 193, 228, '=');
 
   // ---- Saffron Haven (the town)
   const put = (t, x, y, extra = {}) => { if (!k.put(t, x, y, extra)) throw new Error(`saffron: ${t} at ${x},${y} does not fit`); };

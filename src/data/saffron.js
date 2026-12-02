@@ -38,7 +38,10 @@ export const SH_MOB_ABILITIES = {
 // ---------------------------------------------------------------- foes
 const T = (o) => o;
 export const SH_MOBS = {
-  sh_scorpion: T({ name: 'Sand Scorpion', level: [1, 4], family: 'insect', kind: 'normal', behavior: 'aggressive', aggroRadius: 40, speed: 50, wander: 2, flee: null, social: false,
+  // a weak foe (wayfix, 2026-12-02), as every other start realm's first quest foe is (the Bookmite, the Cinderling, the
+  // Raven): as a normal foe with its venom on top it was the hardest first foe of the five, and a new hero of any class
+  // died 2 to 4 times in its first 10 minutes here (qa/tests/wayfix.test.mjs)
+  sh_scorpion: T({ name: 'Sand Scorpion', level: [1, 4], family: 'insect', kind: 'weak', behavior: 'aggressive', aggroRadius: 40, speed: 50, wander: 2, flee: null, social: false,
     abilities: [{ id: 'mob_r2_sting' }], loot: { junk: 'scarab_shell', table: [] } }),
   sh_dust_devil: T({ name: 'Dust Devil', level: [2, 5], family: 'spirit', kind: 'weak', behavior: 'aggressive', aggroRadius: 56, speed: 60, wander: 4, flee: null,
     abilities: [{ id: 'mob_r2_gust' }], loot: { junk: 'ink_wisp', table: [] } }),
@@ -87,7 +90,9 @@ export const SH_RARE = {
 };
 const rareItem = makeGear(SH_RARE.item.id, SH_RARE.item.name, SH_RARE.item.slot, SH_RARE.item.type, SH_RARE.level + 1, 'magic', SH_RARE.item.stats, { rareDrop: SH_RARE.id });
 {
-  const base = mobStats('sh_scorpion', SH_RARE.level);
+  // Old Glasstail keeps a normal foe's numbers (the Sand Scorpion is weak since wayfix): the Dune Hyena is a normal foe
+  // with no tuning of its own, so its curve at level 4 is the one the rare was built on
+  const base = mobStats('sh_hyena', SH_RARE.level);
   SH_MOBS[SH_RARE.id] = Object.freeze({
     id: SH_RARE.id, name: SH_RARE.name, level: [SH_RARE.level, SH_RARE.level], family: 'insect', kind: 'normal', traits: ['tough', 'rare'],
     behavior: 'aggressive', aggroRadius: 80, speed: 54, wander: 2, flee: null, social: false, abilities: [{ id: 'mob_r2_sting' }], rare: true, flavour: SH_RARE.flavour, rareItem: rareItem.id,
