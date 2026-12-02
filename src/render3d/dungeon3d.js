@@ -25,6 +25,7 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { radial } from './textures.js';
 import { cells, doorMouths, hashXY, DG_WALL } from '../render/dungeon_plan.js';
 import { dressCave } from './cave3d.js';
+import { dressBarrowFloor } from './barrow3d.js';   // look5: the Barrow's floor (earth, paths, cracks, scatter, votive candles)
 import { fairProp, fairGate } from './fair3d.js';   // wave 10 draid: the Endmarket's fair props and the Fair Gate
 
 export const LIP = 0.55;
@@ -384,20 +385,43 @@ export async function dressPlace(L, P, B, zone, plan, lamps) {
     else B.mergeGroup(rubble(cx, cz, r));     // an id this renderer does not know yet: a little rubble, never a crash
   }
   await Promise.all(jobs);
-  // caves (polish 2026-11-22, cave3d.js): floor patches, gravel, stalagmites, glow fungus and puddles; its fungus glows
+  // caves (polish 2026-11-22, cave3d.js): the floor sheet, gravel, stalagmites, glow fungus and puddles; its fungus glows
   const cv = cave ? dressCave(B, zone, plan) : null;
-  const withCave = (m) => { if (!cv || !cv.children.length) return m; if (m) cv.add(m); return cv; };
-  // warm pools of light on the floor under every fire: one additive mesh (also the light on phones, which get 2 lights)
-  if (!fires.length) return withCave(null);
-  const R = 2.6, pos = [], uv = [];
-  for (const f of fires) {
-    const x0 = f.x - R, x1 = f.x + R, z0 = f.z - R, z1 = f.z + R, y = 0.03;
+  // the Barrow (look5, barrow3d.js): earth, worn paths, cracks, puddles, scatter; its votive candles' glows join ours
+  const bw = cave ? null : dressBarrowFloor(zone, plan);
+  const extra = bw ? bw.glows : [];
+  const withCave = (m) => {
+    let out = m;
+    if (cv && cv.children.length) { if (m) cv.add(m); out = cv; }
+    if (bw) { if (out) bw.group.add(out); out = bw.group; }
+    return out;
+  };
+  // warm pools of light on the floor under every fire: one additive mesh (also the light on phones, which get 2 lights).
+  // look5: the colour rides in the vertices (a fire's pool keeps its old colour and strength, #ff9a50 at 0.28), so the
+  // Barrow's candle flames and pools share this one draw call
+  if (!fires.length && !extra.length) return withCave(null);
+  const R = 2.6, pos = [], uv = [], col = [];
+  const tint = (hex, k) => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k]; };
+  const FIRE = tint('#ff9a50', 0.28), POOL = tint('#ff9a50', 0.2), FLAME = tint('#ffc874', 1);
+  const flat = (x, z, r, c) => {
+    const x0 = x - r, x1 = x + r, z0 = z - r, z1 = z + r, y = 0.03;
     pos.push(x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z1, x1, y, z0, x0, y, z0);
     uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+    for (let i = 0; i < 6; i++) col.push(...c);
+  };
+  for (const f of fires) flat(f.x, f.z, R, FIRE);
+  for (const g of extra) {
+    if (g.kind === 'pool') { flat(g.x, g.z, g.r, POOL); continue; }
+    // a flame: an upright quad facing the camera's side (south), the radial dot its soft shape
+    const x0 = g.x - g.w, x1 = g.x + g.w, y0 = g.y - g.h, y1 = g.y + g.h, z = g.z + 0.02;
+    pos.push(x0, y0, z, x1, y0, z, x1, y1, z, x0, y0, z, x1, y1, z, x0, y1, z);
+    uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+    for (let i = 0; i < 6; i++) col.push(...FLAME);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  const mat = new THREE.MeshBasicMaterial({ map: radial('rgba(255,190,120,1)', 'rgba(255,140,60,0.3)'), color: '#ff9a50', transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false });
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const mat = new THREE.MeshBasicMaterial({ map: radial('rgba(255,190,120,1)', 'rgba(255,140,60,0.3)'), color: '#ffffff', vertexColors: true, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
   const m = new THREE.Mesh(geo, mat); m.renderOrder = 1; m.name = 'dg_glow';
   return withCave(m);
 }
