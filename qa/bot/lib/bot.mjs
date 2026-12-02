@@ -235,9 +235,15 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     for (const [mid, m] of Object.entries(C.mobs)) for (const t of (m.loot && m.loot.table) || []) if (t.item === item) out.push({ mob: mid, minLevel: t.minLevel || 0, chance: t.chance });
     return out;
   }
+  // rcbots 2026-12-02: a lamp quest's token (Keep It Lit's Lamplighter's Tally, content.lampQuests) comes from relighting the
+  // quest's lamps (src/sim/lamps.js: interact with the lamp's object, a 2 s cast), not from a node or a drop. Before, the bot
+  // read it as "no source" and never finished Keep It Lit, which locks 8 of Lampfall's 10 quests behind it.
+  const lampIdsFor = (item) => { const q = (C.lampQuests || []).find((x) => x.item === item); return q ? q.lamps || null : null; };
   function nodeSources(item) {
     const out = [];
     for (const z of Object.values(C.zones)) for (const n of z.nodes || []) if (n.item === item) out.push({ zone: z.id, ...n });
+    const lamps = lampIdsFor(item);
+    if (lamps) for (const z of Object.values(C.zones)) for (const l of z.lamps || []) if (lamps.includes(l.id)) out.push({ zone: z.id, x: l.x, y: l.y, item, lamp: l.id });
     return out;
   }
   function areaRect(zone, area) { const z = C.zones[zone]; return z && (z.areas || []).find((a) => a.id === area); }
@@ -576,6 +582,9 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
       if (status(q) !== 'available') continue;
       const qd = C.quests[q];
       if (qd.level > p.level + 2) continue;
+      // rcbots 2026-12-01: a player leaves a board's grey bounty (5+ levels under: quarter XP or less, and its drops never
+      // roll). A level 30 to 40 bot walked from Lampfall or the Millrace back to the valley boards for level 5 to 15 bounties.
+      if (qd.bounty && qd.level < p.level - 4) continue;
       { const h = npcHome[qd.giver]; if (h && !reachable(h.zone)) continue; }   // a giver the hero cannot walk to yet (a one-way start realm)
       // a giver only a ride away waits while the realm I stand in still has my unfinished quests (a new hero does the
       // realm's chain first: before, the Mender took the ferry at level 1 for Hob's quest and left the Valewyn chain)
@@ -802,10 +811,11 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
   }
   function gather(g) {
     const p = me();
-    if (p.questChannel) { hold(0, 0); return; }
+    if (p.questChannel || p.lampCast) { hold(0, 0); return; }
     const srcs = nodeSources(g.item);
     const zone = srcs[0].zone;
-    const cands = ents().filter((e) => e.kind === 'object' && e.node && e.node.item === g.item && e.zone === zone && !e.dead && now() >= (e.node.readyAt || 0)
+    const lamps = lampIdsFor(g.item);
+    const cands = ents().filter((e) => e.kind === 'object' && e.node && (e.node.item === g.item || (lamps && lamps.includes(e.node.lamp))) && e.zone === zone && !e.dead && (e.node.lamp ? true : now() >= (e.node.readyAt || 0))
       && !(e.node.perPlayer && (p.nodesUsed || []).includes(e.template)) && (blacklist.get(e.id) || 0) <= now());
     if (!cands.length) {
       // all picked: wait at the first node spot (they respawn)
