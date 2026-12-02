@@ -31,6 +31,7 @@ import { joinCap35 } from './builds2_cap35.js';
 import { joinCap40 } from './builds2_cap40.js';
 import { L45_ABILITIES, joinL45 } from './builds2_l45.js';
 import { joinCap45 } from './builds2_cap45.js';
+import { joinCap50 } from './builds2_cap50.js';
 
 export const BUILD_VERSION = 1;
 export const PICK_LEVELS = [1, 3, 6, 14, 25, 30, 45];   // 25: cap 30 (src/data/builds2_cap30.js); 30: src/data/builds2_l30.js; 45: src/data/builds2_l45.js
@@ -358,6 +359,8 @@ joinCap40(BUILDS2);
 joinL45(BUILDS2, SKILL_PICKS);
 // Cap 45 (src/data/builds2_cap45.js): five more points per named build (41 to 45)
 joinCap45(BUILDS2);
+// Cap 50 (src/data/builds2_cap50.js): five more points per named build (46 to 50)
+joinCap50(BUILDS2);
 
 // ------------------------------------------------------------------------------------------------ save shape helpers
 /** A fresh v1 build record (lives in the character save at state.build, save v2). */

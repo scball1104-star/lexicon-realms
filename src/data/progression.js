@@ -2,6 +2,9 @@
 // Every number here is copied from PROGRESSION.md / CLASSES.md section 0; formulas are written as coefficients so the
 // sim (src/sim/progression.js, src/sim/stats.js) evaluates them. Change a number here, never in the sim.
 
+import { STANDING, RECALL } from './renown.js';   // cap 50: Standing and Lantern Recall (the sim reads them here)
+import { TITLES } from './titles.js';             // cap 50: titles (the sim reads them here)
+
 export const PROGRESSION = {
   // Cap 30 (BUILDS_2 phase 10, the 20 to 30 band; Scott 2026-11-22 "Go with all of it"). Levels 1 to 14 keep the old
   // numbers exactly; 15 to 29 extend the same rule (BUILDS_2 5.2: 4 x kill XP x target minutes 20 + (L - 14)).
@@ -11,20 +14,25 @@ export const PROGRESSION = {
   // rule (BRIEF_cap40_terrace_stacks.md section 5), so 40 comes at 478,250. Levels 1 to 34 are unchanged.
   // Cap 45 (stage 3, Lampfall and the Lampblack Mine; Scott's 24 h default on the brief applied 2026-11-29): 40 to 44 on
   // the approved curve (BRIEF_cap45_lampfall.md section 4), so 45 comes at 649,830. Levels 1 to 39 are unchanged.
-  maxLevel: 45,
+  // Cap 50 (stage 4, the Far Margin; Scott's 24 h default on the brief applied 2026-12-01): 45 to 49 appended on the same
+  // curve (BRIEF_cap50_far_margin.md section 6.1), so 50 comes at 856,300. Levels 1 to 44 are unchanged; tune with an
+  // xpRate row, never by rewriting the table.
+  maxLevel: 50,
   // XP to go from level L to L + 1 (index = level). PROGRESSION 1.
   xpToNext: [0, 480, 780, 1020, 1440, 1760, 2110, 2500, 2910, 3360, 3840, 4350, 4900, 5470, 6080, 6720, 7390, 8100, 8830, 9600,
     10400, 11230, 12100, 12990, 13920, 14880, 15870, 16900, 17950, 19040,
     20160, 21200, 22260, 23350, 24460,
     25600, 26760, 27960, 29170, 30410,
-    31680, 32970, 34290, 35640, 37000],
+    31680, 32970, 34290, 35640, 37000,
+    38400, 39820, 41270, 42740, 44240],
   // Cumulative XP at the start of each level (index = level). 41,000 at 15, 81,640 at 20, 142,280 at 25, 226,920 at 30,
-  // 338,350 at 35, 478,250 at 40, 649,830 at 45.
+  // 338,350 at 35, 478,250 at 40, 649,830 at 45, 856,300 at 50.
   xpAtLevel: [0, 0, 480, 1260, 2280, 3720, 5480, 7590, 10090, 13000, 16360, 20200, 24550, 29450, 34920, 41000, 47720, 55110, 63210, 72040, 81640,
     92040, 103270, 115370, 128360, 142280, 157160, 173030, 189930, 207880, 226920,
     247080, 268280, 290540, 313890, 338350,
     363950, 390710, 418670, 447840, 478250,
-    509930, 542900, 577190, 612830, 649830],
+    509930, 542900, 577190, 612830, 649830,
+    688230, 728050, 769320, 812060, 856300],
   // XP rate (Scott 2026-11-23, "Trim the XP"): a hero of level up to N earns this share of every XP grant (kills, quests,
   // dungeons, gathering, exploring). After the fix pass and the 25 Moor quests the questbot reached 20 in 171 to 219
   // minutes against the 300 target. 0.65 overshot (357 to 411 minutes, gold at 20 doubled from the extra grind); 0.75
@@ -36,7 +44,11 @@ export const PROGRESSION = {
   capGoldPerXp: 50,
   // Renown after the cap (BUILDS_2 5.6; cap 35 since stage 1, cap 40 since stage 2, cap 45 since stage 3, rank size unchanged): each level is a choice of +1% to one
   // main stat (cap +10% total), a one-time Lantern Glow (the existing lantern icon, no new art), or a gold chest. See src/data/renown.js.
-  renown: { xpToNext: 19200, goldChest: 200, statCap: 10, stats: ['sta', 'str', 'agi', 'int', 'spi'] },
+  // Cap 50 (stage 4, BRIEF_cap50_far_margin.md section 6.2): the quieter track. `byCap` re-anchors the rank by the cap in
+  // force ([upToCap, xpToNext, goldChest], first match wins): 19,200 and 200 gold below 50, 44,240 (the last level's cost)
+  // and 600 gold at 50. No new power: the +10% stat cap stays. Ranks earned at cap 50 also count as Standing (renown.js).
+  renown: { xpToNext: 19200, goldChest: 200, statCap: 10, stats: ['sta', 'str', 'agi', 'int', 'spi'], byCap: [[49, 19200, 200], [50, 44240, 600]],
+    standing: STANDING, recall: RECALL, titles: TITLES },
   // The zone re-spread (BUILDS_2 5.5 option 1 on today's zones, PROGRESSION.md 1.1): the zone generators author foe and
   // area levels on the old 1 to 15 scale; index = authoring level, value = the shipped level. The valley (1 to 6) is
   // unchanged; the Downs (5 to 9) stretch to 5 to 11, the High Moor (10 to 14) to 13 to 19. tools/maps/build_world.mjs

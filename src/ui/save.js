@@ -20,6 +20,7 @@
 // A corrupt, unknown or newer-version blob is never overwritten: it is copied to `<key>.bad` and the list starts empty.
 import { buildFromV1 } from '../data/builds2.js';
 import { clampApp } from '../data/appearance.js';   // wave 6: a new hero's own look (optional `app`; none = today's look)
+import { cleanTitles } from '../data/titles.js';   // cap 50: titles are account-wide (mirrorTitles below)
 
 export const CHAR_KEY = 'lexicon_realms.chars';
 export const OPTIONS_KEY = 'lexicon_realms.options';
@@ -96,6 +97,33 @@ export function migrate(raw) {
   return { data: { ...o, nextId, chars }, bad: false };
 }
 
+// ---------------------------------------------------------------- titles (cap 50, account-wide)
+// A title earned on one hero is offered to every hero in the same store (BRIEF_cap50_far_margin.md section 6.3). The sim
+// keeps each hero's owned list in its state (`titles`, additive: SAVE_VERSION is unchanged); the store mirrors the union
+// into every hero that has a state whenever a hero's state is saved or imported. The title a hero SHOWS (`title`) stays
+// its own. The cloud roster saves each hero's state as it is, so the mirrored list rides along.
+
+/** Every title any hero in this list owns, once each, in the data's order. */
+export function accountTitles(chars) {
+  const all = [];
+  for (const c of Array.isArray(chars) ? chars : []) if (isObj(c) && isObj(c.state) && Array.isArray(c.state.titles)) all.push(...c.state.titles);
+  return cleanTitles(all);
+}
+/** Give every hero with a state the account's titles (in place). Returns how many heroes changed. */
+export function mirrorTitles(data) {
+  const all = accountTitles(data && data.chars);
+  if (!all.length) return 0;
+  let n = 0;
+  for (const c of data.chars) {
+    if (!isObj(c) || !isObj(c.state)) continue;
+    const own = Array.isArray(c.state.titles) ? c.state.titles : [];
+    if (all.every((id) => own.includes(id))) continue;
+    c.state = { ...c.state, titles: cleanTitles([...own, ...all]) };
+    n++;
+  }
+  return n;
+}
+
 export function createCharStore(storage) {
   const read = () => {
     let raw = null;
@@ -134,7 +162,7 @@ export function createCharStore(storage) {
       return { ok: true, char: c };
     },
     remove(id) { const n = data.chars.length; data.chars = data.chars.filter((c) => c.id !== id); write(); return data.chars.length < n; },
-    update(id, patch) { const c = data.chars.find((o) => o.id === id); if (!c) return null; Object.assign(c, patch); write(); return c; },
+    update(id, patch) { const c = data.chars.find((o) => o.id === id); if (!c) return null; Object.assign(c, patch); if (patch && isObj(patch.state)) mirrorTitles(data); write(); return c; },   // cap 50: titles mirror on a save
     touch(id) { return this.update(id, { lastPlayedSeq: ++data.seq }); },
     /** Bring a hero from a backup (src/ui/backup.js decodeHero gives a v2 hero). Never overwrites unasked:
      *  { as: 'new', name? } adds it with a new id on this device (name defaults to the hero's own; it must be free);
@@ -150,6 +178,7 @@ export function createCharStore(storage) {
         Object.assign(c, { id, name: v.name, createdSeq: old.createdSeq, lastPlayedSeq: ++data.seq });
         if (isObj(c.state)) c.state.name = v.name;
         data.chars[data.chars.indexOf(old)] = c;
+        mirrorTitles(data);   // cap 50: a restored hero's titles join the account (and it gets the account's)
         write();
         return { ok: true, char: c };
       }
@@ -159,6 +188,7 @@ export function createCharStore(storage) {
       Object.assign(c, { id: data.nextId++, name: v.name, createdSeq: ++data.seq, lastPlayedSeq: data.seq });
       if (isObj(c.state)) c.state.name = v.name;
       data.chars.push(c);
+      mirrorTitles(data);   // cap 50: a restored hero's titles join the account (and it gets the account's)
       write();
       return { ok: true, char: c };
     },

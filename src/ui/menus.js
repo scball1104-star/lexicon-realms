@@ -12,6 +12,7 @@ import { drawDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door
 import { ACTIONS, effectiveBinds, keyLabel } from './keymap.js';
 import { BIND_TEXT } from './group_ui.js';
 import { scrollLines } from './textscroll.js';   // Large text: long quest text scrolls (wave 6 uiskin)
+import { drawTitleRow, standingText, recallLabel } from './titles_ui.js';   // cap 50: titles, Standing, Lantern Recall
 
 const FLIGHT_POINTS = Object.values(FLIGHT.points);
 
@@ -21,7 +22,7 @@ const GEAR_LEFT = ['head', 'chest', 'legs', 'feet'], GEAR_RIGHT = ['main', 'off'
 
 // Renown below the cap (cap 35 stage 1): ranks already earned stay; new ones wait. DRAFT words, Scott to approve.
 export function renownWaitText(rn) {
-  return `Renown waits until you reach level ${(rn && rn.cap) || 40}.`;
+  return `Renown waits until you reach level ${(rn && rn.cap) || 50}.`;
 }
 
 export function frame(ctx, env, r, title, regions, act, id) {
@@ -143,6 +144,9 @@ export function drawCharacter(ctx, env, m, st, regions, act) {
   charArt.portrait(ctx, p.cls, p.look, r.x + 9, r.y + 24, 32, 32);
   g.text(ctx, p.name, r.x + 47, r.y + 25, 'white');
   g.text(ctx, `Level ${p.level} ${p.clsName}`, r.x + 47, r.y + 25 + g.ls(12), 'gray');
+  // cap 50: the title shown (src/ui/titles_ui.js): under the class line; in Large text beside the name (no room under it)
+  if (big) { const tx = r.x + 47 + g.textW(p.name, true) + 8; drawTitleRow(ctx, env, p.titles, regions, act, tx, r.y + 25, r.x + r.w - 12 - tx); }
+  else drawTitleRow(ctx, env, p.titles, regions, act, r.x + 47, r.y + 25 + 2 * g.ls(12), r.w - 56);
   const gy = r.y + 62;
   const gear = (list, x) => list.forEach((slot, i) => {
     const sr = { x, y: gy + i * pitch, w: sz, h: sz };
@@ -204,6 +208,21 @@ export function drawCharacter(ctx, env, m, st, regions, act) {
       y += bh + 2;
     }
   }
+  // cap 50 (stage 4): Lantern Recall, then Standing while it fits (src/sim/renown.js; words in src/ui/titles_ui.js). The
+  // button comes first: in Large text the sheet runs out of room before the Standing line does.
+  // the spare skills sit under the column (at r.y + 228, or right after it in Large text): never draw into them
+  const spareTop = spare ? (big ? r.y + r.h - 4 - (2 + g.ls(12) + Math.max(2 * g.lh, sz)) : r.y + 226) : r.y + r.h - 4;
+  const rc = rn ? recallLabel(rn.recall) : null, bottom = spareTop;
+  if (rc) {
+    const bh = Math.max(14, Math.min(18, g.ls(16)));
+    if (y + bh <= bottom) {
+      g.window(ctx, sx, y, sw, bh, 'thin', rc.ok ? 'blue' : 'slate', rc.ok ? 0.95 : 0.7);
+      g.text(ctx, g.clip(rc.text, sw - 6), sx + sw / 2, y + Math.floor(bh / 2) - g.mid(6), rc.ok ? 'cream' : 'dim', { align: 'center' });
+      if (rc.ok) regions.push({ rect: { x: sx, y, w: sw, h: bh }, kind: 'button', label: 'renown:recall', tip: rn.standing ? { title: 'Lantern Recall', sub: standingText(rn.standing) } : undefined, on: () => act.send({ t: 'renown_pick', recall: true }) });
+      y += bh + 2;
+    }
+  }
+  if (rn && rn.standing && y + g.ls(12) <= bottom) { g.text(ctx, g.clip(standingText(rn.standing), sw), sx, y, 'gold'); y += g.ls(12); }
   if (!m.stats) g.text(ctx, g.clip('Base stats from the class table. Gear is not counted yet.', r.w - 18), r.x + 9, r.y + r.h - g.ls(18), 'dim');
   if (spare) spareSkills(ctx, env, m, st, regions, act, r, spare, pitch, sz, big ? y + 2 : null);
 }

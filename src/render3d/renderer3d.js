@@ -85,6 +85,7 @@ import { bossFrame } from './boss_cam.js';   // wave 6: the boss intro push-in (
 import { tickGround } from './ground_kit.js';   // wave 5 ground kit: the grass wind clock
 import { groundY, setGroundY } from './ground_plan.js';
 import { createBossMarks } from './boss_marks3d.js';   // wave 10 dbosses: share, notch, letters, tether and the red slot   // the shown zone's visible ground height (gentle hills)
+import { titleText } from '../data/titles.js';   // cap 50: the title line on a hero's nameplate
 
 const PX = 16;
 const PITCH = THREE.MathUtils.degToRad(40);
@@ -1065,6 +1066,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
         octx.fillStyle = '#e0242e'; octx.fillRect(x - 13, y + 5, Math.round(26 * left), 1);
       }
       if (isTarget && e.rare) font.draw(octx, 'Rare', x, y - 18, { align: 'center', color: '#d4dce8', outline: '#14101e' });   // a rare named foe (src/data/rares.js)
+      if (e.kind === 'player' && titleText(e.title)) font.draw(octx, titleText(e.title), x, y + 5, { align: 'center', color: '#d8c98a', outline: '#14101e' });   // cap 50: a friend's title under the name (src/data/titles.js)
       if (e.hpMax > 0 && (e.kind === 'mob' || e.kind === 'player')) {
         const w = 26, k = Math.max(0, Math.min(1, e.hp / e.hpMax));
         octx.fillStyle = '#14101e'; octx.fillRect(x - w / 2 - 1, y - 1, w + 2, 4);

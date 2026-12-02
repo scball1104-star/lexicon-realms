@@ -14,7 +14,7 @@
 // sentinel; read gate=, the exit code alone is not success).
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { duelWorld, addMob } from './_fixtures.mjs';
+import { duelWorld, addMob, fixtureMobs } from './_fixtures.mjs';
 import { BUILDS2, PICK_LEVELS } from '../../src/data/builds2.js';
 
 const SUB = 16, TILE = 256;
@@ -22,7 +22,19 @@ const MAX_TICKS = 20 * 120;
 export const B2_CLASSES = ['mender', 'warden', 'scribe', 'wayfinder', 'inkblade'];
 export const NAMED_ALL = Object.fromEntries(B2_CLASSES.map((c) => [c, BUILDS2[c].builds.map((b) => ({ ...b, cls: c }))]));
 export const NAMED = NAMED_ALL.mender;
-export const B2_LEVELS = Array.from({ length: 45 }, (_, i) => i + 1);   // to the cap 45 (stage 3; 40 in stage 2, 35 in stage 1, 30 in phase 10, 20 in phase 5)
+export const B2_LEVELS = Array.from({ length: 50 }, (_, i) => i + 1);   // to the cap 50 (stage 4; 45 in stage 3, 40 in stage 2, 35 in stage 1, 30 in phase 10, 20 in phase 5)
+// Cap 50 (stage 4): the shared fixture foes (qa/sim/_fixtures.mjs) stop at 45. Past them the gate fights the same synthetic
+// foes one level up (each fixture kind at 45, re-levelled: the curve gives the health, 2,865 at 50). Nothing is added once
+// the fixtures reach 50 themselves.
+export const PAST_FIXTURE_MOBS = (() => {
+  const base = fixtureMobs(), m = {};
+  for (let L = 46; L <= 50; L++) for (const k of ['dummy', 'brute', 'armored', 'fast', 'heavy', 'tough', 'caster']) {
+    const t = base[`${k}_45`];
+    if (t && !base[`${k}_${L}`]) m[`${k}_${L}`] = { ...t, id: `${k}_${L}`, name: t.name.replace(/45$/, String(L)), level: L };
+  }
+  return Object.freeze(m);
+})();
+const heroExtra = (extra) => (Object.keys(PAST_FIXTURE_MOBS).length ? { ...(extra || {}), mobs: { ...fixtureMobs(), ...PAST_FIXTURE_MOBS, ...((extra && extra.mobs) || {}) } } : extra);
 // The solo band (every named build solos): it wins every fight, never dies, and one foe takes 5 to 14 s at levels 1 to 4
 // (the lighter low-level foes, today's band) and 6 to 15 s from 5 (BUILDS_2 5.3: "never under 6 s for the strongest").
 // The TARGET band, the gate since the 2026-11-19 tuning: one plain foe in 9 to 14 s from level 5 for the suggested builds
@@ -37,7 +49,7 @@ const auraOn = (t, id, src) => t.auras.some((a) => a.id === id && (src == null |
 /** A Builds 2 Mender at `level` with `build` spent through the real rules. Returns the duel world. */
 export function makeHero(build, level, seed = 1, { x = 40, y = 15 } = {}) {
   const cls = build.cls || 'mender';
-  const d = duelWorld({ seed, cls, level, x, y, learnAll: false, builds2: true, hitTable: process.env.NO_HIT_TABLE !== '1', extra: HERO_EXTRA });   // the live game's hit table (src/data/hittable.js)
+  const d = duelWorld({ seed, cls, level, x, y, learnAll: false, builds2: true, hitTable: process.env.NO_HIT_TABLE !== '1', extra: heroExtra(HERO_EXTRA) });   // the live game's hit table (src/data/hittable.js)
   const { world, p, C } = d;
   p.build.firstKill = true;
   p.build.leaning = build.id;
