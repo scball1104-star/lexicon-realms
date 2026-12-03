@@ -242,7 +242,8 @@ export function createOnboard({ g, store, options, hooks = {} }) {
      *  the space between the frames and the minimap (clear of the hero, the thumbs and the talk panel). */
     rect(L, w, h) {
       if (L.touch) {
-        const top = (L.menuBar && L.menuBar[0] ? L.menuBar[0].y + L.menuBar[0].h : 26) + 3 + (S.toastUp ? 24 : 0);
+        const mb = L.menuTray || (L.menuBar && L.menuBar[0]);   // uiwin: the tray button is the top edge's one button
+        const top = (mb ? mb.y + mb.h : 26) + 3 + (S.toastUp ? 24 : 0);
         const left = (L.player ? L.player.x + L.player.w : 154) + 4, right = (L.minimap ? L.minimap.x : L.W - 70) - 4;
         const ww = Math.min(w, right - left);
         return { x: Math.round(left + (right - left - ww) / 2), y: top, w: ww, h };
@@ -286,7 +287,7 @@ export function createOnboard({ g, store, options, hooks = {} }) {
       const want = sh.id === 'ability' && sh.ctx.attack ? (L.touch ? (o) => o.kind === 'attack' : null)
         : sh.id === 'ability' || sh.id === 'interrupt' ? (o) => o.kind === 'slot' && o.slot === sh.ctx.slot
         : sh.id === 'target' && L.touch ? (o) => o.kind === 'next_target'
-          : sh.id === 'loot' && L.touch ? (o) => o.kind === 'menu_button' && o.id === 'bags'
+          : sh.id === 'loot' && L.touch ? (o) => (o.kind === 'menu_button' && o.id === 'bags') || o.kind === 'menu_tray'
             : sh.id === 'talk' && L.touch ? (o) => o.kind === 'interact'
               : sh.id === 'rez' ? (o) => o.label === `grp:rez:${sh.ctx.unit}` : null;
       const hit = want ? regions.find(want) : null;

@@ -402,7 +402,13 @@ export function drawQuestLog(ctx, env, m, st, regions, act) {
   g.text(ctx, `${qs.length}/20`, r.x + r.w - 24, r.y + 8, 'gray', { align: 'right' });
   const lx = r.x + 8, lw = 170, ly = r.y + 26, lh = r.h - 34;
   g.window(ctx, lx, ly, lw, lh, 'thin', 'blue', 0.5);
-  if (!qs.length) { g.text(ctx, 'No quests yet. Look for a gold ! over a head.', r.x + r.w / 2, r.y + r.h / 2, 'gray', { align: 'center' }); return; }
+  // uiwin (look-dev rescore row 15): the empty list column says so; the hint sits where a quest's page would be
+  if (!qs.length) {
+    g.text(ctx, 'No quests yet.', lx + 8, ly + 6, 'gray');
+    const dx = lx + lw + 10, dw = r.x + r.w - 10 - dx;
+    g.wrap('Look for a gold ! over a head.', dw).forEach((ln, k) => g.text(ctx, ln, dx + dw / 2, r.y + r.h / 2 + k * g.lh, 'gray', { align: 'center' }));
+    return;
+  }
   if (!st.questSel || !qs.find((q) => q.id === st.questSel)) st.questSel = (m.selectedQuest && qs.find((q) => q.id === m.selectedQuest)) ? m.selectedQuest : qs[0].id;
   const big = g.big, nx = big ? 28 : 22;           // Large text (gfx.js g.big): taller rows, the name clear of a two-digit level
   const rowH = Math.max(g.ls(13), env.L.minHit || 0);

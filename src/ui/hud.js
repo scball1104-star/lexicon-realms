@@ -266,7 +266,7 @@ export function createHud(env) {
     // the free top-bar space, right-aligned to the minimap, never past the last menu button (rcfirst 2026-12-01)
     const want = g.textW(zoneName || '') + 6;
     if (L.touch && want > z.w) {
-      const mb = L.menuBar && L.menuBar.length ? L.menuBar[L.menuBar.length - 1] : null;
+      const mb = L.menuTray ? L.menuTray : L.menuBar && L.menuBar.length ? L.menuBar[L.menuBar.length - 1] : null;   // uiwin: the tray is the top bar's one button (its row opens below)
       const w = Math.min(want, z.x + z.w - (mb ? mb.x + mb.w + 4 : z.x));
       if (w > z.w) z = { ...z, x: z.x + z.w - w, w };
     }
@@ -439,6 +439,16 @@ export function createHud(env) {
   }
 
   function menuBar(ctx, L, st, regions) {
+    // uiwin: the tray button (three bars) on the top edge; the seven menu buttons show only while the tray is open
+    const t = L.menuTray;
+    if (t) {
+      const d = Math.min(t.w - 4, 26), x = t.x + (t.w - d) / 2, y = t.y + (t.h - d) / 2;
+      g.window(ctx, x, y, d, d, 'thin', st.trayOpen ? 'ember' : 'blue', 0.9);
+      const lw = Math.max(8, Math.round(d * 0.5)), lx = Math.round(x + (d - lw) / 2), gap = Math.max(3, Math.round(d / 6));
+      for (let k = -1; k <= 1; k++) g.rect(ctx, lx, Math.round(y + d / 2 + k * gap) - 1, lw, 2, '#f1e6c8');
+      regions.push({ rect: t, kind: 'menu_tray', id: 'tray', label: 'menu_tray' });
+      if (!st.trayOpen) return;
+    }
     for (const b of L.menuBar) {
       const on = st.openMenu === b.id;
       const d = Math.min(b.w - 4, 26);

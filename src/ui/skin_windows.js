@@ -92,6 +92,9 @@ function dropCap(ctx, g, sk, ch, x, y, box) {
 
 // ---------------------------------------------------------------- quest log
 
+/** The quest list's one line while the log is empty (uiwin). */
+export const QUEST_EMPTY = 'No quests yet.';
+
 export function drawQuestLogSkin(ctx, env, m, st, regions, act, sk) {
   const { g, L } = env;
   const big = g.big, lh = g.lh;
@@ -106,6 +109,8 @@ export function drawQuestLogSkin(ctx, env, m, st, regions, act, sk) {
   const px = lx + lw + 6, pw = r.x + r.w - 8 - px, py = ly, ph = r.h - 25 - 8 - bh - 4;
   sk.page(ctx, px, py, pw, ph);
   if (!qs.length) {
+    // uiwin (look-dev rescore row 15): the empty list column read as a blank slab; it says so in one plain line
+    g.text(ctx, g.clip(QUEST_EMPTY, lw - 16, big), lx + 8, ly + 6, 'gray', { large: big });
     const cy = py + Math.floor(ph / 2) - 20;
     sk.ink(ctx, 'Your log is empty.', px + pw / 2, cy, sk.C.inkText, { big: true, align: 'center' });
     for (const [k, ln] of g.wrap('Look for a gold ! over a head. Quests you take are written here, with what to do and what you earn.', pw - 40, big).entries()) sk.ink(ctx, ln, px + pw / 2, cy + 22 + k * lh, sk.C.sepia, { big, align: 'center' });

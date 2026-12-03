@@ -16,7 +16,7 @@ import { createCharArt } from './charsprite.js';
 import { createMinimapBook, createMapPass } from './minimap.js';
 import { createHud, drawTooltip, drawQuestMark, drawGoalArrow } from './hud.js';
 import { arrowMode } from './questnav.js';
-import { hudLayout, hitPx, inRect, menuRect, designOrigin, W, H, BAR } from './layout.js';
+import { hudLayout, hitPx, inRect, menuRect, designOrigin, cascadePlace, W, H, BAR } from './layout.js';
 import { buildHudModel } from './uivm.js';
 import { drawCharacter, drawBags, drawQuestLog, drawMap, drawOptions, itemCard, itemTooltip } from './menus.js';
 import { drawHelp } from './help.js';
@@ -63,6 +63,10 @@ import { marginRuns } from './margin_marks.js';   // cap 50: the Far Margin's dr
 
 const SIDE = ['character', 'bags'];
 const CENTER = ['talents', 'quests', 'map', 'menu', 'help', 'prof', 'glyphs'];
+// a phone draws its (one) window in this order, as before the desktop cascade (uiwin)
+// uiwin: on a phone Talents is in the menu tray (the button with three bars), so the words say both steps
+const TOUCH_TALENTS = 'menu, then the star';
+const PHONE_ORDER = ['quests', 'map', 'talents', 'menu', 'help', 'prof', 'glyphs'];
 
 export async function createUI({ canvas, font, zones, zoneNames = {}, storage = null, touch = false, hooks = {}, demo = null }) {
   const art = await loadUiArt({ font });
@@ -90,6 +94,9 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     name: '', nameFocus: false, cls: null, look: 0, err: null, selId: null, charId: null, longTip: null, itemPick: null,
     drag: null, metrics: { cssPerHud: 1, touch }, now: 0,
     dialog: null, untracked: new Set(), trained: new Set(), hint: null, levelUp: null, quiet: { text: null, t: -99 }, chatFade: 0,
+    // uiwin: the phone's menu tray (closed: one button on the top edge), and each open desktop window's cascade offset
+    // from its own spot (design px; set when it first draws, dropped when it closes) with its last drawn footprint
+    trayOpen: false, winOff: {}, winBox: {},
   };
   // PLACEHOLDER state for SPEC fields the sim does not send yet (quests, bag, equip, gold, talents). See uivm.js.
   const local = { quests: [], bag: { size: 16, items: [] }, equip: {}, gold: 0, talents: {} };
@@ -476,6 +483,60 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       regions[i] = { ...r, rect: { ...r.rect, x: r.rect.x + ox, y: r.rect.y + oy }, ...(r.drag ? { drag: (hx) => r.drag(hx - ox) } : {}) };
     }
   }
+  /**
+   * Desktop menu windows (uiwin), inside `centred` (design px): each draws at its cascade offset, in the order opened
+   * (the newest on top). The first frame a window is open, a measuring pass draws it clipped to nothing to learn its
+   * footprint (every region it pushes: the frame, the quest strip over the bags, the hand buttons under them); then
+   * layout.js cascadePlace picks its spot clear of the windows already open and may slide an older one aside. Regions
+   * move by the offset and carry `win: id` (a press on one brings it forward).
+   */
+  function placedWindows(ctx, env, L, regions, order, win) {
+    if (!st.winLayer || st.winLayer.w !== L.W || st.winLayer.h !== L.H) { st.winOff = {}; st.winBox = {}; st.winLayer = { w: L.W, h: L.H }; }
+    const o = designOrigin(L.W, L.H), bounds = { x: 2 - o.x, y: 2 - o.y, w: L.W - 4, h: L.H - 4 };
+    // your frame, the minimap and the skill bar (layer px to design px): a window keeps off them where that is cheap
+    const bar = L.bar && L.bar.length ? { x: L.bar[0].x, y: L.bar[0].y, w: L.bar[L.bar.length - 1].x + L.bar[L.bar.length - 1].w - L.bar[0].x, h: L.bar[0].h } : null;
+    const hudSoft = [L.player, L.zoneLabel && L.minimap ? { x: L.minimap.x, y: L.zoneLabel.y, w: L.minimap.w, h: L.minimap.y + L.minimap.h - L.zoneLabel.y } : null, bar]
+      .filter(Boolean).map((r) => ({ x: r.x - o.x, y: r.y - o.y, w: r.w, h: r.h }));
+    for (const id of order) {
+      if (st.winOff[id]) continue;
+      const n0 = regions.length;
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, 0, 0); ctx.clip();
+      try { win[id](); } finally { ctx.restore(); }
+      const box = boxOf(regions, n0);
+      regions.length = n0;
+      const olders = order.filter((k) => k !== id && st.winOff[k] && st.winBox[k]).map((k) => ({ id: k, rect: st.winBox[k] }));
+      const { spot, moves } = box ? cascadePlace(box, olders, bounds, hudSoft) : { spot: { x: 0, y: 0 }, moves: {} };
+      st.winOff[id] = spot;
+      st.winBox[id] = box ? { ...box, x: box.x + spot.x, y: box.y + spot.y } : null;
+      for (const [k, d] of Object.entries(moves)) {
+        const p = st.winOff[k], b = st.winBox[k];
+        st.winOff[k] = { x: p.x + d.x, y: p.y + d.y };
+        st.winBox[k] = { ...b, x: b.x + d.x, y: b.y + d.y };
+      }
+    }
+    for (const id of order) {
+      const off = st.winOff[id], fn = win[id];
+      const n0 = regions.length, hv = env.hover;
+      if (hv) env.hover = { ...hv, x: hv.x - off.x, y: hv.y - off.y };
+      ctx.save(); ctx.translate(off.x, off.y);
+      try { fn(); } finally { ctx.restore(); env.hover = hv; }
+      for (let i = n0; i < regions.length; i++) {
+        const r = regions[i];
+        regions[i] = { ...r, win: id, rect: { ...r.rect, x: r.rect.x + off.x, y: r.rect.y + off.y }, ...(r.drag ? { drag: (hx) => r.drag(hx - off.x) } : {}) };
+      }
+      st.winBox[id] = boxOf(regions, n0);
+    }
+  }
+  /** The bounding box of regions[n0..]. */
+  function boxOf(regions, n0) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = n0; i < regions.length; i++) {
+      const r = regions[i].rect;
+      if (!r) continue;
+      x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h);
+    }
+    return x0 < x1 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+  }
   /** Where the 640x360 design sits on this layer (0, 0 on a 640x360 one): desktop prompts keep their design spots. */
   const dOrg = (L) => (L.touch ? { x: 0, y: 0 } : designOrigin(L.W, L.H));
 
@@ -561,30 +622,49 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         // Text size: the desktop npc window; a phone's npc window is on the big legible play layer already
         if (st.dialog && talkUi.panel(st)) talkUi.drawPanel(ctx, env, m, st, regions, act);   // quest scenes: the talk panel
         else if (st.dialog) { if (L.touch) drawDialog(ctx, env, m, st, regions, act); else centred(ctx, L, regions, () => g.textScope(() => drawDialog(ctx, env, m, st, regions, act)), env); }
-        centred(ctx, L, regions, () => g.textScope(() => {
-          if (st.chest && m.storage) drawChest(ctx, env, m, st, regions, act);
-          for (const id of SIDE) if (st.open.has(id)) (id === 'character' ? (g.skin && g.skin.drawCharacter) || drawCharacter : drawBags)(ctx, env, m, st, regions, act);
-          // the glyph pouch strip over the bags (and over the quest strip when there is one)
-          // on a phone a pinned chest card covers the strip: hide the strip while the card is up (it overlapped, 2026-11-21)
-          if (st.open.has('bags') && !(L.touch && st.chest && st.chest.cardFn && m.storage)) {
-            const tops = regions.filter((o) => o.kind === 'window' && (o.id === 'bags' || o.id === 'bags_extra'));
-            const b = tops.find((o) => o.id === 'bags');
-            if (b) drawPouch(ctx, env, m, st, regions, act, b.rect.x, Math.min(...tops.map((o) => o.rect.y)) - 2, b.rect.w);
-          }
-          if (st.chest && st.chest.cardFn && m.storage) st.chest.cardFn(regions);
-          if (st.open.has('quests')) ((g.skin && g.skin.drawQuestLog) || drawQuestLog)(ctx, env, m, st, regions, act);
-          if (st.open.has('quests')) riddleUI.questButton(ctx, env, regions);   // wave 9 riddles: the Riddles button
-          if (st.open.has('map')) drawMap(ctx, env, m, st, regions, act);
-          if (st.open.has('talents') && !isBuilds2(m)) g.smallScope(() => drawTalents(ctx, env, m, st, regions, act));   // its tree is a fixed small-text grid
-          if (st.open.has('menu')) drawOptions(ctx, env, m, st, regions, act, options);
-          if (st.open.has('help')) drawHelp(ctx, env, st, regions, act, options.binds, options);   // options: the hints switch (wave 7)
-          if (st.open.has('prof')) prof.drawWindow(ctx, env, m, regions);   // professions (prof_ui.js)
-          if (st.open.has('glyphs')) glyphs.drawWindow(ctx, env, m, regions);   // Inscriptions (glyph_ui.js)
-        }), env);
-        // Builds 2 (talents2.js): the whole layer on a phone (six columns), the 640x360 window on desktop (centred)
-        if (st.open.has('talents') && isBuilds2(m)) {
-          if (L.touch) drawTalents2(ctx, env, m, st, regions, act);
-          else centred(ctx, L, regions, () => drawTalents2(ctx, env, m, st, regions, act), env);
+        // the menu windows (uiwin): a phone shows one at a time in a fixed order; on desktop they draw in the order they
+        // were opened (the newest on top) and each new one cascades clear of the ones already open (layout.js cascadeSpot)
+        const b2 = isBuilds2(m);
+        const win = {
+          character: () => g.textScope(() => ((g.skin && g.skin.drawCharacter) || drawCharacter)(ctx, env, m, st, regions, act)),
+          bags: () => g.textScope(() => {
+            drawBags(ctx, env, m, st, regions, act);
+            // the glyph pouch strip over the bags (and over the quest strip when there is one)
+            // on a phone a pinned chest card covers the strip: hide the strip while the card is up (it overlapped, 2026-11-21)
+            if (!(L.touch && st.chest && st.chest.cardFn && m.storage)) {
+              const tops = regions.filter((o) => o.kind === 'window' && (o.id === 'bags' || o.id === 'bags_extra'));
+              const b = tops.find((o) => o.id === 'bags');
+              if (b) drawPouch(ctx, env, m, st, regions, act, b.rect.x, Math.min(...tops.map((o) => o.rect.y)) - 2, b.rect.w);
+            }
+          }),
+          quests: () => g.textScope(() => {
+            ((g.skin && g.skin.drawQuestLog) || drawQuestLog)(ctx, env, m, st, regions, act);
+            riddleUI.questButton(ctx, env, regions);   // wave 9 riddles: the Riddles button
+          }),
+          map: () => g.textScope(() => drawMap(ctx, env, m, st, regions, act)),
+          // Builds 2 (talents2.js): the 640x360 window on desktop, outside the text scope as before
+          talents: () => (b2 ? drawTalents2(ctx, env, m, st, regions, act) : g.textScope(() => g.smallScope(() => drawTalents(ctx, env, m, st, regions, act)))),   // the old tree is a fixed small-text grid
+          menu: () => g.textScope(() => drawOptions(ctx, env, m, st, regions, act, options)),
+          help: () => g.textScope(() => drawHelp(ctx, env, st, regions, act, options.binds, options)),   // options: the hints switch (wave 7)
+          prof: () => g.textScope(() => prof.drawWindow(ctx, env, m, regions)),   // professions (prof_ui.js)
+          glyphs: () => g.textScope(() => glyphs.drawWindow(ctx, env, m, regions)),   // Inscriptions (glyph_ui.js)
+        };
+        if (L.touch) {
+          centred(ctx, L, regions, () => {
+            if (st.chest && m.storage) g.textScope(() => drawChest(ctx, env, m, st, regions, act));
+            for (const id of SIDE) if (st.open.has(id)) win[id]();
+            if (st.chest && st.chest.cardFn && m.storage) g.textScope(() => st.chest.cardFn(regions));
+            for (const id of PHONE_ORDER) if (st.open.has(id) && !(id === 'talents' && b2)) win[id]();
+          }, env);
+          // Builds 2 on a phone: the whole layer (six columns)
+          if (st.open.has('talents') && b2) drawTalents2(ctx, env, m, st, regions, act);
+        } else {
+          for (const k of Object.keys(st.winOff)) if (!st.open.has(k)) { delete st.winOff[k]; delete st.winBox[k]; }
+          centred(ctx, L, regions, () => {
+            if (st.chest && m.storage) g.textScope(() => drawChest(ctx, env, m, st, regions, act));
+            if (st.chest && st.chest.cardFn && m.storage) g.textScope(() => st.chest.cardFn(regions));
+            placedWindows(ctx, env, L, regions, [...st.open].filter((id) => win[id]), win);
+          }, env);
         }
         if (st.wdoor) wdoor.draw(ctx, env, m, L, regions);   // word doors: the word panel (worddoor_ui.js)
         if (m.group) sizeScope(() => drawGroup(ctx, env, m, L, regions));       // group play: trade, ready check, a shared quest, death (group_ui.js)
@@ -595,7 +675,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         if (isBuilds2(m) && !(L.touch && (delveUi.covers() || depthUi.covers()))) builds2Prompts(ctx, L, m);   // wave 10 dflow: its badge sits on the top bar
         if (st.hint) drawHint(ctx, L, regions);
         // wave 7 onboarding: one by-doing hint, never over a window, the npc window, the boss card or a banner
-        onb.frame(st, m, snap, playerId, t, L, !!(st.open.size || st.dialog || st.bossUp || st.levelUp || st.chest || st.mirror || st.barPick || st.emoteRing || st.slotCard || st.hint || st.story || m.player.dead || (m.group && (m.group.trade || m.group.ready))));
+        onb.frame(st, m, snap, playerId, t, L, !!(st.open.size || st.trayOpen || st.dialog || st.bossUp || st.levelUp || st.chest || st.mirror || st.barPick || st.emoteRing || st.slotCard || st.hint || st.story || m.player.dead || (m.group && (m.group.trade || m.group.ready))));
         sizeScope(() => onb.draw(ctx, L, regions, t));
         if (st.emoteRing) sizeScope(() => emoteUi.draw(ctx, L, regions, m));   // wave 7 anim: the emote ring
         if (!st.mirror && !st.emoteRing) notesUi.draw(ctx, L, regions);   // wave 9 notes: over the phone top bar
@@ -638,6 +718,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       const w = g.textW(st.toast.text) + 16;
       let cx = Math.floor(L.W / 2), ty = L.touch ? L.minHit + 8 : dOrg(L).y + 44;
       if (L.touch && lastModel && lastModel.target && lastModel.target.bossFight) { const bf = bossFrameRect(L); ty = Math.max(ty, bf.y + bf.h + 4); }   // wave 10 integrate: under the boss frame
+      if (L.touch && st.trayOpen && L.menuBar && L.menuBar.length) ty = Math.max(ty, Math.max(...L.menuBar.map((b) => b.y + b.h)) + 4);   // uiwin: under the open menu tray
       if (st.dialog) { const dr = dialogRect(L); cx = Math.floor((dr.x + dr.w + L.W) / 2); ty = L.touch ? Math.floor(L.H / 2) - 30 : dOrg(L).y + 92; }
       const tx = Math.max(2, Math.min(L.W - w - 2, cx - Math.floor(w / 2)));
       g.window(ctx, tx, ty, w, 18, 'thin', 'slate', 0.95);
@@ -712,7 +793,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     const B = m.builds2;
     if (st.b2Told !== st.charId && B.freeRespec && B.freeRespecWhy === 'builds2') {
       st.b2Told = st.charId;
-      say('system', `New talents: your points came back and one respec is free. Open Talents (${L.touch ? 'star button' : 'N'}).`);
+      say('system', `New talents: your points came back and one respec is free. Open Talents (${L.touch ? TOUCH_TALENTS : 'N'}).`);
     }
     // rcfirst 2026-12-01: a new hero starts with a talent point (and a skill to pick) and no event says so (the level
     // event brings the next ones), so a PC player (no badge) never learned it was there. Once a session, 20 s after it is
@@ -722,14 +803,15 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (st.b2PickSeenChar !== st.charId) { st.b2PickSeenChar = st.charId; st.b2PickSeen = st.now; }
       else if (st.now - st.b2PickSeen > 20 && !st.dialog && !st.open.size && !(m.player && (m.player.inCombat || m.player.dead))) {
         st.b2PickTold = st.charId;
-        const key = L.touch ? 'star button' : 'N';
+        const key = L.touch ? TOUCH_TALENTS : 'N';
         const what = badge === '!' ? 'A new skill is waiting for you to choose it' : `You have ${badge === '1' ? 'a talent point' : `${badge} talent points`} to spend`;
         say('system', `${what}. Open Talents (${key}).`);
         toast(`${badge === '!' ? 'A skill to choose' : 'A talent point to spend'} (${key})`, 4);
       }
     }
     if (!L.touch || !L.menuBar || st.open.has('talents')) return;
-    const b = L.menuBar.find((x) => x.id === 'talents');
+    // uiwin: with the phone tray folded the badge sits on the tray button (the star is inside it)
+    const b = !st.trayOpen && L.menuTray ? L.menuTray : L.menuBar.find((x) => x.id === 'talents');
     // talentsfit (Scott 2026-11-29): only while there is something to do in the window now (talents2.js talentsBadge)
     const label = b ? talentsBadge(m) : null;
     if (!label) return;
@@ -891,6 +973,10 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     }
     if (st.rebinding) { st.rebinding = null; }
     const r = topRegion(x, y);
+    // uiwin: a press anywhere but the tray folds the open phone tray (the press still does what it does); a press on an
+    // open desktop window brings it to the front
+    if (st.trayOpen && !(r && (r.kind === 'menu_tray' || r.kind === 'menu_button'))) st.trayOpen = false;
+    if (r && r.win && st.open.has(r.win) && [...st.open].pop() !== r.win) { st.open.delete(r.win); st.open.add(r.win); }
     // "Put on bar": the next slot pressed takes the item; Cancel (or a press on anything else) leaves the bar as it was
     // Move (the slot card): the next slot pressed takes it, an occupied one swaps
     if (st.barPick && r && r.kind === 'slot' && r.slot) {
@@ -914,7 +1000,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       case 'next_target': hooks.input && hooks.input.inject({ k: 'tab', back: false }); st.pressed = 'next_target'; return true;
       case 'attack': hooks.input && hooks.input.inject({ k: 'attack' }); st.pressed = 'attack'; return true;
       case 'mount': act.mount(); st.pressed = 'mount'; return true;     // mounts: the phone's horseshoe
-      case 'menu_button': act.toggle(r.id); return true;
+      case 'menu_button': st.trayOpen = false; act.toggle(r.id); return true;
+      case 'menu_tray': st.trayOpen = !st.trayOpen; return true;
       case 'minimap': act.toggle('map'); return true;
       case 'tracker_head': st.trackerCollapsed = !st.trackerCollapsed; return true;
       // a tracker row selects its quest and opens the map on it (the question it answers is "where do I go?"; the quest
@@ -1186,11 +1273,11 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         if (names.length) { const l = `New ability at your trainer: ${names.join(', ')}${where}`; lines.push(l); say('system', `${l}.`); }
         if (ev.b2) {
           // Builds 2: a point every level; auto-spend (to level 5) may take it at once (b2_talent kind 'auto' rewrites this line)
-          if (ev.b2Free > 0) { const l = `${ev.b2Free} talent point${ev.b2Free > 1 ? 's' : ''} to spend (${st.metrics.touch ? 'star button' : 'N'})`; lines.push(l); say('system', `You have ${l}.`); }
+          if (ev.b2Free > 0) { const l = `${ev.b2Free} talent point${ev.b2Free > 1 ? 's' : ''} to spend (${st.metrics.touch ? TOUCH_TALENTS : 'N'})`; lines.push(l); say('system', `You have ${l}.`); }
           // cap 40 (stage 2): the third keystone slot opens at 40 (RULES.keystoneSlots). DRAFT words, Scott to approve.
           const ks = keystoneSlots(ev.level);
           if (ks === 3 && keystoneSlots(ev.level - 1) < 3) { const l = 'A third keystone slot is open.'; lines.push(l); say('system', l); toast(l, 3); }
-        } else if (ev.talentPoints > 0) { const l = `${ev.talentPoints} talent point${ev.talentPoints > 1 ? 's' : ''} to spend (${st.metrics.touch ? 'star button' : 'N'})`; lines.push(l); say('system', `You have ${l}.`); }
+        } else if (ev.talentPoints > 0) { const l = `${ev.talentPoints} talent point${ev.talentPoints > 1 ? 's' : ''} to spend (${st.metrics.touch ? TOUCH_TALENTS : 'N'})`; lines.push(l); say('system', `You have ${l}.`); }
         else if (ev.firstTalentAt) lines.push(`Your first talent point comes at level ${ev.firstTalentAt}`);
         if (ev.bagGrew > 0) { const l = `Your satchel stretches: +${ev.bagGrew} bag slots`; lines.push(l); say('loot', `${l}.`); }
         lines.push('Health and power grow stronger');
@@ -1207,7 +1294,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         if (ev.kind === 'auto') {
           // BUILDS_2 3.4: "+1 Bulwark: Iron Skin. Change?"
           const t = n && cd.tracks.find((x) => x.id === n.track);
-          const key = st.metrics.touch ? 'star button' : 'N';
+          const key = st.metrics.touch ? TOUCH_TALENTS : 'N';
           const l = `+1 ${t ? `${t.name}: ` : ''}${name} (auto-spent; change it in Talents)`;
           say('system', `Auto-spend: +1 ${t ? `${t.name}: ` : ''}${name}. Change it in Talents (${key}).`);
           if (st.levelUp && st.now - st.levelUp.t0 < 1) {
@@ -1238,7 +1325,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       }
       case 'b2_pick_ready': {
         if (ev.id !== me) return;
-        const key = st.metrics.touch ? 'star button' : 'N';
+        const key = st.metrics.touch ? TOUCH_TALENTS : 'N';
         const nms = (ev.options || []).map((id) => (abilityInfo(id) || { name: id }).name);
         const l = `New skill: choose ${nms.join(' or ')} (Talents)`;
         say('system', `Choose a new skill: ${nms.join(' or ')}. Open Talents (${key}).`);
