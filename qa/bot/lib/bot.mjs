@@ -12,6 +12,7 @@ import { losBetween } from '../../../src/sim/los.js';
 import { boxTiles } from '../../../src/sim/collision.js';
 import { bagCapacity } from '../../../src/sim/loot.js';
 import { BOTS2, MENDER_BOT, botView } from '../../sim/builds2.mjs';
+import { rootAt } from '../../../src/data/realm_cycles.js';
 /** the feet box overlaps a wall or water cell (ledges are fine: you stand on them while hopping down) */
 function boxHitsSolid(Z, x, y) {
   const [a0, b0, a1, b1] = boxTiles(x, y);
@@ -34,6 +35,22 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
   const C = content;
   const nav = createNav(C);
   const rng = createRng(seed * 7919 + 13);
+  // bot2 2026-12-02 (rcbots punch 3, 5 to 8): the bot buys and rides mounts, leaves an area after 2 deaths there, carries
+  // and drinks potions, backs off when it is dry or held in a fight it cannot touch, and treats a shut root knot as a wall.
+  // opts.legacy (or QA_BOT_LEGACY=1) turns all five off, so a "before" run can share the tree and the PC.
+  const NEW = !(opts.legacy ?? (typeof process !== 'undefined' && process.env && process.env.QA_BOT_LEGACY === '1'));
+  // A band start (qa/rc/bandrun.mjs: a hero made at level L, newHero false, no bag) is a player who got there: it already owns
+  // the mounts its level allows (a 30 rides the Stag it bought at 20) and carries 10 potions (5 ethers too for a mana class).
+  if (NEW && spec && spec.newHero === false && (spec.level || 1) > 1 && !opts.noBandKit) {
+    const L = spec.level, M = C.mounts;
+    const extra = {};
+    if (!spec.mounts && M) extra.mounts = M.shop.filter((k) => M.kinds[k].level <= L && M.kinds[k].price > 0);
+    if (!spec.bag) {
+      const mana = ((C.classes[cls] || {}).resource || {}).kind === 'mana';
+      extra.bag = [{ item: L >= 8 ? 'hi_potion' : 'potion', qty: 10 }, ...(mana ? [{ item: L >= 8 ? 'hi_ether' : 'ether', qty: 5 }] : [])];
+    }
+    spec = { ...spec, ...extra };
+  }
   const id = spec ? w.addPlayer(spec) : w.addPlayer({ name, cls, look: seed % 3 });
   const me = () => w.get(id);
   // routes only over joins the hero may take: a start realm's ride out (join.needs) opens once its quest is done
@@ -56,7 +73,9 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
   const R = {
     cls, seed, name, startTick: now(),
     levels: [{ level: 1, min: 0 }], deaths: [], gold: [], trainer: [], quests: {}, stuck: [], errors: [], violations: [],
-    counters: { castFail: {}, reject: {}, invFail: {}, trainFail: {}, talentFail: {}, b2Fail: {}, interactFail: {}, xpBy: {}, xpByLevel: {}, kills: {}, navStuck: 0, potions: 0, sold: 0, soldGold: 0, bought: {}, equips: 0, sits: 0, restSec: 0, zoneMin: {} },
+    counters: { castFail: {}, reject: {}, invFail: {}, trainFail: {}, talentFail: {}, b2Fail: {}, interactFail: {}, xpBy: {}, xpByLevel: {}, kills: {}, navStuck: 0, potions: 0, sold: 0, soldGold: 0, bought: {}, equips: 0, sits: 0, restSec: 0, zoneMin: {},
+      // bot2: mounts bought and summoned, mount fails by reason, back-offs, areas left after 2 deaths, routes re-planned round a shut knot
+      mountBuy: {}, mountUp: 0, mountFail: {}, backoff: 0, backoffWhy: {}, areaLeft: 0, knotReplan: 0, restock: 0 },
     goldBy: { loot: 0, quest: 0, sell: 0, spentTrain: 0, spentBuy: 0 },
     talents: [], goalsLog: [], done: false, reason: null, endMin: null,
     // fix pass 1: every kill timed FROM THE PULL (the foe's first threat on the bot, or the bot's first hit, whichever
@@ -116,6 +135,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     const c = dangerCache[zoneId];
     if (c && now() - c.t < 100) return c.g;
     const Z = C.zones[zoneId], L = me().level;
+    const darkZ = NEW && Array.isArray(Z.lamps) && Z.lamps.length > 0;
     const g = new Float32Array(Z.w * Z.h);
     for (const m of ents()) {
       if (!isHostileMob(m) || m.zone !== zoneId) continue;
@@ -125,7 +145,10 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
       // a rare, an elite or a foe 3+ levels up is a wall to walk round (worldlife rares stand on roads: a level 1 died 10 times to
       // Old Mossback on the North Road); its notice radius grows 0.5 tile a level (src/sim/ai.js aggroRadius), plus 2 tiles of margin
       const gap = m.level - L, big = t.rare || t.elite || gap >= 3;
-      const r = big ? Math.min(12, Math.ceil(Math.max(2, Math.min(8, 5 + gap / 2))) + 2) : m.level >= L + 2 ? 7 : 5;
+      const r0 = big ? Math.min(12, Math.ceil(Math.max(2, Math.min(8, 5 + gap / 2))) + 2) : m.level >= L + 2 ? 7 : 5;
+      // bot2: in a lamp zone's dark every foe sees 1.5x as far (src/sim/lamps.js `dark`): a player gives a camp a wider
+      // berth there (a Scribe 42 in Lampfall: 22 deaths in 60 sim minutes before, 16 after, same XP; a Mender 2 vs 1)
+      const r = darkZ ? Math.ceil(r0 * 1.5) : r0;
       const pen = big ? 400 : m.level >= L + 2 ? 30 : 6;
       for (let y = Math.max(0, my - r); y <= Math.min(Z.h - 1, my + r); y++) for (let x = Math.max(0, mx - r); x <= Math.min(Z.w - 1, mx + r); x++) {
         if (Math.hypot(x - mx, y - my) <= r) g[y * Z.w + x] += pen;
@@ -134,6 +157,44 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     dangerCache[zoneId] = { t: now(), g };
     return g;
   }
+  // bot2 (rcbots punch 7): a root knot (Keepers' Terrace zone.rootGates, src/sim/realm_mech.js) blocks its cells while it is
+  // shut. A player reads the chime; the bot reads the same clock (src/data/realm_cycles.js rootAt) and treats a knot that is
+  // shut now, or shuts within `ahead` seconds, as a wall. Before, 18 runs logged nav_stuck_repeat at the west steps knot.
+  function knotCells(zoneId, ahead = 8) {
+    const Z = C.zones[zoneId];
+    if (!NEW || !Z || !Z.rootGates || !Z.rootGates.length) return null;
+    const out = [];
+    for (const g of Z.rootGates) { const a = rootAt(g, now()); if (a.closed || a.left <= ahead) for (const c of g.cells) out.push(c); }
+    return out;
+  }
+  function costGrid(zoneId) {
+    const d = opts.noDanger ? null : danger(zoneId);
+    const ks = knotCells(zoneId);
+    if (!ks || !ks.length) return d;
+    const Z = C.zones[zoneId];
+    const g = d ? Float32Array.from(d) : new Float32Array(Z.w * Z.h);
+    for (const [x, y] of ks) g[y * Z.w + x] = Infinity;
+    return g;
+  }
+  // bot2 (rcbots punch 3): mounts. Riding is an aura with the 'mounted' flag (src/sim/mounts.js); Z (the 'mount' command)
+  // summons the last one ridden, a 1.5 s cast, out of a fight, on open land only.
+  const MT = C.mounts || null;
+  const isMounted = (p) => (p.auras || []).some((a) => a.def && a.def.flags && a.def.flags.includes((MT && MT.flag) || 'mounted'));
+  const ownedMounts = (p) => (MT ? MT.order.filter((k) => (p.known || []).includes(MT.kinds[k].ability)) : []);
+  const rideableZone = (Z) => !!Z && (Z.mounts != null ? !!Z.mounts : (Z.kind || 'field') === 'field');
+  let rideTry = -1e9;
+  /** Get on the mount for a walk of 30+ tiles (or one that leaves the zone), the way a player presses Z before a long road. */
+  function tryRide(left, crossZone) {
+    const p = me();
+    if (!NEW || !MT || fightT || p.cast || p.dead || p.flight || p.inCombat || isMounted(p) || !ownedMounts(p).length) return false;
+    if (left < 30 && !(crossZone && left >= 12)) return false;
+    if (now() - rideTry < 10 * 20 || !rideableZone(C.zones[p.zone]) || threatsOnMe().length) return false;
+    rideTry = now();
+    hold(0, 0);
+    cmd({ t: 'mount' });
+    R.counters.mountUp++;
+    return true;
+  }
   function walkTo(key, zone, goalFn, hint) {
     const p = me();
     const [sx, sy] = tileOfSub(p);
@@ -141,7 +202,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     const fullKey = key + '|' + p.zone;
     if (!route || route.key !== fullKey || route.replan) {
       let path = null;
-      if (zb(p.zone) === zb(zone)) path = nav.path(p.zone, sx, sy, goalFn, hint, 200000, opts.noDanger ? null : danger(p.zone));
+      if (zb(p.zone) === zb(zone)) path = nav.path(p.zone, sx, sy, goalFn, hint, 200000, costGrid(p.zone));
       else {
         const zr = navRoute(p.zone, zone);
         if (!zr) {
@@ -152,16 +213,29 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
           viol('no_zone_route', { key: `${p.zone}->${zone}`, from: p.zone, to: zone }); return 'fail';
         }
         const j = nav.joinTo(p.zone, zr[1], sx, sy, doneQ());
-        path = nav.path(p.zone, sx, sy, (x, y) => x >= j.x && x < j.x + j.w && y >= j.y && y < j.y + j.h, [j.x, j.y], 200000, opts.noDanger ? null : danger(p.zone));
+        path = nav.path(p.zone, sx, sy, (x, y) => x >= j.x && x < j.x + j.w && y >= j.y && y < j.y + j.h, [j.x, j.y], 200000, costGrid(p.zone));
       }
       if (!path) { route = { key: fullKey, path: null, fails: (route && route.key === fullKey ? route.fails || 0 : 0) + 1 }; return 'fail'; }
-      route = { key: fullKey, path, i: path.length > 1 ? 1 : 0, lastPos: null, still: 0, nudge: 0, stuckN: route && route.key === fullKey ? route.stuckN || 0 : 0 };
+      route = { key: fullKey, path, i: path.length > 1 ? 1 : 0, lastPos: null, still: 0, nudge: 0, stuckN: route && route.key === fullKey ? route.stuckN || 0 : 0, cross: zb(p.zone) !== zb(zone) };
     }
     if (!route.path) return 'fail';
+    // bot2: a knot ahead on the path has shut (or is about to): plan again round it
+    if (NEW && now() % 20 === 0) {
+      const ks = knotCells(p.zone);
+      if (ks && ks.length) {
+        const cells = new Set(ks.map(([x, y]) => x + ',' + y));
+        if (route.path.slice(route.i, route.i + 40).some(([x, y]) => cells.has(x + ',' + y))) { route.replan = true; R.counters.knotReplan++; return 'walking'; }
+      }
+    }
+    if (NEW && tryRide(route.path.length - route.i, route.cross)) return 'walking';
     // stuck check
     if (route.nudge > 0) { route.nudge--; return 'walking'; }
     if (route.lastPos && Math.abs(p.x - route.lastPos[0]) < 4 && Math.abs(p.y - route.lastPos[1]) < 4 && (held[0] || held[1])) route.still++; else route.still = 0;
+    // bot2: a mounted hero moves 5+ px a tick, more than the 2.5 px window round a cell's centre, and see-sawed across it
+    // for ever (seen: a Grey Charger rider frozen at millrace 92,54). The window grows with the last step's length.
+    if (NEW && route.lastPos) { const st = Math.hypot(p.x - route.lastPos[0], p.y - route.lastPos[1]) / SUB; if (st > 0.5) route.step = st; }
     route.lastPos = [p.x, p.y];
+    const tol = NEW ? Math.max(2.5, ((route.step || 0) * 0.6)) : 2.5;
     if (route.still > 30) {
       R.counters.navStuck++;
       route.stuckN++;
@@ -175,7 +249,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
       const [wx, wy] = path[route.i];
       const cx = wx * T + 8, cy = wy * T + 12;
       const [x, y] = feetPx(p);
-      if (Math.abs(x - cx) <= 2.5 && Math.abs(y - cy) <= 2.5) route.i++; else break;
+      if (Math.abs(x - cx) <= tol && Math.abs(y - cy) <= tol) route.i++; else break;
     }
     if (route.i >= path.length) {
       // on the last cell (or a join cell that did not fire): push on in the join's direction
@@ -194,8 +268,9 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     const [wx, wy] = path[route.i];
     const cx = wx * T + 8, cy = wy * T + 12;
     const [x, y] = feetPx(p);
-    const dx = x < cx - 2 ? 1 : x > cx + 2 ? -1 : 0;
-    const dy = y < cy - 2 ? 1 : y > cy + 2 ? -1 : 0;
+    const dz = tol - 0.5;
+    const dx = x < cx - dz ? 1 : x > cx + dz ? -1 : 0;
+    const dy = y < cy - dz ? 1 : y > cy + dz ? -1 : 0;
     hold(dx, dy);
     return 'walking';
   }
@@ -208,6 +283,8 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
   // ---------------------------------------------------------------- static knowledge (what a player learns from the quest text and the map)
   const npcHome = {};
   for (const z of Object.values(C.zones)) for (const n of z.npcs || []) npcHome[n.npc] = { zone: z.id, x: n.x, y: n.y };
+  // bot2: npcs placed by content.spawns (Wynn the Stable Master, Dace, Brannoch) have a home too
+  if (NEW) for (const s of C.spawns || []) if (s.npc && !npcHome[s.npc] && C.zones[s.zone]) npcHome[s.npc] = { zone: s.zone, x: s.x, y: s.y };
   const trainerNpc = clsDef.trainer;
   // where a foe lives: every zone's spawns plus the content's own list (the bounty boards' named foes are only there).
   // `region`: since the one world a quest's area is a region of 'world' (o.region after src/data/maps/index.js
@@ -398,7 +475,9 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     const out = [];
     const esc = escortEnt();
     for (const m of ents()) {
-      if (!isHostileMob(m) || m.zone !== p.zone || (blacklist.get(m.id) || 0) > now()) continue;
+      if (!isHostileMob(m) || m.zone !== p.zone) continue;
+      // a foe set aside (unhittable, or left behind by a back-off) still counts while it is the one hurting me (bot2)
+      if ((blacklist.get(m.id) || 0) > now() && !(NEW && m.id === lastHurtBy && now() - lastHurtTick < 3 * 20)) continue;
       const th = m.threat || {};
       if (th[p.id] > 0 || m.target === p.id || (esc && (th[esc.id] > 0 || m.target === esc.id))) out.push(m);
     }
@@ -428,12 +507,41 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     if (!foes.includes(t)) foes.unshift(t);
     let pick = null;
     try { pick = cls === 'mender' ? MENDER_BOT(w, p, t, foes, leaning) : BOTS2[cls](w, p, t, botView(w, p, foes), leaning); } catch (err) { R.errors.push({ min: simMin(), error: 'b2 bot: ' + (err.stack || err) }); return false; }
+    if (NEW && pick && pick.at && cls !== 'mender') pick = groundPick(pick, p, t, foes);
     if (!pick || p.cast || now() < p.gcdUntil) return !!pick;
     const ab = C.abilities[pick.ab] || (C.builds2 && C.builds2.abilities[pick.ab]) || {};
     if (ab.castTime > 0 || ab.channel) hold(0, 0);
     cmd({ t: 'cast', ability: pick.ab, ...(pick.target ? { target: pick.target.id } : {}), ...(pick.at ? { at: pick.at } : {}) });
     lastCastTick = now();
     return true;
+  }
+  // bot2: the builds2 arena bot aims a ground cast at a fixed point (Ellipsis: 7 tiles west). In the open world that point
+  // is often behind a wall: the cast fails 'los', the arena bot asks for it again every tick, and nothing else is cast
+  // (13,049 Ellipsis los fails and 177 deaths in one Scribe 40 to 45 run). A player blinks where the ground is open, away
+  // from the foes; a ground point that cannot be fixed is dropped and the rotation asked again without that ability.
+  function groundPick(pick, p, t, foes) {
+    const Z = C.zones[p.zone];
+    const okAt = (ax, ay) => losBetween(Z, p.x, p.y, ax * SUB, ay * SUB) && !boxHitsSolid(Z, ax * SUB, ay * SUB);
+    if (okAt(pick.at.x, pick.at.y)) return pick;
+    if (pick.ab === 'scribe_ellipsis') {
+      let best = null, bs = -1;
+      for (const r of [112, 80]) {
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2, ax = p.x / SUB + Math.cos(a) * r, ay = p.y / SUB + Math.sin(a) * r;
+          if (!okAt(ax, ay)) continue;
+          const s = Math.min(...foes.map((m) => Math.hypot(m.x / SUB - ax, m.y / SUB - ay)), 999);
+          if (s > bs) { bs = s; best = { x: ax, y: ay }; }
+        }
+        if (best) break;
+      }
+      if (best) { inc(R.counters.groundFix || (R.counters.groundFix = {}), 'moved'); return { ...pick, at: best }; }
+    }
+    inc(R.counters.groundFix || (R.counters.groundFix = {}), 'dropped');
+    const v = botView(w, p, foes);
+    const v2 = { ...v, can: (id, m) => id !== pick.ab && v.can(id, m), ready: (id) => id !== pick.ab && v.ready(id) };
+    let again = null;
+    try { again = BOTS2[cls](w, p, t, v2, leaning); } catch { again = null; }
+    return again && again.at && !okAt(again.at.x, again.at.y) ? null : again;
   }
   function rotation(t) {
     const p = me();
@@ -546,6 +654,58 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
   let doing = null;                 // a committed short action: { kind, until, ... }
   let lastProgress = 0, stuckSince = null;
 
+  // ---------------------------------------------------------------- bot2 helpers: potions, mounts to buy, deadly ground
+  const HEAL = ['hi_potion', 'potion'], MANA = ['hi_ether', 'ether'];
+  const potReady = () => ((me().cd || {})['item:potion'] || 0) <= now();
+  const bestHave = (list) => list.find((it) => countItem(it) > 0 && ((C.items[it] || {}).reqLevel || 1) <= me().level) || null;
+  const healCount = () => HEAL.reduce((s, it) => s + countItem(it), 0);
+  const manaCount = () => MANA.reduce((s, it) => s + countItem(it), 0);
+  const stockOf = (nid) => (((C.npcs[nid] || {}).vendor || {}).items || []).map((s) => s.item);
+  /** A potion seller in the zone I stand in, within 150 tiles (a restock is a short detour, never a trip across the world). */
+  function potionVendorNear() {
+    const p = me();
+    const [sx, sy] = tileOfSub(p);
+    let best = null, bd = 151;
+    for (const nid of Object.keys(C.npcs)) {
+      const h = npcHome[nid];
+      if (!h || zb(h.zone) !== zb(p.zone) || !stockOf(nid).some((it) => HEAL.includes(it))) continue;
+      const d = Math.hypot(h.x - sx, h.y - sy);
+      if (d < bd) { bd = d; best = nid; }
+    }
+    return best;
+  }
+  /** The fastest stable mount my level and gold allow that beats what I own, and who sells it (this zone first). */
+  function mountWanted() {
+    if (!NEW || !MT) return null;
+    const p = me();
+    const own = ownedMounts(p);
+    const best = Math.max(0, ...own.map((k) => MT.kinds[k].speed || 0));
+    const k = MT.shop.filter((m) => MT.kinds[m].level <= p.level && !own.includes(m) && (MT.kinds[m].speed || 0) > best && MT.kinds[m].price > 0 && MT.kinds[m].price <= (p.gold || 0) - 40)
+      .sort((a, b) => MT.kinds[b].speed - MT.kinds[a].speed)[0];
+    if (!k) return null;
+    const item = MT.kinds[k].item;
+    const sellers = Object.keys(C.npcs).filter((nid) => stockOf(nid).includes(item) && npcHome[nid] && reachable(npcHome[nid].zone))
+      .sort((a, b) => (zb(npcHome[a].zone) === zb(me().zone) ? 0 : 1) - (zb(npcHome[b].zone) === zb(me().zone) ? 0 : 1)
+        || ((navRoute(p.zone, npcHome[a].zone) || [1, 1, 1, 1]).length - (navRoute(p.zone, npcHome[b].zone) || [1, 1, 1, 1]).length));
+    return sellers.length ? { kind: k, item, npc: sellers[0] } : null;
+  }
+  // bot2 (rcbots punch 5): ground where I died twice in the last 20 minutes (within 20 tiles) is left alone for now, the
+  // way a player stops going back to the camp that keeps killing them. Before, the Scribe died 200 times in Lampfall,
+  // 123 of them within a minute of waking at a lantern beside the same camps.
+  const HOT_R = 20, HOT_MIN = 20;
+  function hotAt(zone, x, y) {
+    if (!NEW) return false;
+    const t = simMin() - HOT_MIN;
+    let n = 0;
+    for (let i = R.deaths.length - 1; i >= 0; i--) {
+      const d = R.deaths[i];
+      if (d.min < t) break;
+      if (zb(d.zone) === zb(zone) && Math.hypot(d.tile[0] - x, d.tile[1] - y) <= HOT_R && ++n >= 2) return true;
+    }
+    return false;
+  }
+  const mobHot = (m) => NEW && R.deaths.length > 1 && hotAt(m.zone, ...tileOfSub(m));
+
   function status(qid) { return QS.status(me(), qid); }
   function activeQuests() { return ORDER.filter((q) => (me().quests || {})[q]); }
 
@@ -560,6 +720,12 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     if (tr.length) cand.push({ key: 'train', kind: 'npc', npc: here || trainerNpc, act: 'train', pri: 1 });
     // 2) a full bag -> nearest vendor
     if (bagFree() <= 1 || (sellable().length >= 6 && bagFree() <= 3)) cand.push({ key: 'sell', kind: 'vendor', pri: 2 });
+    if (NEW) {
+      // 2a) bot2: restock potions at a seller close by when down to 2; buy the fastest mount the gold allows
+      if (healCount() < 3 && (p.gold || 0) >= 60 + (p.level >= 8 ? 90 : 20)) { const v = potionVendorNear(); if (v) cand.push({ key: 'restock', kind: 'vendor', vendor: v, pri: 2.2 }); }
+      const mw = mountWanted();
+      if (mw) cand.push({ key: 'mount:' + mw.kind, kind: 'npc', npc: mw.npc, act: 'buy_mount', item: mw.item, pri: 2.3 });
+    }
     // 2b) bind the nearest lantern in this zone when my lantern is in another zone (a player learns this after one long walk back)
     if (!opts.noBind && p.lantern && p.lantern.zone !== p.zone) {
       const [sx, sy] = tileOfSub(p);
@@ -679,6 +845,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
             if (g.act === 'accept') cmd({ t: 'quest_accept', quest: g.quest });
             if (g.act === 'turnin') cmd({ t: 'quest_turnin', quest: g.quest, choice: rewardChoice(g.quest) });
             if (g.act === 'train') { const tr = trainable().filter((a) => trainCost(a.level) <= (p.gold || 0)); if (tr[0]) cmd({ t: 'train', ability: tr[0].id, npc: n.id }); }
+            if (g.act === 'buy_mount') cmd({ t: 'buy', npc: n.id, item: g.item });
             errand.step = 2; return;
           }
           // step 2: the result shows next tick; ban this exact goal a moment so a refused one does not loop
@@ -687,7 +854,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
         });
         return;
       case 'vendor': {
-        const v = vendorFor('sell');
+        const v = g.vendor || vendorFor('sell');
         if (!v) { goalBan.set(g.key, now() + 300 * 20); return; }
         goNpc(g, v, (n) => {
           if (!errand || errand.key !== g.key) { errand = { key: g.key, step: 0 }; cmd({ t: 'interact', id: n.id }); return; }
@@ -695,7 +862,8 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
           const s = sellable();
           if (s.length) { const k = s[0]; const it = hud().bag.items[k]; cmd({ t: 'sell', npc: n.id, bag: k, item: it.item }); return; }
           shopping(n);
-          errand = null; goal = null; goalBan.set(g.key, now() + 30 * 20);
+          if (g.key === 'restock') R.counters.restock++;
+          errand = null; goal = null; goalBan.set(g.key, now() + (g.key === 'restock' ? 300 : 30) * 20);
         });
         return;
       }
@@ -725,7 +893,21 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     const p = me();
     const tpl = n.template;
     const reserve = Math.min(...trainableSoon().map((a) => trainCost(a.level)), 999) === 999 ? 0 : trainableSoonCost();
-    if (VENDORS_POTION.includes(tpl)) {
+    if (NEW) {
+      // bot2 (punch 5): any seller of potions; keep 10 heals (Hi-Potions from level 8 where sold) and 5 ethers for a mana class
+      const stock = stockOf(tpl);
+      let spare = (p.gold || 0) - reserve - 10;
+      const heal = p.level >= 8 && stock.includes('hi_potion') ? 'hi_potion' : stock.includes('potion') ? 'potion' : null;
+      if (heal && bagFree() >= 1) {
+        const each = C.items[heal].price || 1, q = Math.min(10 - healCount(), Math.floor(spare / each));
+        if (q > 0) { cmd({ t: 'buy', npc: n.id, item: heal, qty: q }); inc(R.counters.bought, heal, q); spare -= q * each; }
+      }
+      const eth = p.level >= 8 && stock.includes('hi_ether') ? 'hi_ether' : stock.includes('ether') ? 'ether' : null;
+      if (usesMana() && eth && bagFree() >= 2) {
+        const each = C.items[eth].price || 1, q = Math.min(5 - manaCount(), Math.floor(spare / each));
+        if (q > 0) { cmd({ t: 'buy', npc: n.id, item: eth, qty: q }); inc(R.counters.bought, eth, q); }
+      }
+    } else if (VENDORS_POTION.includes(tpl)) {
       const pots = countItem('potion');
       const spare = (p.gold || 0) - reserve - 10;
       if (pots < 4 && spare >= 8 && bagFree() >= 1) { const q = Math.min(4 - pots, Math.floor(spare / 4)); if (q > 0) { cmd({ t: 'buy', npc: n.id, item: 'potion', qty: q }); inc(R.counters.bought, 'potion', q); } }
@@ -737,7 +919,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
   function trainableSoonCost() { return trainableSoon().reduce((s, a) => s + trainCost(a.level), 0); }
 
   // toughGap: a `tough` foe (the Gorse Boar) only this many levels over me at most (grinding: none over; fix20)
-  function pickMob(templates, zone, minLevel = 0, maxGap = 3, region = null, toughGap = null) {
+  function pickMob(templates, zone, minLevel = 0, maxGap = 3, region = null, toughGap = null, allowHot = false) {
     const p = me();
     if (zb(p.zone) !== zb(zone)) return null;
     zone = p.zone;
@@ -751,6 +933,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
       if (m.tagger && m.tagger !== p.id) continue;
       if (m.ai && m.ai.mode === 'reset') continue;
       if (region && mobRegion(m) !== region) continue;
+      if (!allowHot && mobHot(m)) continue;          // bot2: not on ground that killed me twice in 20 minutes
       cands.push([dpx(m, p), m]);
     }
     if (!cands.length) return null;
@@ -787,6 +970,14 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     let spots = [];
     for (const tpl of g.mobs) spots.push(...mobSpots(tpl, zone, g.region).filter((s) => s.level >= (g.minLevel || 0)));
     if (!spots.length) { viol('kill_target_has_no_spawn', { key: g.mobs.join(','), quest: g.quest, mobs: g.mobs }); goalBan.set(g.key, now() + 3600 * 20); return; }
+    // bot2 (punch 5): leave ground where I died twice in 20 minutes; a quest whose every camp is there waits 10 minutes
+    let allowHot = false;
+    if (NEW && R.deaths.length > 1) {
+      const cool = spots.filter((s) => !hotAt(s.zone, s.x, s.y));
+      if (cool.length) spots = cool;
+      else if (!g.quest) allowHot = true;
+      else if (g.quest) { goalBan.set(g.key, now() + 10 * MIN); goal = null; route = null; return; }
+    }
     if (!spots.some((s) => s.zone === zone)) zone = spots[0].zone;
     spots = spots.filter((s) => s.zone === zone);
     // a camp next to a living rare or elite well above me is not a place to grind (a level 1 died 500 times grinding the
@@ -796,7 +987,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     const safe = spots.filter((s) => !big.some((m) => { const [mx, my] = tileOfSub(m); return Math.hypot(mx - s.x, my - s.y) <= 14; }));
     if (safe.length) spots = safe;
     if (p.zone === zone) {
-      const m = pickMob(g.mobs, zone, g.minLevel || 0, g.maxGap ?? 2, g.region && spots.some((s) => s.region === g.region) ? g.region : null, g.toughGap ?? null);
+      const m = pickMob(g.mobs, zone, g.minLevel || 0, g.maxGap ?? 2, g.region && spots.some((s) => s.region === g.region) ? g.region : null, g.toughGap ?? null, allowHot || !!g.allowHot);
       if (m && dpx(m, p) < 400) { fight(m); return; }
     }
     // walk to the spawn spot nearest my level (rotate between spots so a camp that is dead does not hold us)
@@ -865,9 +1056,15 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     let zonePick = null;
     // the zone I stand in first (a start realm reached by a ride has no road out: wave 3), then the rest
     const order = [C.zones[p.zone], ...Object.values(C.zones).filter((z) => z.id !== p.zone)].filter(Boolean);
-    for (const z of order) {
-      if (z.kind === 'dungeon' || z.kind === 'cave' || z.instanced) continue;
-      for (const s of z.spawns || []) if (!s.night && s.level >= p.level - 2 && s.level <= p.level + 1) { pool.add(s.mob); zonePick = zonePick || z.id; }
+    // bot2 (punch 5): skip camps on ground that killed me twice in 20 minutes (when that leaves nothing, grind as before)
+    let hotOk = false;
+    for (const avoid of NEW ? [true, false] : [false]) {
+      hotOk = !avoid;
+      for (const z of order) {
+        if (z.kind === 'dungeon' || z.kind === 'cave' || z.instanced) continue;
+        for (const s of z.spawns || []) if (!s.night && s.level >= p.level - 2 && s.level <= p.level + 1 && !(avoid && hotAt(z.id, s.x, s.y))) { pool.add(s.mob); zonePick = zonePick || z.id; }
+      }
+      if (pool.size) break;
     }
     // a foe that killed me twice in the last 20 minutes while grinding is left out of the pool for now (a player stops
     // pulling the camp that keeps killing them): before, a level 16 to 19 bot died 200 times to the tower sentinels'
@@ -877,18 +1074,20 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     if (!tpls.length) return;
     const zg = C.zones[zonePick] ? zonePick : p.zone;
     if (p.zone === zg) {
-      const m = pickMob(tpls, zg, p.level - 2, 1, null, 0);
+      const m = pickMob(tpls, zg, p.level - 2, 1, null, 0, hotOk);
       if (m && dpx(m, p) < 300) { fight(m); return; }
     }
     // one hunt state for the whole grind (fix20: a fresh object every tick re-rolled the camp to walk to every tick, so the
     // bot dithered between camps and re-planned its path each tick)
     const hg = g.hunt || (g.hunt = { key: 'grind' });
-    Object.assign(hg, { mobs: tpls, zone: zg, minLevel: p.level - 2, maxGap: 1, toughGap: 0 });
+    Object.assign(hg, { mobs: tpls, zone: zg, minLevel: p.level - 2, maxGap: 1, toughGap: 0, allowHot: hotOk });
     hunt(hg);
   }
 
   // ---------------------------------------------------------------- watchers
   const deadSince = new Map();
+  // bot2: the last tick I hurt a foe, the last tick a foe hurt me (and which), and the back-off state (punch 6)
+  let lastHitTick = -1e9, lastHurtTick = -1e9, lastHurtBy = null, backoff = null, backoffEnd = -1e9, lastDmg = null;
   let gearCount = null, lastHp = null;
   function watch(events) {
     const p = me();
@@ -953,6 +1152,9 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
       if (ev.type === 'train_fail' && ev.id === id) inc(R.counters.trainFail, ev.reason);
       if (ev.type === 'talent_fail' && ev.id === id) inc(R.counters.talentFail, ev.reason);
       if (ev.type === 'interact_fail' && ev.src === id) { inc(R.counters.interactFail, ev.reason); if (goal && goal.tried && goal.tried.id === ev.id) inc(goal.tried.fails || (goal.tried.fails = {}), ev.reason); }
+      if (ev.type === 'damage' && ev.amount > 0) { if (ev.src === id && ev.dst !== id) lastHitTick = now(); if (ev.dst === id && ev.src !== id) { lastHurtTick = now(); lastHurtBy = ev.src; } if (ev.dst === id) { const s0 = w.get(ev.src); lastDmg = { ability: ev.ability || null, src: s0 ? s0.template || s0.kind : null, periodic: !!ev.periodic, tick: now() }; } }
+      if (ev.type === 'mount_fail' && ev.id === id) inc(R.counters.mountFail, ev.reason || '?');
+      if (ev.type === 'inventory' && ev.id === id && ev.kind === 'buy' && C.items[ev.item] && C.items[ev.item].kind === 'mount') R.counters.mountBuy[ev.item] = { level: me().level, min: simMin(), cost: ev.cost };
       if (ev.type === 'threat' && ev.top === id && !pullAt.has(ev.mob)) pullAt.set(ev.mob, ev.tick);
       if (ev.type === 'threat' && ev.top === null) { pullAt.delete(ev.mob); hitAt.delete(ev.mob); }
       if (ev.type === 'damage' && ev.src === id && ev.dst !== id && ev.amount > 0) { if (!pullAt.has(ev.dst)) pullAt.set(ev.dst, ev.tick); if (!hitAt.has(ev.dst)) hitAt.set(ev.dst, ev.tick); }
@@ -974,7 +1176,10 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
         const killer = ev.killer ? w.get(ev.killer) : null;
         // `foes`: every foe that had me on its threat list when I fell (template@level), to tell a pull chain from a bad 1v1
         const foes = lastFoes.map((m) => m.template + '@' + m.level);
-        R.deaths.push({ min: simMin(), level: p.level, zone: p.zone, tile: tileOfSub(p), killer: killer ? killer.template : null, killerLevel: killer ? killer.level : null, goal: goal ? goal.key : null, lantern: p.lantern ? `${p.lantern.zone}:${p.lantern.id}` : null, foes });
+        R.deaths.push({ min: simMin(), level: p.level, zone: p.zone, tile: tileOfSub(p), killer: killer ? killer.template : null, killerLevel: killer ? killer.level : null, goal: goal ? goal.key : null, lantern: p.lantern ? `${p.lantern.zone}:${p.lantern.id}` : null, foes, ...(NEW && lastDmg ? { lastDmg: { ...lastDmg, ago: +((now() - lastDmg.tick) / 20).toFixed(1) } } : {}) });
+        // bot2: the second death on one patch of ground in 20 minutes: from now the bot leaves it (hotAt)
+        if (NEW && hotAt(p.zone, ...tileOfSub(p)) && R.deaths.filter((d) => d.min >= simMin() - HOT_MIN && zb(d.zone) === zb(p.zone) && Math.hypot(d.tile[0] - tileOfSub(p)[0], d.tile[1] - tileOfSub(p)[1]) <= HOT_R).length === 2) R.counters.areaLeft++;
+        if (NEW && backoff) { backoff = null; backoffEnd = now(); }
         // a death loop (a level 9 died 30 times to Corvina Ninecoats walking to the Ridge Path talk): three deaths on one goal
         // in 15 sim minutes put that goal aside for 20 minutes, the way a player would go and do something else first
         const gk = goal ? goal.key : null;
@@ -1026,10 +1231,18 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     // in combat: fight whatever holds me (or my escort)
     const threats = threatsOnMe();
     lastFoes = threats;
+    if (NEW && backoffTick(threats)) return;
     if (threats.length) {
       resting = false;
-      if (hpFrac() < 0.3 && countItem('potion') > 0 && ((p.cd || {})['item:potion'] || 0) <= now()) { cmd({ t: 'use_item', item: 'potion' }); }
-      if (usesMana() && resFrac() < 0.15 && countItem('ether') > 0 && ((p.cd || {})['item:potion'] || 0) <= now()) { cmd({ t: 'use_item', item: 'ether' }); }
+      if (NEW) {
+        // bot2 (punch 5): drink the best heal at 40% health; an ether when dry and not in danger (one potion or ether a minute)
+        const heal = hpFrac() < 0.4 && potReady() ? bestHave(HEAL) : null;
+        if (heal) cmd({ t: 'use_item', item: heal });
+        else if (usesMana() && resFrac() < 0.15 && hpFrac() >= 0.4 && potReady()) { const e = bestHave(MANA); if (e) cmd({ t: 'use_item', item: e }); }
+      } else {
+        if (hpFrac() < 0.3 && countItem('potion') > 0 && ((p.cd || {})['item:potion'] || 0) <= now()) { cmd({ t: 'use_item', item: 'potion' }); }
+        if (usesMana() && resFrac() < 0.15 && countItem('ether') > 0 && ((p.cd || {})['item:potion'] || 0) <= now()) { cmd({ t: 'use_item', item: 'ether' }); }
+      }
       const cur = fightT && threats.find((m) => m.id === fightT.id);
       fight(cur || threats[0]);
       return;
@@ -1060,6 +1273,47 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     try { runGoal(goal); } catch (err) { R.errors.push({ min: simMin(), error: 'goal ' + (goal && goal.key) + ': ' + (err.stack || err) }); goalBan.set(goal.key, now() + 600 * 20); goal = null; }
   }
 
+  // bot2 (rcbots punch 6): back off. In a fight where nothing has hurt anyone for 20 s (a foe I cannot reach or see holds me
+  // in combat), or dry (mana or focus near empty) and not being hit, walk to the nearest ground 15+ tiles from every foe
+  // that holds me, let them leash, and sit. Before, the Scribe stood 130 sim minutes beside a lantern (4,958 Inkbolt
+  // "resource" fails) and the Mender 150 minutes by a shut knot, in combat, never sitting. A foe that hurts me ends it.
+  function lowRes() {
+    const p = me();
+    if (!p.res || !p.res.max) return false;
+    return p.res.kind === 'mana' ? resFrac() < 0.08 : p.res.kind === 'focus' ? resFrac() < 0.1 : false;
+  }
+  function holders() { const p = me(); return ents().filter((m) => m.kind === 'mob' && !m.dead && m.zone === p.zone && m.threat && m.threat[p.id] != null); }
+  function backoffTick(threats) {
+    const p = me();
+    if (backoff) {
+      const hurt = lastHurtTick > backoff.since + 20;
+      if (hurt) for (const mid of backoff.from) blacklist.delete(mid);
+      let end = hurt || now() - backoff.since > 45 * 20 || (!p.inCombat && !threats.length);
+      if (!end) {
+        const r = walkTo(backoff.key, p.zone, backoff.goal, null);
+        if (r === 'arrived' || r === 'fail') end = true;
+        else return true;
+      }
+      backoff = null; backoffEnd = now(); hold(0, 0); route = null;
+      if (!hurt) resting = true;
+      return false;
+    }
+    if (!p.inCombat || escortEnt() || now() - backoffEnd < 30 * 20) return false;
+    const since = Math.max(lastHitTick, lastHurtTick, p.combatSince || 0);
+    let why = null;
+    if (now() - since > 20 * 20) why = 'stall';
+    else if (lowRes() && now() - Math.max(lastHurtTick, p.combatSince || 0) > 8 * 20 && now() - lastHitTick > 3 * 20) why = 'dry';
+    if (!why) return false;
+    const hs = holders();
+    if (!hs.length) return false;
+    const at = hs.map((m) => tileOfSub(m));
+    for (const m of hs) blacklist.set(m.id, now() + 40 * 20);
+    backoff = { since: now(), from: hs.map((m) => m.id), key: 'backoff:' + now(), goal: (x, y) => at.every(([mx, my]) => Math.hypot(x - mx, y - my) >= 15) };
+    fightT = null; if (p.autoOn) cmd({ t: 'attack', stop: true });
+    R.counters.backoff++; inc(R.counters.backoffWhy, why);
+    return true;
+  }
+
   function report() {
     const p = me();
     const out = { ...R };
@@ -1071,5 +1325,5 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     return out;
   }
 
-  return { id, tick, report, get done() { return R.done; }, me, R, walkTo, walkToEnt, hold, nav };
+  return { id, tick, report, get done() { return R.done; }, me, R, walkTo, walkToEnt, hold, nav, get dbg() { return { route: route && { key: route.key, i: route.i, n: route.path && route.path.length, still: route.still, nudge: route.nudge, fails: route.fails }, held, goal: goal && goal.key, backoff: backoff && backoff.key }; } };
 }
