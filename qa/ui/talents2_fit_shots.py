@@ -22,6 +22,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 PORT = int(os.environ.get('PORT', '8790'))
+BOOT_MS = int(os.environ.get('BOOT_TIMEOUT_MS', '30000'))   # a busy shared PC can take 50 s+ to load: BOOT_TIMEOUT_MS=120000
 DRV = open(os.path.join(ROOT, 'qa', 'integrate', 'drv.js'), encoding='utf-8').read()
 VIEWS = [(667, 263, 3), (667, 375, 2), (844, 390, 2), (740, 300, 3), (932, 340, 3)]
 errors, shots = [], []
@@ -47,7 +48,7 @@ def boot(browser, w, h, dpr):
     page.on('pageerror', lambda e: errors.append(f'{w}x{h}: {e}'))
     page.on('console', lambda m: errors.append(f'{w}x{h}: {m.text}'[:300]) if m.type == 'error' else None)
     q = 'r=3d&dev=1&skiptitle=1&cls=warden&name=Goober&zone=world&x=166&y=147'
-    page.goto(f'http://127.0.0.1:{PORT}/index.html?{q}', timeout=30000)
+    page.goto(f'http://127.0.0.1:{PORT}/index.html?{q}', timeout=BOOT_MS)
     page.wait_for_function('window.__realms && (window.__realms.ready || window.__realms.error)', timeout=60000)
     err = page.evaluate('window.__realms.error || null')
     if err:
@@ -71,6 +72,14 @@ def shot(page, out, name):
 
 def tap(page, sel):
     xy = page.evaluate('(s) => __drv.region(s)', sel)
+    if not xy and sel.get('kind') == 'menu_button':
+        # uiwin: on a phone the top menu buttons sit in a folded tray (kind 'menu_tray'): tap it open first
+        tray = page.evaluate("__drv.region({kind: 'menu_tray'})")
+        if tray:
+            page.touchscreen.tap(tray[0], tray[1])
+            time.sleep(0.3)
+            page.evaluate('window.__realms.redraw()')
+            xy = page.evaluate('(s) => __drv.region(s)', sel)
     if not xy:
         raise RuntimeError(f'no region {sel}')
     page.touchscreen.tap(xy[0], xy[1])

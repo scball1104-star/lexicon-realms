@@ -223,7 +223,8 @@ export const tests = [
         const r = R.ob.rect(L, 400, 24);
         const ov = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
         assert(r.x >= L.player.x + L.player.w && r.x + r.w <= L.minimap.x, `${W}: between the frames and the minimap`);
-        for (const b of [...L.menuBar, ...L.cluster, L.player, L.target, L.minimap]) assert(!ov(r, b), `${W}: clear of ${JSON.stringify(b)}`);
+        // uiwin: the top edge holds the tray button; its open row (L.menuBar) hides the hint while it is up (ui.js onb busy)
+        for (const b of [L.menuTray, ...L.cluster, L.player, L.target, L.minimap]) assert(!ov(r, b), `${W}: clear of ${JSON.stringify(b)}`);
         assert(r.y + r.h < H / 2 - 8, `${W}: above the hero`);
         // a toast (ui.js: under the menu buttons, L.minHit + 8, 18 tall) pushes the box down below it
         R.ob.state.toastUp = true;

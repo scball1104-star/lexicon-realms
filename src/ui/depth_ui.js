@@ -99,7 +99,7 @@ export function createDepthUI({ g, send, toast = () => {}, storage = globalThis.
     const mw = mods.reduce((s, m) => s + g.textW(m.name) + 16, 0);
     const fl = !touch && run.falls ? W.falls(run.falls, run.candle ? mmss(run.falls * DEPTH_RULES.deathSec) : '0:00') : '';
     const Wd = Math.max(tw, mw, fl ? g.textW(fl) : 0) + 16, Hh = g.lh * 2 + 14 + (fl ? g.lh : 0);
-    const mb = (L.menuBar || [])[0];
+    const mb = L.menuTray || (L.menuBar || [])[0];   // uiwin: the tray is the top edge's button
     const x = Math.round((L.W - Wd) / 2), y = touch ? (mb ? mb.y + mb.h + 4 : 4) : 44;
     g.window(ctx, x, y, Wd, Hh, 'thin', 'blue', 0.88);
     let cx = x + 8;
@@ -150,7 +150,7 @@ export function createDepthUI({ g, send, toast = () => {}, storage = globalThis.
     const have = (dp.runs || []).length, full = slots.filter((s) => s.open).length;
     const note = S.linkFrom ? W.cameByLink(S.linkFrom) : S.badLink ? W.badLink : '';
     const H = 8 + g.lh + 6 + g.lh + 8 + g.lh + 2 + Math.max(1, rows.length) * rowH + 6 + (note ? g.lh + 4 : 0) + g.lh * 2 + 12 + h + 8;
-    const mb = (L.menuBar || [])[0];
+    const mb = L.menuTray || (L.menuBar || [])[0];   // uiwin: the tray is the top edge's button
     const y = touch ? Math.max(mb ? mb.y + mb.h + 2 : 2, Math.round((L.H - H) / 2)) : Math.max(30, Math.round((L.H - H) / 2) - 20);
     regions.push({ rect: { x: 0, y: 0, w: L.W, h: L.H }, kind: 'window', id: 'depths_board' });
     g.window(ctx, x, y, Wd, H, 'std', 'blue', 0.97);
@@ -202,7 +202,7 @@ export function createDepthUI({ g, send, toast = () => {}, storage = globalThis.
     const x = Math.round((L.W - Wd) / 2);
     const slotW = Math.floor((Wd - 20 - 16) / 3), slotH = g.lh * 4 + 12;
     const H = 8 + g.lh + 4 + g.lh + 8 + slotH + 8 + g.lh + 8 + h + 8;
-    const mb = (L.menuBar || [])[0];
+    const mb = L.menuTray || (L.menuBar || [])[0];   // uiwin: the tray is the top edge's button
     const y = touch ? Math.max(mb ? mb.y + mb.h + 2 : 2, Math.round((L.H - H) / 2)) : Math.round((L.H - H) / 2) - 10;
     regions.push({ rect: { x: 0, y: 0, w: L.W, h: L.H }, kind: 'window', id: 'depths_coffer' });
     g.window(ctx, x, y, Wd, H, 'std', 'blue', 0.97);
@@ -236,7 +236,7 @@ export function createDepthUI({ g, send, toast = () => {}, storage = globalThis.
     const label = dp.coffer ? W.cofferReady : S.linkFrom ? W.cameByLink(S.linkFrom) : S.badLink ? W.badLink : null;
     if (!label) return;
     const h = bh(L), w = g.textW(label) + 20;
-    const mb = (L.menuBar || [])[0];
+    const mb = L.menuTray || (L.menuBar || [])[0];   // uiwin: the tray is the top edge's button
     const x = Math.round((L.W - w) / 2), y = L.touch ? (mb ? mb.y + mb.h + 4 : 4) : 44;
     btn(ctx, regions, x, y, w, h, label, dp.coffer ? 'ember' : 'violet', () => { if (dp.coffer) S.coffer = true; else S.board = true; });
   }

@@ -21,7 +21,8 @@ OUT = os.path.join(ROOT, 'qa', 'out', 'builds2')
 sys.path.insert(0, os.path.join(ROOT, 'qa'))
 from shot import ensure_server  # noqa: E402
 
-PORT = 8790
+PORT = int(os.environ.get('PORT', '8790'))   # PORT=8996 for a lane tree's server
+BOOT_MS = int(os.environ.get('BOOT_TIMEOUT_MS', '20000'))   # a busy shared PC can take 50 s+ to load: BOOT_TIMEOUT_MS=120000
 DRV = open(os.path.join(ROOT, 'qa', 'integrate', 'drv.js'), encoding='utf-8').read()
 N = lambda track, slug: f'b2_mender_{track}_{slug}'  # noqa: E731
 errors = []
@@ -56,8 +57,8 @@ def open_page(browser, sc, w, h, mobile, cls='mender'):
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
     q = f'skiptitle=1&paused=1&dev=1&cls={cls}&name={sc["name"]}&look={sc["look"]}'
-    page.goto(f'http://127.0.0.1:{PORT}/index.html?{q}', timeout=20000)
-    page.wait_for_function('window.__realms && (window.__realms.ready || window.__realms.error)', timeout=20000)
+    page.goto(f'http://127.0.0.1:{PORT}/index.html?{q}', timeout=BOOT_MS)
+    page.wait_for_function('window.__realms && (window.__realms.ready || window.__realms.error)', timeout=BOOT_MS)
     err = page.evaluate('window.__realms.error || null')
     if err:
         raise SystemExit(f'game failed to boot: {err}')
@@ -111,6 +112,23 @@ CLASSES2 = ['warden', 'scribe', 'wayfinder', 'inkblade']
 NAMED = {'name': 'Wwwwwwwwwwww', 'level': 15, 'look': 0, 'named': True}
 
 
+def tap_menu(page, mid):
+    """Tap a top menu button on a phone. uiwin: the buttons sit in a folded tray (kind 'menu_tray'); tap it open first
+    when the button is not drawn."""
+    sel = {'kind': 'menu_button', 'id': mid}
+    xy = page.evaluate('(s) => __drv.region(s)', sel)
+    if not xy:
+        tray = page.evaluate("__drv.region({kind: 'menu_tray'})")
+        if tray:
+            page.touchscreen.tap(*tray)
+            page.wait_for_timeout(200)
+            page.evaluate('window.__realms.redraw()')
+            xy = page.evaluate('(s) => __drv.region(s)', sel)
+    if not xy:
+        raise RuntimeError(f'no region {sel}')
+    page.touchscreen.tap(*xy)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     srv = ensure_server(PORT)
@@ -131,14 +149,14 @@ def main():
                 # 2: phone, same hero, the window from the star button
                 ctx, page = open_page(browser, STILL1, 844, 390, True)
                 page.evaluate('window.__realms.redraw()')
-                page.touchscreen.tap(*page.evaluate("__drv.region({kind: 'menu_button', id: 'talents'})"))
+                tap_menu(page, 'talents')
                 page.wait_for_timeout(200)
                 shots.append(shot(page, 'real2_phone'))
                 ctx.close()
                 # 3: phone worst case, the long fork pinned as a card
                 ctx, page = open_page(browser, STILL3, 844, 390, True)
                 page.evaluate('window.__realms.redraw()')
-                page.touchscreen.tap(*page.evaluate("__drv.region({kind: 'menu_button', id: 'talents'})"))
+                tap_menu(page, 'talents')
                 page.wait_for_timeout(200)
                 page.evaluate('window.__realms.redraw()')
                 page.touchscreen.tap(*css_of(page, f'b2node:{STILL3["pin"]}'))
@@ -148,7 +166,7 @@ def main():
                 # 4: a narrow phone (iPhone SE landscape): the tabs layout, the Weaknesses tab
                 ctx, page = open_page(browser, STILL1, 667, 375, True)
                 page.evaluate('window.__realms.redraw()')
-                page.touchscreen.tap(*page.evaluate("__drv.region({kind: 'menu_button', id: 'talents'})"))
+                tap_menu(page, 'talents')
                 page.wait_for_timeout(200)
                 page.evaluate('window.__realms.redraw()')
                 page.touchscreen.tap(*css_of(page, 'b2:tab:weakness'))
@@ -167,7 +185,7 @@ def main():
                     ctx.close()
                     ctx, page = open_page(browser, NAMED, 844, 390, True, cls)
                     page.evaluate('window.__realms.redraw()')
-                    page.touchscreen.tap(*page.evaluate("__drv.region({kind: 'menu_button', id: 'talents'})"))
+                    tap_menu(page, 'talents')
                     page.wait_for_timeout(200)
                     page.evaluate('window.__realms.redraw()')
                     page.touchscreen.tap(*css_of(page, f'b2node:{longest_node(page)}'))

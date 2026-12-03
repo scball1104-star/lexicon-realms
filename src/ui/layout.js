@@ -46,6 +46,108 @@ function desktopLayout(LW, LH) {
   };
 }
 
+export const MENU_IDS = ['character', 'bags', 'quests', 'talents', 'map', 'help', 'menu'];
+
+/**
+ * The phone's open menu tray (uiwin): the buttons in a row just under the tray button, as many per row as stay clear
+ * of `avoid` (the minimap, its small buttons, the tracker heading, the thumb cluster), wrapping to a second row on a
+ * narrow screen. Every button keeps the full `m` HUD px (44 css px).
+ */
+export function trayRow(ids, tray, m, avoid = []) {
+  const y0 = tray.y + tray.h + 2;
+  const place = (cols) => ids.map((id, i) => ({ id, x: tray.x + (i % cols) * m, y: y0 + Math.floor(i / cols) * m, w: m, h: m }));
+  for (let cols = ids.length; cols > 1; cols--) {
+    const row = place(cols);
+    if (!row.some((b) => avoid.some((a) => a && rectsHit(a, b)))) return row;
+  }
+  return place(1);
+}
+const rectsHit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const overlapArea = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+/**
+ * Window cascade (uiwin, look-dev rescore row 15: the Quest Log opened on top of Bags and hid it). Where a newly
+ * opened window of `rect` goes, as an offset { x, y } from its own spot, given the rects of the windows already open
+ * (`others`) and the area it may use (`bounds`, the whole HUD layer). In order of weight:
+ *   1. no older window is hidden whole; each keeps its close box (the top right corner) in sight, then most of its
+ *      title bar (the top `bar` px), so it can be seen for what it is and closed,
+ *   2. as little of the older windows covered as can be,
+ *   3. as short a move as can be (a window with nothing under it stays exactly where it was).
+ * Pure, so qa/tests check it; the offset is whole HUD px.
+ */
+export function cascadeSpot(rect, others = [], bounds = { x: 0, y: 0, w: W, h: H }, { bar = 22, step = 4, under = [], soft = [] } = {}) {
+  const live = others.filter((o) => o && o.w > 0 && o.h > 0);
+  if (!live.some((o) => rectsHit(o, rect))) return { x: 0, y: 0 };
+  // `under`: windows drawn over this one (an older window making room): its own close box and title count the same way.
+  // `soft`: HUD boxes (your frame, the minimap, the bar) it would rather not cover, each px worth a window's
+  const xs = range(bounds.x - rect.x, bounds.x + bounds.w - rect.x - rect.w, step);
+  const ys = range(bounds.y - rect.y, bounds.y + bounds.h - rect.y - rect.h, step);
+  let best = null;
+  for (const dx of xs) for (const dy of ys) {
+    const r = { x: rect.x + dx, y: rect.y + dy, w: rect.w, h: rect.h };
+    let lost = 0, area = 0;
+    for (const o of live) {
+      const t = { x: o.x, y: o.y, w: o.w, h: Math.min(bar, o.h) };
+      const close = { x: o.x + o.w - Math.min(26, o.w), y: o.y, w: Math.min(26, o.w), h: t.h };
+      if (rectsHit(r, close)) lost += 2;
+      if (overlapArea(r, t) * 2 > t.w * t.h) lost += 1;
+      if (overlapArea(r, o) >= o.w * o.h) lost += 4;   // never all of it
+      area += overlapArea(r, o);
+    }
+    lost += titleLost(r, under, bar);
+    for (const h of soft) if (h) area += overlapArea(r, h);
+    const cost = area + 40 * (Math.abs(dx) + Math.abs(dy));
+    if (!best || lost < best.lost || (lost === best.lost && cost < best.cost)) best = { x: dx, y: dy, lost, cost };
+  }
+  return best ? { x: best.x, y: best.y } : { x: 0, y: 0 };
+}
+
+/** How badly the windows in `over` hide `r`'s top: 2 for its close box (top right), 1 for most of its title bar. */
+function titleLost(r, over, bar = 22) {
+  const t = { x: r.x, y: r.y, w: r.w, h: Math.min(bar, r.h) };
+  const close = { x: r.x + r.w - Math.min(26, r.w), y: r.y, w: Math.min(26, r.w), h: t.h };
+  let lost = 0;
+  if (over.some((o) => rectsHit(o, close))) lost += 2;
+  if (over.some((o) => overlapArea(o, t) * 2 > t.w * t.h)) lost += 1;
+  if (over.some((o) => overlapArea(o, r) >= r.w * r.h)) lost += 4;
+  return lost;
+}
+
+/**
+ * Cascade with room made (uiwin): the new window takes its cascadeSpot, then each older window it still overlaps may
+ * slide toward the layer edge if that uncovers more of it (Bags slides right to sit beside a Quest Log on a wide
+ * screen). `olders`: [{ id, rect }] in drawing order; `soft`: HUD boxes to keep clear where it costs little. Returns { spot: {x, y}, moves: { id: {x, y} } } (offsets).
+ */
+export function cascadePlace(rect, olders = [], bounds = { x: 0, y: 0, w: W, h: H }, soft = []) {
+  const spot = cascadeSpot(rect, olders.map((o) => o.rect), bounds, { soft });
+  const placed = { ...rect, x: rect.x + spot.x, y: rect.y + spot.y };
+  const moves = {};
+  const now = olders.map((o) => ({ id: o.id, rect: { ...o.rect } }));
+  for (const o of now) {
+    if (!overlapArea(o.rect, placed)) continue;
+    const rest = [placed, ...now.filter((x) => x !== o).map((x) => x.rect)];
+    const d = cascadeSpot(o.rect, rest, bounds, { under: [placed], soft });
+    const moved = { ...o.rect, x: o.rect.x + d.x, y: o.rect.y + d.y };
+    // it moves only when that is better for it (its close box and title, then how much of it is covered) and leaves
+    // the new window's close box alone
+    const bad = (r) => [titleLost(r, [placed]), overlapArea(r, placed)];
+    const [l0, a0] = bad(o.rect), [l1, a1] = bad(moved);
+    const sib = (r) => rest.slice(1).reduce((n, x) => n + overlapArea(r, x), 0);   // never onto another older window
+    if ((d.x || d.y) && (l1 < l0 || (l1 === l0 && a1 < a0)) && sib(moved) <= sib(o.rect) && !rectsHit(moved, { x: placed.x + placed.w - 26, y: placed.y, w: 26, h: 22 })) {
+      moves[o.id] = d; o.rect = moved;
+    }
+  }
+  return { spot, moves };
+}
+/** Whole steps from a to b (both included, and 0 when it lies between them); [0] when the window cannot move. */
+function range(a, b, step) {
+  if (b < a) return [0];
+  const out = new Set([Math.round(a), Math.round(b)]);
+  for (let v = Math.ceil(a / step) * step; v <= b; v += step) out.add(v);
+  if (a <= 0 && b >= 0) out.add(0);
+  return [...out];
+}
+
 /** Where a 640x360 window design sits on a layer of LW x LH (centred, whole pixels; 0, 0 on a 640x360 layer). */
 export function designOrigin(LW = W, LH = H) {
   return { x: Math.max(0, Math.floor((LW - W) / 2)), y: Math.max(0, Math.floor((LH - H) / 2)) };
@@ -60,7 +162,9 @@ function touchLayout(minHit, LW, LH) {
   const W = LW, H = LH;
   const m = Math.max(minHit, 24);
   const mbX = 160, mbY = 2;
-  const mb = ['character', 'bags', 'quests', 'talents', 'map', 'help', 'menu'].map((id, i) => ({ id, x: mbX + i * m, y: mbY, w: m, h: m }));
+  // uiwin (look-dev rescore row 17): the seven menu buttons covered the top of a phone. One tray button now sits on the
+  // top edge; a tap opens the seven as a row under it (menuBar, placed below once the right-hand column is known)
+  const tray = { id: 'tray', x: mbX, y: mbY, w: m, h: m };
   // cluster: 8 skills, Attack, Talk and Next Target on two rows, anchored to the lower right. Skills 1 to 6 keep their
   // old spots under the thumb (1 to 3 on top, 4 to 6 below), Talk and Next beside them; 7 sits over Attack and 8 at the
   // outer end of the bottom row, so the cluster is six buttons wide and two tall
@@ -81,8 +185,10 @@ function touchLayout(minHit, LW, LH) {
   const mbRowY = 15 + mmH + 3;
   const mapBtns = [0, 1, 2].map((i) => ({ id: ['prof_book', 'glyph_book', 'prof_track'][i], x: W - 4 - (i + 1) * sb - i * 3, y: mbRowY, w: sb, h: sb }));
   const trY = mbRowY + sb + 3;
+  const trackerHead = { x: W - 4 - 150, y: trY, w: 150, h: Math.max(16, Math.min(m, 24)) };
+  const mb = trayRow(MENU_IDS, tray, m, [...mapBtns, trackerHead, { x: W - 4 - mmW, y: 2, w: mmW, h: 13 + mmH }, ...cluster]);
   return {
-    touch: true, minHit: m, W, H,
+    touch: true, minHit: m, W, H, menuTray: tray,
     player: { x: 4, y: 4, w: 150, h: 34 },
     party: (i) => ({ x: 4, y: 76 + i * 22, w: 110, h: 20 }),
     target: { x: 4, y: 40, w: 150, h: 34 },
@@ -92,7 +198,7 @@ function touchLayout(minHit, LW, LH) {
     zoneLabel: { x: W - 4 - mmW, y: 2, w: mmW, h: 13 },
     minimap: { x: W - 4 - mmW, y: 15, w: mmW, h: mmH },
     tracker: { x: W - 4 - 150, y: trY, w: 150, maxLines: Math.max(2, Math.min(8, Math.floor((clusterTop - 6 - trY - 20) / 11))),
-      header: { x: W - 4 - 150, y: trY, w: 150, h: Math.max(16, Math.min(m, 24)) } },
+      header: trackerHead },
     bar: [],
     cast: { x: Math.floor((W - 150) / 2), y: Math.min(H - 64, clusterTop - 6), w: 150 },
     xp: { y: H - 10 },

@@ -13,6 +13,7 @@ OUT = os.path.join(ROOT, 'qa', 'out', 'ui')
 sys.path.insert(0, os.path.join(ROOT, 'qa'))
 from shot import ensure_server  # noqa: E402
 
+BOOT_MS = int(os.environ.get('BOOT_TIMEOUT_MS', '15000'))   # a busy shared PC can take 50 s+ to load: BOOT_TIMEOUT_MS=120000
 RESULTS = []
 
 
@@ -30,8 +31,8 @@ def open_page(browser, port, query, w, h, mobile=False, fresh=True):
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
-    page.goto(f'http://127.0.0.1:{port}/index.html?{query}', timeout=15000)
-    page.wait_for_function('window.__realms && (window.__realms.ready || window.__realms.error)', timeout=15000)
+    page.goto(f'http://127.0.0.1:{port}/index.html?{query}', timeout=BOOT_MS)
+    page.wait_for_function('window.__realms && (window.__realms.ready || window.__realms.error)', timeout=BOOT_MS)
     err = page.evaluate('window.__realms.error || null')
     if err:
         raise SystemExit(f'game failed to boot: {err}')
@@ -105,8 +106,8 @@ def desktop(browser, a):
     opened = ui_state(page)['open']
     r = [o for o in page.evaluate('window.__realms.ui.regions') if o.get('label') is None and o['kind'] == 'button']
     page.evaluate('window.__realms.ui.saveProgress()')
-    page.goto(f'http://127.0.0.1:{a.port}/index.html', timeout=15000)
-    page.wait_for_function('window.__realms && window.__realms.ready', timeout=15000)
+    page.goto(f'http://127.0.0.1:{a.port}/index.html', timeout=BOOT_MS)
+    page.wait_for_function('window.__realms && window.__realms.ready', timeout=BOOT_MS)
     page.wait_for_timeout(300)
     r = region(page, 'button', label='Heroes'); click(page, *center(r))   # welcome screen -> Heroes (Enter is Continue now)
     page.wait_for_timeout(200)
@@ -217,6 +218,19 @@ def tap(page, hx, hy):
     page.wait_for_timeout(150)
 
 
+def menu_region(page, mid):
+    """uiwin: on a phone the top menu buttons sit in a folded tray (kind 'menu_tray'): tap the tray open first when the
+    wanted button is not drawn. Desktop layouts have no tray, so this is the plain region lookup there."""
+    r = region(page, 'menu_button', id=mid)
+    if r is None:
+        t = region(page, 'menu_tray')
+        if t is not None:
+            tap(page, *center(t))
+            page.evaluate('window.__realms.redraw()')
+            r = region(page, 'menu_button', id=mid)
+    return r
+
+
 def touch_drag(page, hx0, hy0, hx1, hy1, hold_ms=600):
     """A real one-finger drag through CDP (touchStart, touchMove, touchEnd)."""
     x0, y0 = hud_to_css(page, hx0, hy0); x1, y1 = hud_to_css(page, hx1, hy1)
@@ -275,18 +289,18 @@ def phone(browser, a):
     check('phone_tap_target_cast', tgt == foe['id'] and cast and tgt2 is not None, foe=foe['id'], target=tgt, cast=cast, next_target=tgt2, errors=errors)
     opened = {}
     for mid in ['character', 'bags', 'quests', 'talents', 'map', 'menu']:
-        r = region(page, 'menu_button', id=mid); tap(page, *center(r))
+        r = menu_region(page, mid); tap(page, *center(r))
         page.evaluate('window.__realms.redraw()')
         o1 = ui_state(page)['open']
         shots.append(shot(page, f'phone_{mid}'))
-        r = region(page, 'menu_button', id=mid); tap(page, *center(r))   # the same top-bar button closes it
+        r = menu_region(page, mid); tap(page, *center(r))   # the same top-bar button closes it (from the tray on a phone)
         page.evaluate('window.__realms.redraw()')
         o2 = ui_state(page)['open']
         opened[mid] = (o1 == [mid] and o2 == [])
     check('phone_menus_open_close', all(opened.values()), menus=opened, errors=errors)
     # long-press an ability: tooltip, and the hit areas are at least 44 css px
     sizes = page.evaluate('''(() => { const l = window.__realms.renderer.layout, k = l.base / (window.devicePixelRatio || 1);
-      return window.__realms.ui.regions.filter(r => ['slot','interact','next_target','menu_button'].includes(r.kind)).map(r => Math.min(r.rect.w, r.rect.h) * k); })()''')
+      return window.__realms.ui.regions.filter(r => ['slot','interact','next_target','menu_button','menu_tray'].includes(r.kind)).map(r => Math.min(r.rect.w, r.rect.h) * k); })()''')
     check('phone_hit_areas_44px', min(sizes) >= 44, min_css_px=min(sizes))
     ctx.close()
 

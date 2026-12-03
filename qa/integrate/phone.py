@@ -19,6 +19,7 @@ VIEW_W, VIEW_H = (int(v) for v in os.environ.get('PHONE_VIEW', '844x390').lower(
 OUT = os.path.join(ROOT, 'qa', 'out', 'integrate', *([] if (VIEW_W, VIEW_H) == (844, 390) else [f'phone_{VIEW_W}x{VIEW_H}']))
 os.makedirs(OUT, exist_ok=True)
 BASE = f"http://127.0.0.1:{int(os.environ.get('PORT', '8790'))}/index.html"   # PORT=8794 for a second tree's server
+BOOT_MS = int(os.environ.get('BOOT_TIMEOUT_MS', '30000'))   # a busy shared PC can take 50 s+ to load: BOOT_TIMEOUT_MS=120000
 GPU = ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu-rasterization']
 DRV = open(os.path.join(os.path.dirname(__file__), 'drv.js'), encoding='utf-8').read()
 errors, steps = [], []
@@ -48,9 +49,22 @@ class Phone:
 
     def tap_region(self, wait=0.35, **sel):
         xy = self.ev('(s) => __drv.region(s)', sel)
+        if not xy and sel.get('kind') == 'menu_button':
+            xy = self.open_tray(sel)
         if not xy:
             raise RuntimeError(f'no region {sel}; labels {self.ev("__drv.labels()")}')
         self.tap(xy, wait)
+
+    def open_tray(self, sel):
+        """uiwin: on a phone the top menu buttons sit in a folded tray (kind 'menu_tray'); tap it open, then find the
+        button again. Returns None when there is no tray (desktop) or the button is still not drawn."""
+        tray = self.ev("__drv.region({ kind: 'menu_tray' })")
+        if not tray:
+            return None
+        self.tap(tray, 0.3)
+        self.ev('window.__realms.redraw()')
+        time.sleep(0.1)
+        return self.ev('(s) => __drv.region(s)', sel)
 
     def touch(self, kind, x, y):
         pts = [] if kind == 'touchEnd' else [{'x': x, 'y': y, 'id': 1, 'radiusX': 8, 'radiusY': 8, 'force': 1}]
@@ -104,8 +118,8 @@ def run():
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
         cdp = ctx.new_cdp_session(page)
         ph = Phone(page, cdp)
-        page.goto(BASE + '?dev=1' + os.environ.get('REALMS_QS', ''), timeout=30000)   # REALMS_QS='&text=normal': the other text size
-        page.wait_for_function('window.__realms && (window.__realms.ready || window.__realms.error)', timeout=30000)
+        page.goto(BASE + '?dev=1' + os.environ.get('REALMS_QS', ''), timeout=BOOT_MS)   # REALMS_QS='&text=normal': the other text size
+        page.wait_for_function('window.__realms && (window.__realms.ready || window.__realms.error)', timeout=BOOT_MS)
         page.evaluate(DRV)
         assert page.evaluate('window.__realms.ui.state.metrics.touch'), 'phone HUD on'
         time.sleep(0.8)
