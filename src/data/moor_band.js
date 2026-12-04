@@ -1,4 +1,5 @@
-// The Moor band (quests20 lane, 2026-11-23): 25 more quests for levels 13 to 20 on the High Moor and the roads off it,
+// The Moor band (quests20 lane, 2026-11-23): 25 more quests for levels 13 to 20 (moor19 lane, 2026-12-02: four more at 19,
+// see 'level 19 jobs' below) on the High Moor and the roads off it,
 // so the band is quested and not ground (the audit: 13 to 20 was 50 to 75% grinding, quest XP 43% against PROGRESSION's
 // 70%). Plain data, merged by src/data/maps/index.js: placeMoorBand(WORLD) once (people, quest nodes and a few small
 // unbannered areas on the world map) and applyMoorBand(content, worldQuests) in buildContent (people, quest items, quest
@@ -99,14 +100,18 @@ export const MB_ITEMS = {
   mb_chime_thread: qi('mb_chime_thread', 'Chime Thread', "A hank of the waxed thread Odo hangs his chimes on. Tamsin's, originally. He has been meaning to return the favour for thirty years."),
   mb_full_survey: qi('mb_full_survey', 'The High Moor Survey', "Linnet's survey of the moor, every pace between every post, fair-copied. Addressed to Mira, at the Willowmere Archive door."),
   mb_cairn_stone: qi('mb_cairn_stone', 'Cairn Stone', 'A flat stone from a fallen cairn on the heath. Someone scratched a tally on it a long time ago.'),
+  // moor19 (2026-12-02): the level 19 jobs
+  mb_loose_letter: qi('mb_loose_letter', 'Loose Letter', "A folded letter, damp at one corner. It begins 'Odo'. It does not have an ending yet."),
+  mb_clear_shard: qi('mb_clear_shard', 'Ridgeline Glass', 'A shard of watcher lamp glass with the ink already flaking off. It wants very little grinding.', 'icon_key'),
+  mb_reed_wicks: qi('mb_reed_wicks', 'Reed Wicks', 'Tarn reeds, stripped and dipped in tallow. They burn slow and clean, and smell faintly of the water.'),
 };
 
 // quest drops on existing foes (loot table rows only; src/sim/loot.js drops a quest item only while a quest needs it)
 export const MB_DROPS = {
   mist_wolf: [{ item: 'mb_chain_link', chance: 0.5, quest: 'mb_first_fifty' }],
   moss_scarab: [{ item: 'mb_scarab_shell', chance: 0.75, quest: 'mb_shells_for_lamps' }],
-  page_wraith: [{ item: 'mb_sodden_page', chance: 0.5, quest: 'mb_wet_pages' }],
-  ink_wraith: [{ item: 'mb_inked_glass', chance: 0.5, quest: 'mb_inked_glass' }],
+  page_wraith: [{ item: 'mb_sodden_page', chance: 0.5, quest: 'mb_wet_pages' }, { item: 'mb_loose_letter', chance: 0.5, quest: 'mb_letters_still_flying' }],
+  ink_wraith: [{ item: 'mb_inked_glass', chance: 0.5, quest: 'mb_inked_glass' }, { item: 'mb_clear_shard', chance: 0.5, quest: 'mb_glass_for_ewan' }],
 };
 
 // ---------------------------------------------------------------- the quests
@@ -451,6 +456,48 @@ const QUESTS = {
       offer: "When I drove the heath stake I tripped over a fallen cairn. Every stone has a tally scratched on it. Shepherds' counts, I think, from before the posts. Bring me five. If they counted paces, I want to know what they got.",
       progress: 'The south of the heath. Flat stones, scratched. Mind the boars, they sleep on them.',
       complete: "Fifty. Fifty. Fifty. And this one, forty-nine, and a little drawing of a boar. I suspect the boar was the cause.",
+    } }),
+
+  // ------------------------------------------------ level 19 jobs (moor19 lane, 2026-12-02)
+  // The questbot measured level 19 at about twice its target: every open-world moor quest was done by early 19 (the tower's
+  // quests are dungeon and elite work), so the last level was ground by the sentinels. These four open at 19 only
+  // (requires.level 19; minLevel stays level - 2 for the band's shape), send the hero to the north shore wraiths, the
+  // Ridgeline wraiths and the western posts, away from the tower, and add about 5,200 quest XP (0.75 of it earned at 19).
+  mb_letters_still_flying: Q({ id: 'mb_letters_still_flying', num: 326, name: 'Still Flying', level: 19, size: 0.35, giver: 'mb_ewan', turnIn: 'mb_ewan',
+    requires: { quests: ['mb_pages_to_ewan'], level: 19 },
+    objectives: [{ kind: 'collect', item: 'mb_loose_letter', count: 6, where: [AT.wraiths], label: 'Loose letters from the page wraiths' }],
+    text: {
+      offer: "Osric dried forty years of my letters on his rack. He says the tarn did not give them all back. Some are still up over the north shore, flying with the wraiths. Bring me six more. Do not read them. If you do read them, do not tell me which ones.",
+      progress: 'Six letters. The wraiths over the north shore have them. Unread, if you can manage it.',
+      complete: "Six. That is most of a winter. (He does not open them.) I will put them with the others. One day I will send the lot, and Odo can complain about the postage.",
+    } }),
+  mb_glass_for_ewan: Q({ id: 'mb_glass_for_ewan', num: 327, name: 'A Lens for the Other Walker', level: 19, size: 0.35, giver: 'mb_corra', turnIn: 'mb_corra',
+    requires: { quests: ['mb_count_the_lamps'], level: 19 },
+    objectives: [{ kind: 'collect', item: 'mb_clear_shard', count: 6, where: [AT.inkRidge], label: 'Ridgeline glass from the Ink Wraiths' }],
+    text: {
+      offer: "Odo has a lens now, and Ewan has noticed. He has not said so. He has walked past my bench four times today. Six more shards from the Ridgeline wraiths and I can grind him one. Do not tell Odo. Tell Ewan if he asks. He will not ask.",
+      progress: 'Six shards from the Ridgeline. Ewan walked past again while you were gone.',
+      complete: "Six. Enough for a lens and a spare, because one of them will drop it. I will not say which.",
+    } }),
+  mb_read_the_road: Q({ id: 'mb_read_the_road', num: 328, name: 'Read the Road', level: 19, size: 0.3, giver: 'odo', turnIn: 'odo',
+    requires: { quests: ['mb_count_the_lamps'], level: 19 },
+    objectives: [
+      { kind: 'explore', zone: M, area: 'chime_post_7', where: [AT.post7], label: 'Read post 7' },
+      { kind: 'explore', zone: M, area: 'chime_post_6', where: [AT.post6], label: 'Read post 6' },
+    ],
+    text: {
+      offer: "With the lens in my window I can read the ninth post from my door. I would like to know if the others still read. Walk west along the road to the seventh post and the sixth, and read what is cut on each. Then come back and tell me. Ewan walks out there. You do not have to talk to him. I would not.",
+      progress: 'The seventh and the sixth, west along the road. Read them slowly. They are old.',
+      complete: "The seventh says ROAD and the sixth says HOME. Both clear. (He writes it on his door frame.) Then it is only the fourth that is going. That is better than I feared.",
+    } }),
+  mb_wicks_for_the_window: Q({ id: 'mb_wicks_for_the_window', num: 329, name: 'Wicks for the Window', level: 19, size: 0.25, giver: 'mb_osric', turnIn: 'odo',
+    requires: { quests: ['mb_count_the_lamps', 'mb_pages_to_ewan'], level: 19 },
+    objectives: [{ kind: 'deliver', item: 'mb_reed_wicks', to: 'odo', where: [AT.odo], label: 'Take the reed wicks to Odo' }],
+    giveOnAccept: [{ item: 'mb_reed_wicks', qty: 1 }],
+    text: {
+      offer: "Corra says Odo reads by that lens half the night now, by peat light. Reading by peat is like reading by a sulking dog. Take him these reed wicks. They burn slow and clean. Tell him they are from the tarn, not from me. He will take them from the tarn.",
+      progress: "Up to Odo's hut, under the tower. The wicks are from the tarn. Remember that part.",
+      complete: "Reed wicks. From the tarn, you say. (He looks at you for a long moment.) Tell the tarn thank you.",
     } }),
 };
 
