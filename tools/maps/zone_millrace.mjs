@@ -39,14 +39,17 @@ export const HUB = {
   plaza: { x0: 78, y0: 40, x1: 108, y1: 55 }, lantern: [92, 48], board: [86, 42], kitemaster: [106, 47], land: [106, 48],
   inn: [91, 42], innkeeper: [92, 41], vendor: [102, 41], clerk: [83, 41], hand: [79, 45], child: [98, 50],
 };
-// camp spots: 8 to 12 tiles apart, a level each (CAMP_FOES below fills them)
+// camp spots: 8 to 12 tiles apart, a level each (CAMP_FOES below fills them). Lane lfcamps 2026-12-04 (BACKLOG 12): every
+// camp foe stands more than LANTERN_CLEAR tiles from every lantern, so a hero who wakes at one is not inside a pack's aggro
+// (flood_n, flood_c, flood_e by mr_flood; weir_e by mr_weir; verge, verge_s by mr_chain_road were moved out).
+export const LANTERN_CLEAR = 12;
 export const CAMPS = [
   { id: 'mr_camp_flood_nw', x: 14, y: 34, level: 31, area: 'mr_flood' },
-  { id: 'mr_camp_flood_n', x: 24, y: 38, level: 31, area: 'mr_flood' },
+  { id: 'mr_camp_flood_n', x: 25, y: 30, level: 31, area: 'mr_flood' },
   { id: 'mr_camp_flood_ne', x: 35, y: 34, level: 32, area: 'mr_flood' },
   { id: 'mr_camp_flood_w', x: 14, y: 49, level: 32, area: 'mr_flood' },
-  { id: 'mr_camp_flood_c', x: 25, y: 51, level: 32, area: 'mr_flood' },
-  { id: 'mr_camp_flood_e', x: 44, y: 47, level: 32, area: 'mr_flood' },
+  { id: 'mr_camp_flood_c', x: 19, y: 56, level: 32, area: 'mr_flood' },
+  { id: 'mr_camp_flood_e', x: 46, y: 46, level: 32, area: 'mr_flood' },
   { id: 'mr_camp_flood_s', x: 38, y: 62, level: 33, area: 'mr_flood' },
   { id: 'mr_camp_flood_se', x: 48, y: 57, level: 33, area: 'mr_flood' },
   { id: 'mr_camp_ford_n', x: 58, y: 66, level: 32, area: 'mr_fords' },
@@ -54,9 +57,9 @@ export const CAMPS = [
   { id: 'mr_camp_weir_w', x: 42, y: 18, level: 33, area: 'mr_weir' },
   { id: 'mr_camp_weir_c', x: 52, y: 22, level: 34, area: 'mr_weir' },
   { id: 'mr_camp_weir_elite', x: 67, y: 16, level: 34, area: 'mr_weir', elite: true },
-  { id: 'mr_camp_weir_e', x: 76, y: 21, level: 34, area: 'mr_weir' },
-  { id: 'mr_camp_verge', x: 104, y: 72, level: 30, area: 'mr_chain_road' },
-  { id: 'mr_camp_verge_s', x: 106, y: 81, level: 30, area: 'mr_chain_road' },
+  { id: 'mr_camp_weir_e', x: 62, y: 25, level: 34, area: 'mr_weir' },
+  { id: 'mr_camp_verge', x: 108, y: 70, level: 30, area: 'mr_chain_road' },
+  { id: 'mr_camp_verge_s', x: 108, y: 81, level: 30, area: 'mr_chain_road' },
 ];
 // the foes on each camp spot (cap 35 foes and quests lane): [template, ...] at the camp's level, a pack of 2 or 3 (the
 // elite alone). Weir-rats on the verges and the north lanes, silt-hounds and name-washers in the deeper flood, drowned

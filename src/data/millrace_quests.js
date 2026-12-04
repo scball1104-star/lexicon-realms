@@ -29,9 +29,9 @@ export const PAGES_EAST_AFTER = 'mr_wheel_still_turns';
 const at = whereIn('millrace');
 const AT = {
   chainRoad: at(95, 78, 10), plaza: at(92, 47, 8),
-  floodNW: at(16, 36, 7), floodN: at(25, 39, 6), floodNE: at(35, 35, 6), floodW: at(15, 50, 6), floodC: at(25, 52, 6), floodE: at(44, 48, 6),
-  floodS: at(38, 62, 6), floodSE: at(48, 58, 6), verges: at(30, 48, 24), verge: at(104, 75, 8),
-  fordN: at(59, 67, 6), fordS: at(56, 78, 6), weirW: at(42, 19, 6), weirC: at(52, 23, 6), weirE: at(76, 22, 6), dam: at(67, 16, 5),
+  floodNW: at(16, 36, 7), floodN: at(26, 31, 6), floodNE: at(35, 35, 6), floodW: at(15, 50, 6), floodC: at(20, 57, 6), floodE: at(46, 47, 6),
+  floodS: at(38, 62, 6), floodSE: at(48, 58, 6), verges: at(30, 48, 24), verge: at(108, 75, 8),
+  fordN: at(59, 67, 6), fordS: at(56, 78, 6), weirW: at(42, 19, 6), weirC: at(52, 23, 6), weirE: at(63, 26, 6), dam: at(67, 16, 5),
   gnaw: at(8, 58, 4), longDrover: at(66, 80, 4),
   markRoad: at(86, 30, 3), markBend: at(73, 26, 3), markDam: at(60, 17, 3),
 };
