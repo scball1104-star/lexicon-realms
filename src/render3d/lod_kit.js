@@ -32,6 +32,7 @@
 // view has little overdraw.
 
 import * as THREE from '../vendor/three/three.module.min.js';
+import { SEE_DISCARD, SOFT_DISCARD } from './cutaway.js';
 
 export const LOD_TIER = {
   high: { smallR: 42, treeR: 38, leafR: 38, prepass: true, preR: 60 },
@@ -254,8 +255,8 @@ function markCell(c) {
   c.g.traverse((m) => { if (preEligible(m)) { m.layers.enable(PRE_LAYER); c.pre.push(m); m.material.userData.lrPre = true; } });
 }
 
-// the seeThrough discard line (zone3d.js), taken out of a twin; the prepass keeps it
-const SEE_DISCARD = 'if (lrC < 0.999 && lrC <= lrBayer(gl_FragCoord.xy) + 0.001) discard;';
+// the seeThrough discard lines (zone3d.js: the dither and, look4, the soft cutaway's, both in cutaway.js), taken out
+// of a twin; the prepass keeps them
 const INVARIANT = (sh) => { sh.vertexShader = 'invariant gl_Position;\n' + sh.vertexShader; };
 
 /** Wrap renderer.render once: while pre.active, a render of (scene, camera) draws the marked scenery into depth first
@@ -295,7 +296,7 @@ export function createPrepass(renderer, scene, camera, { precompile = null } = {
   const twinOf = (mat) => {
     let t = twins.get(mat);
     if (!t) {
-      t = clone(mat, '|lr_twin1', (sh, base) => { base(); sh.fragmentShader = sh.fragmentShader.replace(SEE_DISCARD, ''); });
+      t = clone(mat, '|lr_twin1', (sh, base) => { base(); sh.fragmentShader = sh.fragmentShader.replace(SEE_DISCARD, '').replace(SOFT_DISCARD, ''); });
       t.depthFunc = THREE.EqualDepth; t.depthWrite = false;
       twins.set(mat, t);
     }

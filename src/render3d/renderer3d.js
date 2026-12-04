@@ -24,8 +24,9 @@
 // Cutaway: static scenery between the camera and the hero, and between the camera and the hero's target, fades to
 // about 25% (zone3d.js SEE); a low prop (zone3d.js LOW: a well with its roof, a cart, a fence) stays solid and thins
 // only where it hides the hero's head, so the spawn by a well shows no checker box (look1). On top of that a building whose roof or upper walls cover the hero, the target or an NPC
-// with a quest mark on screen fades its whole roof and upper walls out (smoothly, the same dither), while its lower
-// walls stay to show what blocks the way. Bodies outside the view frustum are hidden and not animated (draw calls, CPU).
+// with a quest mark on screen fades its whole roof and upper walls out (smoothly, the same fade), while its lower
+// walls stay to show what blocks the way. Since look4 the fade is real alpha, not a dither: the opaque pass leaves the
+// thinned fragments out and see_ghost.js lays them back on as smooth panes (?seefade=dither for the old look). Bodies outside the view frustum are hidden and not animated (draw calls, CPU).
 // Zones next to the shown one are built in the background in small time slices and their shaders compiled before
 // they are needed, so walking into a zone does not stall.
 //
@@ -320,6 +321,14 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   let fallback = null;
   Object.defineProperty(dev, 'scene', { value: scene, enumerable: false });   // drivers and debugging only
   const prepass = createPrepass(renderer, scene, camera, { precompile });   // wave 8: the horizon camera's depth prepass (off: unchanged)
+  // look4: in the horizon camera thinned scenery fades as smooth alpha panes drawn after the opaque pass (see_ghost.js).
+  // Today's camera keeps the ordered dither (look1 already keeps the spawn clear, and the panes cost the Intel GPU about
+  // a tenth of its frame in the town and dungeon views, 2026-12-02 A/B). ?seefade=dither: the dither everywhere,
+  // ?seefade=soft: the panes in today's camera too (A/B switches). see_ghost.js is loaded on demand, the first frame that
+  // wants the panes outside a photo (the title square), so the first load is unchanged; until it is in, the dither.
+  let seeGhost = null, seeGhostP = null;
+  const seeFade = q.get('seefade');
+  const zoneRoots = [];   // the zone groups drawn this frame (filled before seeGhost.frame)
   Object.defineProperty(dev, 'see', { value: SEE, enumerable: false });
   Object.defineProperty(dev, 'camera', { value: camera, enumerable: false });   // drivers: what the view frustum holds
   Object.defineProperty(dev, 'programs', { get: () => (renderer.info.programs || []).map((pr) => pr.name), enumerable: false });   // drivers: shaders linked so far
@@ -926,6 +935,11 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     if (tgA && tgA.e && !tgA.e.dead && tgA.kind !== 'object') { SEE.uFocus2.value.copy(tgA.root.position).setY(Math.min(1.2, tgA.height * 0.55)); SEE.uSeeR2.value = 1.9; } else SEE.uSeeR2.value = 0;
     if (photoClean) { SEE.uSeeR.value = 0; SEE.uSeeR2.value = 0; }   // wave 8 photo: no see-through hole round the hero (the shot is framed by hand)
     cutBuildings(snap, view, photoClean ? null : me, photoClean ? null : tgA, rdt);
+    zoneRoots.length = 0;
+    for (const c of scene.children) if (c.visible && c.name.startsWith('zone:')) zoneRoots.push(c);
+    const ghostOn = seeFade === 'soft' || (seeFade !== 'dither' && !!hpose);
+    if (ghostOn && !photoClean && !seeGhostP) seeGhostP = import('./see_ghost.js').then((m) => { seeGhost = m.createSeeGhost(scene, { precompile }); }, () => {});   // look4: the soft cutaway (a failed load keeps the dither)
+    if (seeGhost) dev.seeGhost = seeGhost.frame({ on: ghostOn, roots: zoneRoots, see: SEE, buildings: shown && shown.buildings, cutLo: BLD_CUT.lo });
     tickWater(now); tickGround(now);
     if (shown) tickRealm3d(shown.group, snap.tick, now);
     if (shown) tickTerrace3d(shown.group, snap.tick, now);
