@@ -1,7 +1,8 @@
 // The Moor band (quests20 lane, 2026-11-23; src/data/moor_band.js): 25 more quests for levels 13 to 20. Every giver,
 // turn-in, foe, item, node, area and escort exists and is reachable on foot; levels and XP sit on the PROGRESSION 2.2
 // curve; gold stays modest; every objective kind is used; the four story chains hand out a card; no em dashes; and a
-// scripted hero completes all 25 through the real quest system (accept, kill, loot, nodes, explore, escort, deliver).
+// scripted hero completes all 29 through the real quest system (accept, kill, loot, nodes, explore, escort, deliver).
+// moor19 (2026-12-02): four level 19 jobs that open at 19 only, so the last level of the band has quests (not a grind).
 import { assert, eq, ZONES, content, reachable, questHarness } from '../world/_harness.mjs';
 import { canStep } from '../../tools/maps/kit.mjs';
 import { QUEST_ORDER } from '../../src/data/quests.js';
@@ -46,10 +47,10 @@ function path(zone, from, to) {
 
 export const tests = [
   {
-    name: 'moor band: 25 quests offered as side quests; every giver, turn-in, foe, item, node, area and escort exists and is reachable',
+    name: 'moor band: 29 quests offered as side quests; every giver, turn-in, foe, item, node, area and escort exists and is reachable',
     fn() {
       const C = content();
-      eq(MB_QUEST_ORDER.length, 25, 'quest count');
+      eq(MB_QUEST_ORDER.length, 29, 'quest count (25, plus the four level 19 jobs of moor19)');
       eq(C.questOrder.length, 24, 'the main chain is untouched');
       const seenNum = new Set();
       for (const id of MB_QUEST_ORDER) {
@@ -144,6 +145,28 @@ export const tests = [
     },
   },
   {
+    name: 'moor band (moor19): level 19 has open-world quests that open at 19 only, away from the tower sentinels, and reach 19 by the band chains',
+    fn() {
+      const C = content();
+      const L19 = ['mb_letters_still_flying', 'mb_glass_for_ewan', 'mb_read_the_road', 'mb_wicks_for_the_window'];
+      for (const id of L19) {
+        const q = C.quests[id];
+        assert(q && MB_QUEST_ORDER.includes(id), `${id}: in the band`);
+        eq(q.level, 19, `${id}: level`);
+        eq(q.requires.level, 19, `${id}: opens at 19, so it shortens 19 and not 17 or 18`);
+        assert(!q.elite && !q.place, `${id}: open world, solo`);
+        for (const o of q.objectives) {
+          assert(o.kind !== 'kill' || o.mob !== 'tower_sentinel', `${id}: not another sentinel job`);
+          for (const w of o.where || []) assert(w.x < 96 * 16 || w.y > 16 * 16, `${id}: kept off the Watchtower yard (moor tiles 96 to 140, 0 to 16)`);
+        }
+        for (const r of q.requires.quests) assert(C.quests[r] && C.quests[r].level <= 19 && !C.quests[r].elite && !C.quests[r].place, `${id}: its prerequisite ${r} is solo work at or under 19`);
+      }
+      // the quest XP the four add (xpToNext[19] is level 19's cost before PROGRESSION.xpRate)
+      const xp19 = L19.reduce((s, id) => s + C.quests[id].rewards.xp, 0);
+      assert(xp19 >= 0.4 * C.progression.xpToNext[19] && xp19 <= 0.7 * C.progression.xpToNext[19], `level 19 jobs ${xp19} XP: 40 to 70% of level 19 before xpRate`);
+    },
+  },
+  {
     name: 'moor band: no em or en dashes in any quest, card, hook, person or item text',
     fn() {
       const C = content();
@@ -157,7 +180,7 @@ export const tests = [
     },
   },
   {
-    name: 'moor band: a scripted hero completes all 25 through the quest system (accept, kill, loot, nodes, explore, escort, deliver, turn in), with the chain cards and hooks',
+    name: 'moor band: a scripted hero completes all 29 through the quest system (accept, kill, loot, nodes, explore, escort, deliver, turn in), with the chain cards and hooks',
     fn() {
       const H = questHarness(23);
       const { QS, p, C } = H;
