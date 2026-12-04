@@ -81,3 +81,23 @@ export const LOW_GLSL = `float lrLow(vec3 P) {
   float k = clamp(dot(sp - sa, ab) / max(dot(ab, ab), 1e-8), 0.0, 1.0);
   return mix(${LOW.floor.toFixed(2)}, 1.0, smoothstep(${LOW.r0.toFixed(2)}, ${LOW.r1.toFixed(2)}, length(sp - sa - ab * k) * L));
 }`;
+
+// ---- soft cutaway (look4, 2026-12-02: the critic's rescore rows 19 to 22 and Top 10 item 1, "screen-door dither")
+// The see-through used to thin scenery with an ordered (Bayer) dither: no sorting needed, but at 25% it reads as a
+// screen-door stipple over a third of a horizon frame. Now each patched material has its own switch (softUniform): on,
+// the opaque pass drops every fragment the cutaway would thin (SOFT_DISCARD, before the dither line, which then never
+// fires), and see_ghost.js draws the pieces that can hold such fragments a second time as real alpha (lrGA = the
+// coverage the dither stood in for), depth first so only the nearest faded surface shows. A material whose ghost
+// programs are not compiled yet keeps the dither (its switch stays off), so nothing ever vanishes.
+//   softUniform(mat)  the material's own { value: 0 | 1 } (zone3d.js seeThrough puts it on the shader as uSeeSoft)
+//   SEE_DISCARD       the dither line (lod_kit.js twins strip it, and SOFT_DISCARD; the ghosts strip both)
+//   GHOST_END         a marker right after the see-through block: the ghosts put their own discard there
+const softU = new WeakMap();
+export function softUniform(mat) {
+  let u = softU.get(mat);
+  if (!u) { u = { value: 0 }; softU.set(mat, u); }
+  return u;
+}
+export const SEE_DISCARD = 'if (lrC < 0.999 && lrC <= lrBayer(gl_FragCoord.xy) + 0.001) discard;';
+export const SOFT_DISCARD = 'if (uSeeSoft > 0.5 && lrC < 0.999) discard;';
+export const GHOST_END = '/*lrGhostEnd*/';

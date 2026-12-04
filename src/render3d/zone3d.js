@@ -34,6 +34,7 @@ import { createGroundKit } from './ground_kit.js';   // wave 5 ground kit: hills
 import { plazaTilesWithoutKit } from './low_ground.js';   // look3: which plazas the Low tier still draws as tiles (planks only)
 import { barkPart, lodCell, unLodCell, trunkFirst, trimOn, trimOff } from './lod_kit.js';   // wave 8: the horizon camera's level of detail (off for today's camera)
 import { LOW_BLD, LOW_GLSL, disposeLowCopy, isLow, lowCopy } from './cutaway.js';   // look1: low props stay solid round the hero
+import { GHOST_END, softUniform } from './cutaway.js';   // look4: the soft cutaway (see_ghost.js)
 
 // ---- the zone dressing modules, loaded on demand (lazy3d lane, 2026-11-29). Since cap 40 the title loaded mill3d.js and
 // terrace3d.js up front for four zones: the Millrace, the Weir Works, Keepers' Terrace and the Sealed Stacks. Now
@@ -140,7 +141,9 @@ const SPARK = new THREE.PointsMaterial({ map: radial('rgba(255,255,240,1)', 'rgb
 
 // See-through, the action-RPG cutaway: static scenery between the camera and the hero (and the hero's target) is
 // faded to about 25% coverage inside a soft cone that widens toward them, so canopies, roofs and walls never hide the
-// fight. Ordered (Bayer 4x4) dithering stands in for alpha so merged and instanced meshes need no sorting. The ground
+// fight. Ordered (Bayer 4x4) dithering stood in for alpha so merged and instanced meshes need no sorting; since look4
+// (2026-12-02) a material whose ghost is ready drops those fragments here and see_ghost.js draws them as real alpha
+// (cutaway.js "soft cutaway"), so the dither is only the fallback for the first frames of a new material. The ground
 // layer (below 0.3 m) never fades. Shadows are untouched (the depth pass is not patched).
 //
 // Building cutaway (every zone with houses): each merged building piece carries its building's slot (vertex
@@ -162,6 +165,16 @@ export function setBuildingFade(id, k) {
 export function flushBuildingFade() { if (bldDirty) { BLD_TEX.needsUpdate = true; bldDirty = false; } }
 export const BLD_CUT = { lo: 1.3, hi: 1.8, floor: 0.12 };   // the cut starts at lo..hi m; a fully faded roof keeps 12% coverage
 const lowBox = new THREE.Box3();   // look1: low props (cutaway.js)
+// look4 (the critic's "ring of identical black rock slabs", rescore rows 21 and 22): the cliff and crag rocks were tinted
+// #9a9286 over a texture that is already mid grey and moss green, about a third of its brightness in linear light, so a
+// cliff line read as a black fence. A paler tint, and per rock (instance colour, no extra draw calls) a brightness and a
+// warm, cool or mossy cast, and a little width: neighbours no longer read as one repeated slab.
+const ROCK_TINT = '#f2ece2';
+const ROCK_CASTS = ['#ffffff', '#f4ead8', '#e2e6ea', '#dde6cc'].map((c) => new THREE.Color(c));
+export function rockJit(x, y) {
+  const k = 0.92 + hashXY(x, y, 11) * 0.34;
+  return { c: ROCK_CASTS[Math.floor(hashXY(x, y, 13) * ROCK_CASTS.length)].clone().multiplyScalar(k), s: 0.86 + hashXY(x, y, 17) * 0.2 };
+}
 export const SEE = {
   uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uSeeR: { value: 2.8 },
   uFocus2: { value: new THREE.Vector3() }, uSeeR2: { value: 0 }, uBld: { value: BLD_TEX },
@@ -174,9 +187,11 @@ function seeThrough(mat) {
   mat.userData.lrSee = true;   // wave 8: the horizon camera's depth prepass may draw it (lod_kit.js preEligible)
   const prev = mat.onBeforeCompile;
   const prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null;
+  const soft = softUniform(mat);   // look4: 1 = this material's thinned fragments are drawn by its ghost (see_ghost.js)
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev(sh, r);
     Object.assign(sh.uniforms, SEE);
+    sh.uniforms.uSeeSoft = soft;
     if (sh.vertexShader.includes('vLrW')) return;   // a clone that copied an already patched hook (tinted kit pieces)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 varying vec3 vLrW; varying float vLrBld;
@@ -191,7 +206,7 @@ attribute float lrBld;`)
         vLrW = (modelMatrix * lrW).xyz; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vLrW; varying float vLrBld; uniform sampler2D uBld;
-uniform vec3 uCam; uniform vec3 uFocus; uniform float uSeeR; uniform vec3 uFocus2; uniform float uSeeR2; uniform float uNearR;
+uniform vec3 uCam; uniform vec3 uFocus; uniform float uSeeR; uniform vec3 uFocus2; uniform float uSeeR2; uniform float uNearR; uniform float uSeeSoft;
 float lrB2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
 float lrBayer(vec2 a) { return lrB2(0.5 * a) * 0.25 + lrB2(a); }
 float lrCover(vec3 P, vec3 F, float R) {
@@ -203,6 +218,7 @@ float lrCover(vec3 P, vec3 F, float R) {
 }
 ${LOW_GLSL}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      float lrGA = 1.0;
       if (vLrW.y > 0.3) {
         float lrC = vLrBld < -0.5 ? lrLow(vLrW) : min(lrCover(vLrW, uFocus, uSeeR), lrCover(vLrW, uFocus2, uSeeR2));
         if (uNearR > 0.0) lrC = min(lrC, smoothstep(uNearR * 0.45, uNearR, length(vLrW - uCam)));
@@ -211,10 +227,13 @@ ${LOW_GLSL}`)
           float lrF = texture2D(uBld, (vec2(mod(lrI, ${BLD_N}.0), floor(lrI / ${BLD_N}.0)) + 0.5) / ${BLD_N}.0).r;
           lrC = min(lrC, 1.0 - lrF * (1.0 - ${BLD_CUT.floor.toFixed(3)}) * smoothstep(${BLD_CUT.lo.toFixed(2)}, ${BLD_CUT.hi.toFixed(2)}, vLrW.y));
         }
+        lrGA = lrC;
+        if (uSeeSoft > 0.5 && lrC < 0.999) discard;
         if (lrC < 0.999 && lrC <= lrBayer(gl_FragCoord.xy) + 0.001) discard;
-      }`);
+      }
+      ${GHOST_END}`);
   };
-  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|lr_see4';
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|lr_see5';
   mat.needsUpdate = true;
 }
 
@@ -246,6 +265,83 @@ function makeProtoCache(L) {
   };
 }
 
+/** look4: the ground round the map (world metres, y up): flat just under the map's own ground inside it, and outside
+ *  (hills) rising from about 8 m past the edge into low rolling hills (3 to 19 m by 140 m out, up to about 40 m at APRON_E m),
+ *  past the far fog of the horizon camera (220 m), so the map's edge meets ground that climbs away into haze instead of
+ *  a flat sheet's rim against the sky. wetAt(x, z) 0..1: how much water lies at the nearest edge (none there: no hill).
+ *  A vertex colour darkens the slopes a little with height. Without hills: today's flat sheet, 80 m round the map. */
+export const APRON_E = 400;
+const APRON_OUT = [0, 3, 6, 10, 15, 21, 28, 37, 48, 61, 77, 96, 120, 150, 190, 240, 310, APRON_E];
+export function apronGeometry(W, H, { hills = true, wetAt = null, seed = 0 } = {}) {
+  const E = hills ? APRON_E : 80;
+  const outs = hills ? APRON_OUT : [0, 80];
+  const axis = (L) => {
+    const a = outs.slice(1).reverse().map((d) => -d);
+    const n = Math.max(1, Math.round(L / 16));
+    for (let i = 0; i <= n; i++) a.push((L * i) / n);
+    for (const d of outs.slice(1)) a.push(L + d);
+    return a;
+  };
+  const xs = axis(W), zs = axis(H);
+  const nx = xs.length, nz = zs.length;
+  const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), col = new Float32Array(nx * nz * 3);
+  const vn = (x, z, p) => {        // smooth value noise, period p m, 0..1
+    const fx = x / p, fz = z / p, ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz;
+    const sx = tx * tx * (3 - 2 * tx), sz = tz * tz * (3 - 2 * tz);
+    const h = (a, b) => hashXY(a, b, 41 + seed);
+    return (h(ix, iz) * (1 - sx) + h(ix + 1, iz) * sx) * (1 - sz) + (h(ix, iz + 1) * (1 - sx) + h(ix + 1, iz + 1) * sx) * sz;
+  };
+  const sst = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const x = xs[i], z = zs[j], k = j * nx + i;
+      const dx = Math.max(0 - x, 0, x - W), dz = Math.max(0 - z, 0, z - H), d = Math.hypot(dx, dz);
+      let y = -0.03, r = 0;
+      if (hills && d > 0) {
+        r = sst(8, 140, d) * (1 - (wetAt ? wetAt(x, z) : 0));
+        y += r * (3 + 11 * vn(x, z, 90) + 5 * vn(x + 500, z + 500, 37)) + sst(140, E, d) * 22 * r;
+      }
+      pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
+      uv[k * 2] = (x + E) / 2; uv[k * 2 + 1] = (z + E) / 2;
+      const c = (1 - 0.22 * r) * (1 - 0.16 * r * vn(x + 900, z, 23));   // patchy, a little darker up the slopes
+      col[k * 3] = c; col[k * 3 + 1] = c; col[k * 3 + 2] = c * 1.02;
+    }
+  }
+  const idx = [];
+  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; idx.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** look4: consecutive merged pieces as runs no wider than RUN_W m: Float32Array of [first vertex, vertices, the run's
+ *  bounding sphere x, y, z, r] per run (pieces already world placed, each with its boundingBox computed). */
+const RUN_W = 8;
+export function pieceRuns(geos) {
+  const out = [];
+  let s = 0, run = null;
+  const box = new THREE.Box3(), sph = new THREE.Sphere();
+  const flush = () => { if (!run) return; run.box.getBoundingSphere(sph); out.push(run.s, run.n, sph.center.x, sph.center.y, sph.center.z, sph.radius); };
+  for (const g of geos) {
+    const n = g.attributes.position.count;
+    if (!g.boundingBox) g.computeBoundingBox();
+    if (run) {
+      box.copy(run.box).union(g.boundingBox);
+      if (box.max.x - box.min.x <= RUN_W && box.max.z - box.min.z <= RUN_W) { run.box.copy(box); run.n += n; s += n; continue; }
+    }
+    flush();
+    run = { s, n, box: g.boundingBox.clone() };
+    s += n;
+  }
+  flush();
+  return new Float32Array(out);
+}
+
 /** Collects instances per (model part, tint, chunk) and one-off meshes per (material, chunk); builds them at the end. */
 function makeBatcher(group, { shadows, chInst = CH }) {
   const inst = new Map(), merge = new Map(), tinted = new Map();
@@ -259,7 +355,7 @@ function makeBatcher(group, { shadows, chInst = CH }) {
   const tmp = new THREE.Matrix4(), pos = new THREE.Vector3();
   return {
     /** an instance of a model: world matrix of its root */
-    instance(proto, m4, { tint = null, cast = true, tintMatch = null, small = false } = {}) {
+    instance(proto, m4, { tint = null, cast = true, tintMatch = null, small = false, col = null } = {}) {   // col: a per-instance colour (look4 rock jitter)
       pos.setFromMatrixPosition(m4);
       const c = `${Math.floor(pos.x / chInst)},${Math.floor(pos.z / chInst)}`;
       const low = isLow(proto.box ? lowBox.copy(proto.box).applyMatrix4(m4) : null);   // look1: a low prop (fence, bush, rock) is not cut round the hero
@@ -274,6 +370,7 @@ function makeBatcher(group, { shadows, chInst = CH }) {
         const e = inst.get(k);
         e.list.push(tmp.multiplyMatrices(m4, p.matrix).clone());
         (e.low || (e.low = [])).push(low ? LOW_BLD : 0);
+        if (col || e.cols) { if (!e.cols) e.cols = new Array(e.list.length - 1).fill(null); e.cols.push(col); }
       });
     },
     /** merge a one-off model or a code-built group (world matrix applied) */
@@ -324,6 +421,7 @@ function makeBatcher(group, { shadows, chInst = CH }) {
         if (lowGeo) im.userData.lowGeo = true;
         v.list.forEach((m, i) => im.setMatrixAt(i, m));
         im.instanceMatrix.needsUpdate = true;
+        if (v.cols) { const w = new THREE.Color(1, 1, 1); v.cols.forEach((c, i) => im.setColorAt(i, c || w)); im.instanceColor.needsUpdate = true; }
         im.computeBoundingSphere(); im.computeBoundingBox();
         im.castShadow = shadows && v.cast; im.receiveShadow = true;
         if (v.small) im.userData.small = true;          // grass, pebbles, ferns, flowers: off past SMALL_R (far detail)
@@ -346,9 +444,15 @@ function makeBatcher(group, { shadows, chInst = CH }) {
             g.setAttribute('color', new THREE.BufferAttribute(c, 3));
           }
         }
+        // look4: the pieces in a street order (8 m rows), and their runs kept on the merged geometry (see_ghost.js draws
+        // only the runs near the cutaway again as smooth alpha, not the whole merged town)
+        const pk = (g) => { g.computeBoundingBox(); const b = g.boundingBox; return Math.floor((b.min.z + b.max.z) / 16) * 4096 + Math.floor((b.min.x + b.max.x) / 16); };
+        const keyed = v.geos.map((g) => [pk(g), g]).sort((p, q) => p[0] - q[0]);
+        v.geos = keyed.map((p) => p[1]);
         let geo = null;
         try { geo = mergeGeometries(v.geos, false); } catch { geo = null; }
         if (!geo) { for (const g of v.geos) { const m = new THREE.Mesh(g, v.material); m.castShadow = shadows && v.cast; m.receiveShadow = true; add(m); calls++; } continue; }
+        geo.userData.lrRuns = pieceRuns(v.geos);
         const m = new THREE.Mesh(geo, v.material);
         m.castShadow = shadows && v.cast; m.receiveShadow = true;
         add(m); calls++;
@@ -916,10 +1020,21 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
   const ground = new THREE.Mesh(kit ? kit.geometry() : new THREE.PlaneGeometry(W, H), gmat);
   ground.rotation.x = -Math.PI / 2; ground.position.set(W / 2, 0, H / 2); ground.receiveShadow = true;
   group.add(ground);
-  const apronMap = groundDetail().grass.clone(); apronMap.repeat.set((W + 160) / 2, (H + 160) / 2); apronMap.needsUpdate = true;
+  const apronMap = groundDetail().grass.clone(); apronMap.repeat.set(1, 1); apronMap.needsUpdate = true;   // (its uv is in 2 m units)
   const apronCol = place ? new THREE.Color('#050404') : roots ? new THREE.Color('#14100c') : new THREE.Color(GROUND[zone.under] || GROUND.grass).multiplyScalar(1.25);
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(W + 160, H + 160), new THREE.MeshStandardMaterial({ map: apronMap, color: apronCol, roughness: 1 }));
-  apron.rotation.x = -Math.PI / 2; apron.position.set(W / 2, -0.03, H / 2); apron.receiveShadow = true;
+  // look4: outdoors the apron rises past the map's edge into low rolling hills that run out into the fog (the horizon
+  // camera saw a flat green sheet end in a hard line against the sky, behind the edge's rock wall); under water at
+  // the edge it stays flat. Underground and under the roots it stays today's flat dark sheet.
+  const hills = !place && !roots;
+  const wetAt = (x, z) => {
+    const cx = Math.max(0, Math.min(W - 1, Math.floor(x))), cy = Math.max(0, Math.min(H - 1, Math.floor(z)));
+    let n = 0, w = 0;
+    for (let y = Math.max(0, cy - 4); y <= Math.min(H - 1, cy + 4); y++) for (let xx = Math.max(0, cx - 4); xx <= Math.min(W - 1, cx + 4); xx++) { n++; if (WATER.has(terr[y][xx])) w++; }
+    return n ? w / n : 0;
+  };
+  const apronGeo = apronGeometry(W, H, { hills, wetAt, seed: (zone.id || '').length });
+  const apron = new THREE.Mesh(apronGeo, new THREE.MeshStandardMaterial({ map: apronMap, color: apronCol, roughness: 1, vertexColors: true }));
+  apron.receiveShadow = true; apron.name = 'apron';
   group.add(apron);
   report(0.1);
   buildRealm3d(zone, group);       // wave 3 (src/render3d/realm3d.js): only a zone with realmProps, lava or tide
@@ -1055,16 +1170,16 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
           if (ns) put(0.55, 1.02);
         } else if (/_face$/.test(id)) {
           const i = Math.floor(hashXY(x, y, 3) * 3);
-          const h = 1.8 + hashXY(x, y, 5) * 0.8;
+          const h = 1.6 + Math.pow(hashXY(x, y, 5), 1.4) * 1.3;   // look4: a ragged skyline, not a level fence
           // a false rock face (secret passage): the same rock, a little paler and split, so a sharp eye can tell
           const fake = secretCells.has(`${x},${y}`), side = fallSide.get(`${x},${y}`) || 0;
           // sized by footprint (it was 1.5x the raw ~3 m model, so a rock reached about 2 m onto walkable ground: Scott
           // 2026-11-26 "can go partway into the rocks"): about 1.9 m, so neighbours still overlap into one wall, and leaned
           // away from walkable ground so it stops at the tile's edge
-          const sxz = (fake ? 1.6 : side ? 1.3 : 1.9) / rockW[i];
+          const sxz = (fake ? 1.6 : side ? 1.3 : 1.9) / rockW[i] * (fake ? 1 : rockJit(x, y).s);
           const wl = walkAt(x - 1, y), wr = walkAt(x + 1, y), wu = walkAt(x, y - 1), wd = walkAt(x, y + 1);
           const ox = fake ? 0 : (wl && !wr ? 0.4 : wr && !wl ? -0.4 : 0), oz = fake ? 0 : (wu && !wd ? 0.4 : wd && !wu ? -0.4 : 0);
-          B.instance(rocks[i], M4(x + 0.5 + side + ox, -0.2, y + 0.5 + oz, hashXY(x, y, 9) * 6.28 + (fake ? 0.4 : 0), sxz, h / rockH[i], sxz), { tint: fake ? '#b4a890' : '#9a9286' });
+          B.instance(rocks[i], M4(x + 0.5 + side + ox, -0.2, y + 0.5 + oz, hashXY(x, y, 9) * 6.28 + (fake ? 0.4 : 0), sxz, h / rockH[i], sxz), fake ? { tint: '#b4a890' } : { tint: ROCK_TINT, col: rockJit(x, y).c });
           farAdd(FAR_BOX, '#7a746a', x + 0.5, y + 0.5, 1.2, h, 1.2);
         } else if (!place && /_top$/.test(id) && !/stairs/.test(id) && zone.collision[y] && zone.collision[y][x] === '#'
           && !secretCells.has(`${x},${y}`) && (walkAt(x - 1, y) || walkAt(x + 1, y) || walkAt(x, y - 1) || walkAt(x, y + 1))) {
@@ -1072,11 +1187,11 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
           // grass the hero could not walk on (Scott 2026-11-26, the Ridge's east edge). A low rock rim, kept in its tile.
           const i = Math.floor(hashXY(x, y, 3) * 3);
           const h = 0.9 + hashXY(x, y, 5) * 0.5;
-          B.instance(rocks[i], M4(x + 0.5, -0.15, y + 0.5, hashXY(x, y, 9) * 6.28, 1.2 / rockW[i], h / rockH[i], 1.2 / rockW[i]), { tint: '#8e877c' });
+          B.instance(rocks[i], M4(x + 0.5, -0.15, y + 0.5, hashXY(x, y, 9) * 6.28, 1.2 / rockW[i] * rockJit(x, y).s, h / rockH[i], 1.2 / rockW[i] * rockJit(x, y).s), { tint: ROCK_TINT, col: rockJit(x, y).c.clone().multiplyScalar(0.92) });
           farAdd(FAR_BOX, '#7a746a', x + 0.5, y + 0.5, 1, h, 1);
         } else if (/^ledge_/.test(id)) {
           const i = Math.floor(hashXY(x, y, 3) * 3);
-          B.instance(rocks[i], M4(x + 0.5, -0.1, y + 0.7, hashXY(x, y, 9) * 6.28, 1.1, 0.5 / rockH[i], 0.7), { tint: '#9a9286' });
+          B.instance(rocks[i], M4(x + 0.5, -0.1, y + 0.7, hashXY(x, y, 9) * 6.28, 1.1, 0.5 / rockH[i], 0.7), { tint: ROCK_TINT, col: rockJit(x, y).c.clone().multiplyScalar(0.9) });
         }
       }
     }
@@ -1304,6 +1419,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
       for (const bb of buildings) setBuildingFade(bb.id, 0);
       group.traverse((m) => { if (((m.isMesh && !m.isInstancedMesh) || m.isPoints) && m.geometry) m.geometry.dispose(); });
       group.traverse((m) => { if (m.isInstancedMesh && m.userData.lowGeo) disposeLowCopy(m.geometry); });   // look1: only its own lrBld buffer
+      group.traverse((m) => { if (m.userData.lrGhostView) disposeLowCopy(m.userData.lrGhostView); });   // look4: a ghost's view (see_ghost.js), only its own mark
       gtex.color.dispose(); gtex.weights.dispose(); apronMap.dispose(); if (waterTex) waterTex.dispose(); if (wplan) wplan.tex.dispose(); if (kit) kit.dispose();
     },
   };
