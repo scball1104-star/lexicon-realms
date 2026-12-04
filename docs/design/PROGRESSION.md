@@ -224,7 +224,8 @@ Normal mob of level L (CONTRACTS 7.3 field names). `damage` is the per-swing ran
 
 Formulas: `hp = round(100 + 40 * L + 0.6 * L^2)` to 15, then **linear** past 15 at the curve's own slope there,
 `hp = 835 + 58 * (L - 15)` (BUILDS_2 5.3, `mobCurve.linearFrom`), so foes never outrun the heroes' linear growth;
-damage mean `2 + 2.2 * L`; gold `[floor(L / 3), L]`.
+damage mean `2 + 2.2 * L`; gold `[floor(L / 3), L]`, halved (rounded) for foes level 10 and up (lane gold1,
+`DROP_RULES.killGold` in src/data/items.js, applied in src/sim/loot.js `rollKill`).
 
 ### 3.1 Mob kinds (multipliers on the row above)
 | kind | hp | damage | other |
@@ -359,7 +360,7 @@ chest 1.2, off and head and legs 1.0, feet and hands and trinket 0.8. Vendors **
 ### 6.1 Income (first character, level 1 to 15, estimate)
 | source | rule | about |
 |---|---|---|
-| coin from kills | gold `[floor(L/3), L]` per normal kill, 220 kills | 1,000 |
+| coin from kills | gold `[floor(L/3), L]` per normal kill, halved for foes level 10 and up (`DROP_RULES.killGold`), 220 kills | 1,000 |
 | junk drops | 35% per kill, worth `1 + L` | 700 |
 | quest gold | `5 + 4 * Lq` per quest (elite x3) | 1,000 |
 | selling replaced gear | about 30 items | 600 |

@@ -12,6 +12,12 @@
 //     lines: ['...', '...'] },
 export const WHATSNEW = Object.freeze([
   {
+    id: '2026-12-02-far-margin',
+    title: 'The Far Margin, level cap 50',
+    short: 'the Far Margin, level cap 50',
+    lines: ['Ink the map, the Scriptorium dungeon,', 'Tollhall raid wing 3, the Vellum Grey.'],
+  },
+  {
     id: '2026-12-01-lampfall',
     title: 'Lampfall, level cap 45',
     short: 'Lampfall, level cap 45',
