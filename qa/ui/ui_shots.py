@@ -71,7 +71,7 @@ def shot(page, name):
 
 
 def ui_state(page):
-    return page.evaluate('(() => { const s = window.__realms.ui.state; return { mode: s.mode, open: [...s.open], name: s.name, cls: s.cls, look: s.look, err: s.err }; })()')
+    return page.evaluate('(() => { const s = window.__realms.ui.state; return { mode: s.mode, open: [...s.open], name: s.name, cls: s.cls, look: s.look, app: s.app || null, err: s.err }; })()')
 
 
 # ------------------------------------------------------------------ desktop
@@ -87,12 +87,19 @@ def desktop(browser, a):
     for _ in range(2): page.keyboard.press('Backspace')
     page.keyboard.type('Wwwwwwwwwwww')                              # 12 letters, the widest
     r = region(page, 'class', id='inkblade'); click(page, *center(r))
-    r = [o for o in page.evaluate('window.__realms.ui.regions') if o['kind'] == 'look'][1]['rect']; click(page, *center(r))
+    # the look picker is the "Start from" preset row in src/ui/create_screen.js (a6e00d2 replaced title.js drawCreate):
+    # button regions labelled look:preset:<i>. Preset 1 sets st.look = 1 and clears any custom app.
+    r = region(page, 'button', label='look:skin:3'); click(page, *center(r))   # touch an option first: starts a custom app
+    custom = ui_state(page)['app'] is not None
+    r = region(page, 'button', label='look:preset:1')
+    assert r, 'create screen drew no look:preset:1 button'
+    click(page, *center(r))
+    page.mouse.move(5, 500)                                          # off the preset, so its tooltip does not cover Back
     page.wait_for_timeout(400)
     shots.append(shot(page, 'ui_create'))
     st = ui_state(page)
-    check('create_screen', bad['mode'] == 'create' and st['cls'] == 'inkblade' and st['look'] == 1 and st['name'] == 'Wwwwwwwwwwww',
-          state=st, invalid=bad, errors=errors)
+    check('create_screen', bad['mode'] == 'create' and st['cls'] == 'inkblade' and st['look'] == 1 and custom and st['app'] is None and st['name'] == 'Wwwwwwwwwwww',
+          state=st, invalid=bad, custom_app_before_preset=custom, errors=errors)
     page.keyboard.press('Enter')                                    # Create -> world
     page.wait_for_timeout(500)
     me = page.evaluate('window.__realms.player()')
@@ -157,25 +164,28 @@ def desktop(browser, a):
     r = [o for o in page.evaluate('window.__realms.ui.regions') if o['kind'] == 'quest_row'][2]['rect']; click(page, *center(r))
     shots.append(shot(page, 'ui_questlog'))
     n_q = page.evaluate('window.__realms.ui.model.quests.length')
-    btns = [o for o in page.evaluate('window.__realms.ui.regions') if o['kind'] == 'button']
-    ab = btns[-2]['rect']                                            # Abandon (pushed before Track)
+    ab = region(page, 'button', label='Abandon')                     # by label: Untrack, Show on map and Riddles follow it now
     click(page, *center(ab)); click(page, *center(ab))
     n_q2 = page.evaluate('window.__realms.ui.model.quests.length')
     check('menus_char_bags_questlog', both == ['character', 'bags'] and toast == 'Your bags are full.' and n_q2 == n_q - 1,
           open=both, toast=toast, quests=[n_q, n_q2], errors=errors)
     page.keyboard.press('Escape')
     page.keyboard.press('KeyN'); page.wait_for_timeout(150)
-    tal = [o for o in page.evaluate('window.__realms.ui.regions') if o['kind'] == 'talent']
-    hold = next(o for o in tal if o['id'] == 'warden_bulwark_hold_the_line')
-    before = page.evaluate('window.__realms.ui.model.talents.warden_bulwark_hold_the_line || 0')
-    click(page, *center(hold['rect']))
-    after = page.evaluate('window.__realms.ui.model.talents.warden_bulwark_hold_the_line || 0')
-    click(page, *center(hold['rect']), button='right')
-    after_un = page.evaluate('window.__realms.ui.model.talents.warden_bulwark_hold_the_line || 0')
-    x, y = hud_to_css(page, *center(hold['rect'])); page.mouse.move(x, y); page.wait_for_timeout(200)
+    # builds2 tree (src/ui/talents2.js): nodes are b2_<cls>_<track>_<slug>, ranks in model.builds2.build.ranks; click
+    # sends b2_learn, right-click on the last point sends b2_undo. Iron Skin is a tier-1 node, so a fresh warden can take it.
+    node = 'b2_warden_bulwark_iron_skin'
+    rank = f'((window.__realms.ui.model.builds2 || {{}}).build || {{ ranks: {{}} }}).ranks["{node}"] || 0'
+    hold = region(page, 'talent', id=node)
+    assert hold, f'talent screen drew no {node} node'
+    before = page.evaluate(rank)
+    click(page, *center(hold)); page.wait_for_timeout(100)
+    after = page.evaluate(rank)
+    click(page, *center(hold), button='right'); page.wait_for_timeout(100)
+    after_un = page.evaluate(rank)
+    x, y = hud_to_css(page, *center(hold)); page.mouse.move(x, y); page.wait_for_timeout(200)
     shots.append(shot(page, 'ui_talents'))
-    cmds = page.evaluate('window.__realms.commandLog.map(c => c[2].t).filter(t => /talent/.test(t))')
-    check('talents_learn_unlearn', after == before + 1 and after_un == before and 'learn_talent' in cmds and 'unlearn_talent' in cmds, ranks=[before, after, after_un], cmds=cmds)
+    cmds = page.evaluate('window.__realms.commandLog.map(c => c[2].t).filter(t => /talent|^b2_/.test(t))')
+    check('talents_learn_unlearn', after == before + 1 and after_un == before and 'b2_learn' in cmds and 'b2_undo' in cmds, ranks=[before, after, after_un], cmds=cmds)
     page.keyboard.press('Escape')
     page.keyboard.press('KeyM'); page.wait_for_timeout(150)
     shots.append(shot(page, 'ui_map'))
@@ -186,8 +196,17 @@ def desktop(browser, a):
         page.keyboard.press('Escape'); page.wait_for_timeout(120)
     opts_open = ui_state(page)['open']
     # rebind ability 1 to Q, then press Q: a cast for slot 1 must reach the sim
-    rows = [o for o in page.evaluate('window.__realms.ui.regions') if o['kind'] == 'button']
-    click(page, *center(rows[5]['rect']))                            # Ability 1 (rows 1..4 = movement, after Close)
+    # the key rows (src/ui/menus.js) are unlabelled buttons and src/ui/keymap.js ACTIONS grows (mount, jump, emotes now sit
+    # before Ability 1), so find the row by what it does: the click that sets ui.state.rebinding to 'slot1'
+    rows = [o['rect'] for o in page.evaluate('window.__realms.ui.regions') if o['kind'] == 'button' and o.get('label') is None and not o.get('tip')]
+    armed = None
+    for rr in rows:
+        click(page, *center(rr))
+        rb = page.evaluate('window.__realms.ui.state.rebinding')
+        if rb == 'slot1': armed = rr; break
+        if rb: click(page, *center(rr))                              # another key row: the same click cancels it
+        if ui_state(page)['open'] != ['menu']: break                 # an unlabelled button that closed the menu: stop
+    assert armed, 'options menu has no key row that rebinds Ability 1 (slot1)'
     page.keyboard.press('KeyQ'); page.wait_for_timeout(100)
     shots.append(shot(page, 'ui_options'))
     page.keyboard.press('Escape')
