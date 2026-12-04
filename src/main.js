@@ -477,6 +477,19 @@ async function boot() {
   const frames = { last: 0, dts: [] };
   // ---- the welcome screen's scene (render-only; see render below)
   const TITLE_TILE = [21, 19];          // Willowmere tiles: in front of the well, the inn's lit windows behind
+  // titlecam (backlog 15): the welcome screen's camera turns so the menu column no longer sits over the square's props.
+  // ONLY the lens moves: the look point (TITLE_TILE plus the photo step, TITLE_FOCUS) and the npc lane filter below are
+  // base's, so the bodies the renderer builds round that point, and so the models the first load fetches, are base's
+  // (the look1 frame moved the point and pulled extra NPC models: first load 8.36 MB, verify_int22.md). The stand-in
+  // hero is the only body that moves (its own models are the same wherever it stands). The tilt stays 11 degrees: the
+  // horizon camera's body and scenery reach follow the tilt (horizon_cam.js actorR, cullR). qa/tests/titlecam.test.mjs
+  const TITLE_FOCUS = { title: -1.8, select: 0.3 };   // m east of the spot: the look point (unchanged from base)
+  // yaw 316: the lens stands south-east of the look point and looks north-west across the well, so the column sits over
+  // the cobbles and the low houses' dark fronts (base's yaw 0 put the south lane's lamp post 3 m from the lens, through the
+  // column). dist: nearer than base's 5.5, so that post stays left of the column all through the drift (yaw 313 to 319).
+  // A phone's own pose (touch): its wider frame and corner column want a shorter dist and a little more yaw
+  const TITLE_CAM = { yaw: 316, pitch: 11, dist: 4.8, drift: 3, heroSide: 2.2, heroFwd: 0.6, face: 'down', touch: { yaw: 322, dist: 4 },
+    tall: { heroSide: 0.9, heroFwd: 0 } };   // a phone held upright: its narrow frame only holds a hero near the look point
   const TITLE_HERO = -7;                // the stand-in's id: never a sim id
   function titleSpot() {
     const zw = content.zones.willowmere, corner = (content.regionAt || {}).willowmere;
@@ -486,7 +499,7 @@ async function boot() {
   function titleHero(c, at) {
     const s = c.state || {};
     const equip = s.equip || ((content.classes[c.cls] || {}).startGear || {});
-    return { id: TITLE_HERO, kind: 'player', zone: at.zone, x: at.x, y: at.y, dir: 'down', moving: false, name: c.name, level: c.level || 1,
+    return { id: TITLE_HERO, kind: 'player', zone: at.zone, x: at.hx ?? at.x, y: at.hy ?? at.y, dir: at.face || 'down', moving: false, name: c.name, level: c.level || 1,
       faction: 'friendly', hp: 1, hpMax: 1, res: null, target: null, cast: null, auras: [], cd: {}, gcdUntil: 0, dead: false,
       cls: c.cls, look: c.look, app: s.app || c.app || null, equip, emote: null, mount: null };
   }
@@ -500,8 +513,20 @@ async function boot() {
     view.zone = at.zone; view.sceneAt = { x: at.x, y: at.y }; view.ownLoadBar = true;
     view.tod = 0.78; view.weather = 'clear';
     // a slow drift of a few degrees so the square never looks frozen; the hero sits right of the menu (title) or centre (select)
-    view.cam = { mode: 'horizon', yaw: (360 + Math.sin(t / 9) * 4) % 360, pitch: 11, dist: view.touch ? 5.2 : 5.5, minPitch: 5 };
-    view.photo = { dx: want.frame === 'select' ? 0.3 : -1.8, dz: 0, clean: true };
+    const sel = want.frame === 'select';
+    if (sel) view.cam = { mode: 'horizon', yaw: (360 + Math.sin(t / 9) * 4) % 360, pitch: 11, dist: view.touch ? 5.2 : 5.5, minPitch: 5 };
+    else {
+      const TC = view.touch ? { ...TITLE_CAM, ...TITLE_CAM.touch, ...(canvas.height > canvas.width ? TITLE_CAM.tall : null) } : TITLE_CAM;
+      view.cam = { mode: 'horizon', yaw: (360 + TC.yaw + Math.sin(t / 9) * TC.drift) % 360, pitch: TC.pitch, dist: TC.dist, minPitch: 5 };
+      // the stand-in stands TC.heroSide m to the lens's right of the look point (the renderer's right: (cos yaw, sin yaw))
+      const yr = TC.yaw * Math.PI / 180, fx = at.x + TITLE_FOCUS.title * TILE, fy = at.y;
+      const hf = TC.heroFwd || 0;   // and heroFwd m on, away from the lens (the renderer's ahead: (sin yaw, -cos yaw))
+      at.hx = fx + (Math.cos(yr) * TC.heroSide + Math.sin(yr) * hf) * TILE; at.hy = fy + (Math.sin(yr) * TC.heroSide - Math.cos(yr) * hf) * TILE; at.face = TC.face;
+    }
+    // the renderer looks at the followed stand-in plus the photo step (renderer3d.js focus), or at view.sceneAt plus the
+    // step with no hero: the step takes back the stand-in's own offset, so the look point is the spot plus TITLE_FOCUS
+    const off = !sel && want.hero && at.hx != null ? [(at.hx - at.x) / TILE, (at.hy - at.y) / TILE] : [0, 0];
+    view.photo = { dx: (sel ? TITLE_FOCUS.select : TITLE_FOCUS.title) - off[0], dz: -off[1], clean: true };
     // nobody stands between the camera and the hero, or right beside it (the renderer fades a body that close to the hero):
     // npcs and foes in that box, from just behind the spot to the camera, are left out of this frame
     const lane = (e) => !(e.zone === at.zone && (e.kind === 'npc' || e.kind === 'mob') && Math.abs(e.x - at.x) < 5 * TILE && e.y > at.y - 3 * TILE && e.y < at.y + 10 * TILE);

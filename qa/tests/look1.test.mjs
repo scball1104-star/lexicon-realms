@@ -4,7 +4,7 @@
 //   3. the start tunic never reads as bare skin: the Warden's padded jerkin is a slate grey-blue with a dark edge
 //      (src/render3d/outfit/catalog.js)
 //   4. title framing: HELD at the 2026-12-02 integration (the new title frame pulled extra NPC models: first load 8.36 MB
-//      over the 8 MB line); the test returns with the reworked title camera (backlog titlecam)
+//      over the 8 MB line); the reworked title camera and its test live in qa/tests/titlecam.test.mjs (backlog titlecam)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
