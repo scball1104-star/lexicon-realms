@@ -203,6 +203,8 @@ export function rollKill(ctx, mob, player) {
   const L = mob.level;
   const [g0, g1] = t.loot.gold || [Math.floor(L / 3), L];
   out.gold = ctx.rng.int(g0, Math.max(g0, g1));
+  const kg = C.dropRules && C.dropRules.killGold;           // gold1: half coin from level 10 up (src/data/items.js DROP_RULES)
+  if (kg && L >= kg.fromLevel) out.gold = Math.round(out.gold * kg.mul);
   // bounty10 (bots report item 4): a grey foe still drops an item a quest the hero holds needs, and nothing else. Quests
   // and board bounties have no top level, and a quest item's foes stand at fixed levels (bounty_wm_fangs: thornbacks of
   // level 6 or less), so without this a hero 5+ levels over every source could never finish one he holds or takes.

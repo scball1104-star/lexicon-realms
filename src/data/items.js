@@ -37,6 +37,9 @@ export const DROP_RULES = {
   chest_iron: { gearChance: 0.6, weights: { magic: 70, rare: 30 } },
   chest_gold: { gearChance: 1.0, weights: { rare: 100 } },
   junkChance: 0.35,
+  // gold1 (BACKLOG 11, 2026-12-04): a foe of level 10 and up drops half the coin (src/sim/loot.js rollKill). The bots ended
+  // level 20 with about 11,000 gold and earned 19,000 to 24,000 in 40 to 43 with almost no sinks. Chests, dailies and quests keep theirs.
+  killGold: { fromLevel: 10, mul: 0.5 },
   classBias: 0.6,
   slotWeights: { weapon: 26, chest: 12, legs: 12, head: 12, feet: 10, hands: 10, off: 8, trinket: 10 },
   // cap 30 (src/data/gear_tier3.js): named pieces any foe of a level band may drop, [{ from, to, chance, items }]
