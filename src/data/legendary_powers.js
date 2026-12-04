@@ -220,5 +220,9 @@ export const MINOR_RULE = Object.freeze({ fromIlvl: 15, chance: 0.1, powers: MIN
 //   fromLevel  the dropper's level from which it can roll (BUILDS_2 6.1: random legendaries from level 10)
 //   rare/boss  the chance per kill for the tagger (and each party member who shares the kill: their own roll)
 //   ilvlOver   a legendary is in the pool when its item level is at most the dropper's level plus this
+//   normal     legrate (2026-12-03, Scott's q_legdrop_rates default): [upToLevel, chance] by the dropper's level; a normal
+//              kill's random gear drop becomes a legendary at this chance (BUILDS_2 6.8: 1 in 400 for 10 to 19, 1 in 300 for
+//              20 to 34, 1 in 250 for 35 to 50). Elites never roll and there is no bad-luck step yet (held for the bots).
 // Never from a dungeon's last boss (it has its own roll) and never from a grey foe.
-export const LEGEND_DROPS = Object.freeze({ fromLevel: 10, rare: 0.02, boss: 0.025, ilvlOver: 3 });
+export const LEGEND_DROPS = Object.freeze({ fromLevel: 10, rare: 0.02, boss: 0.025, ilvlOver: 3,
+  normal: Object.freeze([Object.freeze([19, 1 / 400]), Object.freeze([34, 1 / 300]), Object.freeze([50, 1 / 250])]) });

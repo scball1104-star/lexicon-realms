@@ -21,7 +21,7 @@ export const RARITY = {
   rare: { id: 'rare', name: 'Rare', color: '#ffd34d', affixes: [3, 4], prefixMax: 2, suffixMax: 2, sellMult: 2.5, minor: MINOR_RULE },
   // epic (GAP B4, 2026-11-22): purple, between rare (gold) and legendary; the dungeons' last bosses and the world rares' 1 in 20
   epic: { id: 'epic', name: 'Epic', color: '#a335ee', affixes: [4, 5], prefixMax: 3, suffixMax: 2, sellMult: 3.2, minor: MINOR_RULE },
-  // random: the small chance from world rares and bosses (src/data/legendary_powers.js LEGEND_DROPS, src/sim/legend_drops.js)
+  // random: the chance from world rares, bosses and normal kills' gear drops (src/data/legendary_powers.js LEGEND_DROPS, src/sim/legend_drops.js)
   legendary: { id: 'legendary', name: 'Legendary', color: '#ff8a2a', affixes: [0, 0], prefixMax: 0, suffixMax: 0, sellMult: 4.0, placedOnly: true, random: LEGEND_DROPS },
   set: { id: 'set', name: 'Set', color: '#3cdc6a', affixes: [0, 0], prefixMax: 0, suffixMax: 0, sellMult: 4.0, placedOnly: true },
 };
@@ -46,8 +46,9 @@ export const DROP_RULES = {
   affixTierTop: [3, 6, 9, 12, 20, 23, 26, 30, 35, 40, 45, 50],
   // BUILDS_2 6.8 drop pacing by the dropper's level (src/sim/loot.js rollKill): [upToLevel, { gearChance, weights }] for
   // normal (and caster / armored) kills and for elites (and the named rares and cave bosses). The first band is today's.
-  // Epic: a small chance from elites from level 1, from normal kills from level 20 (BUILDS_2 6.8's legendary column is
-  // not built: legendaries stay placed, the dungeons' last bosses roll them).
+  // Epic: a small chance from elites from level 1, from normal kills from level 20. BUILDS_2 6.8's legendary column is not a
+  // rarity weight here: src/sim/legend_drops.js turns a normal kill's gear drop into a legendary at the band rate in
+  // src/data/legendary_powers.js LEGEND_DROPS.normal (legrate 2026-12-03; elites and the bad-luck step held).
   bands: {
     normal: [[9, { gearChance: 0.06, weights: { common: 70, magic: 25, rare: 5 } }], [19, { gearChance: 0.07, weights: { common: 55, magic: 35, rare: 10 } }],
       [34, { gearChance: 0.08, weights: { common: 40, magic: 42, rare: 17, epic: 1 } }], [50, { gearChance: 0.08, weights: { common: 30, magic: 45, rare: 23, epic: 2 } }]],
