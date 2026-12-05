@@ -152,7 +152,9 @@ export const PROGRESSION = {
   // by level 9. [upToLevel, pct], first match wins.
   rest: { sitDelay: 1, sitPct: 0.06, standDelay: 5, standHpPct: 0.01, standHpByLevel: [[4, 0.05], [6, 0.03], [8, 0.02]] },
   // lanternTouch px: you bind a lantern by walking within about 3 tiles of it (was 16 px, PLAYTEST_BOT bug 12)
-  death: { respawnDelay: 3, lanternTouch: 48 },
+  // wakeGrace s (respawnsafe, BACKLOG 23): after you wake at a lantern, foes do not notice you on their own for this long;
+  // your first hit (or a heal in a fight) ends it. Bots died again and again riding back into the pack that killed them.
+  death: { respawnDelay: 3, lanternTouch: 48, wakeGrace: 10 },
 
   // Design gear (4, PROGRESSION 9.1 assumption): weapon ilvl = level, gear adds floor(0.7 L) to the main stat and sta,
   // full-kit armor at ilvl L.

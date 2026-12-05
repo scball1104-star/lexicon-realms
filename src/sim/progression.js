@@ -508,6 +508,7 @@ export function createProgression(C) {
     if (e.res) e.res.cur = e.res.kind === 'resolve' ? 0 : e.res.max;
     e.cast = null; e.forced = null; e.autoOn = false; e.mx = 0; e.my = 0;
     e.lastCombat = -99999; e.inCombat = false; e.combatEnd = now();
+    e.wakeGrace = P.death.wakeGrace ? now() + T(P.death.wakeGrace) : 0;   // respawnsafe: foes leave you be a few s (ai.js scan)
     emit({ type: 'respawn', id: e.id, zone, x: tx, y: ty, lantern: l.id || null });
     if (from !== zone) emit({ type: 'zone', id: e.id, from, to: zone, x: tx, y: ty });
   }

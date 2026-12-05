@@ -1088,6 +1088,7 @@ export function createCombat(C) {
   }
   function addThreat(mob, p, amount, abilityMult = 1) {
     if (!mob.threat || mob.dead || p.dead) return;
+    if (p.wakeGrace) p.wakeGrace = 0;                       // respawnsafe: a hit, or a heal in a fight, ends the wake grace
     if (mob.ai && mob.ai.mode === 'reset') return;          // evading home: hits (a DoT tick) never re-tag it (fix pass 1)
     const add = amount * abilityMult * (p.kind === 'player' ? threatMul(p) : 1);
     const first = Object.keys(mob.threat).length === 0;
