@@ -881,9 +881,10 @@ function wrap(state, content0, rng, systems) {
   function sellValue(e, slot) {
     const def = content.items[slot.item];
     if (!def || def.kind === 'quest') return 0;
-    if (def.kind === 'weapon' || def.kind === 'armor') { const it = resolveItem(content, slot, e.cls); return Math.max(0, (it && it.value) || 0); }
-    return Math.max(0, def.value || 0);
+    const v = def.kind === 'weapon' || def.kind === 'armor' ? (resolveItem(content, slot, e.cls) || {}).value || 0 : def.value || 0;
+    return v > 0 ? Math.max(1, Math.round(v * sellMul())) : 0;   // gold2: a vendor pays DROP_RULES.sellMul of the value (the HUD shows it)
   }
+  function sellMul() { const m = content.dropRules && content.dropRules.sellMul; return m > 0 ? m : 1; }
   function atVendor(e, cmd) {
     const n = cmd.npc != null ? index.get(cmd.npc) : null;
     if (!n || !vendorDef(n)) return null;

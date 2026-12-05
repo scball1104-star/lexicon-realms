@@ -338,7 +338,8 @@ the assumption holds within about 10%.
 
 ### 4.8 Item value
 `value(ilvl, slot, rarity) = round((2 + 1.5 * ilvl) * slot_value * rarity_mult)` gold, slot_value: two 1.8, main 1.5,
-chest 1.2, off and head and legs 1.0, feet and hands and trinket 0.8. Vendors **buy at value** and **sell at 4 x value**.
+chest 1.2, off and head and legs 1.0, feet and hands and trinket 0.8. Vendors **buy at a quarter of value** (`DROP_RULES.sellMul`
+0.25, at least 1 gold; the bag's "Sells for" line shows that price) and **sell at 4 x value**.
 
 ---
 
@@ -361,10 +362,10 @@ chest 1.2, off and head and legs 1.0, feet and hands and trinket 0.8. Vendors **
 | source | rule | about |
 |---|---|---|
 | coin from kills | gold `[floor(L/3), L]` per normal kill, halved for foes level 10 and up (`DROP_RULES.killGold`), 220 kills | 1,000 |
-| junk drops | 35% per kill, worth `1 + L` | 700 |
+| junk drops | 35% per kill, worth `1 + L`, a vendor pays a quarter (`DROP_RULES.sellMul`) | 175 |
 | quest gold | `5 + 4 * Lq` per quest (elite x3) | 1,000 |
-| selling replaced gear | about 30 items | 600 |
-| **total** | | **about 3,300 gold** |
+| selling replaced gear | about 30 items, at a quarter of value | 150 |
+| **total** | | **about 2,325 gold** |
 
 ### 6.2 Vendor prices
 | item id | name | price | where | effect |
@@ -388,7 +389,7 @@ Level 1: free (known). Level 3: 5 gold. Level 6: 15. Level 10: 40. Level 14: 90.
 
 ### 6.5 Where the gold goes
 Trainers 150, a bag each tier 440, potions and ethers about 300, one or two vendor upgrades about 400, a couple of
-respecs about 150: **about 1,450 spent, about 1,850 kept** at 15. Enough to feel rich, not enough to buy everything
+respecs about 150: **about 1,450 spent, about 875 kept** at 15. Enough to feel rich, not enough to buy everything
 in Tamsin's window. Gold sinks for later phases: a mount, cosmetics, an auction cut.
 
 ---
