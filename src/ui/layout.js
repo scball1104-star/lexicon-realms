@@ -161,7 +161,13 @@ export function designOrigin(LW = W, LH = H) {
 function touchLayout(minHit, LW, LH) {
   const W = LW, H = LH;
   const m = Math.max(minHit, 24);
-  const mbX = 160, mbY = 2;
+  const mmW = 64, mmH = 44;
+  // hud390 (BACKLOG row 24): on a portrait phone (390 css wide = 234 HUD px) a tray at x 160 sat on the zone name and
+  // the minimap's top left corner. When it would, the tray moves left to just clear the minimap column and the player
+  // and target frames narrow to end before it (frames draw from r.w, so they shrink cleanly)
+  const mmX = W - 4 - mmW;
+  const mbX = Math.min(160, mmX - 2 - m), mbY = 2;
+  const frameW = Math.min(150, Math.max(100, mbX - 2 - 4));
   // uiwin (look-dev rescore row 17): the seven menu buttons covered the top of a phone. One tray button now sits on the
   // top edge; a tap opens the seven as a row under it (menuBar, placed below once the right-hand column is known)
   const tray = { id: 'tray', x: mbX, y: mbY, w: m, h: m };
@@ -176,7 +182,6 @@ function touchLayout(minHit, LW, LH) {
   const cluster = pos.map(([id, col, row]) => ({ id, x: right - (4 - col) * p, y: bottom - (3 - row) * p, w: p, h: p }))
     .map((b) => ({ ...b, slot: /^slot(\d)$/.test(b.id) ? Number(b.id.slice(4)) : null }));
   const clusterTop = bottom - 2 * p;
-  const mmW = 64, mmH = 44;
   // the three small buttons that sat left of the minimap (professions, tracking, glyphs) ran into the menu buttons on
   // phones (Scott 2026-11-24, screenshot): they now sit in a row under the minimap, right aligned, and the tracker
   // starts below them. mapBtns[0] is the profession book, [1] the glyph stone, [2] tracking (shown only
@@ -189,9 +194,9 @@ function touchLayout(minHit, LW, LH) {
   const mb = trayRow(MENU_IDS, tray, m, [...mapBtns, trackerHead, { x: W - 4 - mmW, y: 2, w: mmW, h: 13 + mmH }, ...cluster]);
   return {
     touch: true, minHit: m, W, H, menuTray: tray,
-    player: { x: 4, y: 4, w: 150, h: 34 },
+    player: { x: 4, y: 4, w: frameW, h: 34 },
     party: (i) => ({ x: 4, y: 76 + i * 22, w: 110, h: 20 }),
-    target: { x: 4, y: 40, w: 150, h: 34 },
+    target: { x: 4, y: 40, w: frameW, h: 34 },
     // group play (src/ui/group_ui.js): your buffs right of your frame under the menu buttons, the foe's cast and the
     // threat warning right of the target frame
     buffs: { x: 158, y: mbY + m + 2 }, targetCast: { x: 158, y: Math.max(42, mbY + m + 27), w: 150 }, threat: { x: 158, y: Math.max(42, mbY + m + 27) + 20 },
