@@ -613,6 +613,7 @@ export function createAi(C) {
       if (p.dead || p.zone !== m.zone) continue;
       const d = distPx(m, p);
       if (d > aggroRadius(m, p) || d >= bd) continue;
+      if (p.wakeGrace && p.wakeGrace > now()) continue;   // respawnsafe: she just woke at a lantern (death.wakeGrace)
       if (!hasLos(C.zoneOf(m), m, p)) continue;
       best = p; bd = d;
     }
