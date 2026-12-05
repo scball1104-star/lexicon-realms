@@ -50,12 +50,13 @@ export const tests = [
     },
   },
   {
-    name: 'vendor: sell pays value, quest items cannot be sold, buyback returns the item for what it paid',
+    name: 'vendor: sell pays a quarter of the value (gold2 DROP_RULES.sellMul), quest items cannot be sold, buyback returns the item for what it paid',
     fn() {
       const { p, n, run } = atNpc('pell', { gold: 0, bag: [{ item: 'wolf_pelt', qty: 4 }, { item: 'stray_hen', qty: 1 }] });
       let e = run({ t: 'sell', npc: n.id, bag: 0, item: 'wolf_pelt' });
-      assert(e.some((x) => x.type === 'inventory' && x.kind === 'sell' && x.gold === 20), 'sold 4 x 5');
-      eq(p().gold, 20, 'paid');
+      // a pelt is worth 5; gold2 (BACKLOG 21) pays a quarter, rounded: 1 each
+      assert(e.some((x) => x.type === 'inventory' && x.kind === 'sell' && x.gold === 4), 'sold 4 x 1');
+      eq(p().gold, 4, 'paid');
       e = run({ t: 'sell', npc: n.id, item: 'stray_hen' });
       // quest items live in the quest bag (fix pass 1), which a vendor never sees: refused either way
       assert(e.some((x) => x.type === 'inventory_fail' && (x.reason === 'no_value' || x.reason === 'no_item')), 'quest item refused');

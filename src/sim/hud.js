@@ -137,11 +137,13 @@ export function createHud(C) {
 
   // Finished item records for the bag, the worn gear and vendor buyback (loot.js resolveItem: names with affixes,
   // armor type, damage, value), so the HUD never re-derives an item rule. `resolved: true` marks them.
+  // gold2: `value` is what a vendor pays (src/sim/world.js sellValue: value x DROP_RULES.sellMul, at least 1)
+  function sellPrice(v) { const m = C.content.dropRules && C.content.dropRules.sellMul; return v > 0 ? Math.max(1, Math.round(v * (m > 0 ? m : 1))) : 0; }
   function itemView(e, slot) {
     const it = C.content.items ? resolveItem(C.content, slot, e.cls) : null;
     if (!it) return { item: slot.item, qty: slot.qty || 1, name: slot.item, resolved: true };
     const v = { item: slot.item, qty: slot.qty || 1, resolved: true, id: slot.item, name: it.name, icon: it.icon, rarity: it.rarity, kind: it.kind,
-      slot: it.slot || null, level: it.level, reqLevel: it.reqLevel || 1, value: it.kind === 'quest' ? 0 : it.value || 0, classes: it.classes || null };
+      slot: it.slot || null, level: it.level, reqLevel: it.reqLevel || 1, value: it.kind === 'quest' ? 0 : sellPrice(it.value), classes: it.classes || null };
     for (const k of ['weaponType', 'armorType', 'damage', 'speed', 'armor', 'text', 'use', 'bagSlots', 'q', 'illum']) if (it[k] != null) v[k] = JSON.parse(JSON.stringify(it[k]));   // q, illum: wave 10 dloot (new drops only)
     if (it.stats && Object.keys(it.stats).length) v.stats = { ...it.stats };
     if (slot.inst) v.inst = JSON.parse(JSON.stringify(slot.inst));

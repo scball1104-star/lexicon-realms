@@ -40,6 +40,10 @@ export const DROP_RULES = {
   // gold1 (BACKLOG 11, 2026-12-04): a foe of level 10 and up drops half the coin (src/sim/loot.js rollKill). The bots ended
   // level 20 with about 11,000 gold and earned 19,000 to 24,000 in 40 to 43 with almost no sinks. Chests, dailies and quests keep theirs.
   killGold: { fromLevel: 10, mul: 0.5 },
+  // gold2 (BACKLOG 21, 2026-12-04): a vendor pays this share of an item's value (src/sim/world.js sellValue; the HUD shows
+  // the same price). After gold1, vendor sells were the biggest gold source (about 4,400 of 9,400 earned by level 20); at
+  // 0.25 the bots end level 20 with about 4,600 (0.5 left about 5,800, over the 5,000 target).
+  sellMul: 0.25,
   classBias: 0.6,
   slotWeights: { weapon: 26, chest: 12, legs: 12, head: 12, feet: 10, hands: 10, off: 8, trinket: 10 },
   // cap 30 (src/data/gear_tier3.js): named pieces any foe of a level band may drop, [{ from, to, chance, items }]
