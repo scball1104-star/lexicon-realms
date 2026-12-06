@@ -469,6 +469,8 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
 
   // ---------------------------------------------------------------- combat
   let fightT = null;           // { id, since, lastHit, dealt }
+  let pursuit = null;          // botstuck: { id, since, hp } for the foe fight() walks up to, kept while out of combat
+  const losMiss = new Map();   // botstuck: foe id -> true once its fight walk 'arrived' on a tile my feet could not see it from
   const blacklist = new Map(); // mob id -> until tick
   function threatsOnMe() {
     const p = me();
@@ -606,6 +608,17 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     if (!fightT || fightT.id !== t.id) fightT = { id: t.id, since: now(), lastProgress: now(), hp: t.hp };
     if (t.hp < fightT.hp) { fightT.hp = t.hp; fightT.lastProgress = now(); }
     if (t.dead) return 'done';
+    // botstuck 2026-12-06: fightT is cleared every tick I am out of combat, so the 20 s guard below never fired for a foe I
+    // walk up to and never reach a fight with. `pursuit` lives across those ticks: 45 s on one foe, out of combat, with no
+    // damage on it, and it is left for 90 s, the way a player gives up on a foe they cannot get a shot at.
+    if (NEW) {
+      if (!pursuit || pursuit.id !== t.id || t.hp < pursuit.hp || p.inCombat) pursuit = { id: t.id, since: now(), hp: t.hp };
+      else if (now() - pursuit.since > 45 * 20) {
+        blacklist.set(t.id, now() + 90 * 20); pursuit = null;
+        viol('unhittable_mob', { key: t.template + ':' + t.id, template: t.template, zone: t.zone, tile: tileOfSub(t), level: t.level, note: '45 s walking up to it out of combat, no damage' });
+        return 'done';
+      }
+    }
     if (now() - fightT.lastProgress > (t.threat && t.threat[p.id] > 0 ? 25 : 20) * 20) {
       blacklist.set(t.id, now() + 90 * 20);
       viol('unhittable_mob', { key: t.template + ':' + t.id, template: t.template, zone: t.zone, tile: tileOfSub(t), level: t.level, note: '30 s without damaging it' });
@@ -620,8 +633,16 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     if (d > want || !sight) {
       const r = Math.max(16, want - 8);
       const [ex, ey] = tileOfSub(t);
-      const goalFn = (x, y) => Math.hypot(x * T + 8 - t.x / SUB, y * T + 12 - t.y / SUB) <= r && losBetween(Z, (x * T + 8) * SUB, (y * T + 12) * SUB, t.x, t.y);
-      const wr = walkTo('fight' + t.id + '@' + ex + ',' + ey, t.zone, goalFn, [ex, ey]);
+      // botstuck 2026-12-06: the goal tests sight from the tile's centre, but my feet can stand anywhere in the tile. Beside a
+      // pillar the centre sees the foe and the feet do not: the walk says 'arrived', the fight says 'no sight', and the bot
+      // stood still (a Scribe 40 for 270 sim minutes at Keepers' Terrace [124,7], a stationary Watch-Lamp at [127,12] behind
+      // the 2-tile pillar at [124..125,10]). After one such miss on a foe, only a tile seen from all four corners counts.
+      const strict = NEW && losMiss.get(t.id) === true;
+      const seen = (x, y) => losBetween(Z, (x * T + 8) * SUB, (y * T + 12) * SUB, t.x, t.y)
+        && (!strict || [[2, 4], [14, 4], [2, 15], [14, 15]].every(([ox, oy]) => losBetween(Z, (x * T + ox) * SUB, (y * T + oy) * SUB, t.x, t.y)));
+      const goalFn = (x, y) => Math.hypot(x * T + 8 - t.x / SUB, y * T + 12 - t.y / SUB) <= r && seen(x, y);
+      const wr = walkTo('fight' + t.id + '@' + ex + ',' + ey + (strict ? 's' : ''), t.zone, goalFn, [ex, ey]);
+      if (NEW && wr === 'arrived' && !sight && !strict) { losMiss.set(t.id, true); if (losMiss.size > 200) losMiss.delete(losMiss.keys().next().value); }
       if (wr === 'fail') { blacklist.set(t.id, now() + 60 * 20); viol('mob_unreachable', { key: t.template + '@' + t.zone + ':' + tileOfSub(t).join(','), template: t.template, zone: t.zone, tile: tileOfSub(t), level: t.level }); return 'done'; }
       // the tile I stand on counts as "in reach" (its centre is), but my feet are not: a caster that holds its ground and
       // casts (Mirror Shade, Ink Wraith, Fire-Thrower) stood 30 px from a melee bot that had stopped at 28 px reach, and the
