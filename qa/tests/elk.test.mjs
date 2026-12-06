@@ -1,5 +1,5 @@
 // The Lampfall Elk (cap 45, stage 3, 2026-11-29; D:/LQOnline/stage3/BRIEF_cap45_lampfall.md section 3, Scott's 24 h
-// default with the recommended answers): the fifth mount and the last speed step, level 45, 8,000 gold, +140%; Wynn and
+// default with the recommended answers): the fifth mount and the last speed step, level 45, 16,000 gold since goldsink40 (8,000 in the brief), +140%; Wynn and
 // Brannoch (Last Lamp, Lampfall) sell it; the pace rule lifts every mount you own to +140%; its antler lanterns are a
 // look only (decision 6: never a lit lamp ring); its 3D build (the lanterns' light requests, a tack shaped to the barrel,
 // the rider's legs outside it). The live cap is 40 until the cap 45 lane lands, so these tests lift the hero to 45 by hand
@@ -58,12 +58,12 @@ async function L() {
 }
 
 export const tests = [
-  { name: 'elk data: level 45, 8,000 gold, +140%, epic, the fifth and last mount; Wynn stocks five; icons and 2D colours; no dashes', fn() {
+  { name: 'elk data: level 45, 16,000 gold (goldsink40), +140%, epic, the fifth and last mount; Wynn stocks five; icons and 2D colours; no dashes', fn() {
     const m = MOUNTS.lampfall_elk;
-    eq(`${m.name}/${m.level}/${m.price}/${m.speed}/${m.rarity}`, 'Lampfall Elk/45/8000/1.4/epic', 'the plan\'s numbers (brief decision 7)');
+    eq(`${m.name}/${m.level}/${m.price}/${m.speed}/${m.rarity}`, 'Lampfall Elk/45/16000/1.4/epic', 'the plan\'s numbers (brief decision 7), price 8,000 to 16,000 by goldsink40');
     eq(MOUNT_ORDER[MOUNT_ORDER.length - 1], 'lampfall_elk', 'the last speed step');
     eq(Math.max(...MOUNT_ORDER.map((k) => MOUNTS[k].speed)), 1.4, 'the fastest mount');
-    eq(C.items.mount_lampfall_elk.price, 8000, 'content price');
+    eq(C.items.mount_lampfall_elk.price, 16000, 'content price');
     eq(C.items.mount_lampfall_elk.reqLevel, 45, 'content level');
     eq(C.abilities.mount_lampfall_elk.castTime, 1.5, 'the same 1.5 s summon');
     eq(C.abilities.mount_lampfall_elk.learnLevel, 45, 'learn level 45');
@@ -113,10 +113,10 @@ export const tests = [
     }
   } },
 
-  { name: 'buying the Elk from Wynn: level 45 and 8,000 gold, teaches the summon, no bag item; refused when known', fn() {
+  { name: 'buying the Elk from Wynn: level 45 and 16,000 gold, teaches the summon, no bag item; refused when known', fn() {
     const w = world();
     const n = npcOf(w, 'wynn');
-    const id = w.addPlayer({ name: 'Buy', cls: 'mender', zone: 'world', x: 181, y: 142, level: 40, gold: 9000 });
+    const id = w.addPlayer({ name: 'Buy', cls: 'mender', zone: 'world', x: 181, y: 142, level: 40, gold: 17000 });
     const e = w.get(id);
     run(w, 3);
     w.enqueue(id, { t: 'interact', id: n.id });
@@ -128,17 +128,17 @@ export const tests = [
     const buy = () => { w.enqueue(id, { t: 'buy', npc: n.id, index }); return run(w, 1); };
     e.level = 44;
     assert(buy().some((x) => x.type === 'inventory_fail' && x.reason === 'level'), 'level 44 cannot');
-    e.level = 45; e.gold = 7999;
-    assert(buy().some((x) => x.type === 'inventory_fail' && x.reason === 'gold'), '7,999 gold is not enough');
-    e.gold = 9000;
+    e.level = 45; e.gold = 15999;
+    assert(buy().some((x) => x.type === 'inventory_fail' && x.reason === 'gold'), '15,999 gold is not enough');
+    e.gold = 17000;
     const ev = buy();
     assert(ev.some((x) => x.type === 'mount_learn' && x.kind === 'lampfall_elk'), 'mount_learn');
-    eq(e.gold, 1000, '8,000 gold');
+    eq(e.gold, 1000, '16,000 gold');
     assert(e.known.includes('mount_lampfall_elk') && !e.bag.some((s) => /^mount_/.test(s.item)), 'the summon, no bag item');
     eq(e.mountPick, 'lampfall_elk', 'Z rides the last one bought');
-    e.gold = 9000;
+    e.gold = 17000;
     assert(buy().some((x) => x.type === 'inventory_fail' && x.reason === 'known'), 'a second is refused');
-    eq(e.gold, 9000, 'and costs nothing');
+    eq(e.gold, 17000, 'and costs nothing');
   } },
 
   { name: 'pace: the Elk rides at +140%; owning it, the Bay Horse and the Courser ride at +140% too; a hit still gets you off', fn() {
