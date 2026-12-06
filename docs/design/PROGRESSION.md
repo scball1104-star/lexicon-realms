@@ -392,6 +392,12 @@ Trainers 150, a bag each tier 440, potions and ethers about 300, one or two vend
 respecs about 150: **about 1,450 spent, about 875 kept** at 15. Enough to feel rich, not enough to buy everything
 in Tamsin's window. Gold sinks for later phases: a mount, cosmetics, an auction cut.
 
+Late game (goldsink40, 2026-12-05): the Lampfall Elk at 45 costs **16,000 gold** (the cap 45 brief said 8,000). It is the
+one late sink a normal player always buys. Bots started at 40 with 2,000 gold reach 45 holding 19,900 to 21,700, so
+16,000 still buys the Elk on arrival, with room for the Keeper rank (2,000) and the 45 buy-back (800). From 40 to 50
+the bots earn 55,600 to 60,200 and spend almost nothing else, so the Elk alone does not end the glut; most of it is
+kill coin and sales from 45 on (see the goldsink40 done report in the roadmap folder).
+
 ---
 
 ## 7. Rest of the numbers the engine needs

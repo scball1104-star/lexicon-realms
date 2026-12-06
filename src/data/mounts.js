@@ -12,7 +12,9 @@
 // Stag and the Grey Charger at level 20 for 1,000 gold each (+100%, the same speed: the look is the choice); the
 // Millrace Courser at level 35 for 2,500 gold (+120%), sold by Wynn and by Dace Millward at Ferrick's Mill. Since the
 // Courser, you ride every mount you own at the pace of your fastest one (MOUNT_PACE). The Lampfall Elk at level 45 for
-// 8,000 gold (+140%), the last speed step, sold by Wynn and by Brannoch at Last Lamp in Lampfall.
+// 16,000 gold (+140%), the last speed step, sold by Wynn and by Brannoch at Last Lamp in Lampfall. goldsink40
+// (2026-12-05) raised the Elk from the brief's 8,000 to 16,000: the late game's one gold sink the bots really buy; bots
+// reach 45 holding 19,900 to 21,700 (from 2,000 at 40), so 16,000 still buys it on arrival (done/goldsink40.md).
 // The Vellum Grey (cap 50, stage 4) is never sold: a reward (REWARD_MOUNTS, grantRewardMount in src/sim/mounts.js), at the
 // Elk's +140%, per hero. MOUNT_ORDER is the stable's stock (Wynn sells every one of it); MOUNT_KINDS is every mount.
 // Text is original; no em dashes.
@@ -46,7 +48,7 @@ export const MOUNTS = Object.freeze({
   // look is mount3d.js ELK): a tan body, dark brown neck and head, a shaggy ruff, a deep slate blue blanket with brass trim,
   // a brass lamp stitched each side and a pale wool fringe, and two small lanterns hung from the antlers. The lanterns are
   // a LOOK ONLY (brief decision 6): nothing here or in the sim makes the Elk a lit lamp ring.
-  lampfall_elk: Object.freeze({ id: 'lampfall_elk', name: 'Lampfall Elk', level: 45, price: 8000, speed: 1.4, rarity: 'epic',
+  lampfall_elk: Object.freeze({ id: 'lampfall_elk', name: 'Lampfall Elk', level: 45, price: 16000, speed: 1.4, rarity: 'epic',
     item: 'mount_lampfall_elk', ability: 'mount_lampfall_elk', icon: 'mount_lampfall_elk',
     look: Object.freeze({ model: 'stag', coat: '#9a7246', blanket: '#34465e', trim: '#b8924e', elk: true }),
     text: 'A great highland elk off the Lampfall heights, two small lanterns hung from its antlers. Riding: 140% faster.' }),
