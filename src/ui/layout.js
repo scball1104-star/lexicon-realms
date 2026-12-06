@@ -192,14 +192,22 @@ function touchLayout(minHit, LW, LH) {
   const trY = mbRowY + sb + 3;
   const trackerHead = { x: W - 4 - 150, y: trY, w: 150, h: Math.max(16, Math.min(m, 24)) };
   const mb = trayRow(MENU_IDS, tray, m, [...mapBtns, trackerHead, { x: W - 4 - mmW, y: 2, w: mmW, h: 13 + mmH }, ...cluster]);
+  // group play (src/ui/group_ui.js): your buffs right of your frame under the menu buttons, the foe's cast and the
+  // threat warning right of the target frame. hudfix2 (backlog 26): on a portrait phone that spot (x 158, a 150 wide
+  // cast bar) ran over the minimap column and off the screen, so there they stack in the left column instead: the
+  // foe's cast and the threat under the target frame (clear of a boss frame, 12 px taller), then your buffs, and the
+  // party frames step down below them. Landscape keeps the old spots
+  const side = 158 + 150 <= mmX - 2;
+  const gy = 40 + 34 + 12 + 2;                       // under the target frame, or the taller boss frame (boss_hud.js)
+  const grp = side
+    ? { buffs: { x: 158, y: mbY + m + 2 }, targetCast: { x: 158, y: Math.max(42, mbY + m + 27), w: 150 }, threat: { x: 158, y: Math.max(42, mbY + m + 27) + 20 }, partyY: 76 }
+    : { targetCast: { x: 4, y: gy, w: frameW }, threat: { x: 4, y: gy + Math.max(20, m + 2) }, buffs: { x: 4, y: gy + Math.max(20, m + 2) + 17 }, partyY: gy + Math.max(20, m + 2) + 17 + 25 };
   return {
-    touch: true, minHit: m, W, H, menuTray: tray,
+    touch: true, minHit: m, W, H, menuTray: tray, groupStack: !side,
     player: { x: 4, y: 4, w: frameW, h: 34 },
-    party: (i) => ({ x: 4, y: 76 + i * 22, w: 110, h: 20 }),
+    party: (i) => ({ x: 4, y: grp.partyY + i * 22, w: 110, h: 20 }),
     target: { x: 4, y: 40, w: frameW, h: 34 },
-    // group play (src/ui/group_ui.js): your buffs right of your frame under the menu buttons, the foe's cast and the
-    // threat warning right of the target frame
-    buffs: { x: 158, y: mbY + m + 2 }, targetCast: { x: 158, y: Math.max(42, mbY + m + 27), w: 150 }, threat: { x: 158, y: Math.max(42, mbY + m + 27) + 20 },
+    buffs: grp.buffs, targetCast: grp.targetCast, threat: grp.threat,
     zoneLabel: { x: W - 4 - mmW, y: 2, w: mmW, h: 13 },
     minimap: { x: W - 4 - mmW, y: 15, w: mmW, h: mmH },
     tracker: { x: W - 4 - 150, y: trY, w: 150, maxLines: Math.max(2, Math.min(8, Math.floor((clusterTop - 6 - trY - 20) / 11))),
@@ -306,4 +314,14 @@ export function bagGrid(rect, n, { minHit = 15 } = {}) {
   return Array.from({ length: n }, (_, i) => ({ i, x: gx + (i % cols) * pitch, y: gy + Math.floor(i / cols) * pitch, w: pitch - 2, h: pitch - 2 }));
 }
 
-export const inRect = (r, x, y) => !!r && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+/**
+ * hudfix2 (backlog 26): where a world label box (a door's "<name>" over "Cave, levels 1 to 6") goes on a HUD layer of
+ * width W: centred over its anchor hx, ending above hy, but kept whole on the layer (a door near a phone's right edge
+ * had its label cut off) and below `top` (a phone's top buttons). Returns { x, y, cx } (cx: the centre for the text).
+ */
+export function labelSpot(hx, hy, bw, bh, W, top = 2) {
+  const x = Math.max(2, Math.min(Math.round(hx - bw / 2), W - bw - 2));
+  return { x, y: Math.max(top, hy - bh), cx: x + bw / 2 };
+}
+
+export const inRect =(r, x, y) => !!r && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;

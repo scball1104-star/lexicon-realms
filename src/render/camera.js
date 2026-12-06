@@ -33,7 +33,11 @@ export function layoutFor(devW, devH, zoom = 1, VW = 640, VH = 360, opts = {}) {
   if (typeof VW === 'object') { opts = VW; VW = 640; VH = 360; }
   const fit = Math.max(1, Math.floor(Math.min(devW / VW, devH / VH)));
   if (!opts.touch) {
-    const base = fit;
+    // hudfix2 (backlog 26): a desktop window under 640x360 device px (a browser dragged narrow) had the view and HUD cut
+    // at its edges (layer at x -20 in a 600 px window). There the whole view scales down to fit instead (base below 1).
+    // At 640x360 and up nothing changes: the largest whole scale, as before
+    const fit0 = Math.min(devW / VW, devH / VH);
+    const base = fit0 < 1 ? Math.max(0.25, fit0) : fit;
     const ws = Math.max(base, Math.round(base * zoom));
     const dispW = VW * base, dispH = VH * base;
     const ox = Math.floor((devW - dispW) / 2), oy = Math.floor((devH - dispH) / 2);

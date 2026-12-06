@@ -216,7 +216,7 @@ export function createHud(env) {
     const t = m.target;
     if (!L.targetCast) return;
     // wave 10 dbosses: the boss frame is taller and wider, so the foe's cast and the threat warning step aside
-    const bf = t.bossFight ? bossFrameRect(L) : null;
+    const bf = t.bossFight && !L.groupStack ? bossFrameRect(L) : null;   // hudfix2: a portrait phone's stack is already under it
     const tc = bf ? { ...L.targetCast, x: L.touch ? bf.x + bf.w + 4 : L.targetCast.x, y: L.touch ? L.targetCast.y : bf.y + bf.h + 2 } : L.targetCast;
     const th = bf ? { x: bf.x + bf.w + 4, y: L.threat.y } : L.threat;
     if (m.targetCast) targetCast(g, ctx, tc, m.targetCast);

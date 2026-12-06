@@ -48,6 +48,7 @@ import { ShaderPass } from '../vendor/three/addons/postprocessing/ShaderPass.js'
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { layoutFor } from '../render/camera.js';
+import { labelSpot } from '../ui/layout.js';
 import { dayFraction, skyAt } from '../render/daycycle.js';
 import { createFx } from '../render/fx.js';
 import { numCeil } from '../render/feel_numbers.js';   // wave 6 combat feel: numbers stop under the toast line
@@ -726,11 +727,13 @@ export function createRenderer3D(canvas, assets, opts = {}) {
       const line2 = d.label || `${d.kind === 'cave' ? 'Cave' : 'Dungeon'}, levels ${d.levels[0]} to ${d.levels[1]}`;
       const t1 = labelText(d.name, 'gold'), t2 = labelText(line2, '#c8c0d8');
       const bw = Math.max(t1.w, t2.w) + 10, bh = t1.h + t2.h;
-      const bx = Math.round(hx - bw / 2), by = Math.max(layout.touch ? DOOR_LABEL_TOP_TOUCH : 2, hy - bh);      // a door near the top edge keeps its label on screen (wave 10 draid: below a phone's top buttons)
+      // a door near the top edge keeps its label on screen (wave 10 draid: below a phone's top buttons); hudfix2: near a
+      // side edge too (labelSpot, src/ui/layout.js)
+      const { x: bx, y: by, cx } = labelSpot(hx, hy, bw, bh, layout.hudW, layout.touch ? DOOR_LABEL_TOP_TOUCH : 2);
       hctx.fillStyle = 'rgba(14,10,22,0.72)'; hctx.fillRect(bx, by, bw, bh);
       hctx.fillStyle = '#c9a24c'; hctx.fillRect(bx, by, bw, 1); hctx.fillRect(bx, by + bh - 1, bw, 1);
-      hctx.drawImage(t1.c, Math.round(hx - t1.w / 2), by + 1);
-      hctx.drawImage(t2.c, Math.round(hx - t2.w / 2), by + t1.h - 1);
+      hctx.drawImage(t1.c, Math.round(cx - t1.w / 2), by + 1);
+      hctx.drawImage(t2.c, Math.round(cx - t2.w / 2), by + t1.h - 1);
     }
   }
 
