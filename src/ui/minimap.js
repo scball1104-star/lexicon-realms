@@ -370,6 +370,8 @@ export function createMapPass(book, makeCanvas) {
         g.fillStyle = '#14101e'; g.fillRect(0, 0, w, h);
         if (img) { g.imageSmoothingEnabled = D < 3; g.drawImage(img, s.tx0 * 3, s.ty0 * 3, s.tw * 3, s.th * 3, 0, 0, w, h); g.imageSmoothingEnabled = true; }
       }
+      // fmmap: the Far Margin's drafted ground, papered like the minimap's, under the doors, kites and lettering
+      if (s.margin) drawMarginMarks(g, s.margin, -s.tx0 * D, -s.ty0 * D, D, b, 'vellum');
       if (g.fillText) letter(g, s, D, b);
       comp.key = key;
     }
@@ -425,7 +427,8 @@ export function createMapPass(book, makeCanvas) {
       mini.zone = m.zone; mini.px = m.x; mini.py = m.y; mini.markers = m.markers; mini.areas = m.areas; mini.goal = m.goal; mini.wdoors = m.wdoors || null; mini.margin = m.margin || null;
     },
     /** The world map: { key, x, y, w, h (the map box, HUD px), zone, ppt, sx, sy, tx0, ty0, tw, th, labels, flights,
-     *  doors, markers, areas, look, exit, wdoors (shut word doors, wdoor_marks.js) }. */
+     *  doors, markers, areas, look, exit, wdoors (shut word doors, wdoor_marks.js), margin (drafted ground runs,
+     *  margin_marks.js; part of `key`, drawn into the composed layer) }. */
     world(spec) { world.on = true; world.spec = spec; },
     get pending() { return mini.on || world.on; },
     get cost() { return { lastMs: cost.last, avgMs: cost.n ? cost.sum / cost.n : 0, maxMs: cost.max, frames: cost.n }; },
