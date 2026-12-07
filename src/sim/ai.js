@@ -137,13 +137,15 @@ export function createAi(C) {
     m.swing.main = Math.max(m.swing.main || 0, now() + 10);
     emit({ type: 'threat', mob: m.id, top: p.id });
     if (p.kind === 'player') p.lastCombat = now();
+    // a foe under a Scribe's Rewrite (charmedBy) fights for the hero: none of the pulls below takes it back to its old side
+    // while the charm is up (lane charmengage); once the charm ends it is pulled like any other foe
     // social pull radius: low-level foes call fewer friends (PROGRESSION mobAi.socialByLevel, PLAYTEST_BOT bug 14)
     const sb = (A.socialByLevel || []).find(([upTo]) => m.level <= upTo);
     const socialR = sb ? sb[1] : A.social;
     if (social && socialR > 0) {
       const fam = m.mob.family;
       for (const o of state.ents) {
-        if (o === m || o.kind !== 'mob' || o.dead || o.zone !== m.zone || !o.ai || o.ai.mode === 'combat' || o.ai.mode === 'reset') continue;
+        if (o === m || o.kind !== 'mob' || o.dead || o.zone !== m.zone || !o.ai || o.ai.mode === 'combat' || o.ai.mode === 'reset' || o.charmedBy != null) continue;
         if (o.mob.family !== fam || distPx(o, m) > socialR) continue;
         if (!hasLos(C.zoneOf(m), o, m)) continue;
         engage(o, p, false);
@@ -152,7 +154,7 @@ export function createAi(C) {
     // a pack (spawn.pack, combat role pass) always pulls together: every living mate of the same camp within 6 tiles
     if (social && m.spawn && m.spawn.pack && m.spawn.group) {
       for (const o of state.ents) {
-        if (o === m || o.kind !== 'mob' || o.dead || o.zone !== m.zone || !o.ai || o.ai.mode === 'combat' || o.ai.mode === 'reset') continue;
+        if (o === m || o.kind !== 'mob' || o.dead || o.zone !== m.zone || !o.ai || o.ai.mode === 'combat' || o.ai.mode === 'reset' || o.charmedBy != null) continue;
         if (!o.spawn || o.spawn.group !== m.spawn.group || !o.spawn.pack || distPx(o, m) > 96) continue;
         engage(o, p, false);
       }
@@ -160,7 +162,7 @@ export function createAi(C) {
     // camp link (mob_rules campLink): the rest of its camp that can see it comes too, any family (a camp's healer)
     if (social && socialR > 0 && m.spawn && m.spawn.group && MR.campLink > 0) {
       for (const o of state.ents) {
-        if (o === m || o.kind !== 'mob' || o.dead || o.zone !== m.zone || !o.ai || o.ai.mode === 'combat' || o.ai.mode === 'reset' || o.ai.mode === 'flee') continue;
+        if (o === m || o.kind !== 'mob' || o.dead || o.zone !== m.zone || !o.ai || o.ai.mode === 'combat' || o.ai.mode === 'reset' || o.ai.mode === 'flee' || o.charmedBy != null) continue;
         if (!o.spawn || o.spawn.group !== m.spawn.group || behavior(o) !== 'aggressive' || distPx(o, m) > MR.campLink) continue;
         if (!hasLos(C.zoneOf(m), o, m)) continue;
         engage(o, p, false);
