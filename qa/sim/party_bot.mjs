@@ -226,7 +226,7 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
         if (e.type === 'raid_loot') R.loot[e.kind] = (R.loot[e.kind] || 0) + 1;
         if (trace === 2 && (e.type === 'boss' || e.type === 'raid_bar' || e.type === 'raid_gavel' || e.type === 'raid_lot' || e.type === 'raid_book' || e.type === 'raid_toll' || e.type === 'raid_pen' || e.type === 'raid_weigh' || e.type === 'raid_sold' || e.type === 'raid_hook' || e.type === 'yell')) console.log(`  t${w.tick} ${JSON.stringify(e)}`);
       }
-      for (const m of Object.keys(bossStart)) { const e = w.state.ents.find((x) => x.zone === zid && x.template === m); if (e && e.dead && R.bosses[m] == null) R.bosses[m] = +((w.tick - bossStart[m]) / 20).toFixed(1); }
+      for (const m of Object.keys(bossStart)) { const e = w.state.ents.find((x) => x.zone === zid && x.template === m); const sp = ((C0.bossFights || {})[m] || {}).split; if (e && e.dead && sp && w.state.ents.some((x) => x.zone === zid && !x.dead && x.bossAdd === e.id && x.template === sp.mob)) continue; if (e && e.dead && R.bosses[m] == null) R.bosses[m] = +((w.tick - bossStart[m]) / 20).toFixed(1); }
       continue;
     }
     for (const m of Object.keys(bossStart)) { const e = w.state.ents.find((x) => x.zone === zid && x.template === m); if (e && !e.dead && R.bosses[m] == null) delete bossStart[m]; }

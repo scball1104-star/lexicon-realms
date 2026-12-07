@@ -73,14 +73,14 @@ export const tests = [
     const y = setup('wayfinder', 5, null); y.p.res.cur = 0; stepN(y.world, 20); near(y.p.res.cur, 5, 0.01, 'wayfinder +5/s');
     const k = setup('inkblade', 5, null); k.p.res.cur = 0; stepN(k.world, 20); near(k.p.res.cur, 10, 0.01, 'inkblade +10/s');
   } },
-  { name: 'rules: mana regen 0.4 x Spirit per second in combat, twice that out of combat, 6% of max sitting', fn() {
+  { name: 'rules: mana regen 0.4 x Spirit per second in combat, twice that out of combat, 9% of max sitting (Mender, backlog 30; Scribe stays 6%)', fn() {
     const { world, pid, p } = setup('mender', 8, null);
     const spi = p.stats.spi;
     p.res.cur = 0; p.inCombat = true; p.lastCombat = world.tick + 100;
     stepN(world, 20); near(p.res.cur, 0.4 * spi, 0.05, 'in combat');
     p.lastCombat = -99999; stepN(world, 2); p.res.cur = 0; stepN(world, 20); near(p.res.cur, 0.8 * spi, 0.05, 'out of combat');
     world.enqueue(pid, { t: 'sit' }); stepN(world, 21); p.res.cur = 0; stepN(world, 20);
-    near(p.res.cur, 0.06 * p.res.max, 0.1, 'sitting');
+    near(p.res.cur, 0.09 * p.res.max, 0.1, 'sitting (Mender 9%)');
   } },
   { name: 'rules: Wayfinder Auto Shot only fires while standing still', fn() {
     const { world, pid, p, m } = setup('wayfinder', 5, 'dummy_5', 14, 15);
