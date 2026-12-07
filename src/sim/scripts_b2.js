@@ -286,7 +286,9 @@ export function createB2Scripts(C) {
           r.ai.mode = 'charmed'; r.ai.target = null; r.target = null;
           for (const m of state.ents) if (m.kind === 'mob' && m.threat && m.threat[r.id] != null) delete m.threat[r.id];
           K().applyAura(src, r, { id: 'scribe_rewritten', name: 'Rewritten', icon: 'icon_charm', kind: 'debuff', duration: secs, drFamily: null,
-            onExpire: [{ type: 'script', name: 'b2_rewrite_end', to: 'holder' }] }, { abId: 'scribe_rewrite' });
+            onExpire: [{ type: 'script', name: 'b2_rewrite_end', to: 'holder' }],
+            // charmdeath: any other end (a leash reset cancels every aura, a dispel, a cancel) hands it back too, with no ink
+            onEnd: [{ type: 'script', name: 'b2_rewrite_undo', to: 'holder' }] }, { abId: 'scribe_rewrite' });
           emit({ type: 'b2_proc', id: src.id, what: 'rewrite', target: r.id });
           return;
         }
@@ -301,6 +303,14 @@ export function createB2Scripts(C) {
             C.ai.engage(h, caster, false);
             K().dealDamage(caster, h, 0.2 * h.hpMax, { ability: 'scribe_rewrite', school: 'ink', canCrit: false, noArmor: true, threatMult: 1 });
           }
+          return;
+        }
+        case 'b2_rewrite_undo': {
+          // after b2_rewrite_end on expiry this finds charmedBy already null; a dead foe was handed back in beforeDeath
+          const h = ctx.holder;
+          if (!h || h.dead || h.charmedBy == null) return;
+          h.faction = h.b2Faction || 'hostile'; h.charmedBy = null; h.threat = {};
+          if (h.ai && h.ai.mode === 'charmed') { h.ai.mode = 'idle'; h.ai.target = null; h.target = null; }
           return;
         }
         case 'b2_shared_hunt': {
