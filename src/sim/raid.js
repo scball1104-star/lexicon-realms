@@ -311,7 +311,9 @@ export function createRaid(D) {
       else color = R.colors[rng.int(0, R.colors.length - 1)];
     }
     const win = heroes.length === 1 ? R.soloWindowSec : (opts.jump ? R.jumpSec : R.windowSec);
-    K().applyAura(m, h, { id: 'em_sold_tag', name: 'Sold!', icon: 'icon_scroll', kind: 'debuff', duration: win, dispel: 'magic' }, {});
+    // soldtag: every end of the tag (dispel, death, expiry out of the zone, paid, fail) takes the stall colour off the hero
+    K().applyAura(m, h, { id: 'em_sold_tag', name: 'Sold!', icon: 'icon_scroll', kind: 'debuff', duration: win, dispel: 'magic',
+      onEnd: [{ type: 'script', name: 'em_sold_clear', to: 'holder' }] }, {});
     h.soldColor = color;
     b.sold = { hero: h.id, color, until: now() + T(win), jumped: !!opts.jump || !!(opts.jumped) };
     emit({ type: 'yell', id: m.id, text: `Sold! ${color}!` });

@@ -296,6 +296,12 @@ export function createScripts(C) {
     /** Effect scripts (`{ type: 'script', name }` in ability data). */
     run(name, src, r, args, ctx) {
       if (name.startsWith('b2_')) { B2.run(name, src, r, args, ctx); return; }
+      // End Market Sold! tag (raid.js onEnd): the hero's stall colour goes with the last tag on her
+      if (name === 'em_sold_clear') {
+        const h = ctx && ctx.holder;
+        if (h && !(h.auras || []).some((a) => a.id === 'em_sold_tag')) delete h.soldColor;
+        return;
+      }
       // Builds 2 Unbroken: a Warding Word the Mender put on herself breaks; she may cast it again 5 s later
       if (name === 'unbroken') {
         const h = ctx && ctx.holder;
