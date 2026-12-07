@@ -4,6 +4,9 @@
 // Drove Gate seed 12 is such a run on 44ddb6f: Old Shep leashes three times with nobody dead, the kill comes 452 s after
 // the first pull and 108.5 s after the last one. If a game change stops those resets, pick another seed that has one
 // (qa/sim/party_bot.mjs prints R.resets per run), do not drop the check.
+// Lane leashreset (backlog 54) found why Old Shep leashed: the bot party let his Drive charges carry the fight out of
+// the Drove Fold. The bot now holds a boss in its room, so this test turns that step off (holdBoss: false) to keep
+// playing the same leashing fight; qa/sim/party_leash.test.mjs checks the fix.
 import { partyRun } from './party_bot.mjs';
 
 const assert = (c, m) => { if (!c) throw new Error(m); };
@@ -12,7 +15,7 @@ export const tests = [
   {
     name: 'party bot clock: a boss the game resets mid-fight with the party alive is timed from its first pull, not its last',
     fn() {
-      const r = partyRun('endmarket_gate', { seed: 12 });
+      const r = partyRun('endmarket_gate', { seed: 12, holdBoss: false });
       const s = r.bosses.em_old_shep, last = r.lastPull.em_old_shep, n = r.resets.em_old_shep || 0;
       const info = JSON.stringify({ cleared: r.cleared, wipes: r.wipes, bosses: r.bosses, lastPull: r.lastPull, resets: r.resets });
       assert(r.cleared && r.wipes === 0, `the run clears with no wipe: ${info}`);
