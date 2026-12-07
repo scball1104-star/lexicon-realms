@@ -96,6 +96,32 @@ function mats() {
   // the paper over drafted ground: a pale sheet with the ruled survey grid, tiled in world space (no torn edge)
   const paper = sheetTex(6100, { w: 512, h: 512, grid: 128, hatch: true, torn: false, base: '#d6cfb6', line: 'rgba(36,56,132,0.85)', lineW: 4 });
   paper.wrapS = paper.wrapT = THREE.RepeatWrapping;
+  // fmhamlet (lookscore50 #1, #14): blue-grey slate in rows (one 1 m tile, four courses of staggered slates, a shadow
+  // under each course) and a mottled whitewash. UVs are baked in metres where these are used.
+  const slateTex = canvasTex(256, 256, (g, w, h) => {
+    const rr = seeded(6501);
+    g.fillStyle = '#4c586c'; g.fillRect(0, 0, w, h);
+    const rows = 4, rh = h / rows;
+    for (let r = 0; r < rows; r++) {
+      let x = (r % 2) * -24;
+      while (x < w) {
+        const sw = rr.R(38, 58), c = rr.R(-10, 10);
+        g.fillStyle = `rgb(${Math.round(86 + c)},${Math.round(99 + c)},${Math.round(124 + c * 1.1)})`;
+        g.fillRect(x + 1.5, r * rh + 1, sw - 3, rh - 6);
+        g.fillStyle = 'rgba(200,214,236,0.14)'; g.fillRect(x + 1.5, r * rh + 1, sw - 3, 3);   // the lit top edge
+        x += sw;
+      }
+      g.fillStyle = 'rgba(20,24,34,0.55)'; g.fillRect(0, (r + 1) * rh - 6, w, 5);            // the course's shadow line
+    }
+    for (let i = 0; i < 500; i++) { const c = Math.floor(rr.R(60, 140)); g.fillStyle = `rgba(${c},${c + 8},${c + 22},0.18)`; g.fillRect(rr.R(0, w), rr.R(0, h), rr.R(1, 3), rr.R(1, 3)); }
+  }, { repeat: [1, 1] });
+  const plaster = canvasTex(256, 256, (g, w, h) => {
+    const rr = seeded(6502);
+    g.fillStyle = '#dedad0'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 60; i++) { const c = Math.floor(rr.R(196, 232)); g.fillStyle = `rgba(${c},${c - 3},${c - 12},0.35)`; g.beginPath(); g.ellipse(rr.R(0, w), rr.R(0, h), rr.R(8, 30), rr.R(6, 20), rr.R(0, 3), 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = 'rgba(120,112,98,0.25)'; g.lineWidth = 1;
+    for (let i = 0; i < 6; i++) { let x = rr.R(0, w), y = rr.R(0, h); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 3; k++) { x += rr.R(-12, 12); y += rr.R(4, 14); g.lineTo(x, y); } g.stroke(); }
+  }, { repeat: [1, 1] });
   MAT = {
     stone: std({ color: '#ffffff', map: stoneTex('#a29e94', 5101), flatShading: true, name: 'fm_stone' }),
     stoneDark: std({ color: '#ffffff', map: stoneTex('#7a7a7e', 5102), flatShading: true, name: 'fm_stone_dark' }),
@@ -111,8 +137,9 @@ function mats() {
     inkGlow: new THREE.MeshStandardMaterial({ color: '#9ac0ff', emissive: '#3a70ff', emissiveIntensity: 1.6, roughness: 0.3, name: 'fm_ink_glow' }),
     wood: std({ color: '#ffffff', map: woodTex('#8a7a66'), name: 'fm_drift' }),
     darkWood: std({ color: '#ffffff', map: woodTex('#3a2a20'), name: 'fm_dark_wood' }),
-    slate: std({ color: '#3c4048', roughness: 0.8, flatShading: true, name: 'fm_slate' }),
-    whitewash: std({ color: '#d8d6d0', roughness: 0.95, flatShading: true, name: 'fm_whitewash' }),
+    slate: std({ color: '#ffffff', map: slateTex, roughness: 0.75, flatShading: true, name: 'fm_slate' }),
+    whitewash: std({ color: '#ffffff', map: plaster, roughness: 0.95, flatShading: true, name: 'fm_whitewash' }),
+    glass: new THREE.MeshStandardMaterial({ color: '#e6d6b0', emissive: '#c08a48', emissiveIntensity: 0.5, roughness: 0.3, name: 'fm_glass' }),
     lancet: new THREE.MeshStandardMaterial({ color: '#c8ccd8', emissive: '#a8b0c8', emissiveIntensity: 0.45, roughness: 0.6, name: 'fm_lancet' }),
     lancetDim: new THREE.MeshStandardMaterial({ color: '#c8d0e0', emissive: '#8a9ab8', emissiveIntensity: 0.55, roughness: 0.6, name: 'fm_lancet_dim' }),
     cold: new THREE.MeshStandardMaterial({ color: '#dfe8ff', emissive: '#9ab8ff', emissiveIntensity: 2.2, roughness: 0.3, name: 'fm_cold' }),
@@ -132,6 +159,22 @@ function mats() {
 const mesh = (g, geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
 const box = (g, mat, w, h, d, x, y, z, ry = 0) => mesh(g, new THREE.BoxGeometry(w, h, d), mat, x, y, z, ry);
 const cyl = (g, mat, r0, r1, h, x, y, z, seg = 10) => mesh(g, new THREE.CylinderGeometry(r0, r1, h, seg), mat, x, y, z);
+/** UVs in metres from the vertex positions (geometry's own frame), so a tiled texture keeps its scale on any size: rows
+ *  of the texture run along axis `along` ('x' or 'z'); a face whose normal is along that axis gets the other horizontal
+ *  axis by height. Returns geo. */
+function metreUV(geo, along = 'x', k = 1) {
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv;
+  const A = along === 'x' ? 0 : 2, O = 2 - A;
+  for (let i = 0; i < p.count; i++) {
+    const c = [p.getX(i), p.getY(i), p.getZ(i)], nn = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))];
+    const ax = nn[0] >= nn[1] && nn[0] >= nn[2] ? 0 : nn[1] >= nn[2] ? 1 : 2;   // the face's normal axis
+    let u, v;
+    if (ax === A) { u = c[O]; v = c[1]; } else { u = c[A]; v = ax === 1 ? c[O] : c[1]; }
+    uv.setXY(i, u * k, -v * k);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
 const flat = (g, mat, w, h, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; g.add(m); return m; };
 
 // ---------------------------------------------------------------- static props (merged by zone3d.js)
@@ -166,7 +209,7 @@ function scriptorium(x, z) {
   for (const [px, pz, r, sy] of [[-9, 1, 5, 0.5], [9, 2, 5, 0.6], [0, 4, 7, 0.45], [-4, -3, 5, 0.5], [6, -4, 5, 0.5]]) { const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), M.stoneDark); m.position.set(px, r * sy * 0.3, pz); m.scale.set(1.4, sy, 1.1); m.castShadow = true; m.receiveShadow = true; g.add(m); }
   // the nave: long, tall, a steep slate roof (a square prism turned on its edge: a gable at each end)
   box(g, M.stone, 8, 11, 20, 0, 5.5 + 1.4, 0);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(5.66, 5.66, 19.9), M.slate); roof.rotation.z = Math.PI / 4; roof.position.set(0, 12.4, 0); roof.castShadow = true; g.add(roof);
+  const roof = new THREE.Mesh(metreUV(new THREE.BoxGeometry(5.66, 5.66, 19.9), 'z', 0.7), M.slate); roof.rotation.z = Math.PI / 4; roof.position.set(0, 12.4, 0); roof.castShadow = true; g.add(roof);
   // lancet windows down both sides, three tall lancets and a small round window on the south gable
   for (let i = 0; i < 6; i++) { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 4.2), M.lancet); w.position.set(4.02, 6.2, -7.5 + i * 3); w.rotation.y = Math.PI / 2; g.add(w); const w2 = w.clone(); w2.position.x = -4.02; w2.rotation.y = -Math.PI / 2; g.add(w2); }
   for (const sx of [-2.2, 0, 2.2]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.8, sx ? 3.6 : 4.6), M.lancetDim); w.position.set(sx, sx ? 7.6 : 8.1, 10.02); g.add(w); }
@@ -176,7 +219,8 @@ function scriptorium(x, z) {
   for (const sx of [-1.4, 1.4]) box(g, M.stoneDark, 0.5, 3.6, 0.5, sx, 3.2, 10.2);
   // the tower: square, then a spire, one cold light at the top window (the hand still writing)
   box(g, M.stone, 5, 22, 5, 3, 11 + 1.4, -9);
-  const sp = new THREE.Mesh(new THREE.ConeGeometry(4.0, 8, 4), M.slate); sp.rotation.y = Math.PI / 4; sp.position.set(3, 23.4 + 4, -9); sp.castShadow = true; g.add(sp);
+  const spGeo = new THREE.ConeGeometry(4.0, 8, 4); { const uv = spGeo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 14, uv.getY(i) * 6); }
+  const sp = new THREE.Mesh(spGeo, M.slate); sp.rotation.y = Math.PI / 4; sp.position.set(3, 23.4 + 4, -9); sp.castShadow = true; g.add(sp);
   const top = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.2), M.cold); top.position.set(3, 20, -6.48); g.add(top);
   // buttresses
   for (let i = 0; i < 4; i++) for (const s of [-1, 1]) box(g, M.stoneDark, 1.0, 7, 1.4, s * 4.5, 3.5 + 1.4, -7 + i * 4.5);
@@ -305,6 +349,72 @@ const flatGeo = (geos) => {
   return list.length ? mergeGeometries(list, false) : null;
 };
 
+/** A pine tier: a cone whose skirt is ragged (every other rim point pulled in and up), so it reads as boughs, not a cone. */
+function skirtCone(r, h, seg = 10) {
+  const g = new THREE.ConeGeometry(r, h, seg, 1), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const px = p.getX(i), pz = p.getZ(i);
+    if (p.getY(i) > -h / 2 + 1e-4 || Math.hypot(px, pz) < 1e-4) continue;
+    const k = Math.round(Math.atan2(pz, px) / (Math.PI * 2 / seg));
+    if (k % 2) { p.setXYZ(i, px * 0.7, -h / 2 + h * 0.14, pz * 0.7); }
+  }
+  return g;
+}
+/** The roof's outline for the drafted house: a gable prism (w along x, half depth hz, rise) standing on y = 0. */
+function gablePrism(w, hz, rise) {
+  const s = new THREE.Shape([new THREE.Vector2(-hz, 0), new THREE.Vector2(hz, 0), new THREE.Vector2(0, rise)]);
+  const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false });
+  g.rotateY(Math.PI / 2); g.translate(-w / 2, 0, 0);
+  return g;
+}
+/** One inked cottage into bucket B, in the frame m4 (front, the door's side, is +z; the ridge runs along x). */
+function cottage(B, m4, variant = 0) {
+  const W = 2.8, D = 2.6, hx = W / 2, hz = D / 2, WALL = 2.2, RISE = 1.35, EAVE = 0.3, T = 0.1;
+  const L = (geo, lx, ly, lz, ry = 0, rx = 0) => geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(m4, new THREE.Matrix4().compose(V3(lx, ly, lz), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')), V3(1, 1, 1))));
+  const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  // walls and the stone base course round their foot
+  B.wall.push(L(metreUV(bx(W, WALL, D), 'x', 0.5), 0, WALL / 2, 0));
+  B.rock.push(L(metreUV(bx(W + 0.14, 0.42, D + 0.14), 'x', 0.6), 0, 0.21, 0));
+  // gable ends: whitewash triangles up to the slates
+  const a = Math.atan2(RISE, hz), lift = T / Math.cos(a), ridgeY = WALL + RISE + lift;
+  for (const sx of [-1, 1]) {
+    const tri = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-hz, 0), new THREE.Vector2(hz, 0), new THREE.Vector2(0, RISE + lift)]));
+    const uv = tri.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.5, -uv.getY(i) * 0.5);
+    B.wall.push(L(tri, sx * hx, WALL, 0, sx * Math.PI / 2));
+  }
+  // the slate roof: two slabs from the ridge out past the walls (courses run along the ridge), a ridge cap
+  const run = hz + EAVE, len = run / Math.cos(a) + 0.06;
+  for (const sz of [-1, 1]) {
+    const slab = metreUV(bx(W + 2 * EAVE * 0.8, T, len), 'x', 1.1);
+    B.roof.push(L(slab, 0, ridgeY - (run / 2) * Math.tan(a) - T / 2, sz * (run / 2), 0, sz * a));
+  }
+  B.rock.push(L(bx(W + 2 * EAVE * 0.8 + 0.06, 0.12, 0.24), 0, ridgeY + 0.02, 0));
+  // the chimney on one gable end
+  const cx = (variant ? -1 : 1) * (hx - 0.35);
+  B.rock.push(L(metreUV(bx(0.5, 1.4, 0.55), 'x', 0.6), cx, ridgeY - 0.25, -0.35), L(bx(0.62, 0.1, 0.66), cx, ridgeY + 0.5, -0.35));
+  // a framed window: glass, frame, cross bars, a stone sill (local wall frame: the face at z = 0, out of it +z)
+  const win = (lx, ly, lz, ry, w = 0.62, h = 0.72) => {
+    B.glass.push(L(new THREE.PlaneGeometry(w, h), lx + Math.sin(ry) * 0.015, ly, lz + Math.cos(ry) * 0.015, ry));
+    const o = (d) => [lx + Math.sin(ry) * d, lz + Math.cos(ry) * d];
+    const [fx, fz] = o(0.04), f = 0.08;
+    const put = (geo, dx, dy) => B.trim.push(L(geo, fx + Math.cos(ry) * dx, ly + dy, fz - Math.sin(ry) * dx, ry));
+    put(bx(w + 2 * f, f, f), 0, h / 2 + f / 2); put(bx(w + 2 * f, f, f), 0, -h / 2 - f / 2);
+    put(bx(f, h, f), -w / 2 - f / 2, 0); put(bx(f, h, f), w / 2 + f / 2, 0);
+    put(bx(0.05, h, 0.05), 0, 0); put(bx(w, 0.05, 0.05), 0, 0.06);
+    const [sx2, sz2] = o(0.07);
+    B.rock.push(L(bx(w + 0.26, 0.07, 0.16), sx2, ly - h / 2 - f - 0.035, sz2, ry));
+  };
+  const WY = 1.32;
+  win(-0.88, WY, hz, 0); win(0.88, WY, hz, 0);                       // the front, either side of the door
+  win(-0.72, WY, -hz, Math.PI); win(0.72, WY, -hz, Math.PI);         // the back
+  win(hx, WY, 0, Math.PI / 2); win(-hx, WY, 0, -Math.PI / 2);         // each gable end
+  win(hx, WALL + 0.55, 0, Math.PI / 2, 0.36, 0.42); win(-hx, WALL + 0.55, 0, -Math.PI / 2, 0.36, 0.42);   // a loft light under each gable
+  // the door: planks in a frame under a lintel, a stone step
+  B.trim.push(L(bx(0.72, 1.4, 0.05), 0, 0.12 + 0.7, hz + 0.03));
+  B.trim.push(L(bx(0.1, 1.56, 0.12), -0.42, 0.78, hz + 0.04), L(bx(0.1, 1.56, 0.12), 0.42, 0.78, hz + 0.04), L(bx(1.06, 0.14, 0.14), 0, 1.6, hz + 0.05));
+  B.rock.push(L(bx(1.1, 0.12, 0.42), 0, 0.06, hz + 0.24));
+}
+
 /** The live parts: marks, the paper over each drafted area, the sketched props. Returns { lights } or null. */
 export function buildMargin3d(zone, group, kit = null) {
   const marks = (zone && zone.marks) || [];
@@ -338,7 +448,7 @@ export function buildMargin3d(zone, group, kit = null) {
   // ---- the sketched props, per area: pencil outlines (one rods mesh, one wash mesh) and the finished props (merged by
   // material): hills, pines, houses, the well
   const per = new Map();
-  const bucket = (id) => { if (!per.has(id)) per.set(id, { rods: [], wash: [], hill: [], rock: [], pine: [], bark: [], wall: [], roof: [], door: [] }); return per.get(id); };
+  const bucket = (id) => { if (!per.has(id)) per.set(id, { rods: [], wash: [], hill: [], rock: [], pine: [], bark: [], wall: [], roof: [], trim: [], glass: [] }); return per.get(id); };
   for (const d of zone.decor || []) {
     if (!/^fm_sketch_/.test(d.t) || !d.area) continue;
     const B = bucket(d.area), x = d.x + 0.5, z = d.y + 0.5, y0 = hAt(x, z);
@@ -353,18 +463,20 @@ export function buildMargin3d(zone, group, kit = null) {
       const s = 0.8 + ((d.x * 7 + d.y * 13) % 5) * 0.1;
       const c1 = new THREE.ConeGeometry(0.9 * s, 2.6 * s, 5, 1), c2 = new THREE.ConeGeometry(0.7 * s, 1.8 * s, 5, 1), tr = new THREE.CylinderGeometry(0.08, 0.1, 0.8 * s, 4, 1);
       pencilRods(B.rods, c1, mtx(x, y0 + 1.9 * s, z)); pencilRods(B.rods, c2, mtx(x, y0 + 2.9 * s, z, 0.4)); pencilRods(B.rods, tr, mtx(x, y0 + 0.4 * s, z));
-      B.pine.push(placed(c1.clone(), x, y0 + 1.9 * s, z), placed(c2.clone(), x, y0 + 2.9 * s, z, 0.4));
-      B.bark.push(placed(new THREE.CylinderGeometry(0.1, 0.14, 0.8 * s, 6, 1), x, y0 + 0.4 * s, z));
+      // inked: one of two pines on a bare trunk, tiers with ragged drooping skirts (fmhamlet; lookscore50 #1)
+      const slim = (d.x * 5 + d.y * 3) % 2 === 1, spin = (d.x * 0.37 + d.y * 0.61) % 6.28;
+      const tiers = slim ? [[0.78, 1.3, 1.75], [0.64, 1.15, 2.35], [0.48, 1.0, 2.9], [0.3, 0.85, 3.4]] : [[1.08, 1.5, 1.5], [0.84, 1.3, 2.25], [0.56, 1.1, 2.95]];
+      tiers.forEach(([r, hh, yy], i) => B.pine.push(placed(skirtCone(r * s, hh * s, slim ? 9 : 11), x, y0 + yy * s, z, spin + i * 0.37)));
+      const th = (slim ? 1.5 : 1.15) * s;
+      B.bark.push(placed(new THREE.CylinderGeometry(0.07 * s, (slim ? 0.12 : 0.16) * s, th, 7, 1), x, y0 + th / 2, z));
     } else if (d.t === 'fm_sketch_house') {
-      // a 3 x 3 cottage: whitewashed walls, a steep slate roof (a prism), a dark door
+      // a 3 x 3 cottage (the Willowmere cottage's parts, code-built): whitewashed walls on a stone base course, a steep
+      // blue-grey slate roof in courses over gable ends, framed lit windows on every wall, a plank door in a frame on a
+      // step, a stone chimney (fmhamlet; lookscore50 #1)
       const ry = d.ry ? Math.PI / 2 : 0;
-      const walls = new THREE.BoxGeometry(2.8, 2.2, 2.6), roof = new THREE.CylinderGeometry(1.75, 1.75, 2.9, 3, 1);
-      const roofM = new THREE.Matrix4().compose(V3(x, y0 + 2.2 + 0.85, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, Math.PI / 2)), V3(1, 0.62, 1));
-      pencilRods(B.rods, walls, mtx(x, y0 + 1.1, z, ry)); pencilRods(B.rods, roof, roofM);
-      B.wall.push(placed(walls.clone(), x, y0 + 1.1, z, ry));
-      B.roof.push(roof.clone().applyMatrix4(roofM));
-      const door = new THREE.PlaneGeometry(0.7, 1.3); placed(door, 0, 0, 0);
-      B.door.push(door.applyMatrix4(new THREE.Matrix4().compose(V3(x + (ry ? 1.42 : 0), y0 + 0.65, z + (ry ? 0 : 1.31)), new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), ry ? Math.PI / 2 : 0), V3(1, 1, 1))));
+      const walls = new THREE.BoxGeometry(2.8, 2.2, 2.6);
+      pencilRods(B.rods, walls, mtx(x, y0 + 1.1, z, ry)); pencilRods(B.rods, gablePrism(2.8, 1.3, 1.45), mtx(x, y0 + 2.2, z, ry));
+      cottage(B, mtx(x, y0, z, ry), (d.x * 7 + d.y * 3) % 2);
     } else if (d.t === 'fm_sketch_well') {
       const ring = new THREE.CylinderGeometry(0.7, 0.75, 0.8, 10, 1, true), post = new THREE.BoxGeometry(0.1, 1.6, 0.1), beam = new THREE.BoxGeometry(1.6, 0.1, 0.1);
       pencilRods(B.rods, new THREE.CylinderGeometry(0.7, 0.75, 0.8, 10, 1), mtx(x, y0 + 0.4, z));
@@ -378,10 +490,11 @@ export function buildMargin3d(zone, group, kit = null) {
     if (!A) continue;
     const outline = new THREE.Group(), finished = new THREE.Group();
     outline.name = `fm_outline:${id}`; finished.name = `fm_finished:${id}`;
-    const add = (grp, geos, mat, cast = true) => { const g = flatGeo(geos); if (!g) return; g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; grp.add(m); };
+    const add = (grp, geos, mat, cast = true, norms = true) => { const g = flatGeo(geos); if (!g) return; if (norms) g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; grp.add(m); };
     add(outline, B.rods, M.pencil, false); add(outline, B.wash, M.wash, false);
-    add(finished, B.hill, M.hill); add(finished, B.rock, M.rock); add(finished, B.pine, M.pine); add(finished, B.bark, M.bark);
-    add(finished, B.wall, M.whitewash); add(finished, B.roof, M.slate); add(finished, B.door, M.door, false);
+    add(finished, B.hill, M.hill); add(finished, B.pine, M.pine); add(finished, B.bark, M.bark);
+    add(finished, B.wall, M.whitewash, true, false); add(finished, B.roof, M.slate, true, false); add(finished, B.rock, M.rock);
+    add(finished, B.trim, M.darkWood, true, false); add(finished, B.glass, M.glass, false, false);
     finished.visible = false;
     root.add(outline); root.add(finished);
     A.outline = outline; A.finished = finished;
@@ -410,10 +523,55 @@ export function buildMargin3d(zone, group, kit = null) {
   return { lights };
 }
 
+// Unmarked's houses are the village kit's (zone3d.js buildHouse, style 'salt'), roofed with the kit's round clay tiles.
+// The style's roof tint (#4a5462) MULTIPLIES that orange texture (mean RGB 178,84,48), which can only darken it: the
+// roofs rendered near-black brown (lookscore50 #14, crop mean ~48,34,28). Once the zone's houses are built, each tinted
+// clay-tile material in this zone's group (a clone owned by this zone's build, never the shared kit material) gets the
+// same tile texture recoloured by its own luminance onto blue-grey slate, and a white colour: the courses and relief
+// stay, the hue becomes slate. One canvas per source texture.
+const SLATE_RGB = [92, 106, 132];   // the slate at the clay texture's mean luminance (~108)
+const slateOf = new WeakMap();
+function slateFromTiles(src) {
+  if (slateOf.has(src)) return slateOf.get(src);
+  const img = src && src.image;
+  if (!img || !img.width || typeof document === 'undefined') return null;
+  const w = Math.min(512, img.width), h = Math.min(512, img.height);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h), p = d.data;
+  for (let i = 0; i < p.length; i += 4) {
+    const l = (p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11) / 108;
+    p[i] = Math.min(255, SLATE_RGB[0] * l); p[i + 1] = Math.min(255, SLATE_RGB[1] * l); p[i + 2] = Math.min(255, SLATE_RGB[2] * l);
+  }
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.flipY = src.flipY; t.wrapS = src.wrapS; t.wrapT = src.wrapT;
+  t.repeat.copy(src.repeat); t.offset.copy(src.offset); t.rotation = src.rotation; t.anisotropy = src.anisotropy; t.channel = src.channel || 0;
+  slateOf.set(src, t);
+  return t;
+}
+/** Re-roofs the tinted clay-tile materials under group as slate. Returns how many materials it changed. */
+export function slateRoofs(group) {
+  let n = 0;
+  group.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m || m.name !== 'MI_RoundTiles' || !m.map || (m.userData && m.userData.fmSlate)) continue;
+      if (m.color.getHex() === 0xffffff) continue;   // untinted: the shared kit material itself, never touched
+      const t = slateFromTiles(m.map);
+      if (!t) continue;
+      m.map = t; m.color.set('#ffffff'); m.userData.fmSlate = true; n++;
+    }
+  });
+  return n;
+}
+
 /** Every frame for the shown zone (renderer3d.js): the followed hero's own map. */
 export function tickMargin3d(group, snap, now = 0, zoneId = null, followId = null) {
   const h = group && group.userData && group.userData.margin;
   if (!h) return;
+  // re-roof Unmarked as slate whenever the zone group has grown (its parts build in steps), at most once a second
+  if (h.roofN !== group.children.length && (now - (h.roofT || -9)) >= 1) { h.roofN = group.children.length; h.roofT = now; h.slated = (h.slated || 0) + slateRoofs(group); }
   const me = snap && followId != null ? (snap.entities || []).find((e) => e.id === followId) : null;
   const list = (me && me.zone === zoneId && me.margin) || (me ? me.margin || [] : []);
   const key = list.join(',');
