@@ -3,14 +3,14 @@
 // yard's own low warm sun is data on the hub's region only. Render code is checked as data: no WebGL in node.
 import * as THREE from '../../src/vendor/three/three.module.min.js';
 import { assert, eq } from './_helpers.mjs';
-import { buildMill3d, millProp, MILL_IDS, YARD_KINDS } from '../../src/render3d/mill3d.js';
+import { buildMill3d, millProp, deckPlan, yardFlagCells, MILL_IDS, YARD_KINDS } from '../../src/render3d/mill3d.js';
 import millrace from '../../src/data/maps/millrace.js';
 import { MR_TRAVEL_NPC_SPAWNS } from '../../src/data/millrace.js';
 import { MOUNT_NPC_SPAWNS, MILL_HOOK } from '../../src/data/mounts.js';
 import { WW_STORY_NPCS } from '../../src/data/weir_works.js';
 
 const MILL_PEOPLE = [...MR_TRAVEL_NPC_SPAWNS, ...MOUNT_NPC_SPAWNS, ...WW_STORY_NPCS].filter((n) => n.zone === 'millrace');
-import { YARD_DRESS, YARD_SUN } from '../../tools/maps/zone_millrace.mjs';
+import { YARD_DRESS, YARD_SUN, YARD_FLAGS } from '../../tools/maps/zone_millrace.mjs';
 
 export const tests = [
   {
@@ -52,6 +52,52 @@ export const tests = [
       assert(tris < 40000, `${tris} triangles`);
       const g = new THREE.Group(); const h = buildMill3d(millrace, g);
       assert(h.root.children.some((c) => c.children.some((k) => k.name === 'mr_yard')), 'built with the zone');
+    },
+  },
+  {
+    name: 'millyard fix1: flagstones take the yard centre from the deck; the awning, sacks and straw are the yard\'s own textured kit on one yard-only material',
+    fn() {
+      const p = millrace.millProps.find((q) => q.t === 'mr_yard');
+      eq(JSON.stringify(p.flags), JSON.stringify(YARD_FLAGS), 'the zone carries the flag rects');
+      const F = yardFlagCells(millrace), D = deckPlan(millrace);
+      assert(F.size >= 90, `the centre is flagged (${F.size} cells)`);
+      for (const k of F) { const [x, y] = k.split(',').map(Number); eq(millrace.legend[millrace.ground[y][x]], 'plaza', `flag ${k} is a plaza cell`); }
+      eq(D.flagged, F.size, 'the deck leaves every flagged cell to the stones');
+      assert(D.yard - D.flagged > 200, `boards still floor the rest of the yard (${D.yard - D.flagged} tiles)`);
+      assert(F.has('92,47') && F.has('100,46'), 'the lantern square and the lookdev spot are flagged');
+      // the centre band: every row 44..49 between x 86 and 101 is mostly stone
+      for (let y = 44; y <= 49; y++) { let n = 0; for (let x = 86; x <= 101; x++) if (F.has(`${x},${y}`)) n++; assert(n >= 13, `row ${y} is stone across the centre (${n})`); }
+      const o = millProp(p, millrace);
+      const mats = new Map();
+      let fl = null;
+      o.traverse((m) => { if (m.isMesh) { if (m.name === 'mr_yard_flags') fl = m; else mats.set(m.material.name, m); } });
+      assert(fl && !fl.castShadow && fl.receiveShadow && fl.material === mats.get('mr_yard_cloth').material, 'the flagstones: their own mesh on the yard material, receiving shadows, not casting');
+      assert(fl.userData.stones > 500, `${fl.userData.stones} stones`);
+      assert(mats.has('mr_yard_cloth') && mats.has('lr_kit_prop'), `the yard kit and the square kit (${[...mats.keys()]})`);
+      assert(!mats.has('lr_kit_cloth'), 'the kit\'s flat awning cloth is gone from the yard');
+      const y = mats.get('mr_yard_cloth');
+      assert(y.material !== mats.get('lr_kit_prop').material && y.material.side === THREE.DoubleSide && y.material.vertexColors, 'a yard-only two-sided material, coloured per vertex');
+      // the awning's stripes: red and cream both present high over the stall (y about 1.6 to 2.4)
+      const P = y.geometry.attributes.position, C = y.geometry.attributes.color;
+      let red = 0, cream = 0, straw = 0, stone = 0;
+      const FP = fl.geometry.attributes.position, FC = fl.geometry.attributes.color;
+      for (let i = 0; i < FP.count; i++) { const r = FC.getX(i), g = FC.getY(i); if (FP.getY(i) < 0.1 && Math.abs(r - g) < 0.15 && r > 0.15) stone++; }
+      for (let i = 0; i < P.count; i++) {
+        const r = C.getX(i), g = C.getY(i), b = C.getZ(i), h = P.getY(i);
+        if (h > 1.6 && h < 2.45 && r > 0.25 && g < r * 0.45) red++;
+        if (h > 1.6 && h < 2.45 && r > 0.55 && g > 0.5 && b > 0.35) cream++;
+        if (h > 0.05 && r > 0.4 && g > 0.3 && b < g * 0.75) straw++;
+      }
+      assert(red > 100 && cream > 100, `a striped awning (${red} red, ${cream} cream vertices)`);
+      assert(straw > 3000, `straw (${straw} vertices)`);
+      assert(stone > 10000, `flagstones (${stone} vertices)`);
+      assert(P.count / 3 < 40000, `${P.count / 3} triangles in the yard kit`);
+      // the map's own rick and bale keep their cells; the straw covers stand on them
+      for (const [t, x, yy] of [['x1_haystack_a', 99, 51], ['x1_haybale', 102, 52]]) {
+        assert(millrace.decor.some((d) => d.t === t && d.x === x && d.y === yy), `${t} still in the map at ${x},${yy}`);
+        eq(millrace.collision[yy][x], '#', `${t} cell solid`);
+      }
+      assert(p.items.some(([k, x, yy]) => k === 'haystack' && x === 100 && yy === 51.5) && p.items.some(([k, x, yy]) => k === 'roundbale' && x === 102.5 && yy === 52.5), 'the covers sit on the rick and the bale');
     },
   },
   {
