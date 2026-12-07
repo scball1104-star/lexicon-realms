@@ -152,19 +152,54 @@ export const tests = [
     },
   },
   {
+    // Fake clock: lobbyHost takes no clock, so this test swaps the global setInterval/clearInterval only while it runs,
+    // captures the heartbeat's own timer, and fires its beats by hand. No real 30 ms window, so a busy PC cannot make
+    // it miss a beat, and no real timer is ever left running when it fails (that leftover once crashed lazy3d).
     name: 'lobby heartbeat: lobbyHost keeps refreshing, and takes the code down once info() says the room closed',
     async fn() {
       await withServer({}, async (s) => {
-        const host = createCloud({ base: s.url, storage: mem() });
-        let live = true, beats = 0;
-        const stop = host.lobbyHost('WXYZ2', () => { beats++; return live ? { name: 'Wren' } : null; }, 30);
-        await new Promise((r) => setTimeout(r, 120));
-        assert(beats >= 3, `beats ${beats}`);
-        assert((await host.lobbyLookup('WXYZ2')).ok, 'registered');
-        live = false;
-        await new Promise((r) => setTimeout(r, 120));
-        eq((await host.lobbyLookup('WXYZ2')).ok, false, 'taken down');
-        stop();
+        const pending = new Set(), sent = [];
+        const fetchFn = (url, init) => {   // every request the client makes, tracked so none outlives the server
+          sent.push(`${init.method || 'GET'} ${new URL(url).pathname}`);
+          const p = fetch(url, init); pending.add(p); p.finally(() => pending.delete(p)).catch(() => {}); return p;
+        };
+        const posts = () => sent.filter((x) => x === 'POST /lobby/WXYZ2').length;
+        const settle = async () => { while (pending.size) await Promise.allSettled([...pending]); };
+        const host = createCloud({ base: s.url, storage: mem(), fetchFn });
+        const realSet = globalThis.setInterval, realClear = globalThis.clearInterval;
+        const hb = { fn: null, ms: null, handle: { unref() { return this; }, ref() { return this; } }, cleared: 0, extra: 0 };
+        let capture = true;
+        globalThis.setInterval = (fn, ms, ...a) => {
+          if (!capture) return realSet(fn, ms, ...a);
+          hb.extra += hb.fn ? 1 : 0; hb.fn = fn; hb.ms = ms; return hb.handle;
+        };
+        globalThis.clearInterval = (h) => { if (h === hb.handle) hb.cleared++; else realClear(h); };
+        let live = true, beats = 0, stop = null;
+        try {
+          stop = host.lobbyHost('WXYZ2', () => { beats++; return live ? { name: 'Wren' } : null; }, 30);
+          capture = false;
+          eq(hb.ms, 30, 'one repeating timer at the beat period');
+          eq(hb.extra, 0, 'only one timer');
+          eq(beats, 1, 'first beat at once'); await settle(); eq(posts(), 1, 'first register sent');
+          assert((await host.lobbyLookup('WXYZ2')).ok, 'registered');
+          hb.fn(); await settle(); hb.fn(); await settle();
+          eq(beats, 3, 'a beat per tick'); eq(posts(), 3, 'a register per tick');
+          assert((await host.lobbyLookup('WXYZ2')).ok, 'still registered');
+          live = false;
+          hb.fn(); await settle();
+          eq(hb.cleared, 1, 'timer cleared once info() is null');
+          eq(posts(), 3, 'no register once closed');
+          eq(sent.filter((x) => x === 'DELETE /lobby/WXYZ2').length, 1, 'one remove sent');
+          eq((await host.lobbyLookup('WXYZ2')).ok, false, 'taken down');
+          const b = beats; hb.fn(); await settle();
+          eq(beats, b, 'a stray tick after stop does nothing'); eq(posts(), 3, 'and sends nothing');
+          stop(); await settle();
+          eq(hb.cleared, 1, 'stop() after the room closed is a no-op');
+        } finally {
+          if (stop) stop();   // a failed check above still stops the heartbeat (its timer is the fake one)
+          globalThis.setInterval = realSet; globalThis.clearInterval = realClear;
+          await settle();   // nothing in flight when the server closes
+        }
       });
     },
   },
