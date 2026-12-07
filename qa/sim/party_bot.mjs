@@ -75,7 +75,7 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
   for (const h of heroes) zid = w.internals.dungeons.enter(h, place);
   const Z = C0.zones[zid];
   heroes.forEach((h, i) => { h.zone = zid; h.x = (Z.arrival[0] + (i % 2)) * TILE + 128; h.y = (Z.arrival[1] + 1 - Math.floor(i / 2)) * TILE - SUB; });
-  const R = { place, party: party.join('+'), level, cleared: false, minutes: 0, deaths: 0, wipes: 0, bosses: {}, low: 100, toll: { shared: 0, unpaid: 0, solo: 0 }, pens: 0, weigh: { paid: 0, unpaid: 0, solo: 0 }, sold: { paid: 0, fail: 0, cleared: 0 }, hooks: 0, loot: {} };
+  const R = { place, party: party.join('+'), level, cleared: false, minutes: 0, deaths: 0, wipes: 0, bosses: {}, low: 100, toll: { shared: 0, unpaid: 0, solo: 0 }, pens: 0, resets: {}, lastPull: {}, weigh: { paid: 0, unpaid: 0, solo: 0 }, sold: { paid: 0, fail: 0, cleared: 0 }, hooks: 0, loot: {} };
   const D = C0.dungeons[place];
   const tank = heroes.find((h) => h.cls === 'warden') || heroes[0];
   const healer = heroes.find((h) => h.cls === 'mender') || null;
@@ -129,7 +129,26 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
     if (best) send(h, { t: 'move', dx: best[0], dy: best[1] });
   }
   const engaged = () => foesIn().filter((m) => m.ai && m.ai.mode !== 'reset' && m.ai.mode !== 'idle' && heroes.some((h) => (m.threat && m.threat[h.id] != null) || m.ai.target === h.id));
-  const bossStart = {};
+  // A boss's clock starts at the first pull of that boss and stays there until the boss dies (lane bossclock, backlog 49).
+  // A break in combat does not restart it, and neither does the game resetting the boss mid-fight (src/sim/ai.js leash:
+  // the boss evades home at full health, src/sim/dungeons.js bossReset emits { type: 'boss', kind: 'reset' }) while the
+  // party is still up: the party spent that time on the boss. Only a party reset makes a new fight: the boss reset after
+  // a wipe (every hero dead) since its first pull. R.resets counts every live reset of a boss before its kill, and
+  // R.lastPull is the time from its last pull, so a fight the game restarted shows both numbers. The game also emits a
+  // reset on the tick a boss dies; a dead boss's reset is ignored. Every tick goes through tick() so a reset or a pull
+  // between bot pulls is not missed.
+  const bossStart = {}, wipesAt = {}, pullAt = {};
+  const tick = () => {
+    const ev = w.step();
+    for (const e of ev) {
+      if (e.type !== 'boss' || e.zone !== zid || R.bosses[e.template] != null) continue;
+      if (e.kind === 'pull' && R.resets[e.template]) pullAt[e.template] = e.tick;      // a re-pull after a reset
+      if (e.kind !== 'reset' || bossStart[e.template] == null || (w.get(e.id) || { dead: true }).dead) continue;
+      R.resets[e.template] = (R.resets[e.template] || 0) + 1;
+      if (R.wipes > wipesAt[e.template]) delete bossStart[e.template];      // the party wiped: the next pull is a new fight
+    }
+    return ev;
+  };
   const end = maxMin * MIN;
   const lastDead = new Set();
   function act(h, fight) {
@@ -205,14 +224,14 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
   }
   while (w.tick < end) {
     const fight = engaged();
-    if (heroes.every((h) => h.dead)) { R.wipes++; if (trace) console.log(`WIPE t=${(w.tick / MIN).toFixed(1)}`); for (const h of heroes) send(h, { t: 'release' }); w.step(); continue; }
+    if (heroes.every((h) => h.dead)) { R.wipes++; if (trace) console.log(`WIPE t=${(w.tick / MIN).toFixed(1)}`); for (const h of heroes) send(h, { t: 'release' }); tick(); continue; }
     for (const h of heroes) if (h.dead && !lastDead.has(h.id)) { lastDead.add(h.id); R.deaths++; if (trace) console.log(`DEATH ${h.cls} t=${(w.tick / MIN).toFixed(1)} by ${fight.filter((m) => m.ai.target === h.id).map((m) => m.template).join(',')}`); }
     for (const h of heroes) if (!h.dead) lastDead.delete(h.id);
     if (fight.length) {
-      for (const m of fight) if (isBoss(m) && bossStart[m.template] == null) bossStart[m.template] = w.tick;
+      for (const m of fight) if (isBoss(m) && bossStart[m.template] == null) { bossStart[m.template] = w.tick; wipesAt[m.template] = R.wipes; }
       if (fight.some(isBoss)) for (const h of heroes) if (!h.dead) R.low = Math.min(R.low, Math.round(100 * h.hp / h.hpMax));
       for (const h of heroes) if (!h.dead) act(h, fight);
-      const ev = w.step();
+      const ev = tick();
       for (const e of ev) {
         if (e.type === 'raid_toll') { if (e.heroes === 1) R.toll.solo++; else if (e.inside) R.toll.shared++; else R.toll.unpaid++; }
         if (e.type === 'raid_pen' && e.kind === 'penned') R.pens++;
@@ -226,10 +245,9 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
         if (e.type === 'raid_loot') R.loot[e.kind] = (R.loot[e.kind] || 0) + 1;
         if (trace === 2 && (e.type === 'boss' || e.type === 'raid_bar' || e.type === 'raid_gavel' || e.type === 'raid_lot' || e.type === 'raid_book' || e.type === 'raid_toll' || e.type === 'raid_pen' || e.type === 'raid_weigh' || e.type === 'raid_sold' || e.type === 'raid_hook' || e.type === 'yell')) console.log(`  t${w.tick} ${JSON.stringify(e)}`);
       }
-      for (const m of Object.keys(bossStart)) { const e = w.state.ents.find((x) => x.zone === zid && x.template === m); const sp = ((C0.bossFights || {})[m] || {}).split; if (e && e.dead && sp && w.state.ents.some((x) => x.zone === zid && !x.dead && x.bossAdd === e.id && x.template === sp.mob)) continue; if (e && e.dead && R.bosses[m] == null) R.bosses[m] = +((w.tick - bossStart[m]) / 20).toFixed(1); }
+      for (const m of Object.keys(bossStart)) { const e = w.state.ents.find((x) => x.zone === zid && x.template === m); const sp = ((C0.bossFights || {})[m] || {}).split; if (e && e.dead && sp && w.state.ents.some((x) => x.zone === zid && !x.dead && x.bossAdd === e.id && x.template === sp.mob)) continue; if (e && e.dead && R.bosses[m] == null) { R.bosses[m] = +((w.tick - bossStart[m]) / 20).toFixed(1); R.lastPull[m] = +((w.tick - Math.max(bossStart[m], pullAt[m] ?? 0)) / 20).toFixed(1); } }
       continue;
     }
-    for (const m of Object.keys(bossStart)) { const e = w.state.ents.find((x) => x.zone === zid && x.template === m); if (e && !e.dead && R.bosses[m] == null) delete bossStart[m]; }
     const lastBoss = w.state.ents.find((e) => e.zone === zid && e.template === D.last);
     if (lastBoss && lastBoss.dead) { R.cleared = true; break; }
     for (const h of heroes) if (h.dead) send(h, { t: 'release' });
@@ -243,16 +261,16 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
         const s = st.get(h.id);
         if (needRest && !h.sitting && !h.inCombat && !h.cast) { if (h.hp < h.hpMax * 0.7 && w.tick - s.eat > 400) { send(h, { t: 'use_item', item: 'honey_roll' }); s.eat = w.tick; } else send(h, { t: 'sit' }); }
       }
-      w.step();
+      tick();
       continue;
     }
     const g = groups.find((gr) => foesIn().some((m) => m.spawn.group === gr));
-    if (!g) { w.step(); continue; }
+    if (!g) { tick(); continue; }
     const near = foesIn().filter((m) => m.spawn.group === g).sort((a, c) => dpx(a, tank) - dpx(c, tank))[0];
     for (const h of up) if (h !== tank) { if (dpx(h, tank) > 2.5 * 16) moveTo(h, ...tileOf(tank)); else stop(h); }
     if (dpx(near, tank) < 24 && hasLos(Z, tank, near)) { stop(tank); for (const h of up) botPrepare(w, h.id, h, h.cls); send(tank, { t: 'target', id: near.id }); send(tank, { t: 'attack', id: near.id }); }
     else moveTo(tank, ...tileOf(near));
-    w.step();
+    tick();
   }
   R.minutes = +(w.tick / MIN).toFixed(1);
   return R;

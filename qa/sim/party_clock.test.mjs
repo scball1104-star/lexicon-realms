@@ -1,0 +1,25 @@
+// The party bot's boss clock (lane bossclock, backlog 49): a boss is timed from its first pull to its death. A boss the
+// game resets mid-fight (it leashes home at full health) while the party is still up keeps that first-pull clock, so the
+// recorded time is the time the party really spent on it; R.lastPull keeps the time from the last pull beside it.
+// Drove Gate seed 12 is such a run on 44ddb6f: Old Shep leashes three times with nobody dead, the kill comes 452 s after
+// the first pull and 108.5 s after the last one. If a game change stops those resets, pick another seed that has one
+// (qa/sim/party_bot.mjs prints R.resets per run), do not drop the check.
+import { partyRun } from './party_bot.mjs';
+
+const assert = (c, m) => { if (!c) throw new Error(m); };
+
+export const tests = [
+  {
+    name: 'party bot clock: a boss the game resets mid-fight with the party alive is timed from its first pull, not its last',
+    fn() {
+      const r = partyRun('endmarket_gate', { seed: 12 });
+      const s = r.bosses.em_old_shep, last = r.lastPull.em_old_shep, n = r.resets.em_old_shep || 0;
+      const info = JSON.stringify({ cleared: r.cleared, wipes: r.wipes, bosses: r.bosses, lastPull: r.lastPull, resets: r.resets });
+      assert(r.cleared && r.wipes === 0, `the run clears with no wipe: ${info}`);
+      assert(n >= 1, `this seed needs a mid-fight reset of Old Shep to test the clock (pick another seed if the game changed): ${info}`);
+      assert(s > last + 30, `the recorded time counts from the first pull, well past the last pull: ${info}`);
+      for (const [k, v] of Object.entries(r.bosses)) assert(v >= r.lastPull[k], `${k}: first-pull time ${v} >= last-pull time ${r.lastPull[k]}`);
+      for (const k of Object.keys(r.bosses)) if (!r.resets[k]) assert(r.bosses[k] === r.lastPull[k], `${k}: no reset, one number: ${info}`);
+    },
+  },
+];
