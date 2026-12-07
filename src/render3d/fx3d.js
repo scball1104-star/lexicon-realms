@@ -22,12 +22,12 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { planEvent } from '../render/fxplan.js';
 import { createFxKit } from './fx_kit.js';
 import { RECIPES, ABILITY_FX, AURA_FX, SPRITE_FX, PROJ_FX } from './fx_recipes.js';
-import { FEEL, createHitWeigher, tierOf, hitStopFor, flashOf, feelName, STOP_RATE, MOMENTS, kickFor, KILL, tellName, deathName, lootLook, SNAP_LEAD, HEAVY_WINDUP } from './feel_recipes.js';
+import { FEEL, createHitWeigher, tierOf, hitStopFor, flashOf, feelName, STOP_RATE, MOMENTS, kickFor, KILL, tellName, deathName, lootLook, SNAP_LEAD, HEAVY_WINDUP, MELEE_LEAD, heroBlow } from './feel_recipes.js';
 
 const PX = 16;
 const GAME_SCALE = 1.25;      // the game camera sits 13 to 20 m out: everything a quarter bigger than the approval stills
-const MELEE_LEAD = 0.17;      // a hero's blow: the swing starts a little before the sim's hit, the impact waits for the blade
-const MELEE = new Set(['warden', 'inkblade', 'mender', 'scribe']);
+// MELEE_LEAD (feel_recipes.js): a hero's blow: the swing starts a little before the sim's hit, the impact waits for the
+// blade. Shared with the hit sound (src/main.js), so the sound lands with the flash.
 const WORDS = new Set(['miss', 'dodge', 'parry', 'resist', 'immune']);
 
 // combat feel: how light a struck body is (linear 0 to 1), so a pale foe gets a dimmed or tinted flash, not plain white
@@ -92,11 +92,7 @@ export function createFx3d(scene, { abilities = null, low = false, feel = true, 
   /** a hero's weapon blow (its swing clip leads the sim's hit): melee autos, and the Warden's and Inkblade's strikes */
   const isBlow = (src, ability) => {
     const w = src != null ? who(src) : null;
-    if (!w || w.kind !== 'player') return false;
-    const id = ability || 'auto';
-    if (id === 'auto') return MELEE.has(w.cls);
-    const ab = abilities && abilities[id];
-    return (w.cls === 'warden' || w.cls === 'inkblade') && !(ab && ab.projectile);
+    return !!w && w.kind === 'player' && heroBlow(w.cls, ability, abilities);
   };
   const stopCast = (id) => { const c = casting.get(id); if (c) { K.stop(c.I, c.gen); casting.delete(id); } stopTell(id); };
   const stopTell = (id) => { const t = tells.get(id); if (t) { K.stop(t.I, t.gen); tells.delete(id); } };

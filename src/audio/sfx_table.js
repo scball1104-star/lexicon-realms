@@ -353,6 +353,46 @@ export function soundsFor(ev, ctx = {}) {
   return out;
 }
 
+// ---- hitsound lane (backlog 41, Scott 2026-12-06): in 3D a hero's own weapon blow lands with its blade. fx3d.js holds
+// the impact flash and flinch MELEE_LEAD s after the sim's 'damage' event (the swing clip leads the hit), so the sound
+// for that event waits the same time. main.js holds the event back from audio.js and lets it through when due.
+//
+//   blowDelay(ev, { me, cls, lead, blow, abilities }) -> seconds to hold this event's sounds (0: play at once)
+//     lead: MELEE_LEAD in 3D, 0 in 2D;  blow(cls, ability, abilities): feel_recipes.js heroBlow (the rule fx3d.js uses)
+//   const H = createHeldSounds();  H.hold(ev, sec, nowMs, zone)  H.due(nowMs, zone) -> [ev]  H.clear()  H.size
+//
+// Only my own blows wait (and their crit or heavy sound, which is the same event). Spells, DoT ticks, blocks, immune,
+// foes hitting me, friends' hits and everything that is not a 'damage' event play at once, as before.
+export function blowDelay(ev, ctx = {}) {
+  if (!ev || ev.type !== 'damage' || !(ctx.lead > 0) || typeof ctx.blow !== 'function') return 0;
+  if (ctx.me == null || ev.src !== ctx.me || ev.dst === ctx.me) return 0;
+  if (ev.periodic || ev.result === 'block' || ev.result === 'immune') return 0;
+  return ctx.blow(ctx.cls, ev.ability, ctx.abilities) ? ctx.lead : 0;
+}
+// a held sound this late (a paused loop, a hidden tab, a long hitch) is dropped: a blow heard long after it landed
+// sounds wrong. A held sound whose hero left the zone (or died, or quit to the title: clear()) is dropped too.
+export const HELD_STALE_MS = 250;
+export function createHeldSounds() {
+  let q = [];
+  return {
+    hold(ev, sec, nowMs, zone) { q.push({ ev, at: nowMs + sec * 1000, zone }); },
+    /** The held events due by nowMs, in order; late ones and ones from another zone are dropped. */
+    due(nowMs, zone) {
+      if (!q.length) return [];
+      const out = [], keep = [];
+      for (const h of q) {
+        if (h.zone !== zone) continue;
+        if (nowMs < h.at) { keep.push(h); continue; }
+        if (nowMs - h.at <= HELD_STALE_MS) out.push(h.ev);
+      }
+      q = keep;
+      return out;
+    },
+    clear() { q = []; },
+    get size() { return q.length; },
+  };
+}
+
 // when several jingles land in one tick (a turn-in that levels you), only the best one plays
 export const JINGLE_RANK = { level_up: 3, quest_done: 2, item_get: 1 };
 
