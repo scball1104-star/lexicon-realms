@@ -25,6 +25,7 @@ import { createRng, hashSeed } from '../sim/rng.js';
 import { easternWeek } from '../core/eastern_week.js';
 import { DUNGEONS } from './dungeons.js';
 import { WORDS as GLYPH_WORDS } from './glyphs.js';
+import { FM_NAMED_BAND } from './far_margin.js';
 
 export const RIFT_DRAFT = true;
 export const RIFT_VERSION = 1;
@@ -32,7 +33,7 @@ export const RIFT_HOOKS = { scale: null };       // wave 10 dtiers fills this (D
 
 export const RIFT_RULES = Object.freeze({
   minLevel: 10,              // a hero opens a rift at level 10 or more; the rift is at the opener's own level (up to maxLevel)
-  maxLevel: 45,              // cap 45 stage 3: rifts follow the level cap (40 in stage 2, 35 in stage 1, 30 before); the loot comes from the nearest place with an epic pool
+  maxLevel: 50,              // cap 50 stage 4 (rift50 lane): rifts follow the level cap (45 in stage 3, 40 in stage 2, 35 in stage 1, 30 before); the loot comes from RIFT_POOLS, else the nearest place with an epic pool
   stoneTiles: 3,             // stand this close to the Rift Stone (Lantern Square's post in Willowmere) to open one
   gatherTiles: 6,            // party heroes this close to the stone go in together
   heldTiles: 3,              // a held room's packs wait until a hero is this close to the room's middle
@@ -41,6 +42,16 @@ export const RIFT_RULES = Object.freeze({
 });
 
 const DARK = { dungeon: 0.55, cave: 0.45 };
+
+// Rift loot pools by level band (rift50 lane, backlog 35, q_s4sys_rift50 default): a band listed here takes its loot from
+// the named place (`place`: its bosses' drops, its last boss's rare and, from that place's own first level, its legendary
+// roll) plus `extra` named pieces in the guardian's drop list. Levels not listed keep the nearest place with an epic pool
+// (bandPlace). 46 to 50: the List-Writer's Scriptorium (rares ilvl 49, the Hand's rare ilvl 50, its five legendaries from
+// 47) and the Far Margin's four named pieces (ilvl 48, src/data/far_margin.js FM_NAMED_BAND). Only existing items; no art.
+export const RIFT_POOLS = Object.freeze([
+  Object.freeze({ from: 46, to: 50, place: 'scriptorium', extra: Object.freeze([...FM_NAMED_BAND.items]) }),
+]);
+export const riftPool = (level) => RIFT_POOLS.find((b) => level >= b.from && level <= b.to) || null;
 
 // Looks: each one is a hand-built place's look (wall kit, floor tile, water) and its own foes and bosses, as they are.
 export const RIFT_LOOKS = Object.freeze({
@@ -304,11 +315,16 @@ export function bandPlace(level, dungeons = DUNGEONS, need = 'rare') {
  *  lower), the guardian as its one boss, the loot pools of the nearest hand-built dungeon (rolled by wave 10 dloot). */
 export function riftPlace(zone, dungeons = DUNGEONS) {
   const R = zone.rift, L = R.level;
-  const band = bandPlace(L, dungeons) || {};
+  const RP = riftPool(L);
+  const named = RP && dungeons[RP.place];
+  const band = (named && named.rare && (named.bosses || []).length ? named : null) || bandPlace(L, dungeons) || {};
   // minepool lane: a band place with no legendary roll (the Lampblack Mine, a cave) keeps the rift's legendary chance from
   // the nearest place that has one (the Sealed Stacks for 41 to 45, as before the mine had its epic pool)
-  const legendBand = band.legendary && band.legend ? band : bandPlace(L, dungeons, 'legendary') || {};
-  const pool = [...new Set(Object.values(band.drops || {}).flat())];
+  // rift50: a RIFT_POOLS place rolls its legendaries only from its own first level (a rift 46 keeps the Stacks' roll, as
+  // bandPlace does for 'legendary'); the bands below 46 are as before
+  const early = band === named && band.levels && band.levels[0] > L;
+  const legendBand = band.legendary && band.legend && !early ? band : bandPlace(L, dungeons, 'legendary') || {};
+  const pool = [...new Set([...Object.values(band.drops || {}).flat(), ...((RP && RP.extra) || [])])];
   let trash = { ...RIFT_RULES.trash }, guardian = null;
   if (typeof RIFT_HOOKS.scale === 'function') {
     let s = null;

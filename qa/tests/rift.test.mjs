@@ -56,7 +56,7 @@ export const tests = [
       // the level sets foe levels, never the floor
       eq(buildRift('EMBER', { level: 14 }).collision.join(''), buildRift('EMBER', { level: 28 }).collision.join(''), 'level does not move the floor');
       eq(riftWord(' e m-b!er '), 'EMBER'); eq(riftWord('ab'), null); eq(riftWord('abcdefghi'), null);
-      eq(riftId('EMBER', 22), 'rift_ember_22'); eq(parseRiftId('rift_ember_22').word, 'EMBER'); eq(parseRiftId('rift_ember_45').level, 45); eq(parseRiftId('rift_ember_46'), null);   // cap 45 (40 in stage 2, 35 in stage 1): rifts follow the level cap
+      eq(riftId('EMBER', 22), 'rift_ember_22'); eq(parseRiftId('rift_ember_22').word, 'EMBER'); eq(parseRiftId('rift_ember_50').level, 50); eq(parseRiftId('rift_ember_51'), null);   // cap 50 (rift50 lane; 45 in stage 3, 40 in stage 2, 35 in stage 1): rifts follow the level cap
       eq(readRiftLink('#x=1&' + riftLink('Ember', 22)).word, 'EMBER');
     },
   },
@@ -127,7 +127,7 @@ export const tests = [
       assert(a && a.rift && a.rift.word === 'EMBER' && a.kind, 'made through a copy id');
       assert(C.zones.rift_ember_22 === a, 'kept');
       assert('rift_quill_14' in C.zones, 'has');
-      eq(C.zones.rift_ember_46, undefined); eq(C.zones.rift_x_22, undefined);
+      eq(C.zones.rift_ember_51, undefined); eq(C.zones.rift_x_22, undefined);
       cleanup();
     },
   },

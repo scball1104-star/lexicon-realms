@@ -1,5 +1,6 @@
 // Stage 3 follow-ups (lane s3follow, 2026-11-30; each a 24 h default of yes from the stage 3 lanes):
 //   q_s3sys_rift45       rifts follow the cap to 45 (src/data/rift.js RIFT_RULES.maxLevel), scaled as the lower tiers
+//                        (rift50 lane: the cap is 50 now; qa/tests/rift50.test.mjs)
 //   q_s3zone_wick_patterns  the Wick-Eater drops one Keeper Pattern per crafting profession (professions4.js
 //                        RECIPES4_BOSS, BOSS_DROPS4), with the mine's two materials
 //   q_s3elk_tied_elk     a tied Lampfall Elk at Brannoch's hitching post (mounts.js LAMP_HOOK), a look only
@@ -51,17 +52,16 @@ function seatCheck(m) {
 
 export const tests = [
   {
-    name: 's3follow rifts: the cap is 45 (as the level cap); a level 45 rift spans 45, a 44 spans 44 and 45; ids past 45 are refused',
+    name: 's3follow rifts: a level 45 rift spans 45 and 46 now that rifts run to 50 (rift50); a 44 spans 44 and 45; the floor never moves with the level',
     fn() {
-      assert(RIFT_RULES.maxLevel <= PROGRESSION.maxLevel, 'rifts never pass the level cap (they stay at 45 until a level 46 to 50 epic pool lands, q_s4sys_rift50)');
-      eq(RIFT_RULES.maxLevel, 45);
-      eq(parseRiftId('rift_ember_45').level, 45); eq(parseRiftId('rift_ember_46'), null);
+      // rift50 lane (backlog 35, q_s4sys_rift50): the cap moved 45 to 50 with the 46 to 50 pool; qa/tests/rift50.test.mjs pins 50
+      eq(RIFT_RULES.maxLevel, PROGRESSION.maxLevel, 'rifts follow the level cap');
+      eq(parseRiftId('rift_ember_45').level, 45); eq(parseRiftId('rift_ember_46').level, 46);
       const z44 = buildRift('EMBER', { level: 44 }), z45 = buildRift('EMBER', { level: 45 });
       eq(z44.levels.join(','), '44,45', 'below the cap: its level and the next');
-      eq(z45.levels.join(','), '45,45', 'at the cap: no foe past it');
-      assert(z45.spawns.every((s) => s.level === 45), 'every foe at 45');
+      eq(z45.levels.join(','), '45,46', 'below the cap: its level and the next');
+      assert(z45.spawns.every((s) => s.level === 45 || s.level === 46), 'every foe at 45 or 46');
       eq(z45.dungeon.label, 'Rift, level 45');
-      eq(buildRift('EMBER', { level: 60 }).rift.level, 45, 'clamped at the cap');
       // the floor never changes with the level (the share link is the word): 40 and 45 build the same rooms
       eq(JSON.stringify(buildRift('EMBER', { level: 40 }).rift.rooms), JSON.stringify(z45.rift.rooms), 'same floor at 40 and 45');
     },
@@ -95,7 +95,7 @@ export const tests = [
         assert(ev.some((e) => e.type === 'rift' && e.kind === 'open' && e.level === 45), 'opened at 45');
         assert(String(a.zone).startsWith(`${riftId(wk, 45)}#`), `inside: ${a.zone}`);
         const foes = w.state.ents.filter((m) => m.kind === 'mob' && m.zone === a.zone);
-        assert(foes.length > 5 && foes.every((m) => m.level === 45), `foes at 45: ${[...new Set(foes.map((m) => m.level))]}`);
+        assert(foes.length > 5 && foes.every((m) => m.level === 45 || m.level === 46), `foes at 45 or 46 (rift50: 45 is no longer the cap): ${[...new Set(foes.map((m) => m.level))]}`);
       } finally { cleanup(); }
     },
   },
