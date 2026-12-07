@@ -33,6 +33,7 @@ import { photoInput } from './ui/photo_rig.js';
 import { createUI } from './ui/ui.js';
 import { padBar, loadOptions, loadShared, saveShared, SHARED_KEY, SAVE_VERSION } from './ui/save.js';
 import { createAudio } from './audio/audio.js';
+import { blowDelay, createHeldSounds } from './audio/sfx_table.js';   // hitsound lane: a blow's sound waits for the blade in 3D
 import { createLetterNotes } from './ui/letters_ui.js';   // wave 9 music
 import { createCoop } from './net/coop.js';
 import { createLanternNotes } from './ui/notes_wire.js';   // wave 9 notes: lantern notes
@@ -110,8 +111,24 @@ async function boot() {
   // ---- audio (CONTRACTS 11): music after the first user input (browser rule), zone themes, event sfx
   const audio = createAudio({ base: 'assets/audio/' });
   // one world: music and the HUD's place name follow the area you stand in (render() below), not zone events
-  audio.attach(bus, { playerId: () => playerId, cls: () => (heroEnt() || {}).cls, zoneMusic: (z) => (content.zones[z] || {}).music, followPlace: true,
+  // hitsound lane (backlog 41): in 3D, fx3d.js lands a hero's own weapon blow MELEE_LEAD s after the sim's hit (the swing
+  // clip leads it); that blow's 'damage' event reaches audio.js the same time later, so its sound (crit and heavy too)
+  // meets the blade. 2D and every other sound: at once. Held on the render clock (the one fx3d.js uses) and flushed in
+  // render(); a pause or hidden tab (no frames), leaving the zone, dying, quitting or a replay drops it (sfx_table.js).
+  const heldSounds = createHeldSounds();
+  let blowRule = null;                 // { lead: MELEE_LEAD, blow: heroBlow } from feel_recipes.js once 3D is on (2D never loads it)
+  if (renderer.is3d) import('./render3d/feel_recipes.js').then((m) => { blowRule = { lead: m.MELEE_LEAD, blow: m.heroBlow }; }).catch(() => { blowRule = null; });
+  let renderMs = 0;                    // the last drawn frame's clock (fx3d.js holds its impact on the same one)
+  let audioFeed = null;
+  const audioBus = { on: (type, fn) => { audioFeed = fn; return bus.on(type, (ev) => {
+    const me = blowRule && renderer.is3d && renderer.stageOk !== false ? heroEnt() : null;
+    const sec = me ? blowDelay(ev, { me: playerId, cls: me.cls, lead: blowRule.lead, blow: blowRule.blow, abilities: content.abilities }) : 0;
+    if (sec > 0) heldSounds.hold(ev, sec, renderMs, me.zone); else fn(ev);
+  }); } };
+  audio.attach(audioBus, { playerId: () => playerId, cls: () => (heroEnt() || {}).cls, zoneMusic: (z) => (content.zones[z] || {}).music, followPlace: true,
     mobFamily: (tpl) => ((content.mobs || {})[tpl] || {}).family || null });
+  // drivers and qa/tests/hitsound.test.mjs: what is held, and the rule in force
+  const hitsoundProbe = () => ({ held: heldSounds.size, lead: blowRule ? blowRule.lead : 0, renderMs });
   let place = null;                    // placeAt() of the hero's tile, refreshed each frame (HUD place name)
   let musicArea = null;                // the area whose music is playing; null: pick on the next frame
   const unlockAudio = () => audio.unlock();
@@ -540,10 +557,14 @@ async function boot() {
     view.sceneAt = null; view.ownLoadBar = false; titleKeep = null;
   }
   function render(alpha, nowMs) {
-    if (replay && replay.render(alpha, nowMs)) return;   // wave 8: the replay viewer draws its own frame (src/replay/)
+    if (replay && replay.render(alpha, nowMs)) { heldSounds.clear(); return; }   // wave 8: the replay viewer draws its own frame (src/replay/)
     if (frames.last) { frames.dts.push(nowMs - frames.last); if (frames.dts.length > 240) frames.dts.shift(); }
     frames.last = nowMs;
     const me = playerId != null ? snap.entities.find((e) => e.id === playerId) : null;
+    // hitsound lane: a held blow sound plays in the frame its blade lands (as fx3d.js draws the flash); gone with the hero
+    renderMs = nowMs;
+    if (me && !me.dead && ui.mode === 'game') { for (const ev of heldSounds.due(nowMs, me.zone)) if (audioFeed) audioFeed(ev); }
+    else heldSounds.clear();
     // before a hero exists the world still draws (behind the title art) at the start zone
     const watchE = !me && coop.watchId != null ? snap.entities.find((e) => e.id === coop.watchId) : null;   // a drop-in watcher follows the host
     view.zone = me ? me.zone : watchE ? watchE.zone : content.start.zone; view.followId = watchE ? watchE.id : playerId; view.targetId = me ? me.target : null; view.time = nowMs / 1000;
@@ -635,6 +656,7 @@ async function boot() {
     fps() { const d = [...frames.dts].sort((a, b) => a - b); if (!d.length) return null; const avg = d.reduce((s, v) => s + v, 0) / d.length; return { fps: Math.round(10000 / avg) / 10, p95ms: Math.round(d[Math.floor(d.length * 0.95)] * 10) / 10, n: d.length }; },
     ready: true,
     photo: ui.photo,                   // wave 8 photo mode: drivers (open, state, save)
+    hitsound: hitsoundProbe,           // hitsound lane: { held, lead, renderMs }
   };
   if (q.get('dev') === '1') {
     // DEV ONLY (drivers and testing): never reachable without ?dev=1

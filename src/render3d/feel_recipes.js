@@ -126,6 +126,20 @@ export function tellName(kind, rank) {
 export const SNAP_LEAD = 0.3;
 export const HEAVY_WINDUP = 0.6;   // src/sim/mob_rules.js windup.heavy (seconds); the tell is fitted to it
 
+/** A hero's weapon blow: the swing clip starts a little before the sim's hit, so the impact (flash, flinch, and in 3D
+ *  the hit sound, src/main.js) waits this many seconds for the blade (hitsound lane, backlog 41: one number for all). */
+export const MELEE_LEAD = 0.17;
+/** Classes whose auto attack is a weapon blow (the Wayfinder's is a shot). */
+export const MELEE_CLASSES = new Set(['warden', 'inkblade', 'mender', 'scribe']);
+/** Is this hero's hit a weapon blow? Melee autos, and the Warden's and Inkblade's strikes that are not projectiles.
+ *  `abilities` is the ability table ({ id: { projectile? } }); fx3d.js and the hit sound delay both ask this. */
+export function heroBlow(cls, ability, abilities) {
+  const id = ability || 'auto';
+  if (id === 'auto') return MELEE_CLASSES.has(cls);
+  const ab = abilities && abilities[id];
+  return (cls === 'warden' || cls === 'inkblade') && !(ab && ab.projectile);
+}
+
 export function deathName(kind, rank, rare = false) {
   if (kind !== 'mob') return 'death_burst';
   if (rank === 'boss') return 'death_boss';
