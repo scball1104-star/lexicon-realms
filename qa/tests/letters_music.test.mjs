@@ -12,7 +12,7 @@ import { seenMask, partyLetters, bitOf, LETTERS_ALL } from '../../src/sim/letter
 import { maskOf, countOf, lettersOf, dealLetters, letterGate, ALL, STAGES } from '../../src/audio/synth/letters.js';
 import { createCore } from '../../src/audio/synth/core.js';
 import { createSequencer, textureArrangement, combatArrangement } from '../../src/audio/synth/sequencer.js';
-import { synthPlaceFor, synthTrackId } from '../../src/audio/synth_places.js';
+import { synthPlaceFor, synthTrackId, SYNTH_FIELDS } from '../../src/audio/synth_places.js';
 import { createLetterNotes, LETTER_WORDS } from '../../src/ui/letters_ui.js';
 import { ZONES } from '../../src/data/maps/index.js';
 
@@ -161,7 +161,7 @@ export const tests = [
       eq(synthTrackId(synthPlaceFor({ zoneId: 'hollow', zoneKind: 'field', zoneName: 'The Nameless Hollow' }), 'day'), 'synth:hollow:day', 'no mask = today');
       for (const [id, z] of Object.entries(ZONES)) {
         const s = synthPlaceFor({ zoneId: id, zoneKind: z.kind, zoneName: z.name, letters: m });
-        if (z.kind === 'dungeon' || z.kind === 'cave' || id === 'hollow') eq(s && s.letters, m, `${id}: letters`);
+        if (z.kind === 'dungeon' || z.kind === 'cave' || SYNTH_FIELDS.has(id)) eq(s && s.letters, m, `${id}: letters`);   // zonemusic: the Hollow and the four 30 to 50 fields
         else eq(s, null, `${id} keeps its own track`);
       }
       eq(synthPlaceFor({ zoneId: 'world', zoneKind: 'field', onRoad: true, letters: m }).letters, m, 'the roads: letters');

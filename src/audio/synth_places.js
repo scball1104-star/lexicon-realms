@@ -2,6 +2,7 @@
 // brief's questions were not answered): the synth sits BESIDE today's tracks. A place that has a track of its own
 // keeps it (beds.js REALM_MUSIC and the world regions' zone picks); a place that only borrows one gets a synth theme
 // seeded from its own name: the Nameless Hollow (borrows the title theme), every dungeon and cave, and the roads.
+// zonemusic 2026-12-06: Millrace, Keepers' Terrace, Lampfall and the Far Margin too (ZONE_THEMES below).
 // Pure: no DOM, no audio; node-tested (qa/tests/synth_game.test.mjs).
 //
 //   synthPlaceFor({ zoneId, zoneKind, zoneName, region, onRoad, letters }) -> spec | null
@@ -19,18 +20,36 @@ const KIND_SPEC = {
   dungeon: { tonic: 50, dayMode: 'aeolian', nightMode: 'aeolian', eighth: 60 / (44 * 3), nightTempo: 1, under: true, outdoors: false },
   cave: { tonic: 52, dayMode: 'dorian', nightMode: 'dorian', eighth: 60 / (46 * 3), nightTempo: 1, under: true, outdoors: false },
 };
+// zonemusic (backlog 37, Scott's go 2026-12-06): the level 30 to 50 field zones borrowed other zones' MP3s (Millrace
+// the_downs, the other three high_moor). Each now has its own synth theme: the tune is seeded from the zone's name (as
+// on the map), and the key, modes and pace below give each its own colour. With the synth off they keep the MP3.
+// Only these four read this table; every other place's spec is exactly what it was (qa/tests/zonemusic.test.mjs).
+export const ZONE_THEMES = {
+  // a working water mill: a brisk major lilt, the wheel turning (G ionian, 66 a minute; a folk mixolydian at night)
+  millrace: { name: 'The Millrace', spec: { tonic: 55, dayMode: 'ionian', nightMode: 'mixolydian', eighth: 60 / (66 * 3), nightTempo: 0.84 } },
+  // the Keepers' high archive garden: airy and lofty (D lydian, slow; a quiet dorian under the stars)
+  keepers_terrace: { name: "Keepers' Terrace", spec: { tonic: 62, dayMode: 'lydian', nightMode: 'dorian', eighth: 60 / (46 * 3), nightTempo: 0.86 } },
+  // a lamp-lit mining town on the cold moor: low and warm, a little worn (F mixolydian; F minor at night, slower)
+  lampfall: { name: 'Lampfall', spec: { tonic: 53, dayMode: 'mixolydian', nightMode: 'aeolian', eighth: 60 / (56 * 3), nightTempo: 0.78 } },
+  // the unmapped edge of the world: low, slow and open (D aeolian at 44, the slowest field; the night lifts to dorian)
+  far_margin: { name: 'The Far Margin', spec: { tonic: 50, dayMode: 'aeolian', nightMode: 'dorian', eighth: 60 / (44 * 3), nightTempo: 0.85 } },
+};
 // field zones that take a synth theme (they have no track of their own)
-export const SYNTH_FIELDS = new Set(['hollow']);
+export const SYNTH_FIELDS = new Set(['hollow', ...Object.keys(ZONE_THEMES)]);
 
 const ALL_LETTERS = (1 << 26) - 1;
 export function synthPlaceFor({ zoneId, zoneKind, zoneName, region = null, onRoad = false, letters = null } = {}) {
-  let kind = null, key = null, name = null;
+  let kind = null, key = null, name = null, own = null;
   if (zoneKind === 'dungeon' || zoneKind === 'cave') { kind = zoneKind; key = zoneId; name = zoneName || zoneId; }
-  else if (SYNTH_FIELDS.has(zoneId)) { kind = 'field'; key = zoneId; name = zoneName || zoneId; }
+  else if (SYNTH_FIELDS.has(zoneId)) {
+    kind = 'field'; key = zoneId;
+    own = Object.prototype.hasOwnProperty.call(ZONE_THEMES, zoneId) ? ZONE_THEMES[zoneId] : null;
+    name = own ? own.name : zoneName || zoneId;
+  }
   else if (zoneId === 'world' && !region && onRoad) { kind = 'road'; key = 'road'; name = 'The Roads'; }
   if (!kind) return null;
   const lm = Number.isFinite(letters) ? (letters >>> 0) & ALL_LETTERS : ALL_LETTERS;
-  return { key, name, kind, seed: seedFromText(name), beats: 6, ...KIND_SPEC[kind], ...(lm !== ALL_LETTERS ? { letters: lm } : {}) };
+  return { key, name, kind, seed: seedFromText(name), beats: 6, ...KIND_SPEC[kind], ...(own ? own.spec : {}), ...(lm !== ALL_LETTERS ? { letters: lm } : {}) };
 }
 
 export function synthTrackId(spec, variant = 'day') {
