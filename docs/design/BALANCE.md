@@ -411,3 +411,22 @@ HEAD 40f197f (botstuck in) vs the change; run files under D:/LQOnline/rc/menders
 The Mender is now inside the 40 to 45 range on every seed. As scribe4045 predicted, she is also 4 to 5% faster at 1 to 20
 and 30 to 35, where she already ran under target; Scott took that trade. Lampfall packs still slow her (her named
 weakness). Inference from scribe4045's counters: most of what is left of her 40 to 45 gap is Dawnfall Kindle pushback in packs.
+
+### Not changed: the Blotter's health (lane blotterfloor, 2026-12-07)
+
+The Sealed Stacks party test (PARTY4 at 40, every boss 60 to 300 s) failed seed 2 once the Mender sat at 9%, with a
+52.8 s Blotter. Fact from a timeline probe (D:/LQOnline/rc/blotterfloor): the Blotter fight is not short. The party bot
+stops the Blotter's clock when the first body dies, but the Other Half from the tear often fights on, up to 72 s more.
+Timed to the last body, the fight is 97.5 to 163.8 s on seeds 1 to 30 with the Mender at 9% (mean 121.8), and 99.5 to
+182.2 s on HEAD seeds 1 to 15: inside the band on every seed with no data change. Timed to the first body it is 47.5 to
+139.8 s, and 9 of 30 seeds fall under 60.
+
+Raising `SS_TUNE.ss_blotter.hpMult` (0.72) to clear the false floor was measured and not made. The first-body time swings
+about 4x from seed to seed because of how often the Blotter drinks a pool (4 to 31 drinks a fight: the bot tank does
+not drag it off the ink), and longer fights drink more, so the top end grows faster than the bottom: hpMult 0.9 gives
+64.8 to 279.6 s over 30 seeds, 0.95 gives 67.4 to 264.6, 1.0 already has a 327.8 s seed. Every hpMult from 0.8 to 1.0
+also flips the suite's lone Scribe run (seed 1) into a death to the Underreader's two Crossed-off, which happens on HEAD
+too on seeds 2, 3, 6 and 7. The fix belongs in the clock (qa/sim/party_bot.mjs: a boss with a `split` is done when its
+halves are dead too), not in the Blotter.
+Applied by the Director (2026-12-07): that one-line clock change is in qa/sim/party_bot.mjs. Only the Blotter has a
+split, so no other boss time moves.
