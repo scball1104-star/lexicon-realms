@@ -11,6 +11,7 @@
 //   drawDoorLabels2d(ctx, zone, font, worldToHud, hud)          "<name>" over "Dungeon, levels 10 to 12"
 // Unknown dg_* pieces draw as a little rubble. Every function is safe on any zone (a field draws nothing).
 import { cells, doorMouths, dungeonPlan, hashXY, isPlaceZone } from './dungeon_plan.js';
+import { labelSpot } from '../ui/layout.js';   // doorlabel2d: keep a door label whole on a phone (same as 3D)
 
 const T = 16;
 const DUN = { cap: '#100d12', rim: '#2e2824', brick: ['#574d44', '#4f463e', '#5c5247', '#4a4139'], mortar: '#272220', hi: '#73665a', foot: '#2a2420' };
@@ -245,10 +246,12 @@ export function drawDoorLabels2d(ctx, zone, font, worldToHud, hud) {
     if (hx < -80 || hy < -30 || hx > hud.w + 80 || hy > hud.h + 30) continue;
     const line2 = d.label || `${d.kind === 'cave' ? 'Cave' : 'Dungeon'}, levels ${d.levels[0]} to ${d.levels[1]}`;
     const t1 = text(d.name, 'gold'), t2 = text(line2, '#c8c0d8');
-    const bw = Math.max(t1.w, t2.w) + 10, bh = t1.h + t2.h, bx = Math.round(hx - bw / 2), by = Math.max(hud.top || 2, hy - bh);   // wave 10 draid: hud.top (a phone's top buttons)
+    const bw = Math.max(t1.w, t2.w) + 10, bh = t1.h + t2.h;
+    // wave 10 draid: hud.top (a phone's top buttons); doorlabel2d: near a side edge the box stays whole on the layer
+    const { x: bx, y: by, cx } = labelSpot(hx, hy, bw, bh, hud.w, hud.top || 2);
     ctx.fillStyle = 'rgba(14,10,22,0.72)'; ctx.fillRect(bx, by, bw, bh);
     ctx.fillStyle = '#c9a24c'; ctx.fillRect(bx, by, bw, 1); ctx.fillRect(bx, by + bh - 1, bw, 1);
-    ctx.drawImage(t1.c, Math.round(hx - t1.w / 2), by + 1);
-    ctx.drawImage(t2.c, Math.round(hx - t2.w / 2), by + t1.h - 1);
+    ctx.drawImage(t1.c, Math.round(cx - t1.w / 2), by + 1);
+    ctx.drawImage(t2.c, Math.round(cx - t2.w / 2), by + t1.h - 1);
   }
 }
