@@ -69,7 +69,7 @@ export const tests = [
     }),
   },
   {
-    name: 'look5 Barrow floor: only the Barrow and the Barrow Deep; earth, paths, cracks, scatter, puddles and votive candles, the same every time',
+    name: 'look5 Barrow floor: only the Barrow and the Barrow Deep; earth, paths, flagstones, cracks, scatter, rubble, puddles and votive candles, the same every time',
     fn: () => withDoc(() => {
       assert(isBarrowFloor(barrow) && isBarrowFloor(barrowDeep) && isBarrowFloor({ ...barrow, id: 'barrow#12' }), 'the Barrow and its copies');
       assert(!isBarrowFloor(watchtower) && dressBarrowFloor(watchtower, dungeonPlan(watchtower)) === null, 'other dungeons draw as before');
@@ -79,7 +79,7 @@ export const tests = [
       eq(JSON.stringify(r.group.userData), JSON.stringify(r2.group.userData), 'deterministic');
       const u = r.group.userData;
       for (const k of ['cracks', 'bones', 'heaps', 'chips', 'candles', 'puddles']) assert(u[k] > 5, `${k}: ${u[k]}`);
-      eq(r.group.children.length, 3, 'three draw calls: the sheet, the puddles, the scatter');
+      eq(r.group.children.length, 4, 'four draw calls: the sheet, the flagstones, the puddles, the scatter');
       const flames = r.glows.filter((g) => g.kind === 'flame'), pools = r.glows.filter((g) => g.kind === 'pool');
       eq(pools.length, u.candles, 'a warm pool under every candle cluster');
       assert(flames.length >= 2 * u.candles, 'every cluster has 2 or more flames');
@@ -100,6 +100,18 @@ export const tests = [
       assert(sheet.geometry.attributes.color.itemSize === 4 && sheet.material.depthWrite === false, 'a transparent sheet');
       const scatter = r.group.children.find((m) => m.name === 'bw_scatter');
       assert(scatter.geometry.attributes.position.count < 80000, `the scatter stays light (${scatter.geometry.attributes.position.count} vertices)`);
+      // barrowfloor (backlog 46): flagstones on the worn walk and in the room middles, never on a wall, the lantern or
+      // a planned prop; a rubble skirt at the wall foot
+      const { floor } = cells(barrow), flags = r.group.children.find((m) => m.name === 'bw_flags');
+      assert(u.flags > 300 && u.walk > 100 && u.flags - u.walk > 100, `slabs on the walk and in the rooms: ${u.walk} of ${u.flags}`);
+      assert(u.rubble > 40, `rubble along the walls: ${u.rubble}`);
+      assert(flags && !flags.material.transparent && flags.material.map, 'one opaque, textured slab mesh');
+      const fp = flags.geometry.attributes.position.array, lant = new Set(barrow.lanterns.map((l) => `${l.x},${l.y}`));
+      for (let i = 0; i < fp.length; i += 3) {
+        const x = Math.floor(fp[i]), y = Math.floor(fp[i + 2]);
+        assert(floor(x, y) && !lant.has(`${x},${y}`), `a slab corner at ${fp[i].toFixed(2)},${fp[i + 2].toFixed(2)} is on open floor`);
+        assert(fp[i + 1] > 0.005 && fp[i + 1] < 0.02, 'slabs lie under the sheet');
+      }
     }),
   },
   {
