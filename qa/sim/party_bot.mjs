@@ -64,8 +64,10 @@ function makeHero(w, build, level, name) {
 }
 
 /** One party clear: { place, party, level, cleared, minutes, deaths, wipes, bosses: { id: s }, low, toll: { shared, unpaid }, pens }. */
-export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin = 90, trace = false, day = 20417, withContent = null } = {}) {
+export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin = 90, trace = false, day = 20417, withContent = null, holdBoss = true } = {}) {
   // withContent: a test's own copy of the content (cap 40: qa/world/sealed_stacks.test.mjs plays the Stacks at 40 on a copy)
+  // holdBoss: false turns off the party's hold-the-boss-in-its-room step (lane leashreset), so qa/sim/party_clock.test.mjs
+  // can still play a fight the game leashes mid-way
   const C0 = withContent || contentAt(level);
   const w = createWorld({ seed: 9100 + seed, content: C0, day });
   const heroes = party.map((cls, i) => w.get(makeHero(w, { ...NAMED_ALL[cls][0], cls }, level, ['Ash', 'Bryn', 'Cass', 'Dell'][i] || `H${i}`)));
@@ -162,8 +164,10 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
       const px = xy[0] * TILE + 128, py = (xy[1] + 1) * TILE - SUB;
       if (Math.hypot(h.x - px, h.y - py) / SUB > 22) { walkToward(h, px, py); return; }
     }
-    // Sold!: walk the tagged hero to the matching stall
-    if (h.soldColor && C0.raid && C0.raid.sold && C0.raid.sold.stalls[h.soldColor]) {
+    // Sold!: walk the tagged hero to the matching stall. Only while the Sold! tag is on her: a tag dispelled or cleared
+    // another way leaves h.soldColor behind (src/sim/raid.js 'cleared'), and the Mender walked to a stall in the next
+    // boss's fight and stood there, out of heal range, until the tank died (lane leashreset, Fair Streets seed 15)
+    if (h.soldColor && (h.auras || []).some((a) => a.id === 'em_sold_tag') && C0.raid && C0.raid.sold && C0.raid.sold.stalls[h.soldColor]) {
       const xy = C0.raid.sold.stalls[h.soldColor];
       const px = xy[0] * TILE + 128, py = (xy[1] + 1) * TILE - SUB;
       if (Math.hypot(h.x - px, h.y - py) / SUB > 22) { walkToward(h, px, py); return; }
@@ -212,6 +216,19 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
     if (h === healer && !h.cast && w.tick >= h.gcdUntil) {
       const low = heroes.filter((x) => !x.dead && dpx(x, h) < 160).sort((a, c) => a.hp / a.hpMax - c.hp / c.hpMax)[0];
       if (low && low.hp < low.hpMax * 0.72) { if (dpx(low, h) > 140) moveTo(h, ...tileOf(low)); else { stop(h); send(h, { t: 'cast', ability: 'mender_mend', target: low.id }); } return; }
+    }
+    // hold a boss in its room (lane leashreset, backlog 54): a boss's line charge (Old Shep's Drive, the Catchpole's Pound
+    // the Lane) carries it 112 px toward the hero it picks, so a party that stays on the side it came in from walks the
+    // fight out of the room until the boss leashes. Past half its leash from home, a hero on the far side of the boss
+    // steps round to its home side (melee 32 px from it, ranged 80 px), so the next charge carries the fight back in.
+    const held = holdBoss && fight.find((m) => isBoss(m) && m.spawn && m.ai && m.ai.mode === 'combat');
+    if (held) {
+      const H = held.ai.anchor || held.spawn, bh = Math.hypot(held.x - H.x, held.y - H.y);
+      if (bh > ((C0.mobs[held.template] || {}).leash || 640) / 2 * SUB && Math.hypot(h.x - H.x, h.y - H.y) > bh - 8 * SUB) {
+        const k = (RANGED[cls] ? 80 : 32) * SUB / bh;
+        moveTo(h, ...tileOf({ x: held.x + (H.x - held.x) * k, y: held.y + (H.y - held.y) * k }));
+        return;
+      }
     }
     const gap = dpx(tgt, h), melee = !RANGED[cls];
     const penned = (h.auras || []).some((a) => a.id === 'em_penned');
