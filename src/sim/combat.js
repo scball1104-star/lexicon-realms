@@ -1231,6 +1231,7 @@ export function createCombat(C) {
     const ctx = { caster, holder: e, target: e, aura: null, absorbFull: a.data.absorbFull || 0, absorbUsed: !!extra.absorbUsed, abId: a.ab };
     if (reason === 'expire' && a.def.onExpire) runEffects(caster, a.def.onExpire, ctx);
     if (reason === 'break' && a.def.onBreak) runEffects(caster, a.def.onBreak, ctx);
+    if (a.def.onEnd) runEffects(caster, a.def.onEnd, ctx);   // every way it ends (expire, break, cancel, dispel, death, consume): an undo
     S().auraRemoved(e, a, reason);
   }
 
