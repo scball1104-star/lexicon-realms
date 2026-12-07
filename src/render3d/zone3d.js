@@ -110,6 +110,9 @@ const MAT = {
   ink: new THREE.MeshStandardMaterial({ color: '#2a1a50', roughness: 0.08, metalness: 0.2, emissive: '#3a1a7a', emissiveIntensity: 0.25, transparent: true, opacity: 0.88, normalMap: waterNormal(), normalScale: new THREE.Vector2(0.4, 0.4) }),
   cloth: new THREE.MeshStandardMaterial({ color: '#8a3a2a', roughness: 0.9 }),
   fire: new THREE.MeshBasicMaterial({ color: '#ffb050' }),
+  // wellroof (backlog 45): the well's roof in fired clay tiles (canvas, no first-load asset); the dark wood cone read as
+  // a near-black square on the hero from the top camera in the start plazas
+  roofTile: new THREE.MeshStandardMaterial({ color: '#dcd0c8', map: roofTileTex(), roughness: 0.8, name: 'lr_wellroof' }),
 };
 export const LAMP_GLASS = MAT.glass;
 // water ripples: one shared normal map scrolled every frame (the renderer calls tickWater with the fx clock)
@@ -773,9 +776,67 @@ function well(x, z) {
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.1, 6, 12), MAT.stone); rim.rotation.x = Math.PI / 2; rim.position.y = 0.8; g.add(rim);
   const water = new THREE.Mesh(new THREE.CircleGeometry(0.7, 12), MAT.water); water.rotation.x = -Math.PI / 2; water.position.y = 0.5; g.add(water);
   for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.9, 0.12), MAT.darkWood); p.position.set(sx * 0.7, 1.0, 0); g.add(p); }
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.7, 4), MAT.darkWood); roof.rotation.y = Math.PI / 4; roof.position.y = 2.2; g.add(roof);
+  wellRoof(g);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.5, 6), MAT.wood); beam.rotation.z = Math.PI / 2; beam.position.y = 1.55; g.add(beam);
   return g;
+}
+// wellroof (backlog 45): a hipped roof of clay tiles (courses run along the eaves, flat-shaded faces so each side takes
+// its own light), a dark wood fascia and soffit under the tile edge (the eave's shadow line from above and below) and
+// red clay hip caps. Same footprint class and height as the old cone (apex 2.55 m), so the cutaway LOW test still holds.
+const WR = { h: 0.92, eave: 1.97, top: 2.55, course: 0.6, span: 0.8 };   // half-width, eave and apex height (m); texture tile (m)
+const WELL_ROOF_GEO = (() => {
+  const { h, eave, top, course, span } = WR, slant = Math.hypot(h, top - eave);
+  const pos = [], uv = [];
+  const corners = [[-h, h], [h, h], [h, -h], [-h, -h]];
+  for (let i = 0; i < 4; i++) {
+    const [ax, az] = corners[i], [bx, bz] = corners[(i + 1) % 4];
+    pos.push(ax, eave, az, bx, eave, bz, 0, top, 0);
+    uv.push(0, 0, (2 * h) / span, 0, h / span, slant / course);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();   // non-indexed: one flat normal per face
+  return g;
+})();
+function wellRoof(g) {
+  const { h, eave, top } = WR;
+  g.add(new THREE.Mesh(WELL_ROOF_GEO, MAT.roofTile));
+  const soffit = new THREE.Mesh(new THREE.BoxGeometry(2 * h - 0.04, 0.05, 2 * h - 0.04), MAT.darkWood); soffit.position.y = eave - 0.04; g.add(soffit);
+  for (const [px, pz, w, d] of [[0, h, 2 * h, 0.05], [0, -h, 2 * h, 0.05], [h, 0, 0.05, 2 * h], [-h, 0, 0.05, 2 * h]]) {
+    const f = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), MAT.darkWood); f.position.set(px, eave - 0.05, pz); g.add(f);
+  }
+  const hipLen = Math.hypot(h * Math.SQRT2, top - eave), tilt = Math.atan2(top - eave, h * Math.SQRT2);
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + i * Math.PI / 2, hip = new THREE.Mesh(new THREE.BoxGeometry(hipLen, 0.06, 0.07), MAT.cloth);   // ridge tiles: plain red clay
+    hip.position.set(Math.cos(a) * h * Math.SQRT1_2, (eave + top) / 2 + 0.02, -Math.sin(a) * h * Math.SQRT1_2);
+    hip.rotation.set(0, a, -tilt); hip.rotation.order = 'YZX'; g.add(hip);
+  }
+}
+/** Clay roof tiles: courses of staggered tiles, each course's lower lip throwing a thin shadow on the one below, a few
+ *  lichen flecks. One 128 px canvas (no file). Canvas top = apex side (v 1), so the shadow sits under each lip. */
+function roofTileTex() {
+  return canvasTex(128, 128, (g, w, ht) => {
+    const rows = 6, cols = 8, rh = ht / rows, cw = w / cols;
+    g.fillStyle = '#8a4a30'; g.fillRect(0, 0, w, ht);
+    for (let r = 0; r < rows; r++) {
+      const off = (r % 2) * cw / 2;
+      for (let c = -1; c <= cols; c++) {
+        const k = 0.86 + hashXY(r, c, 45) * 0.28, x = c * cw + off, y = r * rh;
+        const col = (a, b, f) => `rgb(${Math.round(a * f)},${Math.round(b * f)},${Math.round(b * 0.62 * f)})`;
+        const gr = g.createLinearGradient(0, y, 0, y + rh);
+        gr.addColorStop(0, col(150 * k, 82 * k, 0.82)); gr.addColorStop(0.75, col(176 * k, 98 * k, 1)); gr.addColorStop(1, col(190 * k, 110 * k, 1.04));
+        g.fillStyle = gr; g.fillRect(x + 1, y, cw - 2, rh - 1);
+        g.fillStyle = 'rgba(40,18,10,0.55)'; g.fillRect(x, y, 1, rh);   // the joint
+      }
+      g.fillStyle = 'rgba(30,14,8,0.6)'; g.fillRect(0, (r + 1) * rh - 2, w, 2);   // the lip's shadow on the course below
+    }
+    for (let i = 0; i < 70; i++) {   // lichen and grime
+      const x = hashXY(i, 7, 46) * w, y = hashXY(i, 8, 46) * ht, s = 1 + hashXY(i, 9, 46) * 2.5;
+      g.fillStyle = i % 3 ? `rgba(110,120,70,${(0.25 + hashXY(i, 10, 46) * 0.3).toFixed(2)})` : 'rgba(40,30,20,0.25)';
+      g.fillRect(x, y, s, s);
+    }
+  }, { repeat: [1, 1] });
 }
 function post(x, z, h = 1.6, board = true) {
   const g = new THREE.Group(); g.position.set(x, 0, z);
