@@ -435,6 +435,10 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   // One world (2026-11-21): lighting and mood come from the area the camera looks at (zone.regions), or the zone itself
   // for a single zone. The mood is eased (moodK) so walking onto the moor greys the scene over a couple of seconds.
   let moodK = null;
+  // millyard (backlog 40, 2026-12-07): an area's own sun (area.lighting.sun: { az, elev, color, k, hemi, env }) holds the day's
+  // sun low and warm there (the Millrace mill yard: long evening shadows across the planks). Data-gated: an area or zone
+  // without `sun` lights exactly as before. Eased like the mood, so crossing the area's edge never snaps the shadows.
+  let sunK = null, sunLast = null;
   function applySky(snap, view, zone, target, area, rdt) {
     const sky = skyAt(dayFraction(snap, view));
     const lit = (area && area.lighting) || (zone && zone.lighting);
@@ -450,12 +454,26 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     // the sun crosses from east (morning) to west (evening); at night a cool moon from high in the south-west
     const day = f > 0.22 && f < 0.82;
     const a = ((f - 0.25) / 0.5) * Math.PI;              // 0 at sunrise, PI at sunset
-    const elev = day ? Math.max(0.25, Math.sin(Math.max(0.05, Math.min(Math.PI - 0.05, a)))) : 0.8;
-    const az = day ? Math.cos(a) : -0.5;
+    let elev = day ? Math.max(0.25, Math.sin(Math.max(0.05, Math.min(Math.PI - 0.05, a)))) : 0.8;
+    let az = day ? Math.cos(a) : -0.5;
+    const ls = day && lit && lit.sun ? lit.sun : null;
+    if (ls) sunLast = ls;
+    sunK = sunK == null ? (ls ? 1 : 0) : sunK + ((ls ? 1 : 0) - sunK) * (1 - Math.exp(-(rdt || 0) * MOOD_EASE));
+    if (!day) sunK = 0;                                  // the night keeps its moon
+    if (sunK < 0.002) sunK = 0; else if (sunK > 0.998) sunK = 1;
+    const sk0 = sunK > 0 && sunLast ? sunLast : null;
+    if (sk0) { elev += ((sk0.elev ?? elev) - elev) * sunK; az += ((sk0.az ?? az) - az) * sunK; }
     sun.position.set(target.x + az * 20, target.y + elev * 24 + 4, target.z + 10);
     sun.target.position.copy(target);
     if (day) { sun.color.copy(SUN_LOW).lerp(SUN_DAY, Math.min(1, elev * 1.6)).multiply(new THREE.Color(1, 0.95 + 0.05 * dayK, 0.9 + 0.1 * dayK)); sun.intensity = 0.25 + 2.3 * dayK; }
     else { sun.color.copy(MOON); sun.intensity = 0.28; }
+    if (sk0) {
+      if (sk0.color) sun.color.lerp(C(sk0.color), sunK);
+      sun.intensity *= 1 + ((sk0.k ?? 1) - 1) * sunK;
+      hemi.intensity *= 1 + ((sk0.hemi ?? 1) - 1) * sunK;
+      scene.environmentIntensity *= 1 + ((sk0.env ?? 1) - 1) * sunK;
+    }
+    dev.areaSun = sunK;
     // shadow camera follows the focus, snapped to its texels (no shimmer)
     if (quality.shadows) {
       const s = 36 / 2048;

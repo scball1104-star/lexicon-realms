@@ -24,6 +24,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { woodTex } from './textures.js';
+import { squareProp } from './ground_kit.js';   // millyard: the yard's clutter, from the start-realm square kit
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...o });
 const M = {
@@ -450,6 +451,44 @@ export function buildDeck(zone) {
   return m;
 }
 
+// ---------------------------------------------------------------- millyard: the yard's everyday clutter
+// millyard (backlog 40, 2026-12-07): mr_yard { items: [[kind, x, y, ry], ...] } the mill yard's carts, stalls, sacks,
+// crates, barrels, woodpiles, planters and flower boxes, from the start-realm square kit (ground_kit.js squareProp, the
+// same pieces that dress Willowmere's square); x, y in world tiles (a piece's centre), ry in degrees. The whole yard is
+// merged into one mesh per kit material (the kit colours per vertex), so it costs about three draw calls. The cells it
+// stands on are made solid by the zone generator (tools/maps/zone_millrace.mjs YARD_DRESS).
+export const YARD_KINDS = Object.freeze(['cart', 'stall', 'sack', 'crate', 'barrel', 'woodpile', 'planter', 'flowerbox', 'jars', 'hay', 'bench', 'banner']);
+const YARD_LOOK = { cloth: ['#8a3426', '#3e5a3a', '#7a3a2e', '#4a5a6a', '#6a3a4a'], planter: '#7a6a58', blooms: ['#e8c040', '#e86a3a', '#f0e0c0', '#c84a5a'] };
+function yard(p) {
+  const g = new THREE.Group();
+  const ox = p.x + 0.5, oz = p.y + 0.5;
+  for (const [kind, x, y, ry = 0] of p.items || []) {
+    if (!YARD_KINDS.includes(kind)) continue;
+    g.add(squareProp(kind, x - ox, y - oz, (ry * Math.PI) / 180, 0.03, YARD_LOOK));
+  }
+  // merge per material, keeping the kit's vertex colours (bake keeps only position, normal and uv)
+  g.updateMatrixWorld(true);
+  const by = new Map();
+  g.traverse((c) => {
+    if (!c.isMesh) return;
+    const geo = (c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone());
+    const keep = c.material.vertexColors ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv'];
+    for (const n of Object.keys(geo.attributes)) if (!keep.includes(n)) geo.deleteAttribute(n);
+    if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+    geo.applyMatrix4(c.matrixWorld);
+    if (!by.has(c.material)) by.set(c.material, []);
+    by.get(c.material).push(geo);
+  });
+  const out = new THREE.Group(); out.name = 'mr_yard';
+  for (const [mat, geos] of by) {
+    const m = new THREE.Mesh(mergeGeometries(geos, false), mat);
+    m.castShadow = !!mat.vertexColors; m.receiveShadow = true;   // the kit's wood and cloth cast; a lamp glass does not
+    out.add(m);
+  }
+  out.userData.items = (p.items || []).length;
+  return out;
+}
+
 /** One code-built prop's group, placed at its tile's centre (null for an id this kit does not know). */
 export function millProp(p) {
   let g = null, spin = null;
@@ -462,6 +501,7 @@ export function millProp(p) {
     case 'mr_ledger': g = bake(ledger(p)); break;
     case 'mr_pitwheel': ({ g, spin } = pitWheel(p)); break;
     case 'mr_flume': g = flume(p); break;
+    case 'mr_yard': g = yard(p); break;
     default: return null;
   }
   const root = new THREE.Group();
@@ -471,7 +511,7 @@ export function millProp(p) {
   if (spin) spin.userData.keeper = !!p.keeper;
   return root;
 }
-export const MILL_IDS = Object.freeze(['mr_wheel', 'mr_undercroft', 'mr_board', 'mr_chain_down', 'mr_ledger', 'mr_pitwheel', 'mr_flume']);
+export const MILL_IDS = Object.freeze(['mr_wheel', 'mr_undercroft', 'mr_board', 'mr_chain_down', 'mr_ledger', 'mr_pitwheel', 'mr_flume', 'mr_yard']);
 
 export function buildMill3d(zone, group) {
   if (!zone || !Array.isArray(zone.millProps) || !zone.millProps.length) return null;
