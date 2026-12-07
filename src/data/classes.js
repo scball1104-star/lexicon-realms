@@ -24,7 +24,7 @@ export const CLASSES = {
   mender: {
     id: 'mender', name: 'Mender', role: 'healer', armor: 'cloth', weapons: ['rod', 'bell'],
     identity: { strong: 'Long fights. Your light burns hotter.', weak: 'Packs. Every hit pushes your casts back.' },
-    resource: { kind: 'mana', maxBase: 50, maxPerInt: 15, start: 'max', regenPerSpi: 0.4, regenOocMult: 2, sitPct: 0.06 },
+    resource: { kind: 'mana', maxBase: 50, maxPerInt: 15, start: 'max', regenPerSpi: 0.4, regenOocMult: 2, sitPct: 0.09 },
     base: { hp: 30, str: 6, agi: 6, int: 11, spi: 12, sta: 10 },
     perLevel: { hp: 0, str: 0.4, agi: 0.4, int: 1.3, spi: 1.3, sta: 1.0 },
     hpPerSta: 10, apPerStr: 2, spPerInt: 1, critBase: 0.05, mainStat: 'int',

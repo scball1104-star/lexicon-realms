@@ -393,3 +393,21 @@ Hour (36) and Crossed Off (37) can go to 39 without putting a 39 quest ahead of 
 changes the whole 35 to 40 band for every class, and keeping it needs 35 to 40 runs for five classes and three seeds
 (about 30 runs of 130 to 260 sim minutes), which did not fit this lane's 3 hours. Not made. The wall itself looks like
 the bot lock-up of punch 6 (Inference from the stuck and resource-fail counts); measure again after that bot fix.
+
+### Change kept: Mender sits at 9% mana a second (lane mendersit, backlog 30, 2026-12-07)
+
+Scott's go 2026-12-06 on the scribe4045 proposal. One number: `CLASSES.mender.resource.sitPct` 0.06 to 0.09 (mana a
+second while sitting, as a share of max). The Scribe stays 0.06 and sitting health regen (`PROGRESSION.rest.sitPct`)
+stays 0.06 for every class. Duels never sit, so builds2 is untouched (`node qa/sim/builds2.mjs` output identical to
+HEAD, gate=pass). Same harness and seeds as scribe4045 (`qa/rc/bandrun.mjs`, Tidehammer, cap 300 or 375 sim minutes),
+HEAD 40f197f (botstuck in) vs the change; run files under D:/LQOnline/rc/mendersit/runs.
+
+| band (target) | seeds | HEAD | sitPct 0.09 | x target, HEAD to 0.09 |
+|---|---|---|---|---|
+| 40 to 45 (228, range 194 to 262) | 3 / 4 / 5 | 271.7 / 270.6 / 264.1 | 255.6 / 256.1 / 254.5 | 1.18x to 1.12x |
+| 1 to 20 (300) | 2 / 3 | 225.3 / 230.5 | 213.4 / 220.1 | 0.76x to 0.72x |
+| 30 to 35 (188) | 1 / 2 / 3 | 91.4 / 97.9 / 92.6 | 91.4 / 87.2 / 88.5 | 0.50x to 0.47x |
+
+The Mender is now inside the 40 to 45 range on every seed. As scribe4045 predicted, she is also 4 to 5% faster at 1 to 20
+and 30 to 35, where she already ran under target; Scott took that trade. Lampfall packs still slow her (her named
+weakness). Inference from scribe4045's counters: most of what is left of her 40 to 45 gap is Dawnfall Kindle pushback in packs.
