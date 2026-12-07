@@ -9,6 +9,7 @@ import { drawMarkers, worldView, serifWidth } from './minimap.js';
 import { drawAreas, drawTooltip, drawGoalArrow } from './hud.js';
 import { whereLabel } from './questnav.js';
 import { drawDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door on the world map
+import { marginRuns, drawMarginMarks } from './margin_marks.js';   // fmmap: the Far Margin's drafted ground on the world map too
 import { ACTIONS, effectiveBinds, keyLabel } from './keymap.js';
 import { BIND_TEXT } from './group_ui.js';
 import { scrollLines } from './textscroll.js';   // Large text: long quest text scrolls (wave 6 uiskin)
@@ -586,8 +587,13 @@ export function drawMap(ctx, env, m, st, regions, act) {
   const zone = mapBook.zone(cur);
   if (!zone) return;
   const area = { x: lg.x + lg.w + 6, y: lg.y, w: r.x + r.w - 10 - (lg.x + lg.w + 6), h: lg.h };
+  // fmmap (backlog 36): the Far Margin's drafted ground (the mark areas this hero has not inked) is blank paper here as
+  // on the minimap (margin_marks.js). It reads the hero's own inked list, so the page shows it from any zone.
+  const inked = env.me && Array.isArray(env.me.margin) ? env.me.margin : null;
+  const margin = inked && zone.marks ? marginRuns(zone, inked) : [];
+  const marginKey = margin.length ? zone.marks.filter((k) => !inked.includes(k.id)).map((k) => k.id).join(',') : '';
   // map art (BRIEF.md look A): the Lantern skin's vellum map, zoomed on your area with a Whole world button
-  if (env.mapPass && env.mapPass.enabled && g.skin) { drawMapVellum(ctx, env, m, st, regions, { r, area, zone, cur, here, nav, sel, zones, pulse, goalZone }); return; }
+  if (env.mapPass && env.mapPass.enabled && g.skin) { drawMapVellum(ctx, env, m, st, regions, { r, area, zone, cur, here, nav, sel, zones, pulse, goalZone, margin, marginKey }); return; }
   // a zone bigger than the window (the big realms) is drawn scaled down, so ppt can be below 1
   // the map fills the window: ppt can be fractional (scaled up or down from the nearest whole-pixel image)
   const ppt = Math.min(area.w / zone.w, area.h / zone.h);
@@ -599,6 +605,7 @@ export function drawMap(ctx, env, m, st, regions, act) {
   ctx.imageSmoothingEnabled = ppt < 1;
   ctx.drawImage(src, mx, my, img.width, img.height);
   ctx.imageSmoothingEnabled = smooth;
+  if (margin.length) drawMarginMarks(ctx, margin, mx, my, ppt, 1, 'flat');   // fmmap: drafted ground, under every label
   const placed = [];   // every label's box: a label that would overlap one already drawn is left out
   const hits = (box) => placed.some((q) => q.x < box.x + box.w && box.x < q.x + q.w && q.y < box.y + box.h && box.y < q.y + q.h);
   const exitHere = nav && nav.exit && cur === here ? nav.exit : null;
@@ -720,7 +727,7 @@ const measureCanvas = (w, h) => { const c = document.createElement('canvas'); c.
  *  your area at the minimap's scale (Scott 2026-11-25); "Whole world" shows all of it. Foes stay hidden. */
 function drawMapVellum(ctx, env, m, st, regions, o) {
   const { g } = env;
-  const { r, area, zone, cur, here, nav, sel, zones, pulse, goalZone } = o;
+  const { r, area, zone, cur, here, nav, sel, zones, pulse, goalZone, margin, marginKey } = o;
   const meM = m.minimap && m.minimap.zone === cur ? m.minimap : null;
   const goalHere = nav && nav.goal && nav.goal.zone === cur ? nav.goal : null;
   // centred on you (and following you), or on the selected quest's goal after "Show on map" (st.mapCenter 'goal')
@@ -866,10 +873,11 @@ function drawMapVellum(ctx, env, m, st, regions, o) {
   const tf = ctx.getTransform ? ctx.getTransform() : null;
   const ox = tf ? tf.e : 0, oy = tf ? tf.f : 0;
   env.mapPass.world({
-    key: `${cur}|${ppt}|${sx}|${sy}|${box.w}x${box.h}|${flights.filter((f) => f.known).length}|${labels.length}`,
+    key: `${cur}|${ppt}|${sx}|${sy}|${box.w}x${box.h}|${flights.filter((f) => f.known).length}|${labels.length}|${marginKey || ''}`,
     x: box.x + ox, y: box.y + oy, w: box.w, h: box.h, zone: cur, ppt, sx: sx + 0, sy: sy + 0, tx0: v.tx0, ty0: v.ty0, tw: v.tw, th: v.th,
     labels, flights, doors, markers, areas, look: { sel: sel ? sel.id : null, pulse }, exit,
     wdoors: meM ? meM.wdoors || null : null,   // wdoorux: shut word doors (the door state is known for your own copy only)
+    margin: margin && margin.length ? margin : null,   // fmmap: the Far Margin's drafted ground (margin_marks.js runs)
   });
   // Whole world / Your area (only when the zone is bigger than the window at the minimap's scale)
   if (v.canZoom) {
