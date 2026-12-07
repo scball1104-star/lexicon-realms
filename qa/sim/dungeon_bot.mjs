@@ -107,6 +107,28 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
     }
     return at;
   }
+  // cap 40 (scribeunder): a boss reading me (src/sim/boss_mech.js `read`: the cast bar names me, and it lands only if it
+  // can still see me) is hidden from behind the nearest stack or wall; the bot used to stand in it and eat a 4 s silence
+  const readOf = (m) => { const f = (C0.bossFights || {})[m.template]; const mc = f && (f.mechs || []).find((x) => x.kind === 'read'); return mc ? mc.ability : null; };
+  let cover = null;
+  function hideFrom(m) {
+    // the read is judged the tick after its cast bar ends: stay in cover a few ticks past it
+    if (!m.cast || m.cast.target !== pid || m.cast.ability !== readOf(m)) return cover && cover.m === m && w.tick <= cover.end + 3 ? cover.at : null;
+    if (cover && cover.cast === m.cast.startTick) { cover.end = m.cast.endTick; return cover.at; }
+    const [sx, sy] = tileOf(p), seen = new Set([`${sx},${sy}`]), q = [[sx, sy, 0]];
+    cover = { cast: m.cast.startTick, end: m.cast.endTick, m, at: null };
+    while (q.length) {
+      const [x, y, n] = q.shift();
+      const cx = x * TILE + 128, cy = (y + 1) * TILE - SUB - 64;   // hidden across the whole tile, not only its middle
+      if ([[0, 0], [80, 0], [-80, 0], [0, 56], [0, -80]].every(([ox, oy]) => !hasLos(Z, m, { x: cx + ox, y: cy + oy }))) { cover.at = [x, y]; break; }
+      if (n >= 10) continue;
+      for (const [vx, vy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = `${x + vx},${y + vy}`;
+        if (!seen.has(k) && (Z.collision[y + vy] || '')[x + vx] === '.') { seen.add(k); q.push([x + vx, y + vy, n + 1]); }
+      }
+    }
+    return cover.at;
+  }
   const engaged = () => foesIn().filter((m) => m.ai && m.ai.mode !== 'reset' && m.ai.mode !== 'idle' && ((m.threat && m.threat[pid] != null) || m.ai.target === pid));
   const end = maxMin * MIN;
   while (w.tick < end) {
@@ -129,7 +151,11 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
       for (const m of fight) if ((C0.mobs[m.template] || {}).boss && bossStart[m.template] == null) bossStart[m.template] = w.tick;
       if (fight.some((m) => (C0.mobs[m.template] || {}).boss)) R.low = Math.min(R.low, Math.round((100 * p.hp) / p.hpMax));   // the lowest health in a boss fight (%)
       const d = danger();
-      if (d) {
+      const reader = !d && fight.find((m) => hideFrom(m));
+      if (reader) {
+        const at = hideFrom(reader);
+        if (hasLos(Z, reader, p) || tileOf(p).join() !== at.join()) moveTo(...at); else stop();
+      } else if (d) {
         // step straight away from the warning's centre (a little sideways if that is a wall)
         let best = null, bd = -1;
         for (const [vx, vy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {

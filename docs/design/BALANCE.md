@@ -393,3 +393,19 @@ Hour (36) and Crossed Off (37) can go to 39 without putting a 39 quest ahead of 
 changes the whole 35 to 40 band for every class, and keeping it needs 35 to 40 runs for five classes and three seeds
 (about 30 runs of 130 to 260 sim minutes), which did not fit this lane's 3 hours. Not made. The wall itself looks like
 the bot lock-up of punch 6 (Inference from the stuck and resource-fail counts); measure again after that bot fix.
+
+### Not changed: the Underreader (lane scribeunder, backlog 48, 2026-12-07)
+
+The lone Scribe died to the Underreader's two Crossed-off on 8 of solo seeds 1 to 15 at 40 (origin/main 4c05e29: 8 of 15;
+after charmengage: 8 of 15, seed 1 among them). The fight was not at fault; the solo dungeon bot (qa/sim/dungeon_bot.mjs)
+never hid from the read (Fact, traces). The Reading names its hero on the cast bar and lands only if the Underreader can
+still see them when it ends; the bot stood in the open and took a 4 s silence every 12 s, every 8 s below half, so the
+second half dragged on while the Crossed-off hit it, and they finished it after the boss.
+
+Bot change only: while a boss's `read` mech is casting on the bot, it walks to the nearest tile (at most 10 tiles) that
+the boss cannot see across, and stays there until the read is judged. Scribe solo seeds 1 to 15: 0 deaths (was 8), lowest
+health in a boss fight 35 to 57% (was 4 to 42%). Warden, Mender, Wayfinder and Inkblade stay at 0 deaths in 15 seeds.
+Every Stacks boss stays 11 to 65 s solo. No Underreader or Crossed-off number changed.
+
+Tried and dropped: also turning the bot onto a boss's adds when they arrive. It did not help here once the hide worked,
+and it broke the Scribe at the Barrow (11) and Tarn Hollow (15), where burning Hollowfang beats killing its wolves.
