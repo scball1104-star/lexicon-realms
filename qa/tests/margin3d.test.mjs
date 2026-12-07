@@ -108,4 +108,38 @@ export const tests = [
       assert(i.meshes <= 70 && i.tris < d.tris, `inked: ${i.meshes} meshes, ${Math.round(i.tris)} triangles (drafted ${Math.round(d.tris)})`);
     }),
   },
+  {
+    name: 'margin3d (fmhamlet, lookscore50 #1 and #14): the inked hamlet cottages have lit windows on every wall, a framed door and blue-grey slate; pines stand on trunks; Unmarked`s tinted clay-tile roofs turn to slate, the shared kit material never',
+    fn: () => withMargin((M) => {
+      const Z = zone(), g = new THREE.Group();
+      M.buildMargin3d(Z, g, null);
+      M.tickMargin3d(g, snapOf(['fm_mark_hamlet']), 1, 'far_margin', 1);
+      const fin = g.userData.margin.areas.get('fm_hamlet').finished;
+      const by = (name) => fin.children.find((m) => m.material.name === name);
+      for (const n of ['fm_whitewash', 'fm_slate', 'fm_glass', 'fm_dark_wood', 'fm_pine', 'fm_bark']) assert(by(n), `hamlet inked: a ${n} mesh`);
+      const slate = by('fm_slate').material;
+      const c = slate.color, hex = slate.color.getHexString();
+      assert(slate.map, 'slate has its course texture');
+      assert(c.r >= 0.99 && c.b >= 0.99, `slate colour is carried by the texture, not a dark multiply (#${hex})`);
+      // every cottage wall has a window: the glass faces point out along all four sides
+      const n = by('fm_glass').geometry.attributes.normal, dirs = new Set();
+      for (let i = 0; i < n.count; i++) dirs.add(`${Math.round(n.getX(i))},${Math.round(n.getZ(i))}`);
+      for (const k of ['0,1', '0,-1', '1,0', '-1,0']) assert(dirs.has(k), `a window facing ${k}`);
+      const houses = Z.decor.filter((d) => d.t === 'fm_sketch_house' && d.area === 'fm_hamlet').length;
+      eq(by('fm_glass').geometry.attributes.position.count, houses * 8 * 6, '8 windows a cottage');
+      // trunks show under the lowest bough: the bark reaches the ground
+      const bb = new THREE.Box3().setFromBufferAttribute(by('fm_bark').geometry.attributes.position);
+      assert(bb.min.y < 0.05, 'trunks stand on the ground');
+      // Unmarked's roofs: a tinted clone of the kit's clay tiles becomes slate; the untinted shared one is left alone
+      const img = { width: 4, height: 4 };
+      const kitTex = new THREE.Texture(img); kitTex.flipY = false;
+      const shared = new THREE.MeshStandardMaterial({ name: 'MI_RoundTiles', map: kitTex });
+      const tinted = shared.clone(); tinted.color.set('#4a5462');
+      const hub = new THREE.Group(); hub.add(new THREE.Mesh(new THREE.BoxGeometry(), shared), new THREE.Mesh(new THREE.BoxGeometry(), tinted));
+      eq(M.slateRoofs(hub), 1, 'one tinted roof material re-roofed');
+      assert(tinted.map !== kitTex && tinted.map.flipY === false && tinted.color.getHex() === 0xffffff, 'slate texture, white colour, glTF orientation kept');
+      assert(shared.map === kitTex && shared.color.getHex() === 0xffffff, 'shared kit material untouched');
+      eq(M.slateRoofs(hub), 0, 'done once');
+    }),
+  },
 ];
