@@ -95,6 +95,17 @@ export const tests = [
     assert(missed, 'a missed Roll Call');
     eq(m.ai.boss.adds.length, adds, 'no add for a lone hero');
   } },
+  // wayfindermudge (backlog 66): no Wayfinder has an interrupt at 5, so Mother Mudge's missed Wallow heals 1% (it was 5%)
+  { name: 'boss fights: a lone hero who misses the Wallow of Mother Mudge heals her 1% (missHeal 0.01), not the 5% rule', fn() {
+    eq(BOSS_FIGHTS.mother_mudge.missHeal, 0.01, 'Mother Mudge missHeal');
+    const w = world(); const { ps, zid } = party(w, 1, 5, 'rootcellar'); step(w, 2);
+    const m = near(w, zid, 'mother_mudge', ps); pull(w, m, ps);
+    m.hp = Math.round(m.hpMax * 0.6);
+    let gain = null;
+    for (let i = 0; i < 20 * 30 && gain == null; i++) { keepAlive(ps); const hp = m.hp; if (step(w, 1).some((e) => e.type === 'boss_mech' && e.kind === 'call_landed')) gain = m.hp - hp; }
+    assert(gain != null, 'a Wallow landed');
+    eq(gain, Math.round(m.hpMax * 0.01), 'healed 1%');
+  } },
   { name: 'boss fights: the red slot is its own ground warning, lands on whoever stands in it, and the bot can read it', fn() {
     const w = world(); const { ps, zid } = party(w, 1, 12, 'barrow'); step(w, 2);
     const m = near(w, zid, 'barrow_reeve', ps); pull(w, m, ps);

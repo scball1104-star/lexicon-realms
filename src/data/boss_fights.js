@@ -129,7 +129,9 @@ export const BOSS_FIGHTS = {
     red: { id: 'bf_kings_count', every: 18 }, hard: { after: 300, name: 'The Count Is Never Done', yell: 'THE COUNT IS NEVER DONE.' },
     unspoken: { word: 'CROWN', look: 'A throne of stone, and nothing on its seat.', hint: 'The first thing counted, the last let go. Five letters.', card: 'The first name ever counted wants yours.' } }),
   // ---- the caves (one boss each, short)
-  mother_mudge: W({ first: 'Rooting', frenzy: { after: 90, yell: 'Mother Mudge has had quite enough.', mods: [{ stat: 'damageDone', mul: 1.3 }, { stat: 'attackSpeed', mul: 1.2 }] },
+  // Mother Mudge (wayfindermudge, backlog 66): a missed Wallow heals 1% (the Barrow's classroom size), not 5%: no Wayfinder
+  // build has an interrupt at 5 (Hush Arrow is 14), so every Wallow landed and her fight ran twice the other classes'
+  mother_mudge: W({ first: 'Rooting', missHeal: 0.01, frenzy: { after: 90, yell: 'Mother Mudge has had quite enough.', mods: [{ stat: 'damageDone', mul: 1.3 }, { stat: 'attackSpeed', mul: 1.2 }] },
     gates: [{ at: 0.25, name: 'Digs In', yell: 'Mother Mudge digs in.' }],
     mechs: [{ kind: 'call', every: 20, ability: 'bf_wallow', swings: 1.0, title: 'WALLOW', line: 'Interrupt her, or she heals in the mud' }],
     red: { id: 'bf_run_down', every: 18 }, hard: { after: 180, name: 'Bad Temper', yell: 'Mother Mudge is not getting up again.' },
