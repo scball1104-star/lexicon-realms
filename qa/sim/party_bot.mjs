@@ -82,7 +82,11 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
   const tank = heroes.find((h) => h.cls === 'warden') || heroes[0];
   const healer = heroes.find((h) => h.cls === 'mender') || null;
   const foesIn = () => w.state.ents.filter((e) => e.kind === 'mob' && e.zone === zid && !e.dead && e.faction === 'hostile');
-  const isBoss = (m) => !!(C0.mobs[m.template] || {}).boss;
+  // partyboss (backlog 65): a boss is a mob flagged `boss` or one the place's own data names (src/data/dungeons.js
+  // `bosses`), the same list the solo dungeon bot uses (lane caveboss): the caves' Mother Mudge, Gutterwick and Hollowfang
+  // are only `elite` in src/data/mobs.js, so party cave runs had no boss times, no boss hold and no boss low
+  const BOSS = new Set([...(D.bosses || []), ...Object.keys(C0.mobs).filter((t) => C0.mobs[t] && C0.mobs[t].boss)]);
+  const isBoss = (m) => BOSS.has(m.template);
   const groups = [...new Set(Z.spawns.map((s) => s.group))];
   const st = new Map(heroes.map((h) => [h.id, { path: null, goal: null, tgt: null, eat: -1e9 }]));
   const send = (h, cmd) => w.enqueue(h.id, cmd);
