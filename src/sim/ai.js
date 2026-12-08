@@ -356,7 +356,8 @@ export function createAi(C) {
       m.ai.fled = true; m.ai.mode = 'flee'; m.ai.until = now() + T(A.flee.time);
       m.ai.fleeFrom = t.id; m.ai.called = 0;
       K().cancelCast(m, 'interrupt');
-      const friends = state.ents.filter((o) => o !== m && o.kind === 'mob' && !o.dead && o.zone === m.zone && o.mob.family === m.mob.family && distPx(o, m) <= A.flee.dist);
+      // a family member under a Scribe's Rewrite (charmedBy) fights for the hero: the fleeing foe neither runs to it nor pulls it
+      const friends = state.ents.filter((o) => o !== m && o.kind === 'mob' && !o.dead && o.zone === m.zone && o.mob.family === m.mob.family && o.charmedBy == null && distPx(o, m) <= A.flee.dist);
       const f = K().nearest(friends, m.x, m.y);
       triggers(m, t, 0, 'flee');
       if (f) { m.ai.fleeTo = { x: f.x, y: f.y }; if (f.ai && f.ai.mode !== 'combat') m.ai.called++; engage(f, t, false); }
@@ -419,7 +420,7 @@ export function createAi(C) {
     const foe = m.ai.fleeFrom != null ? C.get(m.ai.fleeFrom) : null;
     if (!foe || foe.dead || foe.zone !== m.zone) return;
     for (const o of state.ents) {
-      if (o === m || o.kind !== 'mob' || o.dead || o.zone !== m.zone || !o.ai || o.ai.mode === 'combat' || o.ai.mode === 'reset' || o.ai.mode === 'flee') continue;
+      if (o === m || o.kind !== 'mob' || o.dead || o.zone !== m.zone || !o.ai || o.ai.mode === 'combat' || o.ai.mode === 'reset' || o.ai.mode === 'flee' || o.charmedBy != null) continue;   // not a Rewrite-charmed foe
       if (!o.mob || o.mob.family !== m.mob.family || distPx(o, m) > MR.flee.callRadius / 2) continue;
       engage(o, foe, false);
       if (++m.ai.called >= MR.flee.calls) return;
