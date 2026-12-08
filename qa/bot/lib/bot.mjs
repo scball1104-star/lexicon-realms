@@ -75,7 +75,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     levels: [{ level: 1, min: 0 }], deaths: [], gold: [], trainer: [], quests: {}, stuck: [], errors: [], violations: [],
     counters: { castFail: {}, reject: {}, invFail: {}, trainFail: {}, talentFail: {}, b2Fail: {}, interactFail: {}, xpBy: {}, xpByLevel: {}, kills: {}, navStuck: 0, potions: 0, sold: 0, soldGold: 0, bought: {}, equips: 0, sits: 0, restSec: 0, zoneMin: {},
       // bot2: mounts bought and summoned, mount fails by reason, back-offs, areas left after 2 deaths, routes re-planned round a shut knot
-      mountBuy: {}, mountUp: 0, mountFail: {}, backoff: 0, backoffWhy: {}, areaLeft: 0, knotReplan: 0, restock: 0 },
+      mountBuy: {}, mountUp: 0, mountFail: {}, backoff: 0, backoffWhy: {}, areaLeft: 0, knotReplan: 0, restock: 0, dangerFallback: 0 },
     goldBy: { loot: 0, quest: 0, sell: 0, spentTrain: 0, spentBuy: 0 },
     talents: [], goalsLog: [], done: false, reason: null, endMin: null,
     // fix pass 1: every kill timed FROM THE PULL (the foe's first threat on the bot, or the bot's first hit, whichever
@@ -167,8 +167,8 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     for (const g of Z.rootGates) { const a = rootAt(g, now()); if (a.closed || a.left <= ahead) for (const c of g.cells) out.push(c); }
     return out;
   }
-  function costGrid(zoneId) {
-    const d = opts.noDanger ? null : danger(zoneId);
+  function costGrid(zoneId, noDanger = false) {
+    const d = opts.noDanger || noDanger ? null : danger(zoneId);
     const ks = knotCells(zoneId);
     if (!ks || !ks.length) return d;
     const Z = C.zones[zoneId];
@@ -202,8 +202,14 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     const fullKey = key + '|' + p.zone;
     if (!route || route.key !== fullKey || route.replan) {
       let path = null;
-      if (zb(p.zone) === zb(zone)) path = nav.path(p.zone, sx, sy, goalFn, hint, 200000, costGrid(p.zone));
-      else {
+      if (zb(p.zone) === zb(zone)) {
+        path = nav.path(p.zone, sx, sy, goalFn, hint, 200000, costGrid(p.zone));
+        // larchstuck 2026-12-07 (backlog 59): when the goal itself sits inside an elite's danger ring (hunting that elite: Sable
+        // at Larchhill [432,340], +400 a cell within 7 tiles of her at my level 26) the walk-round costs blow the A* node
+        // budget and the search gives up. walkTo then returned 'fail' every tick and the bot stood still at [617,546] for 8 sim
+        // minutes. A player who means to fight it walks straight there: plan again on the bare ground (shut knots still walls).
+        if (!path && !opts.noDanger) { path = nav.path(p.zone, sx, sy, goalFn, hint, 200000, costGrid(p.zone, true)); if (path) R.counters.dangerFallback++; }
+      } else {
         const zr = navRoute(p.zone, zone);
         if (!zr) {
           // no road, but a ride (the ore cart, the ferry) whose master stands here: a hunt, a node or an explore back in the
