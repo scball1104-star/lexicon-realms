@@ -523,55 +523,10 @@ export function buildMargin3d(zone, group, kit = null) {
   return { lights };
 }
 
-// Unmarked's houses are the village kit's (zone3d.js buildHouse, style 'salt'), roofed with the kit's round clay tiles.
-// The style's roof tint (#4a5462) MULTIPLIES that orange texture (mean RGB 178,84,48), which can only darken it: the
-// roofs rendered near-black brown (lookscore50 #14, crop mean ~48,34,28). Once the zone's houses are built, each tinted
-// clay-tile material in this zone's group (a clone owned by this zone's build, never the shared kit material) gets the
-// same tile texture recoloured by its own luminance onto blue-grey slate, and a white colour: the courses and relief
-// stay, the hue becomes slate. One canvas per source texture.
-const SLATE_RGB = [92, 106, 132];   // the slate at the clay texture's mean luminance (~108)
-const slateOf = new WeakMap();
-function slateFromTiles(src) {
-  if (slateOf.has(src)) return slateOf.get(src);
-  const img = src && src.image;
-  if (!img || !img.width || typeof document === 'undefined') return null;
-  const w = Math.min(512, img.width), h = Math.min(512, img.height);
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
-  const d = g.getImageData(0, 0, w, h), p = d.data;
-  for (let i = 0; i < p.length; i += 4) {
-    const l = (p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11) / 108;
-    p[i] = Math.min(255, SLATE_RGB[0] * l); p[i + 1] = Math.min(255, SLATE_RGB[1] * l); p[i + 2] = Math.min(255, SLATE_RGB[2] * l);
-  }
-  g.putImageData(d, 0, 0);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.flipY = src.flipY; t.wrapS = src.wrapS; t.wrapT = src.wrapT;
-  t.repeat.copy(src.repeat); t.offset.copy(src.offset); t.rotation = src.rotation; t.anisotropy = src.anisotropy; t.channel = src.channel || 0;
-  slateOf.set(src, t);
-  return t;
-}
-/** Re-roofs the tinted clay-tile materials under group as slate. Returns how many materials it changed. */
-export function slateRoofs(group) {
-  let n = 0;
-  group.traverse((o) => {
-    if (!o.isMesh) return;
-    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-      if (!m || m.name !== 'MI_RoundTiles' || !m.map || (m.userData && m.userData.fmSlate)) continue;
-      if (m.color.getHex() === 0xffffff) continue;   // untinted: the shared kit material itself, never touched
-      const t = slateFromTiles(m.map);
-      if (!t) continue;
-      m.map = t; m.color.set('#ffffff'); m.userData.fmSlate = true; n++;
-    }
-  });
-  return n;
-}
-
 /** Every frame for the shown zone (renderer3d.js): the followed hero's own map. */
 export function tickMargin3d(group, snap, now = 0, zoneId = null, followId = null) {
   const h = group && group.userData && group.userData.margin;
   if (!h) return;
-  // re-roof Unmarked as slate whenever the zone group has grown (its parts build in steps), at most once a second
-  if (h.roofN !== group.children.length && (now - (h.roofT || -9)) >= 1) { h.roofN = group.children.length; h.roofT = now; h.slated = (h.slated || 0) + slateRoofs(group); }
   const me = snap && followId != null ? (snap.entities || []).find((e) => e.id === followId) : null;
   const list = (me && me.zone === zoneId && me.margin) || (me ? me.margin || [] : []);
   const key = list.join(',');

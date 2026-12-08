@@ -109,7 +109,7 @@ export const tests = [
     }),
   },
   {
-    name: 'margin3d (fmhamlet, lookscore50 #1 and #14): the inked hamlet cottages have lit windows on every wall, a framed door and blue-grey slate; pines stand on trunks; Unmarked`s tinted clay-tile roofs turn to slate, the shared kit material never',
+    name: 'margin3d (fmhamlet, lookscore50 #1 and #14): the inked hamlet cottages have lit windows on every wall, a framed door and blue-grey slate; pines stand on trunks; the Unmarked roof re-skin is gone (zone3d.js does it)',
     fn: () => withMargin((M) => {
       const Z = zone(), g = new THREE.Group();
       M.buildMargin3d(Z, g, null);
@@ -130,16 +130,8 @@ export const tests = [
       // trunks show under the lowest bough: the bark reaches the ground
       const bb = new THREE.Box3().setFromBufferAttribute(by('fm_bark').geometry.attributes.position);
       assert(bb.min.y < 0.05, 'trunks stand on the ground');
-      // Unmarked's roofs: a tinted clone of the kit's clay tiles becomes slate; the untinted shared one is left alone
-      const img = { width: 4, height: 4 };
-      const kitTex = new THREE.Texture(img); kitTex.flipY = false;
-      const shared = new THREE.MeshStandardMaterial({ name: 'MI_RoundTiles', map: kitTex });
-      const tinted = shared.clone(); tinted.color.set('#4a5462');
-      const hub = new THREE.Group(); hub.add(new THREE.Mesh(new THREE.BoxGeometry(), shared), new THREE.Mesh(new THREE.BoxGeometry(), tinted));
-      eq(M.slateRoofs(hub), 1, 'one tinted roof material re-roofed');
-      assert(tinted.map !== kitTex && tinted.map.flipY === false && tinted.color.getHex() === 0xffffff, 'slate texture, white colour, glTF orientation kept');
-      assert(shared.map === kitTex && shared.color.getHex() === 0xffffff, 'shared kit material untouched');
-      eq(M.slateRoofs(hub), 0, 'done once');
+      // Unmarked's slate roofs now come from the village kit itself (zone3d.js roofTiles, qa/tests/rooftex.test.mjs)
+      assert(!('slateRoofs' in M), 'no roof re-skin left in margin3d.js');
     }),
   },
 ];

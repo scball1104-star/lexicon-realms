@@ -376,10 +376,11 @@ function makeBatcher(group, { shadows, chInst = CH }) {
         if (col || e.cols) { if (!e.cols) e.cols = new Array(e.list.length - 1).fill(null); e.cols.push(col); }
       });
     },
-    /** merge a one-off model or a code-built group (world matrix applied) */
-    mergeModel(proto, m4, { tint = null, bld = 0 } = {}) {
+    /** merge a one-off model or a code-built group (world matrix applied). remap(material) may hand back a stand-in
+     *  material for a part (rooftex: re-coloured roof tiles), which then skips the tint. */
+    mergeModel(proto, m4, { tint = null, bld = 0, remap = null } = {}) {
       if (!bld && proto.box && isLow(lowBox.copy(proto.box).applyMatrix4(m4))) bld = LOW_BLD;   // look1: a low prop (cart, stall, barrel)
-      for (const p of proto.parts) this.mergeGeo(p.geometry, tintMat(p.material, tint), tmp.multiplyMatrices(m4, p.matrix), true, bld);
+      for (const p of proto.parts) this.mergeGeo(p.geometry, (remap && remap(p.material)) || tintMat(p.material, tint), tmp.multiplyMatrices(m4, p.matrix), true, bld);
     },
     mergeGroup(g) {
       g.updateMatrixWorld(true);
@@ -664,18 +665,64 @@ function styleKit(zone) {
   // blue-grey slate, a pale flagged yard
   if (zone.style === 'salt') return {
     house: (t, def) => ({ ...def, style: 'plaster' }),
-    wallTint: '#d4d2cc', roofTint: '#4a5462', plaza: 'cobble', plazaTint: '#c8c6be',
+    wallTint: '#d4d2cc', roofTint: '#4a5462', roofTiles: [92, 106, 132], plaza: 'cobble', plazaTint: '#c8c6be',   // rooftex: slate tiles, not a dark multiply
     farWall: '#d8d6d0', farRoof: '#3c4450',
   };
   // cap 45: Lampfall's crofts (BRIEF_cap45_lampfall.md 1.1): dark granite walls, slate roofs, a flagged yard
   if (zone.style === 'croft') return {
     house: (t, def) => (t === 'x1_turf_hut' ? def : { ...def, style: 'brick' }),
-    wallTint: '#8e8e8c', roofTint: '#3a4048', plaza: 'cobble', plazaTint: '#66686c',
+    wallTint: '#8e8e8c', roofTint: '#3a4048', roofTiles: [78, 86, 100], plaza: 'cobble', plazaTint: '#66686c',   // rooftex: darker slate than Unmarked's
     farWall: '#5e6064', farRoof: '#2e3238',
   };
   return null;
 }
 const EAVE = 0.12;   // roof overhang past the footprint (m per side): a sliver over the lane, no more
+
+// rooftex (backlog 52): the kit's round roof tiles are orange clay (MI_RoundTiles, T_RoundTiles_BaseColor.jpg, mean RGB
+// 178,84,48). A roofTint MULTIPLIES that, so it can only darken it: a cool tint (Unmarked's slate, Lampfall's crofts)
+// went near-black brown. A style's roofTiles [r, g, b] instead repaints the tile texture by its own luminance onto that
+// colour (the colour at the texture's mean luminance, 108), under a white material colour: the courses and relief stay,
+// the hue becomes the style's. One canvas per (texture, colour), one material per (kit material, colour). The roof's
+// other parts (wood trim, chimney brick) keep roofTint. No new file.
+const TILE_LUM = 108;
+/** Repaints RGBA pixels in place: each pixel's luminance over TILE_LUM times rgb. */
+export function retilePixels(p, rgb) {
+  for (let i = 0; i < p.length; i += 4) {
+    const l = (p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11) / TILE_LUM;
+    p[i] = Math.min(255, rgb[0] * l); p[i + 1] = Math.min(255, rgb[1] * l); p[i + 2] = Math.min(255, rgb[2] * l);
+  }
+  return p;
+}
+const retiledTex = new Map(), retiledMat = new Map();
+function retileTex(src, rgb) {
+  const k = `${(src.source && src.source.uuid) || src.uuid}|${rgb}`;   // the kit's roofs share one image
+  if (retiledTex.has(k)) return retiledTex.get(k);
+  const img = src.image;
+  if (!img || !img.width || typeof document === 'undefined') return null;
+  const w = Math.min(512, img.width), h = Math.min(512, img.height);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h);
+  retilePixels(d.data, rgb);
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.flipY = src.flipY; t.wrapS = src.wrapS; t.wrapT = src.wrapT;
+  t.repeat.copy(src.repeat); t.offset.copy(src.offset); t.rotation = src.rotation; t.anisotropy = src.anisotropy; t.channel = src.channel || 0;
+  retiledTex.set(k, t);
+  return t;
+}
+/** The stand-in for a kit roof-tile material in roofTiles colour rgb, or null (not a tile material, or no image yet:
+ *  the caller then tints as before). */
+export function roofTileMat(mat, rgb) {
+  if (!rgb || !mat || mat.name !== 'MI_RoundTiles' || !mat.map) return null;
+  const k = `${mat.uuid}|${rgb}`;
+  if (retiledMat.has(k)) return retiledMat.get(k);
+  const t = retileTex(mat.map, rgb);
+  if (!t) return null;
+  const m = mat.clone(); m.map = t; m.color.set('#ffffff'); m.userData.roofTiles = rgb.join(',');
+  retiledMat.set(k, m);
+  return m;
+}
 
 /** One house from kit pieces on the footprint (x0, z0, w, d). Returns its bounds for the cutaway. */
 async function buildHouse(P, B, def, x0, z0, w, d, doorCol, seed, { town = false, bld = 0, tints = null } = {}) {
@@ -692,7 +739,9 @@ async function buildHouse(P, B, def, x0, z0, w, d, doorCol, seed, { town = false
   const floorRoot = (f) => new THREE.Matrix4().compose(new THREE.Vector3(cx, fy[f].y, cz), new THREE.Quaternion(), new THREE.Vector3(sx, fy[f].k, sz));
   const put = async (f, name, lx, ly, lz, ry, tint = null) => { const pr = await P(`village/${name}.gltf`); B.mergeModel(pr, floorRoot(f).multiply(M4(lx, ly, lz, ry)), { bld, tint: tint || (tints && tints.wallTint) || null }); };
   const roofTint = (tints && tints.roofTint) || null;
-  const putRoof = (pr, m) => B.mergeModel(pr, m, { bld, tint: roofTint });
+  const roofTiles = (tints && tints.roofTiles) || null;   // rooftex: re-coloured tiles in place of a tint multiply
+  const remap = roofTiles ? (mat) => roofTileMat(mat, roofTiles) : null;
+  const putRoof = (pr, m) => B.mergeModel(pr, m, { bld, tint: roofTint, remap });
   const W2 = nx, D2 = nz;
   const door = Math.max(0, Math.min(nx - 1, Math.floor(doorCol / 2)));
   const jobs = [];
