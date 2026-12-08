@@ -22,7 +22,7 @@
 // so walls rise and fall smoothly as you walk. The existing see-through dither (zone3d.js SEE) still thins anything
 // left between the camera and the hero.
 import * as THREE from '../vendor/three/three.module.min.js';
-import { radial } from './textures.js';
+import { radial, canvasTex } from './textures.js';
 import { cells, doorMouths, hashXY, DG_WALL } from '../render/dungeon_plan.js';
 import { dressCave } from './cave3d.js';
 import { dressBarrowFloor } from './barrow3d.js';   // look5: the Barrow's floor (earth, paths, cracks, scatter, votive candles)
@@ -138,10 +138,25 @@ function lump(seed, r = 0.6, squash = 0.8) {
   return g;
 }
 
+const capMats = new Map();
 export async function buildPlaceWalls(L, zone, B, plan) {
-  const M = await kitMats(L);
+  const M0 = await kitMats(L);
+  // tollhalllight: a place may give its wall tops (and the lip a cut wall drops to) a stone colour of its own
+  // (zone.under3d.cap) instead of the near-black of a cave roof, so a cut wall reads as a wall top, not a black slab
+  const capC = zone.under3d && zone.under3d.cap;
+  if (capC && !capMats.has(capC)) capMats.set(capC, cutMat(std({ color: capC, roughness: 1, name: 'dg_cap_' + capC }), 'squash'));
+  const M = capC ? { ...M0, cap: capMats.get(capC) } : M0;
+  // tollhalllight: above a string course at 3 m, a tall wall is baked, not lit (an unlit brick face tinted the place's
+  // fill colour, zone.under3d.upper): the point lights never reach it, and on an Intel GPU a 7 m lit wall filling the
+  // top of the frame costs frames for nothing
+  const upC = zone.kind !== 'cave' && zone.under3d && zone.under3d.upper;
+  if (upC && !capMats.has('up' + upC)) capMats.set('up' + upC, cutMat(new THREE.MeshBasicMaterial({ map: M0.brick.map, color: upC, vertexColors: true, name: 'dg_brick_up_' + upC }), 'squash'));
   const cave = zone.kind === 'cave';
-  const FULL = cave ? 3.2 : 3.0;
+  // tollhalllight: a place may stand its walls taller (zone.under3d.wallH; the Tollhall's halls are 8 m pillared halls,
+  // and a 3 m wall under them left the room's outline to the fog)
+  const FULL = cave ? 3.2 : ((zone.under3d && zone.under3d.wallH) || 3.0);
+  const COURSE = 3.0, tall = !!upC && FULL > COURSE + 0.5;
+  const bands = tall ? [[0, LIP, M.brick], [LIP, COURSE, M.brick], [COURSE, FULL, capMats.get('up' + upC)]] : [[0, LIP, M.brick], [LIP, FULL, M.brick]];
   const { W, H, solid: rock } = cells(zone);
   const solid = (x, y) => rock(x, y) && !plan.skip.has(`${x},${y}`);
   const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
@@ -171,15 +186,16 @@ export async function buildPlaceWalls(L, zone, B, plan) {
       const ta = hTop(a[0], a[1]), tb = hTop(b[0], b[1]);
       if (!cave) {
         // two bands (floor to lip, lip to top) so a cut wall keeps its true texture on the lip
-        for (const [y0, y1] of [[0, LIP], [LIP, FULL]]) {
+        for (const [y0, y1, bm] of bands) {
           const c0 = y0 <= 0.01 ? 0.5 : 0.95, c1 = y1 >= FULL - 0.01 ? 0.78 : 0.95;
-          Q.quad(M.brick, [[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], n,
+          Q.quad(bm, [[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], n,
             [[along(a), y0 * 0.5], [along(b), y0 * 0.5], [along(b), y1 * 0.5], [along(a), y1 * 0.5]], [c0, c0, c1, c1].map((v) => [v, v * 0.97, v * 0.93]));
         }
         // base plinth and cornice, a little proud of the face
         const mx = (a[0] + b[0]) / 2 + n[0] * 0.04, mz = (a[1] + b[1]) / 2 + n[2] * 0.04, ry = dy !== 0 ? 0 : Math.PI / 2;
         putBox(B, M.trim, mx, 0.11, mz, 1.0, 0.22, 0.1, ry);
         putBox(B, M.trim, (a[0] + b[0]) / 2 + n[0] * 0.05, FULL - 0.08, (a[1] + b[1]) / 2 + n[2] * 0.05, 1.0, 0.16, 0.14, ry);
+        if (tall) putBox(B, M.trim, (a[0] + b[0]) / 2 + n[0] * 0.05, COURSE, (a[1] + b[1]) / 2 + n[2] * 0.05, 1.0, 0.2, 0.16, ry);   // the string course
       } else {
         // a ragged rock face: 2 x 3 quads, every vertex jittered by its own position
         const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], tm = (ta + tb) / 2 + (hashXY(m[0] * 2, m[1] * 2, 5) - 0.5) * 0.5;
@@ -312,9 +328,98 @@ function wallFrame(p) {
 function wallGroup(p) { const f = wallFrame(p); const g = new THREE.Group(); g.position.set(f.x, 0, f.z); g.rotation.y = f.ry; return { g, f }; }
 const toWorld = (f, lx, ly, lz) => new THREE.Vector3(f.x + Math.sin(f.ry) * lz + Math.cos(f.ry) * lx, ly, f.z + Math.cos(f.ry) * lz - Math.sin(f.ry) * lx);
 
+// ---------------------------------------------------------------- tollhalllight: wall lanterns, wall washes, lit doorways
+// Data-driven by the zone (zone.under3d.lanterns, .wash), so only a place that asks for them gets them (the Tollhall).
+// The washes are baked light: soft additive quads on the wall faces round every wall fire and lantern, so the walls read
+// at the far end of a big hall where the point-light pool (the nearest few fires) does not reach. One draw call.
+let wallLampMats = null;
+function lanternMats() {
+  if (wallLampMats) return wallLampMats;
+  wallLampMats = {
+    glass: cutMat(new THREE.MeshBasicMaterial({ color: '#ffcf86', name: 'dg_lantern_glass' }), 'hide'),
+    wash: cutMat(new THREE.MeshBasicMaterial({ map: radial('rgba(255,255,255,1)', 'rgba(255,255,255,0.32)'), color: '#ffffff', vertexColors: true,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, name: 'dg_wash' }), 'hide'),
+    // a band of cool light at the foot of every wall (bright at the floor, gone by the top): the floor's edge
+    skirt: cutMat(new THREE.MeshBasicMaterial({ map: canvasTex(4, 64, (g, w, h) => { const v = g.createLinearGradient(0, 0, 0, h);
+      v.addColorStop(0, 'rgba(0,0,0,1)'); v.addColorStop(0.55, 'rgba(70,70,70,1)'); v.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = v; g.fillRect(0, 0, w, h); }),
+      color: '#ffffff', vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, name: 'dg_skirt' }), 'hide'),
+  };
+  return wallLampMats;
+}
+/** A wall lantern (iron bracket, a caged lantern with lit glass) high on the face of wall cell p; local frame of wallGroup. */
+function wallLantern(p, y) {
+  const { g, f } = wallGroup(p);
+  const M = lanternMats();
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.4, 0.05), WM.iron).translateY(y + 0.05).translateZ(0.03));
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.5), WM.iron); arm.position.set(0, y + 0.3, 0.27); g.add(arm);
+  const hook = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.18, 0.02), WM.iron); hook.position.set(0, y + 0.2, 0.5); g.add(hook);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.18, 4), WM.iron); cap.position.set(0, y + 0.06, 0.5); cap.rotation.y = Math.PI / 4; g.add(cap);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.2), M.glass); glass.position.set(0, y - 0.2, 0.5); g.add(glass);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const bar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.34, 0.03), WM.iron); bar.position.set(sx * 0.11, y - 0.2, 0.5 + sz * 0.11); g.add(bar); }
+  const foot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.24), WM.iron); foot.position.set(0, y - 0.37, 0.5); g.add(foot);
+  return { g, f, light: toWorld(f, 0, y - 0.2, 0.75) };
+}
+/** Collects soft additive quads (wall washes, floor spills) and builds them as one mesh. */
+function washSink(kind = 'wash') {
+  const pos = [], uv = [], col = [];
+  const push = (P, c) => {
+    [0, 1, 2, 0, 2, 3].forEach((i) => pos.push(...P[i]));
+    uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+    for (let i = 0; i < 6; i++) col.push(...c);
+  };
+  return {
+    /** an upright soft patch on the face of a wall frame f, centred lx along it, from y0 to y1, w wide */
+    wall(f, lx, y0, y1, w, c) { const a = toWorld(f, lx - w / 2, 0, 0.04), b = toWorld(f, lx + w / 2, 0, 0.04); push([[a.x, y0, a.z], [b.x, y0, b.z], [b.x, y1, b.z], [a.x, y1, a.z]], c); },
+    /** a flat soft patch on the floor, centre (x, z), half sizes rx, rz */
+    floor(x, z, rx, rz, c) { const y = 0.035; push([[x - rx, y, z + rz], [x + rx, y, z + rz], [x + rx, y, z - rz], [x - rx, y, z - rz]], c); },
+    mesh() {
+      if (!pos.length) return null;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      const m = new THREE.Mesh(geo, lanternMats()[kind]); m.renderOrder = 1; m.name = 'dg_' + kind; return m;
+    },
+  };
+}
+const rgbK = (hex, k) => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k]; };
+// a lit room seen through a doorway: warm floor light low down, dark under the lintel, darker at the jambs
+let doorInsideTex = null;
+function doorInside() {
+  if (!doorInsideTex) {
+    doorInsideTex = new THREE.MeshBasicMaterial({ name: 'dg_door_inside', map: canvasTex(64, 64, (g, w, h) => {
+      const v = g.createLinearGradient(0, 0, 0, h);
+      v.addColorStop(0, '#0c0706'); v.addColorStop(0.45, '#24160e'); v.addColorStop(0.8, '#4e3220'); v.addColorStop(1, '#6a4428');
+      g.fillStyle = v; g.fillRect(0, 0, w, h);
+      const r = g.createRadialGradient(w / 2, h * 0.92, 2, w / 2, h * 0.92, w * 0.55);
+      r.addColorStop(0, 'rgba(255,180,100,0.3)'); r.addColorStop(1, 'rgba(255,150,70,0)');
+      g.fillStyle = r; g.fillRect(0, 0, w, h);
+      // far pillars of the hall, a little darker than the light between them
+      g.fillStyle = 'rgba(20,12,8,0.45)'; for (const x of [0.18, 0.78]) g.fillRect(w * x, h * 0.25, w * 0.06, h * 0.6);
+      const e = g.createLinearGradient(0, 0, w, 0);
+      e.addColorStop(0, 'rgba(8,5,4,0.85)'); e.addColorStop(0.2, 'rgba(8,5,4,0)'); e.addColorStop(0.8, 'rgba(8,5,4,0)'); e.addColorStop(1, 'rgba(8,5,4,0.85)');
+      g.fillStyle = e; g.fillRect(0, 0, w, h);
+    }) });
+  }
+  return doorInsideTex;
+}
+// the same inside, brighter (k > 1), for a doorway seen by day where the eye is set for daylight
+const doorInsideK = new Map();
+function doorInsideAt(k) {
+  if (k === 1) return doorInside();
+  if (!doorInsideK.has(k)) { const m = doorInside().clone(); m.color.setRGB(k, k, k); m.name = `dg_door_inside_${k}`; doorInsideK.set(k, m); }
+  return doorInsideK.get(k);
+}
+/** The lit inside of a doorway, w x h, its foot at local (0, 0, z) of group g, facing +z. */
+function doorGlow(g, w, h, z, k = 1) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), doorInsideAt(k)); m.position.set(0, h / 2, z); g.add(m);
+}
+const TH_DOORS = 'dg_fair_th_doors';
+
 export async function dressPlace(L, P, B, zone, plan, lamps) {
   const cave = zone.kind === 'cave';
   const fires = [];
+  const U3 = zone.under3d || null, wash = U3 && U3.wash ? washSink() : null;
+  let doorWash = null;
   const place = async (url, x, z, { h = null, ry = 0, tint = null, y = 0 } = {}) => {
     const pr = await P(url);
     const bh = Math.max(0.05, pr.box.max.y - pr.box.min.y), k = h ? h / bh : 1;
@@ -333,6 +438,7 @@ export async function dressPlace(L, P, B, zone, plan, lamps) {
       B.mergeGroup(g);
       const lp = toWorld(f, 0, 2.2, 0.6);
       lamps.push({ pos: lp, color: '#ff9a48', k: cave ? 1.5 : 1.7, fire: true, wall: true }); fires.push(toWorld(f, 0, 0, 1.2));
+      if (wash) wash.wall(f, 0, 0.2, 4.6, 3.6, rgbK(U3.wash, 0.36));
     } else if (p.t === 'dg_brazier') {
       const b = cave ? campfire(cx, cz, r) : brazier(cx, cz, 1); B.mergeGroup(b.g);
       lamps.push({ pos: b.light, color: '#ffa050', k: 1.7, fire: true }); fires.push(new THREE.Vector3(cx, 0, cz));
@@ -380,17 +486,55 @@ export async function dressPlace(L, P, B, zone, plan, lamps) {
     else if (p.t === 'dg_unknown' && /^dg_fair_/.test(p.id)) {   // wave 10 draid: the Endmarket's fair props (fair3d.js)
       const src0 = (zone.decor || []).find((d) => d.t === p.id && d.x === p.x && d.y === p.y) || {};
       const fp = fairProp({ ...src0, ...p });
+      if (fp && p.id === TH_DOORS) {
+        // tollhalllight: the Tollhall Doors stand ajar on a lit hall, not on a black slab; a warm light spills out
+        doorGlow(fp.g, 4.4, 4.9, -0.19);
+        fp.g.updateMatrixWorld(true);
+        // wall: true keeps a halo dot off it (zone3d.js draws halos for fires and plain lamps only)
+        lamps.push({ pos: fp.g.localToWorld(new THREE.Vector3(0, 1.8, 0.9)), color: '#ffa860', k: 1.25, wall: true });
+        const sp = fp.g.localToWorld(new THREE.Vector3(0, 0, 1.4));
+        if (!doorWash) doorWash = washSink();
+        doorWash.floor(sp.x, sp.z, 2.6, 2.0, rgbK('#ffa050', 0.32));
+      }
       if (fp) { B.mergeGroup(fp.g); for (const l of fp.lights) lamps.push(l); }
     }
     else B.mergeGroup(rubble(cx, cz, r));     // an id this renderer does not know yet: a little rubble, never a crash
   }
   await Promise.all(jobs);
+  // tollhalllight: wall lanterns high on the walls (zone.under3d.lanterns: [x, y, face] wall cells), each with its wash
+  if (U3 && Array.isArray(U3.lanterns)) {
+    const ly = U3.lanternY || 4.4;
+    for (const [x, y, face] of U3.lanterns) {
+      const wl = wallLantern({ x, y, face }, ly);
+      B.mergeGroup(wl.g);
+      lamps.push({ pos: wl.light, color: '#ffc070', k: 0.85, wall: true });
+      if (wash) wash.wall(wl.f, 0, Math.max(0.2, ly - 3.4), Math.min((U3.wallH || 3) - 0.2, ly + 2.2), 3.2, rgbK(U3.wash, 0.36));
+    }
+  }
+  // the floor's edge (zone.under3d.skirt: a colour): a cool band up the foot of every wall face that meets the floor
+  let skirt = null;
+  if (U3 && U3.skirt && !cave) {
+    skirt = washSink('skirt');
+    const { W: ZW, H: ZH, solid: rk } = cells(zone);
+    const sh = U3.skirtH || 1.6, c = rgbK(U3.skirt, U3.skirtK || 0.2);
+    for (let y = 0; y < ZH; y++) for (let x = 0; x < ZW; x++) {
+      if (!rk(x, y)) continue;
+      for (const [face, dx, dy] of [['s', 0, 1], ['n', 0, -1], ['e', 1, 0], ['w', -1, 0]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= ZW || ny >= ZH || rk(nx, ny)) continue;
+        skirt.wall(wallFrame({ x, y, face }), 0, 0, sh, 1.0, c);
+      }
+    }
+  }
+  const washes = [wash && wash.mesh(), doorWash && doorWash.mesh(), skirt && skirt.mesh()].filter(Boolean);
   // caves (polish 2026-11-22, cave3d.js): the floor sheet, gravel, stalagmites, glow fungus and puddles; its fungus glows
   const cv = cave ? dressCave(B, zone, plan) : null;
   // the Barrow (look5, barrow3d.js): earth, worn paths, cracks, puddles, scatter; its votive candles' glows join ours
   const bw = cave ? null : dressBarrowFloor(zone, plan);
   const extra = bw ? bw.glows : [];
-  const withCave = (m) => {
+  const withCave = (m0) => {
+    let m = m0;
+    if (washes.length) { const wg = new THREE.Group(); wg.name = 'dg_washes'; if (m) wg.add(m); for (const w of washes) wg.add(w); m = wg; }
     let out = m;
     if (cv && cv.children.length) { if (m) cv.add(m); out = cv; }
     if (bw) { if (out) bw.group.add(out); out = bw.group; }
@@ -478,6 +622,13 @@ export async function buildDoorMouths(P, B, zone, lamps) {
     }
     const g = d.kind === 'cave' ? (d.face === 'n' ? caveHole(along, seed) : caveArch(along, seed)) : stoneDoor(along);
     g.position.set(f.x, 0, f.z); g.rotation.y = f.ry;
+    // tollhalllight: the Tollhall's street door opens on its lit hall (a warm inside and a light at the threshold)
+    const toll = d.id === 'tollhall' || d.to === 'tollhall';
+    if (toll && d.kind !== 'cave') {
+      doorGlow(g, along - 0.12, 2.04, 0.1, 2);
+      g.updateMatrixWorld(true);
+      lamps.push({ pos: g.localToWorld(new THREE.Vector3(0, 1.6, 0.9)), color: '#ffa860', k: 0.8, wall: true });
+    }
     B.mergeGroup(g);
     // braziers either side of a dungeon door, where rock flanks it (never on the path)
     if (d.kind !== 'cave') {

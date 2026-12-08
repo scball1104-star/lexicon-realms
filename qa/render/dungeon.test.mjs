@@ -51,4 +51,26 @@ export const tests = [
       assert(ds.find((d) => d.id === 'barrow').face === 's', 'the Barrow opens to the south');
     },
   },
+  {
+    // tollhalllight (backlog 44): the Tollhall's own light (renderer3d.js applySky, dungeon3d.js walls and lanterns)
+    name: 'the Tollhall: its own dim cool light, walls as tall as its pillars, wall lanterns on rock facing open floor',
+    fn() {
+      const z = PLACES.tollhall, u = z.under3d;
+      assert(u && u.hemi && u.hemiK > 0.62 && u.hemiK <= 1.6, 'a dim fill, brighter than the default dungeon (0.62)');
+      const c = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+      const [r, , b] = c(u.hemi);
+      assert(b > r, `the fill is cool (${u.hemi})`);
+      assert(u.far >= 30, 'the fog keeps the far walls of a 48 m hall');
+      assert(u.wallH >= 6 && u.wallH <= 8.5, `walls stand with the 8 m pillars (${u.wallH})`);
+      assert(Array.isArray(u.lanterns) && u.lanterns.length >= 12, 'wall lanterns');
+      const { solid } = cells(z);
+      const D = { s: [0, 1], n: [0, -1], e: [1, 0], w: [-1, 0] };
+      for (const [x, y, f] of u.lanterns) {
+        assert(solid(x, y), `lantern ${x},${y} hangs on rock`);
+        const [dx, dy] = D[f];
+        assert(!solid(x + dx, y + dy), `lantern ${x},${y} faces open floor (${f})`);
+      }
+      for (const [id, p] of Object.entries(PLACES)) if (id !== 'tollhall' && p.under3d) assert(!p.under3d.lanterns && !p.under3d.wallH, `${id} is untouched`);
+    },
+  },
 ];

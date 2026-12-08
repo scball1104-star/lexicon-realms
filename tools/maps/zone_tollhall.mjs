@@ -50,6 +50,24 @@ export function build() {
   z.dungeon.label = D.raid.label;
   z.dungeon.raid = { ...D.raid };
   z.lighting = { ...z.lighting, dark: 0.32 };
+  // tollhalllight (backlog 44): the room has to read without the bunting. Its own underground light (renderer3d.js reads
+  // zone.under3d for a place): a dim cool fill and a fog that keeps the far walls instead of eating them; walls as tall
+  // as the 8 m pillars (dungeon3d.js buildPlaceWalls); warm washes on the walls round every torch, and wall lanterns high
+  // up between the torches (dungeon3d.js dressPlace). Still dim: the fires and the gold make the light.
+  z.under3d = {
+    hemi: '#7484a6', ground: '#2a2220', hemiK: 1.4, env: 0.1, fog: '#0a0b10', near: 9, far: 40, grade: [1.03, 1.0, 1.0], desat: 0.08, vig: 1.18,
+    wallH: 7.6, wash: '#ff9a50', lanternY: 4.6, cap: '#3a3632', upper: '#565a66', skirt: '#6a7ca8', skirtK: 0.22, skirtH: 1.6,
+    lanterns: [
+      // the Calling Floor: the back wall between the torches and banners, both side walls
+      [13, 3, 's'], [19, 3, 's'], [41, 3, 's'], [47, 3, 's'],
+      ...[10, 16, 22, 27].flatMap((y) => [[5, y, 'e'], [54, y, 'w']]),
+      // the Clerk's Hall: the back wall either side of the way north, both side walls
+      [15, 33, 's'], [21, 33, 's'], [39, 33, 's'], [45, 33, 's'],
+      ...[39, 45].flatMap((y) => [[9, y, 'e'], [50, y, 'w']]),
+      // the Toll Gate: its side walls
+      ...[61, 66].flatMap((y) => [[21, y, 'e'], [38, y, 'w']]),
+    ],
+  };
   const dec = [];
   const put = (t, x, y, o = {}) => dec.push({ t, x, y, ...o });
   // the Toll Gate: the fair's arch, counting tables, braziers
