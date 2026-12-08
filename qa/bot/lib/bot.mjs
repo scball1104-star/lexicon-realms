@@ -31,6 +31,21 @@ const dpx = (a, b) => Math.hypot((a.x - b.x) / SUB, (a.y - b.y) / SUB);
 const zb = (z) => (typeof z === 'string' ? z.split('#')[0] : z);
 const feetPx = (e) => [e.x / SUB, e.y / SUB];
 
+/**
+ * botstuck pursuit clock, one fight() call (pursuitreset 2026-12-08, backlog 62). Returns { pursuit, flag }: flag is true when
+ * fight() has walked up to the same foe for 45 s, out of combat, with no damage on it. The clock restarts when the foe
+ * changes, takes damage, I am in combat, or fight() was not called on it for over 2 s. That last rule is the fix: a foe is
+ * killed, respawns later with the SAME entity id and full hp, and the old record (since = the kill) made the first fight()
+ * of the next walk-up flag it at once (greycourier: lh_courier:366, :339, lh_grub:373 in bots150). A real walk-up calls
+ * fight() every tick, so a foe that cannot be reached is still flagged after 45 s.
+ */
+export function pursuitStep(pursuit, t, inCombat, tick) {
+  if (!pursuit || pursuit.id !== t.id || t.hp < pursuit.hp || inCombat || tick - pursuit.last > 2 * 20) return { pursuit: { id: t.id, since: tick, hp: t.hp, last: tick }, flag: false };
+  if (tick - pursuit.since > 45 * 20) return { pursuit: null, flag: true };
+  pursuit.last = tick;
+  return { pursuit, flag: false };
+}
+
 export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec = null, opts = {} }) {
   const C = content;
   const nav = createNav(C);
@@ -475,7 +490,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
 
   // ---------------------------------------------------------------- combat
   let fightT = null;           // { id, since, lastHit, dealt }
-  let pursuit = null;          // botstuck: { id, since, hp } for the foe fight() walks up to, kept while out of combat
+  let pursuit = null;          // botstuck: { id, since, hp, last } for the foe fight() walks up to, kept while out of combat (pursuitStep)
   const losMiss = new Map();   // botstuck: foe id -> true once its fight walk 'arrived' on a tile my feet could not see it from
   const blacklist = new Map(); // mob id -> until tick
   function threatsOnMe() {
@@ -618,9 +633,10 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     // walk up to and never reach a fight with. `pursuit` lives across those ticks: 45 s on one foe, out of combat, with no
     // damage on it, and it is left for 90 s, the way a player gives up on a foe they cannot get a shot at.
     if (NEW) {
-      if (!pursuit || pursuit.id !== t.id || t.hp < pursuit.hp || p.inCombat) pursuit = { id: t.id, since: now(), hp: t.hp };
-      else if (now() - pursuit.since > 45 * 20) {
-        blacklist.set(t.id, now() + 90 * 20); pursuit = null;
+      const ps = pursuitStep(pursuit, t, p.inCombat, now());
+      pursuit = ps.pursuit;
+      if (ps.flag) {
+        blacklist.set(t.id, now() + 90 * 20);
         viol('unhittable_mob', { key: t.template + ':' + t.id, template: t.template, zone: t.zone, tile: tileOfSub(t), level: t.level, note: '45 s walking up to it out of combat, no damage' });
         return 'done';
       }
