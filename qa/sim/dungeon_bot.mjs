@@ -55,6 +55,10 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
   p.zone = zid; p.x = Z.arrival[0] * TILE + 128; p.y = (Z.arrival[1] + 1) * TILE - SUB;
   const R = { place, cls, build: b.id, level, cleared: false, minutes: 0, deaths: 0, xpKills: 0, bosses: {}, bossHp: {}, low: 100 };
   const last = C0.dungeons[place].last;
+  // caveboss: a boss is a mob flagged `boss` or one the place's own data names (src/data/dungeons.js `bosses`): the caves'
+  // Mother Mudge, Gutterwick and Hollowfang are only `elite` in src/data/mobs.js, so the low-boss switch, R.bosses and R.low skipped them
+  const BOSS = new Set([...(C0.dungeons[place].bosses || []), ...Object.keys(C0.mobs).filter((t) => C0.mobs[t] && C0.mobs[t].boss)]);
+  const isBoss = (m) => BOSS.has(m.template);
   const foesIn = () => w.state.ents.filter((e) => e.kind === 'mob' && e.zone === zid && !e.dead && e.faction === 'hostile');
   const groups = [...new Set(Z.spawns.map((s) => s.group))];
   let tgt = null, path = null, pathGoal = null, eating = 0, lastDeath = -1, bossStart = {}, pullAt = null, pullGroup = null;
@@ -138,18 +142,18 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
     if (fight.length) {
       eating = 0;
       const healerUp = fight.some((m) => m !== tgt && (C0.mobs[m.template].abilities || []).some((x) => (C0.mobAbilities[x.id] || {}).target === 'ally'));
-      const bossLow = fight.some((m) => m !== tgt && (C0.mobs[m.template] || {}).boss && m.hp < m.hpMax * 0.3);
+      const bossLow = fight.some((m) => m !== tgt && isBoss(m) && m.hp < m.hpMax * 0.3);
       if (!tgt || tgt.dead || !fight.includes(tgt) || ((healerUp || bossLow) && w.tick % 10 === 0)) {
         // adds first (they hit soft), then the nearest
         // the boss once it is low; else whoever is hitting me (adds first: they hit soft), then the nearest
-        const boss = fight.find((m) => (C0.mobs[m.template] || {}).boss && m.hp < m.hpMax * 0.3);
+        const boss = fight.find((m) => isBoss(m) && m.hp < m.hpMax * 0.3);
         const healer = fight.find((m) => (C0.mobs[m.template].abilities || []).some((a) => (C0.mobAbilities[a.id] || {}).target === 'ally'));
         tgt = boss || healer || fight.slice().sort((a, b2) => ((b2.ai.target === pid) - (a.ai.target === pid)) || (!!b2.bossAdd - !!a.bossAdd) || dpx(a, p) - dpx(b2, p) || a.id - b2.id)[0];
         send({ t: 'target', id: tgt.id });
         if (!RANGED[cls] || cls === 'wayfinder') send({ t: 'attack', id: tgt.id });
       }
-      for (const m of fight) if ((C0.mobs[m.template] || {}).boss && bossStart[m.template] == null) bossStart[m.template] = w.tick;
-      if (fight.some((m) => (C0.mobs[m.template] || {}).boss)) R.low = Math.min(R.low, Math.round((100 * p.hp) / p.hpMax));   // the lowest health in a boss fight (%)
+      for (const m of fight) if (isBoss(m) && bossStart[m.template] == null) bossStart[m.template] = w.tick;
+      if (fight.some((m) => isBoss(m))) R.low = Math.min(R.low, Math.round((100 * p.hp) / p.hpMax));   // the lowest health in a boss fight (%)
       const d = danger();
       const reader = !d && fight.find((m) => hideFrom(m));
       if (reader) {
