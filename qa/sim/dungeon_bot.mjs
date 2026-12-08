@@ -14,12 +14,35 @@ import { createWorld } from '../../src/sim/index.js';
 import { buildContent } from '../../src/data/maps/index.js';
 import { findPath } from '../../src/sim/path.js';
 import { hasLos, losBetween } from '../../src/sim/los.js';
+import { inJoin } from '../../src/sim/collision.js';
+import { unitTo, DIR_VEC } from '../../src/sim/geom.js';
 import { NAMED_ALL, BOTS2, MENDER_BOT, botView, botPrepare } from './builds2.mjs';
 
 const SUB = 16, TILE = 256, MIN = 1200;
 const RANGED = { scribe: true, wayfinder: true, mender: true };
 const dpx = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / SUB;
 const tileOf = (e) => [Math.floor(e.x / TILE), Math.floor((e.y - 1) / TILE)];
+
+// wfskirmbot: Light Foot leaps 5 tiles straight back from the target (src/sim/combat.js moveEffect). builds2's open-field
+// rule (`p.x > 14 * TILE`) cannot see a cave's mouth: in the Rootcellar it leapt the Grapple Skirmisher out through the
+// door into the open world, Mudge reset, and she never cleared (0 of 15, done/wayfindermudge.md bug 1). Inside a dungeon
+// a leap whose line reaches a zone exit, or a tile beside one, is not offered to the class bot.
+const LEAPS = { wayfinder_light_foot: 80 };   // ability id: leap distance (px)
+/** Would a backward leap of `dist` px from hero `p` (away from target `t`, or from its facing, or along its move) reach a join of zone `Z`? */
+export function leapReachesExit(Z, p, t, dist) {
+  if (!(Z.joins || []).length) return false;
+  const dirs = [];
+  if (t && t !== p && t.zone === p.zone) { const [ux, uy] = unitTo(p, t, p.dir); dirs.push([-ux, -uy]); }
+  const [fx, fy] = DIR_VEC[p.dir] || [0, 1];
+  dirs.push([-fx, -fy]);
+  if (p.mx || p.my) { const m = Math.hypot(p.mx, p.my); dirs.push([p.mx / m, p.my / m]); }   // a Windrunner fork leaps along the move
+  for (const [vx, vy] of dirs) for (let s = 0; s <= dist + 16; s += 4) {
+    const [tx, ty] = tileOf({ x: p.x + vx * s * SUB, y: p.y + vy * s * SUB });
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) if (inJoin(Z, tx + ox, ty + oy)) return true;
+    if ((Z.collision[ty] || '')[tx] !== '.') break;    // the leap stops at the wall
+  }
+  return false;
+}
 
 let BASE = null;
 const content = () => BASE || (BASE = { ...buildContent(), spawns: [], nightSpawns: [] });    // the open world's foes are not needed
@@ -133,6 +156,12 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
     }
     return cover.at;
   }
+  // wfskirmbot: a leap whose line reaches the dungeon's exit is not offered to the class bot (leapReachesExit, top of file)
+  const leapExits = (id) => !!LEAPS[id] && leapReachesExit(Z, p, p.target != null ? w.get(p.target) : null, LEAPS[id]);
+  const view = (foes) => {
+    const v = botView(w, p, foes);
+    return { ...v, can: (id, m) => v.can(id, m) && !leapExits(id), ready: (id) => v.ready(id) && !leapExits(id) };
+  };
   const engaged = () => foesIn().filter((m) => m.ai && m.ai.mode !== 'reset' && m.ai.mode !== 'idle' && ((m.threat && m.threat[pid] != null) || m.ai.target === pid));
   const end = maxMin * MIN;
   while (w.tick < end) {
@@ -178,7 +207,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
         if (melee ? gap > 34 : gap > want + 20) moveTo(...tileOf(tgt));
         else stop();
         if (!p.cast && w.tick >= p.gcdUntil && !(p.mx || p.my)) {
-          const pick = cls === 'mender' ? MENDER_BOT(w, p, tgt, fight, b) : BOTS2[cls](w, p, tgt, botView(w, p, fight), b);
+          const pick = cls === 'mender' ? MENDER_BOT(w, p, tgt, fight, b) : BOTS2[cls](w, p, tgt, view(fight), b);
           if (pick && pick.at) pick.at = openPoint(pick.at);
           if (pick) send({ t: 'cast', ability: pick.ab, ...(pick.target ? { target: pick.target.id } : {}), ...(pick.at ? { at: pick.at } : {}) });
           if (trace === 2) console.log(`   ${w.tick} pick ${pick && pick.ab} gap=${dpx(tgt, p).toFixed(0)} hp=${p.hp}`);
@@ -230,7 +259,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
       botPrepare(w, pid, p, cls);
       send({ t: 'target', id: near.id });
       if (RANGED[cls]) {
-        const pick = cls === 'mender' ? MENDER_BOT(w, p, near, mates, b) : BOTS2[cls](w, p, near, botView(w, p, mates), b);
+        const pick = cls === 'mender' ? MENDER_BOT(w, p, near, mates, b) : BOTS2[cls](w, p, near, view(mates), b);
         if (pick && !p.cast && w.tick >= p.gcdUntil) send({ t: 'cast', ability: pick.ab, ...(pick.target ? { target: pick.target.id } : {}), ...(pick.at ? { at: pick.at } : {}) });
       } else send({ t: 'attack', id: near.id });
       w.step();
