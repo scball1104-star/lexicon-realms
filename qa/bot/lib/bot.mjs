@@ -696,6 +696,33 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
   let goal = null;                  // { key, kind, ... }
   let doing = null;                 // a committed short action: { kind, until, ... }
   let lastProgress = 0, stuckSince = null;
+  // fangsbounty (BACKLOG 72): a drop goal that never moves is given up, not looped. bots150 Scribe author_of_beasts 1 to 20
+  // seed 4 hunted the Drovers' Ford thornbacks for Fangs for Garrick for 290 sim minutes (1,876 kills, no fang: the fang
+  // had maxLevel 6 and the Ford wolves are 8 to 10). Now DROP_GIVEUP_KILLS source kills, or DROP_GIVEUP_MIN sim minutes of
+  // hunting counted from the first source kill, with the objective's count unchanged, logs drop_goal_stalled and puts the
+  // goal aside for the rest of the run. The clock and the kill count restart whenever the count goes up.
+  // opts.dropGiveUp === false turns it off (a "before" run).
+  const DROP_GIVEUP = opts.dropGiveUp !== false;
+  const DROP_GIVEUP_KILLS = opts.dropGiveUpKills ?? 200, DROP_GIVEUP_MIN = opts.dropGiveUpMin ?? 30;
+  const dropWatch = new Map();      // drop goal key -> { count, kills, ticks, last }
+  function dropStalled(g) {
+    if (!DROP_GIVEUP || !g.key.startsWith('drop:')) return false;
+    const [, q, i] = g.key.split(':');
+    const pq = me().quests[q];
+    const count = pq ? pq.counts[+i] || 0 : 0;
+    let wv = dropWatch.get(g.key);
+    if (!wv || count > wv.count) { wv = { count, kills: 0, ticks: 0, last: null }; dropWatch.set(g.key, wv); }
+    // hunting time from the first source kill (the walk there is not a stall). hunt() is not called while the bot fights or
+    // rests, so a gap of up to a minute since the last call counts; a longer one (a sell trip, another goal) does not
+    if (wv.kills > 0 && wv.last != null && now() - wv.last <= MIN) wv.ticks += now() - wv.last;
+    wv.last = now();
+    if (wv.kills < DROP_GIVEUP_KILLS && wv.ticks < DROP_GIVEUP_MIN * MIN) return false;
+    viol('drop_goal_stalled', { key: g.key, quest: q, item: (C.quests[q].objectives[+i] || {}).item || null, mobs: g.mobs, kills: wv.kills, minutes: +(wv.ticks / MIN).toFixed(1), count });
+    inc(R.counters.dropGiveUp || (R.counters.dropGiveUp = {}), q);
+    goalBan.set(g.key, Infinity);
+    goal = null; route = null;
+    return true;
+  }
 
   // ---------------------------------------------------------------- bot2 helpers: potions, mounts to buy, deadly ground
   const HEAL = ['hi_potion', 'potion'], MANA = ['hi_ether', 'ether'];
@@ -1008,6 +1035,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     return n;
   }
   function hunt(g) {
+    if (dropStalled(g)) { hold(0, 0); return; }
     const p = me();
     let zone = g.zone;
     let spots = [];
@@ -1209,7 +1237,14 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
         }
         pullAt.delete(ev.id); hitAt.delete(ev.id);
       }
-      if (!mine) { if (ev.type === 'death' && ev.tagger === id) inc(R.counters.kills, ev.template); continue; }
+      if (!mine) {
+        if (ev.type === 'death' && ev.tagger === id) {
+          inc(R.counters.kills, ev.template);
+          // fangsbounty: a kill of the active drop goal's source foe counts toward its give-up (dropStalled)
+          if (goal && goal.key.startsWith('drop:') && (goal.mobs || []).includes(ev.template)) { const wv = dropWatch.get(goal.key); if (wv) wv.kills++; }
+        }
+        continue;
+      }
       if (ev.type === 'level') {
         R.levels.push({ level: ev.level, min: simMin() });
         for (const a of clsDef.abilities) if (a.level === ev.level && a.level > 1) { const r = trainerRow(a.id, a.level); r.reachedMin = simMin(); r.goldAtReach = me().gold; }

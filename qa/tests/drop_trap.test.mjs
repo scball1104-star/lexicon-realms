@@ -30,9 +30,10 @@ export const tests = [
       w.enqueue(pid, { t: 'quest_accept', quest: id, npc: pip.id });
       w.step();
       eq(QS.status(p, id), 'active', 'accepted');
-      // every thornback the fang can come from (the loot entry's maxLevel) stands 5+ levels under the hero
+      // every valley thornback stands 5+ levels under the hero
       const entry = C.mobs.thornback_wolf.loot.table.find((e) => e.item === 'thornback_fang');
-      const camp = C.spawns.filter((s) => s.mob === 'thornback_wolf' && s.level <= entry.maxLevel);
+      // the Whisperwood camp (valley, 5 to 6); since fangsbounty the Ford's 8 to 10 thornbacks drop it too (qa/tests/fangsbounty.test.mjs)
+      const camp = C.spawns.filter((s) => s.mob === 'thornback_wolf' && s.region === 'valley' && s.level <= entry.maxLevel);
       assert(camp.length >= 3, 'the valley camp has fang thornbacks');
       assert(camp.every((s) => s.level - p.level <= -5), 'all of them grey to a level 14 hero');
       // kill fresh camp thornbacks through the world's own kill path (combat kill -> quest credit -> rollKill -> bag)
@@ -72,8 +73,8 @@ export const tests = [
       eq([...seen].join(','), 'thornback_fang', 'only the needed fang (no hide, junk pelt or gear)');
       assert(fangs > 120 && fangs < 280, `about half the kills (${fangs} of 400)`);
       for (let i = 0; i < 300; i++) eq(rollKill({ content: C, rng, questNeeds: () => false }, wolf, hero).items.length, 0, 'no quest needs it: coin only');
-      // the entry's own level window still holds: a level 10 thornback never drops a fang, whoever kills it
-      for (let i = 0; i < 300; i++) assert(!rollKill({ content: C, rng, questNeeds: () => true }, { template: 'thornback_wolf', level: 10 }, hero).items.some((x) => x.item === 'thornback_fang'), 'fang maxLevel 6 kept');
+      // the entry's own level window still holds: since fangsbounty it is every thornback (5 to 10), so a level 11 never drops a fang
+      for (let i = 0; i < 300; i++) assert(!rollKill({ content: C, rng, questNeeds: () => true }, { template: 'thornback_wolf', level: 11 }, hero).items.some((x) => x.item === 'thornback_fang'), 'fang maxLevel 10 kept');
       // a foe in range still drops as before: junk and gear can come, a quest item only while needed
       let other = 0;
       for (let i = 0; i < 400; i++) other += rollKill({ content: C, rng, questNeeds: () => false }, wolf, { kind: 'player', level: 6, cls: 'warden' }).items.length;

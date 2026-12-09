@@ -189,9 +189,11 @@ export const MOBS = {
     names: { 14: 'Moor Scarab' }, abilities: [{ id: 'mob_shell_up' }], loot: { junk: 'scarab_shell', table: [{ item: 'moor_scarab_shell', chance: 0.4, minLevel: 14 }] } }),
   briar_wolf: T({ name: 'Briar Wolf', level: [3, 5], family: 'beast', kind: 'normal', behavior: 'aggressive', aggroRadius: 80, speed: 72, wander: 3, flee: 0.2, social: true,
     abilities: [{ id: 'mob_wolf_lunge', chance: 1, cooldown: 8 }], loot: { junk: 'wolf_pelt', table: [] } }),
+  // fangsbounty: the fang drops from every thornback (the valley camp is 5 to 6, the Drovers' Ford packs and Dark Fold patrol 8 to 10);
+  // before, maxLevel 6 kept it to the valley and a hero hunting the Ford wolves at his own level never got one (1,876 kills)
   thornback_wolf: T({ name: 'Thornback Wolf', level: [5, 10], family: 'beast', kind: 'normal', behavior: 'aggressive', aggroRadius: 80, speed: 72, wander: 3, flee: 0.2, social: true,
     abilities: [{ id: 'mob_thorn_hide' }], loot: { junk: 'thorny_pelt', table: [{ item: 'thornback_hide', chance: 0.6, quest: 'wm_rhythm_of_the_forge' },
-      { item: 'thornback_fang', chance: 0.5, quest: 'bounty_wm_fangs', maxLevel: 6 }] } }),
+      { item: 'thornback_fang', chance: 0.5, quest: 'bounty_wm_fangs', maxLevel: 10 }] } }),
   ink_blot: T({ name: 'Ink Blot', level: [5, 8], family: 'ooze', kind: 'caster', behavior: 'aggressive', aggroRadius: 80, speed: 60, wander: 1, flee: null,
     abilities: [{ id: 'mob_ink_spit' }], loot: { junk: 'blot_residue', table: [{ item: 'blot_ink_pot', chance: 0.6, quest: 'bounty_wm_blot_ink', maxLevel: 6 }] } }),
   fold_ram: T({ name: 'Fold Ram', level: [6, 8], family: 'beast', kind: 'normal', traits: ['heavy'], behavior: 'passive', aggroRadius: 0, speed: 72, wander: 3, flee: null,
