@@ -55,10 +55,18 @@ export const tests = [
           const ss = samples(L).map((s) => wet(Math.floor(s.x / TILE), Math.floor((s.y - 1) / TILE)));
           const first = ss.indexOf(true), last = ss.lastIndexOf(true);
           assert(first >= 0, `${id} (${L.zone}): the ferry never touches water`);
+          // between the first and last water the only dry cells allowed are a bridge deck overhead: at most 2 tiles in a
+          // row (flightlanding 2026-12-09: the only dry runs on any ferry today are Valewyn's two rope-bridge decks,
+          // x 350 rows 71-72 and 96-97, 2 tiles each, ground plaza), and on deck ground, never sand or grass (a sandbar)
+          const S = samples(L);
           let run = 0, worst = 0;
-          for (let i = first; i <= last; i++) { run = ss[i] ? 0 : run + 1; worst = Math.max(worst, run); }
+          for (let i = first; i <= last; i++) {
+            run = ss[i] ? 0 : run + 1; worst = Math.max(worst, run);
+            if (!ss[i]) { const tx = Math.floor(S[i].x / TILE), ty = Math.floor((S[i].y - 1) / TILE), g = Z.legend[Z.ground[ty][tx]];
+              assert(g === 'plaza', `${id} (${L.zone}): dry ${g} at ${tx},${ty} between the first and last water (only a bridge deck may be dry)`); }
+          }
           const tiles = (worst * STEP) / TILE;
-          assert(tiles <= 3, `${id} (${L.zone}): ${tiles} tiles of dry land between the first and last water (a bridge deck is 2)`);
+          assert(tiles <= 2, `${id} (${L.zone}): ${tiles} tiles of dry land between the first and last water (a bridge deck is 2)`);
           // and it does not start or end far up the bank: at most 3 tiles of dock at each end
           assert((first * STEP) / TILE <= 3 && ((ss.length - 1 - last) * STEP) / TILE <= 3, `${id} (${L.zone}): ${(first * STEP) / TILE} tiles of land before the water, ${((ss.length - 1 - last) * STEP) / TILE} after`);
         }
