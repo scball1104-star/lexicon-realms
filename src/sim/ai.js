@@ -246,6 +246,16 @@ export function createAi(C) {
   const UNREACH = 2, STUCK = 3;
   function cannotReach(m) {
     const ai = m.ai;
+    // both clocks run only on ticks the foe chases (this is called): a tick spent in its own cast, a blow's wind-up, a stun
+    // or an ability is not "stuck" (wallowleash: Mother Mudge stood out of reach in her 3 s Wallow and evaded the tick it
+    // ended; the Long Watch Sentinel did the same after a cast and Odo's 2 s chime stun). A foe truly stuck still evades
+    // after STUCK s of chasing, and the 10 s leash clock (combat) does not pause.
+    const gap = ai.chaseSeen != null ? now() - ai.chaseSeen - 1 : 0;
+    ai.chaseSeen = now();
+    if (gap > 0) {
+      if (ai.stillAt != null) ai.stillAt = Math.min(now(), ai.stillAt + gap);
+      if (ai.noPath != null) ai.noPath = Math.min(now(), ai.noPath + gap);
+    }
     if (ai.noPath != null && now() - ai.noPath >= T(UNREACH)) return true;
     const moved = ai.lastXY && (Math.abs(ai.lastXY[0] - m.x) > SUB || Math.abs(ai.lastXY[1] - m.y) > SUB);
     // rooted, or held by a blocking object (a Hedge Wall is meant to stall it): not "stuck"
