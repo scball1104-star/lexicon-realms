@@ -17,11 +17,15 @@ import { hasLos, losBetween } from '../../src/sim/los.js';
 import { inJoin } from '../../src/sim/collision.js';
 import { unitTo, DIR_VEC } from '../../src/sim/geom.js';
 import { NAMED_ALL, BOTS2, MENDER_BOT, botView, botPrepare } from './builds2.mjs';
+import { PROGRESSION } from '../../src/data/progression.js';
 
 const SUB = 16, TILE = 256, MIN = 1200;
 const RANGED = { scribe: true, wayfinder: true, mender: true };
 const dpx = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / SUB;
 const tileOf = (e) => [Math.floor(e.x / TILE), Math.floor((e.y - 1) / TILE)];
+const flagW = (t, f) => (t.auras || []).some((a) => a.def && a.def.flags && a.def.flags.includes(f));
+const heldW = (t) => flagW(t, 'root') || flagW(t, 'stun') || flagW(t, 'incap');
+const slowedW = (t) => flagW(t, 'slow');
 
 // wfskirmbot: Light Foot leaps 5 tiles straight back from the target (src/sim/combat.js moveEffect). builds2's open-field
 // rule (`p.x > 14 * TILE`) cannot see a cave's mouth: in the Rootcellar it leapt the Grapple Skirmisher out through the
@@ -44,6 +48,41 @@ export function leapReachesExit(Z, p, t, dist) {
   return false;
 }
 
+// wfcavebot: the Wayfinder's step-back in a cave or dungeon (builds2 `classFight` kites in an open arena with `dx: -1`).
+// A foe she has held (rooted, stunned) or slowed beside her is stepped away from, out of her close-range cut, as a player
+// would. Every step is checked: floor for two tiles, no zone exit within EXIT_GAP tiles, the target still in sight, and her
+// spot no farther from each foe's leash home than LEASH_CAP of its leash (the foe follows her, so this keeps it well inside
+// its leash; Mudge's is 480 px in the world content, the whole Rootcellar). The resets that stalled two earlier tries were
+// not distance: see the cast rule in clearRun (src/sim/ai.js cannotReach).
+const LEASH_CAP = 0.7, EXIT_GAP = 4, KITE_TICKS = 30, KITE_GAP = 56, REACH_IN = PROGRESSION.mobAi.meleeReach - 6;
+const KDIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+const leashOf = (C0, m) => ((C0.mobs[m.template] || {}).leash ?? PROGRESSION.mobAi.leashDist) * ((m.spawn && m.spawn.leashMul) || 1);
+const homeXY = (m) => (m.ai && m.ai.anchor) || m.spawn;
+/** Is the point (sub-units) within EXIT_GAP tiles of a zone join? */
+const nearExit = (Z, x, y) => { const [tx, ty] = tileOf({ x, y }); for (let ox = -EXIT_GAP; ox <= EXIT_GAP; ox++) for (let oy = -EXIT_GAP; oy <= EXIT_GAP; oy++) if (inJoin(Z, tx + ox, ty + oy)) return true; return false; };
+/** The best step-back direction for hero `p` away from the foes in `from` (a list: the step must widen the smallest gap
+ *  to any of them, so two foes on either side never flip her back and forth), or null: see the rules above. `C0` is the
+ *  world's content (the leash the AI reads). */
+export function stepBackDir(Z, C0, p, from, foes, t) {
+  const fr = Array.isArray(from) ? from : [from];
+  const minGap = (x, y) => Math.min(...fr.map((m) => Math.hypot(x - m.x, y - m.y)));
+  const floor = (x, y) => { const [tx, ty] = tileOf({ x, y }); return (Z.collision[ty] || '')[tx] === '.'; };
+  let best = null, bs = -Infinity;
+  for (const [vx, vy] of KDIRS) {
+    const n = Math.hypot(vx, vy), ux = vx / n, uy = vy / n;
+    const x1 = p.x + ux * TILE, y1 = p.y + uy * TILE, x2 = p.x + ux * 2 * TILE, y2 = p.y + uy * 2 * TILE;
+    if (!floor(x1, y1) || !floor(x2, y2) || nearExit(Z, x2, y2)) continue;
+    if (foes.some((m) => { const H = homeXY(m); return H && Math.hypot(x2 - H.x, y2 - H.y) / SUB > LEASH_CAP * leashOf(C0, m); })) continue;
+    if (t && !losBetween(Z, x2, y2, t.x, t.y)) continue;
+    const gain = minGap(x2, y2) - minGap(p.x, p.y);
+    if (gain < TILE / 2) continue;                                       // a step that does not open the gap is not worth it
+    const H = homeXY(fr[0]), home = H ? Math.hypot(x2 - H.x, y2 - H.y) / SUB : 0;
+    const sc = gain / SUB - home * 0.05;                                 // ties go toward the foe's home (into the room)
+    if (sc > bs) { bs = sc; best = [vx, vy]; }
+  }
+  return best;
+}
+
 let BASE = null;
 const content = () => BASE || (BASE = { ...buildContent(), spawns: [], nightSpawns: [] });    // the open world's foes are not needed
 
@@ -63,7 +102,7 @@ function makeHero(w, build, level) {
 }
 
 /** One clear: { place, cls, build, level, cleared, minutes, deaths, xpKills, bosses: { id: s } }. */
-export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 75, trace = false, depth = 0, withContent = null } = {}) {   // wave 10 dtiers: depth
+export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 75, trace = false, depth = 0, withContent = null, probe = null } = {}) {   // wave 10 dtiers: depth
   // withContent: a test's own copy of the content (cap 40: qa/world/sealed_stacks.test.mjs plays the Stacks at 40 on a copy)
   const C0 = withContent || content();
   const w = createWorld({ seed: 7000 + seed, content: C0, day: 1 });
@@ -76,7 +115,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
   const zid = w.internals.dungeons.enter(p, place);
   const Z = C0.zones[zid];
   p.zone = zid; p.x = Z.arrival[0] * TILE + 128; p.y = (Z.arrival[1] + 1) * TILE - SUB;
-  const R = { place, cls, build: b.id, level, cleared: false, minutes: 0, deaths: 0, xpKills: 0, bosses: {}, bossHp: {}, low: 100 };
+  const R = { place, cls, build: b.id, level, cleared: false, minutes: 0, deaths: 0, xpKills: 0, bosses: {}, bossHp: {}, low: 100, resets: 0, deathResets: 0, bossTicks: 0, closeTicks: 0 };
   const last = C0.dungeons[place].last;
   // caveboss: a boss is a mob flagged `boss` or one the place's own data names (src/data/dungeons.js `bosses`): the caves'
   // Mother Mudge, Gutterwick and Hollowfang are only `elite` in src/data/mobs.js, so the low-boss switch, R.bosses and R.low skipped them
@@ -85,6 +124,9 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
   const foesIn = () => w.state.ents.filter((e) => e.kind === 'mob' && e.zone === zid && !e.dead && e.faction === 'hostile');
   const groups = [...new Set(Z.spawns.map((s) => s.group))];
   let tgt = null, path = null, pathGoal = null, eating = 0, lastDeath = -1, bossStart = {}, pullAt = null, pullGroup = null;
+  let kite = null, kiteEnd = -999;   // wfcavebot: the Wayfinder's step-back { until, dir }
+  const trapper = cls === 'wayfinder' && p.known.includes('wayfinder_briar_trap');   // wfcavebot: a build with Briar Trap (Falconer, Stormcaller)
+  const myTraps = () => w.state.ents.filter((o) => o.kind === 'object' && o.owner === pid && o.obj && o.obj.def && o.obj.def.id === 'wayfinder_briar_trap' && !o.dead);
   const send = (cmd) => w.enqueue(pid, cmd);
   const moveTo = (gx, gy) => {
     const [sx, sy] = tileOf(p);
@@ -164,9 +206,12 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
   };
   const engaged = () => foesIn().filter((m) => m.ai && m.ai.mode !== 'reset' && m.ai.mode !== 'idle' && ((m.threat && m.threat[pid] != null) || m.ai.target === pid));
   const end = maxMin * MIN;
+  const wasReset = new Map();   // wfcavebot: a boss that goes into its leash reset (R.resets)
+  const countResets = () => { for (const m of foesIn()) if (isBoss(m) && m.ai) { const r = m.ai.mode === 'reset'; if (r && !wasReset.get(m.id)) { if (p.dead) R.deathResets++; else R.resets++; } wasReset.set(m.id, r); } };
   while (w.tick < end) {
+    countResets();
     if (trace && trace !== 3 && w.tick % 400 === 0) console.log(`t=${(w.tick / MIN).toFixed(1)} hp=${p.hp}/${p.hpMax} res=${Math.round(p.res.cur)} at=${tileOf(p)} fight=${engaged().map((m) => `${m.template}:${m.hp}/${m.hpMax}@${tileOf(m)}`).join(' ')} sit=${p.sitting}`);
-    if (p.dead) { if (lastDeath !== w.tick) { R.deaths++; lastDeath = w.tick; if (trace) console.log(`DEATH t=${(w.tick / MIN).toFixed(1)} at ${tileOf(p)} by ${foesIn().filter((m) => m.ai && m.ai.target === pid).map((m) => `${m.template}:${m.hp}/${m.hpMax}`).join(' ')}`); } tgt = null; path = null; w.step(); while (p.dead && w.tick < end) w.step(); continue; }
+    if (p.dead) { if (lastDeath !== w.tick) { R.deaths++; lastDeath = w.tick; if (trace) console.log(`DEATH t=${(w.tick / MIN).toFixed(1)} at ${tileOf(p)} by ${foesIn().filter((m) => m.ai && m.ai.target === pid).map((m) => `${m.template}:${m.hp}/${m.hpMax}`).join(' ')}`); } tgt = null; path = null; w.step(); countResets(); while (p.dead && w.tick < end) { w.step(); countResets(); } continue; }
     const fight = engaged();
     if (fight.length) {
       eating = 0;
@@ -183,6 +228,8 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
       }
       for (const m of fight) if (isBoss(m) && bossStart[m.template] == null) bossStart[m.template] = w.tick;
       if (fight.some((m) => isBoss(m))) R.low = Math.min(R.low, Math.round((100 * p.hp) / p.hpMax));   // the lowest health in a boss fight (%)
+      // wfcavebot: boss-fight ticks, and those spent inside 2 tiles of the boss (the Wayfinder's close-range cut)
+      { const bm = fight.find((m) => isBoss(m)); if (bm) { R.bossTicks++; if (dpx(bm, p) <= 32) R.closeTicks++; } }
       const d = danger();
       const reader = !d && fight.find((m) => hideFrom(m));
       if (reader) {
@@ -195,6 +242,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
           const [tx, ty] = tileOf({ x: p.x + vx * 2 * TILE, y: p.y + vy * 2 * TILE });
           const [ux, uy] = tileOf({ x: p.x + vx * TILE, y: p.y + vy * TILE });
           if ((Z.collision[ty] || '')[tx] !== '.' || (Z.collision[uy] || '')[ux] !== '.') continue;
+          if (trapper && nearExit(Z, p.x + vx * 2 * TILE, p.y + vy * 2 * TILE)) continue;   // wfcavebot: a trapping Wayfinder holds the room, never dodges to the door
           const dd = Math.hypot(p.x + vx * 2 * TILE - d.x, p.y + vy * 2 * TILE - d.y);
           if (dd > bd) { bd = dd; best = [vx, vy]; }
         }
@@ -204,9 +252,44 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
         const gap = dpx(tgt, p);
         const want = RANGED[cls] ? 100 : (cls === 'wayfinder' ? 28 : 30);
         const melee = !RANGED[cls] || (b.melee && cls === 'mender');
-        if (melee ? gap > 34 : gap > want + 20) moveTo(...tileOf(tgt));
+        // wfcavebot: the Wayfinder steps back from a held or slowed foe beside her (stepBackDir, top of file)
+        let kiting = false;
+        if (cls === 'wayfinder' && !p.cast) {
+          const live = fight.filter((m) => !m.dead && m.ai && m.ai.mode !== 'reset');
+          const close = live.filter((m) => dpx(m, p) <= 40);
+          const near = close.slice().sort((a, b2) => dpx(a, p) - dpx(b2, p))[0];
+          if (kite && (kite.until <= w.tick || !close.length || close.every((m) => dpx(m, p) >= KITE_GAP))) { kite = null; kiteEnd = w.tick; }
+          if (!kite && near) {
+            const held = close.every(heldW), hurt = p.hp / p.hpMax < 0.75 && close.some((m) => !heldW(m)) && close.every((m) => heldW(m) || slowedW(m)) && w.tick - kiteEnd > 40;
+            if (held || hurt) { const dir = stepBackDir(Z, w.content, p, close, live, tgt); if (dir) kite = { until: w.tick + KITE_TICKS, dir }; }
+          }
+          if (kite) {
+            const dir = stepBackDir(Z, w.content, p, close.length ? close : [tgt], live, tgt);
+            if (dir) { kiting = true; kite.dir = dir; send({ t: 'move', dx: dir[0], dy: dir[1] }); } else { kite = null; kiteEnd = w.tick; }
+          }
+          // a free foe standing still in a long plain cast (Mudge's Wallow) while she is out of its melee reach counts the
+          // cast as "stuck" (src/sim/ai.js cannotReach: 3 s without moving) and evades at the cast's end: walk back into
+          // its reach before then (a cast with a ground warning is handled by the dodge above)
+          const caster = !kiting && live.find((m) => m.cast && !heldW(m) && dpx(m, p) > REACH_IN && !((C0.mobAbilities[m.cast.ability] || {}).area));
+          if (caster) { kite = null; kiting = true; moveTo(...tileOf(caster)); if (dpx(caster, p) <= REACH_IN + 8) send({ t: 'move', dx: Math.sign(caster.x - p.x), dy: Math.sign(caster.y - p.y) }); }
+        }
+        // wfcavebot: Briar Trap at her feet when a free foe is on her and none of her traps is down (a held foe is then
+        // stepped back from, above; a trap of hers left at an earlier pull does not count); builds2 `classFight` lays it the same way
+        let trapped = false;
+        if (cls === 'wayfinder' && !kiting && !p.cast && w.tick >= p.gcdUntil) {
+          const v = view(fight);
+          if (v.can('wayfinder_briar_trap') && v.near(40).some((m) => !heldW(m)) && !myTraps().some((o) => dpx(o, p) <= 40)) {
+            const ground = w.internals.data.ability(p, 'wayfinder_briar_trap').target === 'ground';
+            if (!ground || v.can('wayfinder_briar_trap', tgt)) { stop(); send({ t: 'cast', ability: 'wayfinder_briar_trap', ...(ground ? { target: tgt.id } : {}) }); trapped = true; }
+          }
+        }
+        if (kiting || trapped) void 0;
+        else if (melee ? gap > 34 : gap > want + 20) moveTo(...tileOf(tgt));
         else stop();
-        if (!p.cast && w.tick >= p.gcdUntil && !(p.mx || p.my)) {
+        // ... and she keeps the Focus for it: a shot that would leave her under the trap's cost when it is nearly ready waits
+        const trapSoon = cls === 'wayfinder' && p.known.includes('wayfinder_briar_trap') && (p.cd.wayfinder_briar_trap || 0) - w.tick < 40
+          && p.res.cur < 20 + 25 && fight.some((m) => dpx(m, p) <= 40 && !heldW(m)) && !myTraps().some((o) => dpx(o, p) <= 40);
+        if (!kiting && !trapped && !trapSoon && !p.cast && w.tick >= p.gcdUntil && !(p.mx || p.my)) {
           const pick = cls === 'mender' ? MENDER_BOT(w, p, tgt, fight, b) : BOTS2[cls](w, p, tgt, view(fight), b);
           if (pick && pick.at) pick.at = openPoint(pick.at);
           if (pick) send({ t: 'cast', ability: pick.ab, ...(pick.target ? { target: pick.target.id } : {}), ...(pick.at ? { at: pick.at } : {}) });
@@ -214,6 +297,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
         } else if (trace === 2) console.log(`   ${w.tick} busy cast=${p.cast && p.cast.ability} gcd=${p.gcdUntil - w.tick} mv=${p.mx},${p.my} gap=${dpx(tgt, p).toFixed(0)} hp=${p.hp}`);
       }
       const ev = w.step();
+      if (probe) probe(w, p, fight, ev);   // wfcavebot: a measuring hook (qa scratch scripts), never changes play
       if (trace === 3) for (const e of ev) {
         if (e.type === 'damage' && e.dst === pid && e.amount > 0) console.log(`    t${w.tick} hit ${e.amount} by ${(w.get(e.src) || {}).template || e.src} ${e.ability || 'swing'} hp=${p.hp} at=${tileOf(p)}`);
         if (e.type === 'cast_start' && e.src !== pid && /reeve|tally|bell|wick|captain|watch_hammer/.test(e.ability)) console.log(`    t${w.tick} BOSSCAST ${e.ability} ticks=${e.castTicks} dist=${dpx(w.get(e.src), p).toFixed(0)} me=${tileOf(p)} danger=${!!danger()}`);
