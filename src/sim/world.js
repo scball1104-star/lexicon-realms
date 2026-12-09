@@ -247,7 +247,11 @@ function wrap(state, content0, rng, systems) {
     grantXp: (e, amount, reason, extra) => C.prog.grantXp(e, amount, reason, extra) }) : null;
   C.marginInk = MI;
   const EM = createEmotes({ state, emit, mounted: (e) => !!(MT && MT.mountOf(e)) });   // wave 7 anim (src/sim/emotes.js)
-  function questKill(mob, killer) {
+  function questKill(mob0, killer0) {
+    // lane blottercredit: a boss torn in two (the Blotter) is credited once, when its last body dies (src/sim/dungeons.js)
+    for (const [mob, killer] of DG ? DG.creditOrder(mob0, killer0) : [[mob0, killer0]]) creditKill(mob, killer);
+  }
+  function creditKill(mob, killer) {
     const p = index.get(mob.tagger) || (killer && killer.kind === 'player' ? killer : null);
     if (!p || p.kind !== 'player') return;
     for (const m of killShare(mob, p)) killCreditFor(mob, m);

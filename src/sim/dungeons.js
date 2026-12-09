@@ -9,6 +9,7 @@
 //   DG.onKill(mob, p, drop)          boss drops for the killer, the last boss's rare, legendary roll and the daily chest
 //   DG.openChest(p, t)               a copy's chest (once per hero) or the daily chest (its hero, once per day)
 //   DG.bossTick(m) / DG.bossReset(m) the boss script (phases by health, frenzy timer); ai.js calls them
+//   DG.creditOrder(mob, killer)      world.js: which kills to credit now (a boss torn in two is credited at its last body)
 //   DG.info(zid)                     { id, base, kind, name, levels, label } for the snapshot, the zone event and the HUD
 //   DG.loadSpec(spec)                a save made inside a place loads at the place's door on the world
 //
@@ -369,8 +370,51 @@ export function createDungeons(D) {
       if (foe && !foe.dead && foe.zone === a.zone && D.ai) { a.threat[foe.id] = 1; D.ai().engage(a, foe, false); }
     }
   }
+  // ---------------------------------------------------------------- a boss torn in two (lane blottercredit, BACKLOG 73)
+  // A `split` fight (src/sim/boss_mech.js tickSplit; today only the Blotter) is one foe in two bodies. Scott's default for
+  // q_blotter_split_credit (2026-12-08): its death line, loot, dungeon clear and quest credit fire once, when the LAST body
+  // dies, whichever falls first. The first body that falls while its other half still fights keeps its credit held
+  // (m.splitHeld); the half's own kill (its XP and junk) is its own, as before. If the other half evades (a wipe or a
+  // leash) while the first body lies dead, the whole fight starts over: the first body stands up whole, no credit.
+  const splitOf = (m) => { const f = (content.bossFights || {})[m.template]; return f && f.split ? f.split : null; };
+  function liveHalves(boss) {
+    const sp = splitOf(boss);
+    return sp ? state.ents.filter((a) => a.kind === 'mob' && !a.dead && a.bossAdd === boss.id && a.template === sp.mob && a.zone === boss.zone) : [];
+  }
+  /** world.js questKill: the kills to credit now, in order, as [mob, killer] pairs. Every foe but a split boss: [[mob, killer]]. */
+  function creditOrder(mob, killer) {
+    if (splitOf(mob) && liveHalves(mob).length) { mob.splitHeld = { killer: killer ? killer.id : null }; return []; }
+    const out = [[mob, killer]];
+    const boss = mob.bossAdd != null ? D.get(mob.bossAdd) : null;
+    if (boss && boss.dead && boss.splitHeld && !liveHalves(boss).length) {
+      const k0 = boss.splitHeld.killer != null ? D.get(boss.splitHeld.killer) : null;
+      boss.splitHeld = null;
+      out.push([boss, k0 && k0.kind === 'player' ? k0 : killer]);
+    }
+    return out;
+  }
+  /** The other half evaded with the first body dead and its credit held: the first body stands up whole at home, and
+   *  bossReset sends the half and every other add away and starts the script over. */
+  function reviveHeld(boss) {
+    boss.splitHeld = null;
+    boss.dead = false;
+    boss.x = boss.spawn.x; boss.y = boss.spawn.y;
+    boss.auras = []; boss.threat = {}; boss.cd = {}; boss.cast = null; boss.tagger = null; boss.dr = {}; boss.target = null;
+    boss.respawnAt = null;
+    if (boss.ai) { boss.ai.mode = 'idle'; boss.ai.until = now() + 20; boss.ai.vx = null; boss.ai.vy = null; boss.ai.target = null; boss.ai.path = null; }
+    if (D.stats) D.stats().recalc(boss);
+    boss.hp = boss.hpMax;
+    emit({ type: 'spawn', id: boss.id, template: boss.template, zone: boss.zone, kind: 'mob' });
+    if (D.ai) D.ai().applyPassives(boss);
+    bossReset(boss);
+  }
+
   /** The boss evaded (its foes died or ran): its script starts over, and the adds it called go with it. */
   function bossReset(m) {
+    if (m.bossAdd != null) {                          // lane blottercredit: a split boss's other half evading over its fallen first body
+      const boss = D.get(m.bossAdd), sp = boss && splitOf(boss);
+      if (sp && m.template === sp.mob && boss.dead && boss.splitHeld) { reviveHeld(boss); return; }
+    }
     const mt = (content.mobs || {})[m.template] || {};
     if (!mt.fight && !mt.boss) return;                // every other foe evades as it always did
     const b = m.ai && m.ai.boss;
@@ -396,6 +440,6 @@ export function createDungeons(D) {
   return { bossView: (m) => { const v = BM ? BM.view(m) : null; const c = v && S4 ? S4.call(m) : null; return c ? { ...v, call: c } : v; },   // s4dun: the scriptorium's call line
     bossMarks: () => [...(BM ? BM.marks() : []), ...(DP ? DP.marks() : []), ...(S4 ? S4.marks() : [])],   // wave 10 dbosses; wave 10 dtiers: blots; s4dun
     depths: DP,   // wave 10 dtiers
-    isPlace, placeOf, info, enter, leave, tick, onKill, openChest, bossTick, bossReset, loadSpec, doorOut, destroy, doneToday, fits,
+    isPlace, placeOf, info, enter, leave, tick, onKill, openChest, bossTick, bossReset, creditOrder, loadSpec, doorOut, destroy, doneToday, fits,
     copies: () => copies(), lootOf, lootSummaryOf };
 }
