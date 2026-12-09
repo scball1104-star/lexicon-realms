@@ -1101,19 +1101,24 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     const order = [C.zones[p.zone], ...Object.values(C.zones).filter((z) => z.id !== p.zone)].filter(Boolean);
     // bot2 (punch 5): skip camps on ground that killed me twice in 20 minutes (when that leaves nothing, grind as before)
     let hotOk = false;
-    for (const avoid of NEW ? [true, false] : [false]) {
-      hotOk = !avoid;
-      for (const z of order) {
-        if (z.kind === 'dungeon' || z.kind === 'cave' || z.instanced) continue;
-        for (const s of z.spawns || []) if (!s.night && s.level >= p.level - 2 && s.level <= p.level + 1 && !(avoid && hotAt(z.id, s.x, s.y))) { pool.add(s.mob); zonePick = zonePick || z.id; }
-      }
-      if (pool.size) break;
-    }
     // a foe that killed me twice in the last 20 minutes while grinding is left out of the pool for now (a player stops
     // pulling the camp that keeps killing them): before, a level 16 to 19 bot died 200 times to the tower sentinels'
     // packs by the Watchtower's foot, a corpse run from Odo's hut lantern each time
     const killedMe = (t) => R.deaths.filter((d) => d.killer === t && d.goal === 'grind' && d.min >= simMin() - 20).length >= 2;
-    const tpls = [...pool].filter((t) => !(C.mobs[t] && (C.mobs[t].elite || C.mobs[t].boss)) && !killedMe(t));
+    let tpls = [];
+    for (const avoid of NEW ? [true, false] : [false]) {
+      hotOk = !avoid;
+      pool.clear(); zonePick = null;
+      for (const z of order) {
+        if (z.kind === 'dungeon' || z.kind === 'cave' || z.instanced) continue;
+        for (const s of z.spawns || []) if (!s.night && s.level >= p.level - 2 && s.level <= p.level + 1 && !(avoid && hotAt(z.id, s.x, s.y))) { pool.add(s.mob); zonePick = zonePick || z.id; }
+      }
+      // worldstuck 2026-12-09 (backlog 79): stop at the first pass that leaves a foe to fight, not the first that finds a
+      // camp. On the moor at 17 to 18 the cool-ground pass found only the gorse boars, which had just killed me twice;
+      // the pool broke there, tpls came out empty and the bot stood on Odo's hut wake tile for 3.5 to 9 sim minutes.
+      tpls = [...pool].filter((t) => !(C.mobs[t] && (C.mobs[t].elite || C.mobs[t].boss)) && !killedMe(t));
+      if (tpls.length) break;
+    }
     if (!tpls.length) return;
     const zg = C.zones[zonePick] ? zonePick : p.zone;
     if (p.zone === zg) {
