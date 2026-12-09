@@ -51,7 +51,9 @@ export const LF_MOBS = {
   lf_dusk_hound: T({ name: 'Dusk Hound', level: [41, 44], family: 'beast', kind: 'normal', traits: ['fast'], behavior: 'aggressive', aggroRadius: 80, speed: 78, wander: 1, flee: null, social: true,
     abilities: [{ id: 'mob_dusk_lunge', chance: 1, cooldown: 8 }],
     loot: { junk: 'dusk_hound_fang', table: [{ item: 'lf_hound_hide', chance: 0.55, quest: 'bounty_lf_hides' }] } }),
-  lf_unlisted: T({ name: 'Unlisted', level: [42, 44], family: 'spirit', kind: 'caster', behavior: 'aggressive', aggroRadius: 96, speed: 56, wander: 1, flee: 0.15, flying: true,
+  // aggroRadius 80, not the casters' 96 (lane lampfalldeaths, backlog 76): 1 v 1 the Unlisted is the zone's softest foe, but it
+  // noticed and joined other fights (68% of Lampfall bot deaths); 20 same-seed pairs at 42 to 44: deaths 5.9 to 4.5 an hour
+  lf_unlisted: T({ name: 'Unlisted', level: [42, 44], family: 'spirit', kind: 'caster', behavior: 'aggressive', aggroRadius: 80, speed: 56, wander: 1, flee: 0.15, flying: true,
     snuffs: true, lampProof: true, snuffLine: 'One of the Unlisted drifts past a lamp. The glass goes black.',
     abilities: [{ id: 'mob_unlisted_chill' }], loot: { junk: 'cold_wick_end', table: [] } }),
   lf_scraper: T({ name: 'Scraper', level: [42, 44], family: 'humanoid', kind: 'normal', behavior: 'aggressive', aggroRadius: 80, speed: 56, wander: 1,
