@@ -292,10 +292,12 @@ export const VW_TRAVEL = {
     { npc: 'vw_innkeeper', zone: 'valewyn', x: 276, y: 97, dir: 'down' },
     { npc: 'wm_vw_ferryhand', zone: 'world', x: 239, y: 112, dir: 'right' },
   ],
+  // the ferry legs follow the river's water cells (the world leg bends north-west with the river below the North Landing,
+  // west of the sandbar at y 158 to 161): qa/world/ride_routes.test.mjs keeps them off the grass and out of the props
   rides: {
     vw_ferry_up: Object.freeze({ id: 'vw_ferry_up', npc: 'vw_maren', vehicle: 'ferry', label: "Take Maren's ferry up the river to Willowmere.", name: 'The North Landing, Willowmere Vale', zone: 'world', land: [241, 112],
-      legs: [{ zone: 'valewyn', pts: [[347, 100], [350, 80], [349, 50], [350, 20], [350, 0]] }, { zone: 'world', pts: [[248, 165], [248, 150], [247, 136], [245, 122], [243, 113]] }] }),
+      legs: [{ zone: 'valewyn', pts: [[347, 100], [350, 99], [350, 80], [349, 50], [350, 20], [350, 0]] }, { zone: 'world', pts: [[248, 165], [246, 162], [246, 156], [248, 150], [245, 141], [243, 136], [240, 130], [237, 124], [235, 118], [236, 112]] }] }),
     vw_ferry_down: Object.freeze({ id: 'vw_ferry_down', npc: 'wm_vw_ferryhand', vehicle: 'ferry', label: 'Take the ferry down the river to Valewyn.', name: "Maren's Dock, Valewyn", zone: 'valewyn', land: [341, 104],
-      legs: [{ zone: 'world', pts: [[243, 113], [245, 122], [247, 136], [248, 150], [248, 165]] }, { zone: 'valewyn', pts: [[350, 0], [350, 20], [349, 50], [350, 80], [347, 100]] }] }),
+      legs: [{ zone: 'world', pts: [[236, 112], [235, 118], [237, 124], [240, 130], [243, 136], [245, 141], [248, 150], [246, 156], [246, 162], [248, 165]] }, { zone: 'valewyn', pts: [[350, 0], [350, 20], [349, 50], [350, 80], [350, 99], [347, 100]] }] }),
   },
 };
