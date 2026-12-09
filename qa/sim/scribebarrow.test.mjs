@@ -47,6 +47,25 @@ export const tests = [
     },
   },
   {
+    // duelistwt19 (backlog 84): after the change above she reached the Watchtower's wraith pair as the gallery patrol (two
+    // Tower Sentinels) walked by and pulled all four; seeds 2, 4 and 7 died twice each. She now waits for the patrol to pass.
+    name: 'duelistwt19: the Duelist at the Watchtower at 19 never pulls the wraith pair with the gallery patrol (seeds 2, 4, 7)',
+    fn() {
+      let total = 0;
+      for (const seed of [2, 4, 7]) {
+        let four = -1;
+        const probe = (w, p, fight) => {
+          if (four < 0 && fight.some((m) => /wraith/.test(m.template)) && fight.some((m) => m.spawn && m.spawn.patrol) && fight.length >= 4) four = w.tick;
+        };
+        const r = clearRun('watchtower', 'scribe', 19, { build: DUELIST, seed, probe });
+        if (!r.cleared) throw new Error(`seed ${seed}: not cleared`);
+        if (four >= 0) throw new Error(`seed ${seed}: wraiths and the gallery patrol pulled together at t${four}`);
+        total += r.deaths;
+      }
+      if (total > 2) throw new Error(`${total} deaths on seeds 2, 4, 7 (before the fix: 6)`);
+    },
+  },
+  {
     name: 'scribebarrow: the Author of Beasts never Brackets while an Ink Hound is out',
     fn() {
       const probe = (w, p, fight, ev) => {

@@ -133,6 +133,17 @@ export function scribeDungeonPick(w, Z, C0, p, t, v, b, fight, idle, st = {}) {
   return BOTS2.scribe(w, p, t, { ...v, can: (id, m) => !no(id) && v.can(id, m), ready: (id) => !no(id) && v.ready(id) }, b);
 }
 
+// duelistwt19: the Watchtower's gallery patrol (two Tower Sentinels, pat_watch_gallery in src/data/patrols.js, a pair "you
+// must time") walks past the Ink and Page Wraith pair. After scribebarrow the Scribe reached that pair as the patrol came by
+// and pulled all four (Duelist @19: 5 of 10 deaths over 15 seeds, at about 2.8 min). Like a player timing a patrol, she
+// waits before a pull while an unpulled patrol foe is within PATROL_GAP px of the pack or of her, at most PATROL_WAIT ticks
+// from when she picked the pack (no stall: after that she pulls as before).
+const PATROL_GAP = 160, PATROL_WAIT = 600;
+function scribeWaitsForPatrol(foes, g, near, p, waited) {
+  return waited < PATROL_WAIT && foes.some((m) => m.spawn && m.spawn.patrol && m.spawn.group !== g && !(m.ai && m.ai.mode === 'combat')
+    && Math.min(dpx(m, near), dpx(m, p)) < PATROL_GAP);
+}
+
 let BASE = null;
 const content = () => BASE || (BASE = { ...buildContent(), spawns: [], nightSpawns: [] });    // the open world's foes are not needed
 
@@ -388,7 +399,8 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
     const mates = foesIn().filter((m) => m.spawn.group === g);
     const near = mates.slice().sort((a, b2) => dpx(a, p) - dpx(b2, p))[0];
     if (pullAt == null || pullGroup !== g) { pullAt = w.tick; pullGroup = g; }
-    const basic = { scribe: 'scribe_inkbolt', mender: 'mender_kindle', wayfinder: 'wayfinder_quick_shot' }[cls];
+    if (cls === 'scribe' && scribeWaitsForPatrol(foesIn(), g, near, p, w.tick - pullAt)) { stop(); w.step(); continue; }   // duelistwt19
+    const basic ={ scribe: 'scribe_inkbolt', mender: 'mender_kindle', wayfinder: 'wayfinder_quick_shot' }[cls];
     if (RANGED[cls] && w.tick - pullAt > 80 && dpx(near, p) < 110 && hasLos(Z, p, near) && !p.cast && w.tick >= p.gcdUntil) {
       stop(); send({ t: 'target', id: near.id }); send({ t: 'cast', ability: basic, target: near.id }); w.step(); continue;   // a pull that will not go: the plain bolt
     }
