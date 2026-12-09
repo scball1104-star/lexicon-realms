@@ -1189,7 +1189,9 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
         if ((e.kind !== 'mob' && e.kind !== 'player') || e.dead) continue;
         const Z = C.zones[e.zone];
         if (!Z) { if (e.zone !== '_gone') viol('entity_in_unknown_zone', { key: e.id, id: e.id, zone: e.zone }); continue; }
-        if (boxHitsSolid(Z, e.x, e.y)) {
+        // a riding or flying player follows a route over water or terrain by design; ride routes are checked
+        // statically in qa/world/ride_routes.test.mjs (backlog 81, wallclip finding 2)
+        if (!(e.kind === 'player' && e.flight) && boxHitsSolid(Z, e.x, e.y)) {
           const fly = C.mobs[e.template] && C.mobs[e.template].flying;
           viol('entity_inside_wall', { key: (e.template || 'player') + '@' + e.zone + ':' + tileOfSub(e).join(','), entKind: e.kind, template: e.template, zone: e.zone, tile: tileOfSub(e), flying: !!fly });
         }
