@@ -46,6 +46,30 @@ export function pursuitStep(pursuit, t, inCombat, tick) {
   return { pursuit, flag: false };
 }
 
+/**
+ * The longest a dead mob may stay down by design, in seconds (rarerespawn 2026-12-09, backlog 80). A rare's respawn is a
+ * random time in its content.rares window (src/data/rares.js RARE_RUNTIME and the band/realm copies, rolled in
+ * src/sim/worldlife.js rareRoll), so the bound is the TOP of that window. bots150 night 2 flagged 28 rares at
+ * 1800 s + grace because the rare mob def's `respawn` is the window's low end. Every other mob keeps the old rule.
+ */
+export function respawnBoundSec(C, e) {
+  const rw = C.rares && C.rares[e.template] && C.rares[e.template].respawn;
+  if (Array.isArray(rw) && rw.length === 2) return rw[1];
+  const t = (C.mobs && C.mobs[e.template]) || {};
+  return e.spawn.respawn ?? t.respawn ?? (t.elite ? 360 : t.kind === 'weak' ? 60 : 90);
+}
+
+/**
+ * The death record's killer (rarerespawn 2026-12-09, backlog 80): the death event's killer entity, else the source of the
+ * last damage I took (lastDmg.src, a template) if it landed in the last 5 s before `tick`. bots150 had deaths with killer
+ * null while lastDmg.src named the foe (every one at ago 0).
+ */
+export function deathKiller(killerEnt, lastDmg, tick) {
+  if (killerEnt) return { killer: killerEnt.template, killerLevel: killerEnt.level };
+  if (lastDmg && lastDmg.src && tick - lastDmg.tick <= 5 * 20) return { killer: lastDmg.src, killerLevel: lastDmg.level ?? null };
+  return { killer: null, killerLevel: null };
+}
+
 export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec = null, opts = {} }) {
   const C = content;
   const nav = createNav(C);
@@ -1181,8 +1205,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
         if (!e.dead) { deadSince.delete(e.id); continue; }
         if (e.nightHidden || e.realmParked || (e.spawn && (e.spawn.temporary || e.spawn.night))) continue;   // realmParked: the tide's drowned, the Gate's waves (src/sim/realm_mech.js)
         if (!deadSince.has(e.id)) deadSince.set(e.id, now());
-        const t = C.mobs[e.template] || {};
-        const exp = (e.spawn.respawn ?? t.respawn ?? (t.elite ? 360 : t.kind === 'weak' ? 60 : 90)) * 20;
+        const exp = respawnBoundSec(C, e) * 20;   // a rare: the top of its 30 to 60 min window (respawnBoundSec)
         if (now() - deadSince.get(e.id) > exp + 180 * 20) viol('mob_never_respawned', { key: e.template + e.id, template: e.template, id: e.id, zone: e.zone, deadForSec: Math.round((now() - deadSince.get(e.id)) / 20), expectedSec: exp / 20 });
       }
     }
@@ -1195,7 +1218,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
       if (ev.type === 'train_fail' && ev.id === id) inc(R.counters.trainFail, ev.reason);
       if (ev.type === 'talent_fail' && ev.id === id) inc(R.counters.talentFail, ev.reason);
       if (ev.type === 'interact_fail' && ev.src === id) { inc(R.counters.interactFail, ev.reason); if (goal && goal.tried && goal.tried.id === ev.id) inc(goal.tried.fails || (goal.tried.fails = {}), ev.reason); }
-      if (ev.type === 'damage' && ev.amount > 0) { if (ev.src === id && ev.dst !== id) lastHitTick = now(); if (ev.dst === id && ev.src !== id) { lastHurtTick = now(); lastHurtBy = ev.src; } if (ev.dst === id) { const s0 = w.get(ev.src); lastDmg = { ability: ev.ability || null, src: s0 ? s0.template || s0.kind : null, periodic: !!ev.periodic, tick: now() }; } }
+      if (ev.type === 'damage' && ev.amount > 0) { if (ev.src === id && ev.dst !== id) lastHitTick = now(); if (ev.dst === id && ev.src !== id) { lastHurtTick = now(); lastHurtBy = ev.src; } if (ev.dst === id) { const s0 = w.get(ev.src); lastDmg = { ability: ev.ability || null, src: s0 ? s0.template || s0.kind : null, level: s0 ? s0.level ?? null : null, periodic: !!ev.periodic, tick: now() }; } }
       if (ev.type === 'mount_fail' && ev.id === id) inc(R.counters.mountFail, ev.reason || '?');
       if (ev.type === 'inventory' && ev.id === id && ev.kind === 'buy' && C.items[ev.item] && C.items[ev.item].kind === 'mount') R.counters.mountBuy[ev.item] = { level: me().level, min: simMin(), cost: ev.cost };
       if (ev.type === 'threat' && ev.top === id && !pullAt.has(ev.mob)) pullAt.set(ev.mob, ev.tick);
@@ -1217,16 +1240,17 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
       if (ev.type === 'train') { const r = trainerRow(ev.ability, (clsDef.abilities.find((a) => a.id === ev.ability) || {}).level); r.trainedMin = simMin(); r.goldAtTrain = ev.gold + ev.cost; R.goldBy.spentTrain += ev.cost; }
       if (ev.type === 'death' && ev.id === id) {
         const killer = ev.killer ? w.get(ev.killer) : null;
+        const kr = deathKiller(killer, lastDmg, now());   // falls back to lastDmg.src when the killer entity is gone (bots150: 14 null)
         // `foes`: every foe that had me on its threat list when I fell (template@level), to tell a pull chain from a bad 1v1
         const foes = lastFoes.map((m) => m.template + '@' + m.level);
-        R.deaths.push({ min: simMin(), level: p.level, zone: p.zone, tile: tileOfSub(p), killer: killer ? killer.template : null, killerLevel: killer ? killer.level : null, goal: goal ? goal.key : null, lantern: p.lantern ? `${p.lantern.zone}:${p.lantern.id}` : null, foes, ...(NEW && lastDmg ? { lastDmg: { ...lastDmg, ago: +((now() - lastDmg.tick) / 20).toFixed(1) } } : {}) });
+        R.deaths.push({ min: simMin(), level: p.level, zone: p.zone, tile: tileOfSub(p), killer: kr.killer, killerLevel: kr.killerLevel, goal: goal ? goal.key : null, lantern: p.lantern ? `${p.lantern.zone}:${p.lantern.id}` : null, foes, ...(NEW && lastDmg ? { lastDmg: { ...lastDmg, ago: +((now() - lastDmg.tick) / 20).toFixed(1) } } : {}) });
         // bot2: the second death on one patch of ground in 20 minutes: from now the bot leaves it (hotAt)
         if (NEW && hotAt(p.zone, ...tileOfSub(p)) && R.deaths.filter((d) => d.min >= simMin() - HOT_MIN && zb(d.zone) === zb(p.zone) && Math.hypot(d.tile[0] - tileOfSub(p)[0], d.tile[1] - tileOfSub(p)[1]) <= HOT_R).length === 2) R.counters.areaLeft++;
         if (NEW && backoff) { backoff = null; backoffEnd = now(); }
         // a death loop (a level 9 died 30 times to Corvina Ninecoats walking to the Ridge Path talk): three deaths on one goal
         // in 15 sim minutes put that goal aside for 20 minutes, the way a player would go and do something else first
         const gk = goal ? goal.key : null;
-        if (gk && R.deaths.filter((d) => d.goal === gk && d.min >= simMin() - 15).length >= 3) { goalBan.set(gk, now() + 20 * MIN); viol('death_loop', { key: gk, goal: gk, killer: killer ? killer.template : null }); goal = null; route = null; }
+        if (gk && R.deaths.filter((d) => d.goal === gk && d.min >= simMin() - 15).length >= 3) { goalBan.set(gk, now() + 20 * MIN); viol('death_loop', { key: gk, goal: gk, killer: kr.killer }); goal = null; route = null; }
       }
       if (ev.type === 'respawn') { const d = R.deaths[R.deaths.length - 1]; if (d) { d.wokeAt = `${ev.zone}:${ev.x},${ev.y}`; d.wokeMin = simMin(); } }
       if (ev.type === 'quest') {
