@@ -284,7 +284,7 @@ export const MOBS = {
     speed: 50, wander: 0, leash: 320, flee: null, attackSpeed: 2.4,
     card: 'CAPTAIN OF THE STAIR. Nobody goes up without leave.', deathLine: 'The captain kneels on the step it guarded.',
     abilities: [{ id: 'mob_captain_hammer' }, { id: 'mob_stair_rush' }],
-    fight: { phases: [{ at: 0.5, yell: 'SENTRIES, TO THE STAIR', summon: { mob: 'tower_sentinel', level: 18, count: 2 } }],
+    fight: { phases: [{ at: 0.5, yell: 'SENTRIES, TO THE STAIR', summon: { mob: 'tower_sentinel', level: 18, count: 1 } }],
       frenzy: { after: 100, yell: 'The captain stops giving ground.', mods: [{ stat: 'damageDone', mul: 1.4 }, { stat: 'attackSpeed', mul: 1.25 }] } },
     loot: { junk: 'lamp_glass', table: [], gear: 'elite' } }),
   // the caves: a named rare foe each (elite, not a boss)
