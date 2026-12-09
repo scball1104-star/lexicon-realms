@@ -15,7 +15,8 @@
 //   node qa/sim/party_bot.mjs --party warden,mender         a party of two
 //   import { partyRun } from './party_bot.mjs'
 // Prints PARTY_BOT_DONE: runs=<n> cleared=<n> max_deaths=<n> wipes=<n> gate=<pass|FAIL>
-// (gate: a party of four clears every run with at most 2 deaths and no wipe, and every boss fight takes 60 to 300 s).
+// (gate: a party of four clears every run with at most 2 deaths and no wipe, and every boss fight takes 60 to 300 s;
+// in a solo-sized cave 20 to 240 s, see bossBand).
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createWorld } from '../../src/sim/index.js';
@@ -30,6 +31,19 @@ const dpx = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / SUB;
 const tileOf = (e) => [Math.floor(e.x / TILE), Math.floor((e.y - 1) / TILE)];
 export const PARTY4 = ['warden', 'mender', 'wayfinder', 'inkblade'];
 export const BOSS_SEC = [60, 300];
+// Lane qafloor (backlog 67): a cave is solo-sized content (one boss, `trash` "a solo hero, no second pull" in
+// src/data/dungeons.js), so a party of four there is held to the solo cave band instead: 20 to 240 s, the band the
+// Lampblack Mine's solo gate uses (qa/world/lampblack_mine.test.mjs "the Wick-Eater 20 to 240 s (a time tax, not a
+// wall)", qa/sim/lampblack_times.mjs), the one solo cave boss target in the code or docs. Every other place keeps BOSS_SEC.
+// The Lampblack Mine itself has its own party gate at BOSS_SEC (lampblack_mine.test.mjs, four heroes at the cap), so it
+// stays on BOSS_SEC.
+export const CAVE_BOSS_SEC = [20, 240];
+export const PARTY_CAVES = new Set(['lampblack_mine']);
+/** The party boss band for a place: CAVE_BOSS_SEC for a solo-sized cave, else BOSS_SEC. */
+export const bossBand = (place) => {
+  const D = content().dungeons[place];
+  return D && D.kind === 'cave' && !PARTY_CAVES.has(place) ? CAVE_BOSS_SEC : BOSS_SEC;
+};
 
 let BASE = null;
 const content = () => BASE || (BASE = { ...buildContent(), spawns: [], nightSpawns: [] });
@@ -297,8 +311,8 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
   return R;
 }
 
-/** The gate for a run of four: cleared, no wipe, at most 2 deaths, every boss fight 60 to 300 s. */
-export const partyOk = (r) => r.cleared && r.wipes === 0 && r.deaths <= 2 && Object.values(r.bosses).every((s) => s >= BOSS_SEC[0] && s <= BOSS_SEC[1]);
+/** The gate for a run of four: cleared, no wipe, at most 2 deaths, every boss fight inside the place's band (bossBand: 60 to 300 s, a solo-sized cave 20 to 240 s). */
+export const partyOk = (r) => { const [lo, hi] = bossBand(r.place); return r.cleared && r.wipes === 0 && r.deaths <= 2 && Object.values(r.bosses).every((s) => s >= lo && s <= hi); };
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
@@ -315,7 +329,7 @@ if (isMain) {
   }
   const four = party.length === 4;
   const ok = rows.filter((r) => (four ? partyOk(r) : r.cleared)).length;
-  console.log(`${rows.length} runs in ${Date.now() - t0} ms`);
+  console.log(`${rows.length} runs in ${Date.now() - t0} ms, boss band ${bossBand(place).join(' to ')} s`);
   console.log(`PARTY_BOT_DONE: runs=${rows.length} cleared=${rows.filter((r) => r.cleared).length} max_deaths=${Math.max(0, ...rows.map((r) => r.deaths))} wipes=${rows.reduce((s, r) => s + r.wipes, 0)} gate=${ok === rows.length ? 'pass' : 'FAIL'}`);
   process.exitCode = ok === rows.length ? 0 : 1;
 }
