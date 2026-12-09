@@ -83,6 +83,56 @@ export function stepBackDir(Z, C0, p, from, foes, t) {
   return best;
 }
 
+// scribebarrow: the Scribe in a dungeon (builds2's BOTS2.scribe is an open-arena bot). Two habits a player has and it
+// lacked: (1) Bracket (10 s hold, breaks on damage, elites immune) on a second free foe when two or more are on her, so a
+// pack of three Barrow Wethers or a boss's two Uncounted hit at two-thirds or half strength; the arena bot never cast it.
+// (2) Ellipsis is a blink away from the foes onto open floor she can see, short of any pack not yet pulled and of the
+// exit; the arena bot blinked 7 tiles due west (and only east of tile 12), which in the Barrow pulled the next pack
+// onto her (done/scribebarrow.md). Every other pick is still BOTS2.scribe's.
+const SCRIBE_HOLD = 'scribe_bracket', SCRIBE_BLINK = 'scribe_ellipsis';
+const heldByMe = (m, pid) => (m.auras || []).some((a) => a.id === SCRIBE_HOLD && a.src === pid);
+const KDIRS16 = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)]);
+/** The Scribe's pick in a dungeon fight: { ab, target?, at? } or null. `idle` are the zone's living foes not in the fight. */
+export function scribeDungeonPick(w, Z, C0, p, t, v, b, fight, idle, st = {}) {
+  const free = (m) => !heldW(m) && !m.dead && m.ai && m.ai.mode !== 'reset';
+  // (2) the blink: when hurt with a free foe beside her
+  const close = v.near(40);
+  // the Duelist's only, as in BOTS2.scribe; a blink the cast refused (st.noBlink, set by clearRun) waits a second, never a stall
+  // Not from a fast foe (it is on her again at once: Tarn Hollow's wolves), and never past LEASH_CAP of an engaged foe's leash
+  // (Hollowfang reset to full health when she blinked out of his)
+  const fast = (m) => ((C0.mobs[m.template] || {}).traits || []).includes('fast');
+  if (close.some(free) && !close.some((m) => free(m) && fast(m)) && v.hp < 0.7 && b.signature === SCRIBE_BLINK && v.can(SCRIBE_BLINK) && !(w.tick < (st.noBlink ?? -1))) {
+    const px = p.x / SUB, py = p.y / SUB;
+    let best = null, bs = -Infinity;
+    for (const [ux, uy] of KDIRS16) for (const r of [112, 88, 64]) {
+      const x = px + ux * r, y = py + uy * r, sx = Math.round(x * SUB), sy = Math.round(y * SUB);   // the cast rounds `at` to sub-units (src/sim/combat.js)
+      if ((Z.collision[Math.floor((y - 1) / 16)] || '')[Math.floor(x / 16)] !== '.' || !losBetween(Z, p.x, p.y, sx, sy)) continue;
+      if (nearExit(Z, x * SUB, y * SUB)) continue;
+      if (fight.some((m) => { const H = homeXY(m); return H && Math.hypot(sx - H.x, sy - H.y) / SUB > LEASH_CAP * leashOf(C0, m); })) continue;
+      if (idle.some((m) => Math.hypot(m.x / SUB - x, m.y / SUB - y) < ((C0.mobs[m.template] || {}).aggroRadius || 80) + 40)) continue;
+      const gap = Math.min(...fight.filter(free).map((m) => Math.hypot(m.x / SUB - x, m.y / SUB - y)));
+      if (gap < 56) continue;
+      if (gap > bs) { bs = gap; best = { x, y }; }
+      break;                                                             // the longest open blink on this line
+    }
+    if (best) return { ab: SCRIBE_BLINK, at: best };
+  }
+  // (1) the hold: a second free foe that is on her, not an elite, with at least half her health (a Rootcellar piglet dies to
+  // one Inkbolt: holding it is a wasted 1.5 s cast), while none of hers is held. Not while her Ink Hounds are
+  // out: they hold the foes' eye themselves, and a bite breaks the hold at once (the Author re-cast it on one wether until she died)
+  const pets = w.state.ents.some((o) => o.kind === 'object' && o.owner === p.id && o.obj && o.obj.def && o.obj.def.pet && !o.dead);
+  // Not when her target is nearly dead (the Stair Captain at 10% outlived her while she held a sentinel): finish it first.
+  if (v.knows(SCRIBE_HOLD) && !pets && t.hp >= t.hpMax * 0.25 && !fight.some((m) => heldByMe(m, p.id)) && fight.filter(free).length >= 2) {
+    const other = fight.filter((m) => m !== t && free(m) && !(m.mob && m.mob.elite) && !(C0.mobs[m.template] || {}).elite && m.ai.target === p.id)
+      .filter((m) => m.hp >= p.hpMax * 0.5).sort((a, c) => dpx(a, p) - dpx(c, p))[0];
+    if (other && v.can(SCRIBE_HOLD, other)) return { ab: SCRIBE_HOLD, target: other };
+  }
+  // the rest is the arena bot's, without its blind blink, and no Exclamation (a burst around her) that would break her own hold
+  const breaks = (id) => id === 'scribe_exclamation' && fight.some((m) => heldByMe(m, p.id) && dpx(m, p) <= 64);
+  const no = (id) => id === SCRIBE_BLINK || breaks(id);
+  return BOTS2.scribe(w, p, t, { ...v, can: (id, m) => !no(id) && v.can(id, m), ready: (id) => !no(id) && v.ready(id) }, b);
+}
+
 let BASE = null;
 const content = () => BASE || (BASE = { ...buildContent(), spawns: [], nightSpawns: [] });    // the open world's foes are not needed
 
@@ -124,6 +174,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
   const foesIn = () => w.state.ents.filter((e) => e.kind === 'mob' && e.zone === zid && !e.dead && e.faction === 'hostile');
   const groups = [...new Set(Z.spawns.map((s) => s.group))];
   let tgt = null, path = null, pathGoal = null, eating = 0, lastDeath = -1, bossStart = {}, pullAt = null, pullGroup = null;
+  const scribeSt = { noBlink: -1 };   // scribebarrow: a refused Ellipsis waits 20 ticks
   let kite = null, kiteEnd = -999;   // wfcavebot: the Wayfinder's step-back { until, dir }
   const trapper = cls === 'wayfinder' && p.known.includes('wayfinder_briar_trap');   // wfcavebot: a build with Briar Trap (Falconer, Stormcaller)
   const myTraps = () => w.state.ents.filter((o) => o.kind === 'object' && o.owner === pid && o.obj && o.obj.def && o.obj.def.id === 'wayfinder_briar_trap' && !o.dead);
@@ -222,7 +273,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
         // the boss once it is low; else whoever is hitting me (adds first: they hit soft), then the nearest
         const boss = fight.find((m) => isBoss(m) && m.hp < m.hpMax * 0.3);
         const healer = fight.find((m) => (C0.mobs[m.template].abilities || []).some((a) => (C0.mobAbilities[a.id] || {}).target === 'ally'));
-        tgt = boss || healer || fight.slice().sort((a, b2) => ((b2.ai.target === pid) - (a.ai.target === pid)) || (!!b2.bossAdd - !!a.bossAdd) || dpx(a, p) - dpx(b2, p) || a.id - b2.id)[0];
+        tgt = boss || healer || fight.slice().sort((a, b2) => (cls === 'scribe' && (heldByMe(a, pid) - heldByMe(b2, pid))) || ((b2.ai.target === pid) - (a.ai.target === pid)) || (!!b2.bossAdd - !!a.bossAdd) || dpx(a, p) - dpx(b2, p) || a.id - b2.id)[0];
         send({ t: 'target', id: tgt.id });
         if (!RANGED[cls] || cls === 'wayfinder') send({ t: 'attack', id: tgt.id });
       }
@@ -290,8 +341,10 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
         const trapSoon = cls === 'wayfinder' && p.known.includes('wayfinder_briar_trap') && (p.cd.wayfinder_briar_trap || 0) - w.tick < 40
           && p.res.cur < 20 + 25 && fight.some((m) => dpx(m, p) <= 40 && !heldW(m)) && !myTraps().some((o) => dpx(o, p) <= 40);
         if (!kiting && !trapped && !trapSoon && !p.cast && w.tick >= p.gcdUntil && !(p.mx || p.my)) {
-          const pick = cls === 'mender' ? MENDER_BOT(w, p, tgt, fight, b) : BOTS2[cls](w, p, tgt, view(fight), b);
-          if (pick && pick.at) pick.at = openPoint(pick.at);
+          const pick = cls === 'mender' ? MENDER_BOT(w, p, tgt, fight, b)
+            : cls === 'scribe' ? scribeDungeonPick(w, Z, C0, p, tgt, view(fight), b, fight, foesIn().filter((m) => !fight.includes(m)), scribeSt)   // scribebarrow
+            : BOTS2[cls](w, p, tgt, view(fight), b);
+          if (pick && pick.at && pick.ab !== SCRIBE_BLINK) pick.at = openPoint(pick.at);
           if (pick) send({ t: 'cast', ability: pick.ab, ...(pick.target ? { target: pick.target.id } : {}), ...(pick.at ? { at: pick.at } : {}) });
           if (trace === 2) console.log(`   ${w.tick} pick ${pick && pick.ab} gap=${dpx(tgt, p).toFixed(0)} hp=${p.hp}`);
         } else if (trace === 2) console.log(`   ${w.tick} busy cast=${p.cast && p.cast.ability} gcd=${p.gcdUntil - w.tick} mv=${p.mx},${p.my} gap=${dpx(tgt, p).toFixed(0)} hp=${p.hp}`);
@@ -307,6 +360,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
       if (trace === 2) for (const e of ev) if ((e.src === pid || e.id === pid) && /cast_stop|cast_fail|interrupt|damage|miss|immune|proj/.test(e.type)) console.log('    ev', JSON.stringify(e));
       for (const e of ev) {
         if (e.type === 'xp' && e.id === pid && e.source === 'kill') R.xpKills += e.amount;
+        if (e.type === 'cast_fail' && e.src === pid && e.ability === SCRIBE_BLINK) scribeSt.noBlink = w.tick + 20;   // scribebarrow
         if (e.type === 'death' || e.type === 'die') void 0;
       }
       for (const m of Object.keys(bossStart)) { const ent = w.state.ents.find((e) => e.zone === zid && e.template === m); if (ent && ent.dead && R.bosses[m] == null) R.bosses[m] = +((w.tick - bossStart[m]) / 20).toFixed(1); }
