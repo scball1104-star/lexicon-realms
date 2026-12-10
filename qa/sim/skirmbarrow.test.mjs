@@ -1,0 +1,27 @@
+// skirmbarrow (backlog 86): the Wayfinder's "walk back into reach of a foe standing in a long cast" rule (wfcavebot, for
+// Mother Mudge's Wallow) also fired on a Barrow Shade casting Chilling Touch at her. She walked at the shade every tick, the
+// bot casts nothing while she moves, and the Grapple Skirmisher stood at 100 Focus trading auto shots with two shades until
+// she died. Before: 21 deaths over 15 Barrow seeds at 11 (3 on seed 11, 12 of them to shades); after: 6, none to shades
+// (done/skirmbarrow.md).
+import { clearRun } from './dungeon_bot.mjs';
+import { NAMED_ALL } from './builds2.mjs';
+
+const SKIRM = NAMED_ALL.wayfinder.find((b) => b.id === 'grapple_skirmisher');
+
+export const tests = [
+  {
+    name: 'skirmbarrow: the Grapple Skirmisher clears the Barrow at 11 on seeds 11 and 15 with no death to a Barrow Shade, 1 death at most',
+    fn() {
+      let total = 0;
+      for (const seed of [11, 15]) {
+        let shadeDeaths = 0, was = false;
+        const probe = (w, p, fight) => { if (p.dead && !was && fight.some((m) => m.template === 'barrow_shade')) shadeDeaths++; was = p.dead; };
+        const r = clearRun('barrow', 'wayfinder', 11, { build: SKIRM, seed, probe });
+        if (!r.cleared) throw new Error(`seed ${seed}: not cleared`);
+        if (shadeDeaths) throw new Error(`seed ${seed}: ${shadeDeaths} deaths to Barrow Shades`);
+        total += r.deaths;
+      }
+      if (total > 1) throw new Error(`${total} deaths over seeds 11 and 15 (before: 5)`);
+    },
+  },
+];
