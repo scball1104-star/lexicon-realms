@@ -41,4 +41,18 @@ export const tests = [
       if (wick > 1) throw new Error(`${wick} deaths to the Wickwright over seeds 4 and 18 (before: 5)`);
     },
   },
+  {
+    // the Watchtower-only patrol wait: the Wayfinder waits for the gallery patrol before the wraith pair, as the Scribe does
+    // (before: the Grapple Skirmisher pulled a Page Wraith with the patrol's Tower Sentinels on seeds 1, 3 and 18)
+    name: 'skirmbarrow: the Grapple Skirmisher at the Watchtower at 19 never pulls a Page Wraith with the gallery patrol (seeds 1, 3, 18)',
+    fn() {
+      for (const seed of [1, 3, 18]) {
+        let bad = 0, was = false;
+        const probe = (w, p, fight) => { if (p.dead && !was && fight.some((m) => m.template === 'page_wraith') && fight.some((m) => m.template === 'tower_sentinel')) bad++; was = p.dead; };
+        const r = clearRun('watchtower', 'wayfinder', 19, { build: SKIRM, seed, probe });
+        if (!r.cleared) throw new Error(`seed ${seed}: not cleared`);
+        if (bad) throw new Error(`seed ${seed}: ${bad} deaths to a Page Wraith with the patrol`);
+      }
+    },
+  },
 ];

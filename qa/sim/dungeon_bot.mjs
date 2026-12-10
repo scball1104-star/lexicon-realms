@@ -405,7 +405,9 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
     const mates = foesIn().filter((m) => m.spawn.group === g);
     const near = mates.slice().sort((a, b2) => dpx(a, p) - dpx(b2, p))[0];
     if (pullAt == null || pullGroup !== g) { pullAt = w.tick; pullGroup = g; }
-    if (cls === 'scribe' && scribeWaitsForPatrol(foesIn(), g, near, p, w.tick - pullAt)) { stop(); w.step(); continue; }   // duelistwt19
+    // skirmbarrow: the Wayfinder waits for the gallery patrol too, at the Watchtower only (at the Barrow the Long Hall patrol of
+    // wethers ping-pongs beside the first packs, and waiting there let it walk into her: done/skirmbarrow.md, Follow-up)
+    if ((cls === 'scribe' || (cls === 'wayfinder' && place === 'watchtower')) && scribeWaitsForPatrol(foesIn(), g, near, p, w.tick - pullAt)) { stop(); w.step(); continue; }   // duelistwt19
     const basic ={ scribe: 'scribe_inkbolt', mender: 'mender_kindle', wayfinder: 'wayfinder_quick_shot' }[cls];
     if (RANGED[cls] && w.tick - pullAt > 80 && dpx(near, p) < 110 && hasLos(Z, p, near) && !p.cast && w.tick >= p.gcdUntil) {
       stop(); send({ t: 'target', id: near.id }); send({ t: 'cast', ability: basic, target: near.id }); w.step(); continue;   // a pull that will not go: the plain bolt
