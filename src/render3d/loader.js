@@ -9,6 +9,7 @@
 //   L.progress                                            -> { done, total, failed: [urls] }
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from '../vendor/three/addons/libs/meshopt_decoder.module.js';   // three r170, unmodified
 import { decodeClips } from './anim_clips.js';   // animforge: our own clips (assets3d/anim/lr_clips.json), joined to the library
 
 THREE.Cache.enabled = true;   // one download and one decode per texture, however many glTF files point at it
@@ -47,6 +48,9 @@ export function createLoader(base = 'assets3d/') {
   // ask for is tidied first ('assets3d/tex/X.webp'): one key, one request. The file fetched is the same.
   manager.setURLModifier(tidyUrl);
   const gl = new GLTFLoader(manager);
+  // meshopt lane (2026-12-09): the site build packs every .glb it ships with gltfpack (EXT_meshopt_compression,
+  // tools/build/build_site.mjs MESHOPT_FLAGS); this decodes them. The dev site's plain files never need it.
+  gl.setMeshoptDecoder(MeshoptDecoder);
   const tl = new THREE.TextureLoader(manager);
   // lazy3d lane (2026-11-29): a texture asked for by name (the dungeon kit's brick and rock, the hair maps) is often a
   // file a glTF points at too. GLTFLoader reads images with an ImageBitmapLoader, which keeps its fetch in THREE.Cache
