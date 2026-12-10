@@ -78,4 +78,23 @@ export const tests = [
       if (!r.cleared || r.deaths > 0) throw new Error(`cleared ${r.cleared}, deaths ${r.deaths} (before the fix: 0)`);
     },
   },
+  {
+    // duelistlongwatch (backlog 89): at the Watchtower at 20 the Duelist held and charmed the Sentinel of the Long Watch's
+    // adds for over 10 s without hurting it, and its leash clock (src/sim/ai.js) reset it (seed 38 at t7064). A boss whose
+    // clock is 6 s old now gets her Underline, whose ticks keep it fresh.
+    name: 'duelistlongwatch: the Duelist at the Watchtower at 20 never lets the Sentinel of the Long Watch reset (seed 38)',
+    fn() {
+      let late = 0;
+      const probe = (w, p, fight) => {
+        for (const m of fight) if (m.template === 'sentinel_long_watch' && m.ai.mode === 'combat' && !p.dead) {
+          const age = w.tick - Math.max(m.ai.reachTick || 0, (m.lastHurt && m.lastHurt.tick) || 0);
+          if (age > late) late = age;
+        }
+      };
+      const r = clearRun('watchtower', 'scribe', 20, { build: DUELIST, seed: 38, probe });
+      if (!r.cleared || r.deaths > 0) throw new Error(`cleared ${r.cleared}, deaths ${r.deaths} (before the fix: cleared, 0)`);
+      if (r.resets) throw new Error(`the boss reset ${r.resets} time(s) (before the fix: 1)`);
+      if (late >= 200) throw new Error(`the boss went ${late} ticks unhurt and unreached (its clock resets it at 200)`);
+    },
+  },
 ];
