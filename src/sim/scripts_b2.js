@@ -268,7 +268,10 @@ export function createB2Scripts(C) {
           if (!r || r === src) return;
           // The Far Tether (a legendary, args.anySize): anything but a boss counts as small, and args.root roots it on landing
           const boss = !!(r.mob && (r.mob.boss || ((C.content && C.content.mobs) || {})[r.template] && C.content.mobs[r.template].boss));
-          const small = args && args.anySize ? !boss : !(r.mob && (r.mob.elite || (r.mob.traits || []).includes('heavy')));
+          // a foe that never moves (a Watch Lamp on its post, speed 0) is never pulled: it could not walk home (lampyank)
+          const tpl = (r.mob && ((C.content && C.content.mobs) || {})[r.template]) || {};
+          const fixed = !!(tpl.stationary || tpl.speed === 0);
+          const small = !fixed && (args && args.anySize ? !boss : !(r.mob && (r.mob.elite || (r.mob.traits || []).includes('heavy'))));
           if (small && args && args.root) K().applyAura(src, r, { id: 'lg_far_tether_root', name: 'Tethered', icon: 'icon_stun', kind: 'debuff', duration: args.root + 0.35, flags: ['root'] }, { abId: 'wayfinder_grapple_line' });
           const d = Math.max(0, distPx(src, r) - 22);
           if (small) { const [vx, vy] = unitTo(r, src, r.dir); K().setForced(r, vx, vy, d, 0.35); K().cancelCast(r, 'interrupt'); }
