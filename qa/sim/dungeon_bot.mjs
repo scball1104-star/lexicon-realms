@@ -90,11 +90,18 @@ export function stepBackDir(Z, C0, p, from, foes, t) {
 // exit; the arena bot blinked 7 tiles due west (and only east of tile 12), which in the Barrow pulled the next pack
 // onto her (done/scribebarrow.md). Every other pick is still BOTS2.scribe's.
 const SCRIBE_HOLD = 'scribe_bracket', SCRIBE_BLINK = 'scribe_ellipsis';
+const LEASH_WARN = 120;   // duelistlongwatch: 6 s
 const heldByMe = (m, pid) => (m.auras || []).some((a) => a.id === SCRIBE_HOLD && a.src === pid);
 const KDIRS16 = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)]);
 /** The Scribe's pick in a dungeon fight: { ab, target?, at? } or null. `idle` are the zone's living foes not in the fight. */
 export function scribeDungeonPick(w, Z, C0, p, t, v, b, fight, idle, st = {}) {
   const free = (m) => !heldW(m) && !m.dead && m.ai && m.ai.mode !== 'reset';
+  // duelistlongwatch: a boss that has neither reached her nor been hurt for LEASH_WARN ticks of its 10 s leash clock
+  // (src/sim/ai.js, CONTRACTS 5.7) gets her Underline, instant, whose ticks keep the clock fresh. Only then: a boss on
+  // her, or one she keeps hurting, is played as before (Watchtower @20: the Sentinel of the Long Watch reset 9 times
+  // over 60 seeds while she held and charmed its adds)
+  const late = fight.find((m) => (C0.mobs[m.template] || {}).boss && !m.dead && m.ai && m.ai.mode === 'combat' && w.tick - Math.max(m.ai.reachTick || 0, (m.lastHurt && m.lastHurt.tick) || 0) > LEASH_WARN);
+  if (late && v.knows('scribe_underline') && !(late.auras || []).some((a) => a.id === 'scribe_underline' && a.src === p.id) && v.can('scribe_underline', late)) return { ab: 'scribe_underline', target: late };
   // (2) the blink: when hurt with a free foe beside her
   const close = v.near(40);
   // the Duelist's only, as in BOTS2.scribe; a blink the cast refused (st.noBlink, set by clearRun) waits a second, never a stall
