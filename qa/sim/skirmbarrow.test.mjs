@@ -7,6 +7,7 @@ import { clearRun } from './dungeon_bot.mjs';
 import { NAMED_ALL } from './builds2.mjs';
 
 const SKIRM = NAMED_ALL.wayfinder.find((b) => b.id === 'grapple_skirmisher');
+const STORM = NAMED_ALL.wayfinder.find((b) => b.id === 'stormcaller');
 
 export const tests = [
   {
@@ -22,6 +23,22 @@ export const tests = [
         total += r.deaths;
       }
       if (total > 1) throw new Error(`${total} deaths over seeds 11 and 15 (before: 5)`);
+    },
+  },
+  {
+    // wickwright (backlog 95): no step-back from a caster. Stepping back from the slowed Watch Wickwright walked the
+    // Stormcaller into the room's corner, where Wick Flare caught her (before: 3 deaths on seed 4, 3 on seed 18).
+    name: 'wickwright: the Stormcaller at the Watchtower at 19 dies to the Wickwright at most once over seeds 4 and 18, 2 deaths at most a seed',
+    fn() {
+      let wick = 0;
+      for (const seed of [4, 18]) {
+        let was = false;
+        const probe = (w, p, fight) => { if (p.dead && !was && fight.some((m) => m.template === 'watch_wickwright')) wick++; was = p.dead; };
+        const r = clearRun('watchtower', 'wayfinder', 19, { build: STORM, seed, probe });
+        if (!r.cleared) throw new Error(`seed ${seed}: not cleared`);
+        if (r.deaths > 2) throw new Error(`seed ${seed}: ${r.deaths} deaths`);
+      }
+      if (wick > 1) throw new Error(`${wick} deaths to the Wickwright over seeds 4 and 18 (before: 5)`);
     },
   },
 ];

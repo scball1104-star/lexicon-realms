@@ -321,7 +321,11 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
           const close = live.filter((m) => dpx(m, p) <= 40);
           const near = close.slice().sort((a, b2) => dpx(a, p) - dpx(b2, p))[0];
           if (kite && (kite.until <= w.tick || !close.length || close.every((m) => dpx(m, p) >= KITE_GAP))) { kite = null; kiteEnd = w.tick; }
-          if (!kite && near) {
+          // wickwright (backlog 95): no step-back from a caster (its spells reach 7 tiles, so the gap buys nothing). Stepping
+          // back from the slowed Watch Wickwright walked her into the room's corner, where she could not dodge Wick Flare
+          // (Stormcaller @19: 14 deaths to it over 30 seeds, base 7)
+          const casterMob = (m) => [].concat((C0.mobs[m.template] || {}).kind || []).includes('caster');
+          if (!kite && near && !close.some(casterMob)) {
             const held = close.every(heldW), hurt = p.hp / p.hpMax < 0.75 && close.some((m) => !heldW(m)) && close.every((m) => heldW(m) || slowedW(m)) && w.tick - kiteEnd > 40;
             if (held || hurt) { const dir = stepBackDir(Z, w.content, p, close, live, tgt); if (dir) kite = { until: w.tick + KITE_TICKS, dir }; }
           }
