@@ -321,7 +321,11 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
           const close = live.filter((m) => dpx(m, p) <= 40);
           const near = close.slice().sort((a, b2) => dpx(a, p) - dpx(b2, p))[0];
           if (kite && (kite.until <= w.tick || !close.length || close.every((m) => dpx(m, p) >= KITE_GAP))) { kite = null; kiteEnd = w.tick; }
-          if (!kite && near) {
+          // wickwright (backlog 95): no step-back from a caster (its spells reach 7 tiles, so the gap buys nothing). Stepping
+          // back from the slowed Watch Wickwright walked her into the room's corner, where she could not dodge Wick Flare
+          // (Stormcaller @19: 14 deaths to it over 30 seeds, base 7)
+          const casterMob = (m) => [].concat((C0.mobs[m.template] || {}).kind || []).includes('caster');
+          if (!kite && near && !close.some(casterMob)) {
             const held = close.every(heldW), hurt = p.hp / p.hpMax < 0.75 && close.some((m) => !heldW(m)) && close.every((m) => heldW(m) || slowedW(m)) && w.tick - kiteEnd > 40;
             if (held || hurt) { const dir = stepBackDir(Z, w.content, p, close, live, tgt); if (dir) kite = { until: w.tick + KITE_TICKS, dir }; }
           }
@@ -331,8 +335,10 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
           }
           // a free foe standing still in a long plain cast (Mudge's Wallow) while she is out of its melee reach counts the
           // cast as "stuck" (src/sim/ai.js cannotReach: 3 s without moving) and evades at the cast's end: walk back into
-          // its reach before then (a cast with a ground warning is handled by the dodge above)
-          const caster = !kiting && live.find((m) => m.cast && !heldW(m) && dpx(m, p) > REACH_IN && !((C0.mobAbilities[m.cast.ability] || {}).area));
+          // its reach before then (a cast with a ground warning is handled by the dodge above).
+          // skirmbarrow: not a cast aimed at her (a Barrow Shade's 2 s Chilling Touch): its bolt already reaches her, and
+          // walking at it every tick kept her moving, so she never cast (Grapple Skirmisher @11: 12 of 21 deaths, Focus at 100)
+          const caster = !kiting && live.find((m) => m.cast && m.cast.target !== pid && !heldW(m) && dpx(m, p) > REACH_IN && !((C0.mobAbilities[m.cast.ability] || {}).area));
           if (caster) { kite = null; kiting = true; moveTo(...tileOf(caster)); if (dpx(caster, p) <= REACH_IN + 8) send({ t: 'move', dx: Math.sign(caster.x - p.x), dy: Math.sign(caster.y - p.y) }); }
         }
         // wfcavebot: Briar Trap at her feet when a free foe is on her and none of her traps is down (a held foe is then
@@ -399,7 +405,9 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
     const mates = foesIn().filter((m) => m.spawn.group === g);
     const near = mates.slice().sort((a, b2) => dpx(a, p) - dpx(b2, p))[0];
     if (pullAt == null || pullGroup !== g) { pullAt = w.tick; pullGroup = g; }
-    if (cls === 'scribe' && scribeWaitsForPatrol(foesIn(), g, near, p, w.tick - pullAt)) { stop(); w.step(); continue; }   // duelistwt19
+    // skirmbarrow: the Wayfinder waits for the gallery patrol too, at the Watchtower only (at the Barrow the Long Hall patrol of
+    // wethers ping-pongs beside the first packs, and waiting there let it walk into her: done/skirmbarrow.md, Follow-up)
+    if ((cls === 'scribe' || (cls === 'wayfinder' && place === 'watchtower')) && scribeWaitsForPatrol(foesIn(), g, near, p, w.tick - pullAt)) { stop(); w.step(); continue; }   // duelistwt19
     const basic ={ scribe: 'scribe_inkbolt', mender: 'mender_kindle', wayfinder: 'wayfinder_quick_shot' }[cls];
     if (RANGED[cls] && w.tick - pullAt > 80 && dpx(near, p) < 110 && hasLos(Z, p, near) && !p.cast && w.tick >= p.gcdUntil) {
       stop(); send({ t: 'target', id: near.id }); send({ t: 'cast', ability: basic, target: near.id }); w.step(); continue;   // a pull that will not go: the plain bolt
