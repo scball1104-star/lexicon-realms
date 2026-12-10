@@ -28,9 +28,10 @@ export const MR_JUNK = {
 // ---------------------------------------------------------------- abilities (the live shapes, new names)
 const A = WORLD_MOB_ABILITIES;
 export const MR_MOB_ABILITIES = {
-  // the name-washer's cast: 2 s, interruptible (no `uninterruptible`), a hit and a slow
+  // the name-washer's cast: 2 s, interruptible (no `uninterruptible`), a hit and a slow. mobHit 1.3, not the casters' 1.6 (lane
+  // millracedeaths, backlog 75): it was the last hit in a third of Millrace bot deaths; 18 same-seed pairs at 32 to 34: 9.0 to 7.8 an hour
   mob_wash_out: { ...A.mob_chilling_touch, id: 'mob_wash_out', name: 'Wash Out',
-    effects: [{ type: 'damage', mobHit: 1.6, canCrit: false, school: 'shadow' }, { type: 'aura', aura: { id: 'washed_out', name: 'Washed Out', kind: 'debuff', duration: 5, flags: ['slow'], mods: [{ stat: 'speed', mul: 0.7 }] } }] },
+    effects: [{ type: 'damage', mobHit: 1.3, canCrit: false, school: 'shadow' }, { type: 'aura', aura: { id: 'washed_out', name: 'Washed Out', kind: 'debuff', duration: 5, flags: ['slow'], mods: [{ stat: 'speed', mul: 0.7 }] } }] },
   mob_rat_dart: { ...A.mob_wolf_lunge, id: 'mob_rat_dart', name: 'Dart' },
   mob_silt_lunge: { ...A.mob_wolf_lunge, id: 'mob_silt_lunge', name: 'Silt Lunge' },
   // the Weir-Count (every big hit shows its ground warning first, like the band's elites)
