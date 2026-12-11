@@ -3,14 +3,15 @@
 // yard's own low warm sun is data on the hub's region only. Render code is checked as data: no WebGL in node.
 import * as THREE from '../../src/vendor/three/three.module.min.js';
 import { assert, eq } from './_helpers.mjs';
-import { buildMill3d, millProp, deckPlan, yardFlagCells, MILL_IDS, YARD_KINDS } from '../../src/render3d/mill3d.js';
+import { buildMill3d, millProp, deckPlan, yardFlagCells, MILL_IDS, YARD_KINDS, RICK_THATCH, STRAW_PER_TILE } from '../../src/render3d/mill3d.js';
 import millrace from '../../src/data/maps/millrace.js';
 import { MR_TRAVEL_NPC_SPAWNS } from '../../src/data/millrace.js';
 import { MOUNT_NPC_SPAWNS, MILL_HOOK } from '../../src/data/mounts.js';
 import { WW_STORY_NPCS } from '../../src/data/weir_works.js';
 
 const MILL_PEOPLE = [...MR_TRAVEL_NPC_SPAWNS, ...MOUNT_NPC_SPAWNS, ...WW_STORY_NPCS].filter((n) => n.zone === 'millrace');
-import { YARD_DRESS, YARD_SUN, YARD_FLAGS } from '../../tools/maps/zone_millrace.mjs';
+import { YARD_DRESS, YARD_SUN, YARD_FLAGS, YARD_STRAW } from '../../tools/maps/zone_millrace.mjs';
+import { planTown, lifeTowns } from '../../src/render3d/townlife_plan.js';
 
 export const tests = [
   {
@@ -98,6 +99,37 @@ export const tests = [
         eq(millrace.collision[yy][x], '#', `${t} cell solid`);
       }
       assert(p.items.some(([k, x, yy]) => k === 'haystack' && x === 100 && yy === 51.5) && p.items.some(([k, x, yy]) => k === 'roundbale' && x === 102.5 && yy === 52.5), 'the covers sit on the rick and the bale');
+    },
+  },
+  {
+    name: 'millyard4: straw on the boards (never on the flagstones), a roofed well in the square, jars for the planter, a combed rick, and no townsfolk standing in the lantern\'s walk',
+    fn() {
+      const p = millrace.millProps.find((q) => q.t === 'mr_yard');
+      eq(JSON.stringify(p.straw), JSON.stringify(YARD_STRAW), 'the zone carries the straw patches');
+      assert(YARD_STRAW.length >= 10, `${YARD_STRAW.length} straw patches`);
+      const F = yardFlagCells(millrace);
+      for (const [x, yy, r] of YARD_STRAW) {
+        const cx = Math.floor(x), cy = Math.floor(yy);
+        assert(r > 0 && r <= 1.2, `patch ${x},${yy} radius ${r}`);
+        assert(cx >= 78 && cx <= 108 && cy >= 40 && cy <= 55 && !F.has(`${cx},${cy}`), `patch ${x},${yy} centre on the yard's boards or earth, not the stones`);
+      }
+      // the floor mesh (flagstones + straw) never casts and holds the straw
+      const g = millProp(p, millrace), fl = g.getObjectByName('mr_yard_flags');
+      assert(fl && fl.castShadow === false && fl.receiveShadow, 'one non-casting floor mesh');
+      const area = YARD_STRAW.reduce((a, [, , r]) => a + Math.PI * r * r, 0);
+      assert(fl.geometry.attributes.position.count / 3 >= Math.floor(area * STRAW_PER_TILE * 0.9), 'the straw is in the floor mesh');
+      // the well: decor in the flagstone square, on solid cells, the lantern and its post clear
+      const w = millrace.decor.find((d) => d.t === 'well');
+      assert(w && F.has(`${w.x},${w.y}`), `a well in the flagstone square (${w && w.x},${w && w.y})`);
+      eq(millrace.collision[w.y][w.x], '#', 'the well is solid');
+      const lan = millrace.lanterns.find((l) => l.id === 'mr_mill');
+      assert(Math.hypot(w.x - lan.x, w.y - lan.y) >= 2, 'the well is off the lantern');
+      // the plain planter box by the stall is now jars
+      assert(!YARD_DRESS.some(([k, x, yy]) => k === 'planter' && x === 97.5 && yy === 44.5) && YARD_DRESS.some(([k, x, yy]) => k === 'jars' && x === 97.5 && yy === 44.5), 'jars, not the planter, by the stall');
+      assert(RICK_THATCH >= 600, 'the rick is thatched all over');
+      // townsfolk (cosmetic, townlife_plan.js): no standing chat group within 3 tiles of the lantern's walk south of the stall
+      const plan = planTown(millrace, lifeTowns(millrace).find((r) => r.id === 'mr_mill'), null, {});
+      for (const f of plan.folk) if (f.kind === 'chat') for (const l of f.legs) assert(!(Math.abs(l.x - 100.5) < 2 && l.z > 46.6 && l.z < 51), `chat ${f.id} stands at ${l.x.toFixed(1)},${l.z.toFixed(1)}, in the walk south of the lookdev spot`);
     },
   },
   {

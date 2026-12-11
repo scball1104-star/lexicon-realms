@@ -64,11 +64,13 @@ export const YARD_DRESS = [
   ['woodpile', 79.2, 41.4, 0, [[78, 41], [79, 41]]],
   ['cart', 84.1, 49.5, 180, [[82, 49], [83, 49], [84, 49]]], ['sack', 84.4, 47.6, 0, [[84, 47]]], ['sack', 86.5, 49.5, 70, [[86, 49]]],
   // by the lantern: a bench and a planter north of the lamp, a crate and sacks south east of it
-  ['bench', 95.9, 44.55, 0, [[95, 44], [96, 44]]], ['planter', 97.5, 44.5, 0, [[97, 44]]],
+  ['bench', 95.9, 44.55, 0, [[95, 44], [96, 44]]], ['jars', 97.5, 44.5, 0, [[97, 44]]],   // millyard4: jars, not the kit's plain planter box
   ['crate', 96.5, 49.5, 25, [[96, 49]]], ['sack', 97.5, 49.4, 50, [[97, 49]]],
   // the south edge: planters, a flower box, jars by the trough
   ['planter', 79.5, 54.5, 0, [[79, 54]]], ['flowerbox', 85.0, 55.3, 0, [[84, 55], [85, 55]]], ['planter', 89.5, 54.6, 0, [[89, 54]]],
   ['jars', 97.5, 52.5, 0, [[97, 52]]],
+  // millyard4: a barrel on the east boards by the straw (it also moves the townsfolk's standing chat off the lantern's walk)
+  ['barrel', 102.5, 49.5, 0, [[102, 49]]],
   // millyard fix1: the map's own hay rick (x1_haystack_a at 99,51, a smooth dome in 3D) and bale (x1_haybale at 102,52)
   // get a thatched straw cover drawn round them; they stand on the decor's own solid cells, so no cells of their own
   ['haystack', 100.0, 51.5, 0, []], ['roundbale', 102.5, 52.5, 0, []],
@@ -76,6 +78,13 @@ export const YARD_DRESS = [
 // millyard fix1: flagstones across the yard's centre (x0, y0, x1, y1 in tiles, plaza cells only): the lantern's square
 // and the walks to the mill, inn and shop doors. The deck (mill3d.js) leaves these cells to the stones, so the centre
 // band is no longer one plank material end to end; walkable, render only.
+// millyard4: straw trodden into the boards (x, y, r in tiles: ragged patches, render only) round the rick and the bale,
+// where the carts unload, along the east boards to the wheel and by the mill's cart
+export const YARD_STRAW = [
+  [101.3, 50.6, 0.9], [98.4, 52.9, 0.9], [100.9, 53.3, 0.7], [103.3, 53.3, 0.8], [102.2, 49.5, 0.7],
+  [102.9, 46.9, 1.0], [102.7, 44.9, 0.7], [105.9, 45.3, 0.8], [104.8, 48.6, 0.9], [107.2, 50.2, 0.7], [106.6, 53.6, 0.8],
+  [85.6, 50.7, 0.8], [87.4, 51.8, 0.6],
+];
 export const YARD_FLAGS = [[86, 44, 101, 49], [91, 40, 93, 43], [101, 40, 103, 43], [80, 40, 82, 43], [82, 44, 85, 45]];
 export const HUB = {
   plaza: { x0: 78, y0: 40, x1: 108, y1: 55 }, lantern: [92, 48], board: [86, 42], kitemaster: [106, 47], land: [106, 48],
@@ -255,6 +264,7 @@ export function build(db) {
   put('x1_cottage_a', 80, 61); put('house_small', 98, 61); put('x1_cottage_b', 104, 61);
   // plaza dressing
   for (const [x, y] of [[80, 42], [89, 46], [96, 46], [86, 53], [100, 53], [108, 43], [96, 57], [88, 57]]) put('lamp_post', x, y, { state: 1 });
+  put('well', 93, 45);   // millyard4: a roofed well in the flagstone square, the yard's centrepiece (as Willowmere's)
   put('x1_trough', 95, 52); put('x1_haystack_a', 99, 51); put('x1_haybale', 102, 52); put('x1_sack_stack', 85, 46); put('x1_sack_stack', 86, 47);
   put('barrel', 96, 42); put('barrel', 97, 42); put('crate', 104, 44); put('crates_barrels', 81, 52); put('bench', 88, 50);
   put('signpost_arrow', 97, 58);
@@ -325,7 +335,7 @@ export function build(db) {
     { t: 'mr_wheel', x: 73, y: 37, r: 0, scale: 1 },                  // the great wheel in the race, beside the mill
     { t: 'mr_pitwheel', ...YARD_WHEEL },                              // look5: the yard's wheel in its pit
     { t: 'mr_flume', x: 120, y: 51, pts: YARD_FLUME.pts, legs: YARD_FLUME.legs },   // look5: the flume on its trestles
-    { t: 'mr_yard', x: 0, y: 0, items: YARD_DRESS.map(([t, x, y, ry]) => [t, x, y, ry]), flags: YARD_FLAGS.map((r) => [...r]) },   // millyard: the yard's clutter and flagstones
+    { t: 'mr_yard', x: 0, y: 0, items: YARD_DRESS.map(([t, x, y, ry]) => [t, x, y, ry]), flags: YARD_FLAGS.map((r) => [...r]), straw: YARD_STRAW.map((r) => [...r]) },   // millyard: the yard's clutter and flagstones
     { t: 'mr_undercroft', x: WEIR_WORKS_DOOR.x + 1, y: WEIR_WORKS_DOOR.y, h: WEIR_WORKS_DOOR.h },   // the undercroft door in the mill's west wall
     { t: 'mr_board', x: HUB.board[0], y: HUB.board[1] },              // the bounty board by the mill door
     { t: 'mr_chain_down', x: 89, y: 82, w: 7 },                        // Ferrick's chain, lying slack across the road

@@ -661,7 +661,26 @@ function yardRick(parent, x, z, R) {
     return { p: [Math.cos(th) * rr, 0.035, Math.sin(th) * rr], d: unit(Math.cos(th + e * 2), 0.05, Math.sin(th + e * 2)), l: 0.12 + e * 0.14, w: 0.014 };
   }, 77));
   ymesh(g, atlasGeo(new THREE.CylinderGeometry(0.035, 0.045, 0.6, 6), 'cloth', '#4e3622'), 0.03, 1.86, 0, 0, 0, 0.08);   // the rick stake
+  // millyard4: thatch combed down over the whole body (the dome read smooth from above at far and mid), and four ropes
+  // over the top weighted with stones, as a rick is held down against the wind
+  const rAt = (y) => { const dm = Math.sqrt(Math.max(0, 1 - (y / 1.56) ** 2)); return (1.06 * dm + 0.06 + 0.18 * (1 - ((y / 0.28) % 1)) ** 1.5 * dm) * 1.06; };   // the body's outer skin
+  ymesh(g, strands(RICK_THATCH, (i) => {
+    const th = h01(i, 17, 591) * Math.PI * 2, e = h01(i, 17, 592), y = 0.12 + Math.sqrt(h01(i, 17, 593)) * 1.48;
+    const r0 = rAt(y), dy = 0.28, dr = rAt(y - dy) - rAt(y);
+    const out = 0.25 + e * 0.35;                                       // the ends lift off the body a little
+    return { p: [Math.cos(th) * r0, y, Math.sin(th) * r0], d: unit(Math.cos(th) * (dr / dy + out), -1, Math.sin(th) * (dr / dy + out)), l: 0.2 + e * 0.26, w: 0.03 };
+  }, 91));
+  const rope = rgb('#4e3a22'), stoneC = rgb('#8a8478');
+  for (let k = 0; k < 4; k++) {
+    const th = (k + 0.5) * Math.PI / 2 + 0.2, pts = [];
+    for (let i = 0; i <= 9; i++) { const y = 1.62 - i * 0.13; pts.push(new THREE.Vector3(Math.cos(th) * (rAt(y) + 0.03), y, Math.sin(th) * (rAt(y) + 0.03))); }
+    const end = pts[pts.length - 1];
+    pts.push(new THREE.Vector3(end.x * 1.04, 0.32, end.z * 1.04));     // hanging free below the bulge
+    ymesh(g, atlasGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 18, 0.022, 4, false), 'burlap', () => rope));
+    ymesh(g, atlasGeo(new THREE.IcosahedronGeometry(0.11, 0), 'stone', () => mul(stoneC, 0.85 + 0.3 * h01(k, 3, 595))), end.x * 1.04, 0.24, end.z * 1.04, h01(k, 1, 596), h01(k, 2, 596), 0, [1, 0.8, 1.1]);
+  }
 }
+export const RICK_THATCH = 900;
 /** A round bale round the map's own (x1_haybale: radius 0.45, 0.8 long, axis east-west): straw rolled on, twine, loose ends. */
 function yardRoundBale(parent, x, z, R) {
   const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
@@ -820,6 +839,39 @@ function yardFlags(zone, ox, oz) {
   return g;
 }
 
+/** millyard4: straw trodden into the boards where the carts unload and round the rick (the far and foot views were bare
+ *  planks): patches [x, y, r] in world tiles, each a loose scatter of flat strands, thick at the middle and thinning
+ *  out, with a few short tufts lifted off the boards. One geometry (in world tiles minus (ox, oz)), drawn with the
+ *  flagstones (receives shadows, never casts). */
+export const STRAW_PER_TILE = 90;
+function yardStraw(patches, ox, oz) {
+  const geos = [];
+  patches.forEach(([x, y, r], k) => {
+    const n = Math.round(STRAW_PER_TILE * Math.PI * r * r);
+    geos.push(strands(n, (i) => {
+      const a = h01(i, k, 611) * Math.PI * 2, q = h01(i, k, 612) ** 0.8 * r, e = h01(i, k, 613);
+      // the patch is ragged: its edge wobbles round the circle, so it never reads as a disc
+      const rr = q * (0.75 + 0.25 * Math.sin(a * 3 + k) + 0.15 * Math.sin(a * 7 + k * 2));
+      const lift = e < 0.12 ? 0.25 + e * 2 : 0.03, b = a * 1.7 + e * 5;
+      return { p: [x - ox + Math.cos(a) * rr, 0.036 + e * 0.008, y - oz + Math.sin(a) * rr], d: unit(Math.cos(b), lift, Math.sin(b)), l: 0.08 + e * 0.16, w: 0.018 };
+    }, 700 + k));
+    // under the loose strands, a thin trodden mat of straw on the straw texture, its edge ragged like the scatter
+    const pos = [], col = [], uv = [], [u0, v0, u1, v1] = atlRect('hay'), SEG = 18, mat = rgb('#a88a52');
+    const edge = (a) => r * 0.62 * (0.75 + 0.25 * Math.sin(a * 3 + k) + 0.15 * Math.sin(a * 7 + k * 2)) * (0.85 + 0.3 * h01(Math.round(a * 10), k, 614));
+    const at = (a, q) => [x - ox + Math.cos(a) * q, 0.034, y - oz + Math.sin(a) * q];
+    const tu = (a, q) => [u0 + (u1 - u0) * (0.5 + 0.45 * Math.cos(a) * q / r), v0 + (v1 - v0) * (0.5 + 0.45 * Math.sin(a) * q / r)];
+    for (let i = 0; i < SEG; i++) {
+      const a = (i / SEG) * Math.PI * 2, b = ((i + 1) / SEG) * Math.PI * 2, qa = edge(a), qb = edge(b);
+      // wound to face up from above (the two-sided material would light a back face upside down)
+      pos.push(...at(0, 0), ...at(b, qb), ...at(a, qa));
+      col.push(...mat, ...mul(mat, 0.9), ...mul(mat, 0.9));
+      uv.push(...tu(0, 0), ...tu(b, qb), ...tu(a, qa));
+    }
+    geos.push(triGeo(pos, col, uv));
+  });
+  return geos.length ? mergeGeometries(geos, false) : null;
+}
+
 function yard(p, zone) {
   const g = new THREE.Group();
   const ox = p.x + 0.5, oz = p.y + 0.5;
@@ -863,7 +915,9 @@ function yard(p, zone) {
   }
   // the flagstones: their own mesh on the same material, receiving shadows but never casting (a floor 3 cm proud
   // would only shadow itself)
-  const fl = yardFlags(zone, ox, oz);
+  const fl0 = yardFlags(zone, ox, oz), st = Array.isArray(p.straw) && p.straw.length ? yardStraw(p.straw, ox, oz) : null;
+  const fl = fl0 && st ? mergeGeometries([fl0, st], false) : fl0 || st;
+  if (fl) fl.userData.stones = fl0 ? fl0.userData.stones : 0;
   if (fl) { const m = new THREE.Mesh(fl, yardMat()); m.name = 'mr_yard_flags'; m.castShadow = false; m.receiveShadow = true; m.userData.stones = fl.userData.stones; out.add(m); }
   out.userData.items = (p.items || []).length;
   return out;
