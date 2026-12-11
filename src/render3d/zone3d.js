@@ -650,9 +650,9 @@ function styleKit(zone) {
   };
   // cap 35: the Millrace (BRIEF_cap35_millrace.md): plaster washed khaki, dark wet brown roofs, a plank plaza
   if (zone.style === 'mill') return {
-    house: (t, def) => ({ ...def, style: 'plaster' }),
-    wallTint: '#c8b898', roofTint: '#4a3a32', plaza: 'wood', plazaTint: null,   // the planks as the kit ships them (the approved still)
-    farWall: '#b0a080', farRoof: '#3a2e28',
+    house: (t, def) => ({ ...def, style: 'brick' }),   // millyard3: a stone ground storey (the kit's uneven masonry) under the plaster upper floors
+    wallTint: '#d4c8b0', roofTint: '#5e4a3c', roofTiles: [150, 96, 66], plaza: 'wood', plazaTint: null,   // the planks as the kit ships them (the approved still); millyard3: weathered brown-clay tiles whose courses read (rooftex), not a dark multiply
+    farWall: '#a09480', farRoof: '#6a4634',   // millyard3: far boxes match the stone storey and clay roofs
   };
   // cap 40: Keepers' Terrace (BRIEF_cap40_terrace_stacks.md): brick washed grey-green, round-tile roofs gone to moss, a
   // cobbled courtyard
