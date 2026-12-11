@@ -102,6 +102,10 @@
   "terrace_quests.test.mjs::terrace chain: the twelve quests play through with quest commands (accept, explore in order, collect, kill, escort, deliver, delve_enter, turn in), from Elder Mael and back to him (on the cap 40 copy)": 1907,
   "tollhall.test.mjs::party bot: four heroes at 50 clear the Tollhall (no wipe, deaths <= 2, each boss 60 to 300 s)": 3108,
   "tollhall.test.mjs::party bot: two heroes at 50 clear the Tollhall too": 2168,
+  "watchtower_party_floor.test.mjs::Watchtower party floor: warden+mender+scribe+wayfinder @19, the Captain of the Stair fight does not get shorter (pinned seeds)": 12003,
+  "watchtower_party_floor.test.mjs::Watchtower party floor: warden+mender+scribe+wayfinder @20, the Captain of the Stair fight does not get shorter (pinned seeds)": 12557,
+  "watchtower_party_floor.test.mjs::Watchtower party floor: warden+mender+wayfinder+inkblade @19, the Captain of the Stair fight does not get shorter (pinned seeds)": 14061,
+  "watchtower_party_floor.test.mjs::Watchtower party floor: warden+mender+wayfinder+inkblade @20, the Captain of the Stair fight does not get shorter (pinned seeds)": 10532,
   "world_wiring.test.mjs::wiring: Odo rings his chime every 20 s while the Sentinel fights; it is stunned 2 s": 3804,
   "world_wiring.test.mjs::wiring: a 4,000-tick random session with all five classes on the real map never throws and is deterministic": 39878,
   "worldlife.test.mjs::Night at the Stones: the sim clock exists; at night six more shades rise in the ring, worth +50% kill XP; the start and the end are announced; deterministic": 4645

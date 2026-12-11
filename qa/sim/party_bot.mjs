@@ -78,7 +78,9 @@ function makeHero(w, build, level, name) {
 }
 
 /** One party clear: { place, party, level, cleared, minutes, deaths, wipes, bosses: { id: s }, low, toll: { shared, unpaid }, pens }. */
-export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin = 90, trace = false, day = 20417, withContent = null, holdBoss = true } = {}) {
+export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin = 90, trace = false, day = 20417, withContent = null, holdBoss = true, until = null } = {}) {
+  // until: a boss id; the run stops at the first quiet moment after that boss has its time (lane partyfloorwt: the Watchtower
+  // party band test needs only the Captain, so it skips the Long Watch). Off by default; a stopped run is not `cleared`.
   // withContent: a test's own copy of the content (cap 40: qa/world/sealed_stacks.test.mjs plays the Stacks at 40 on a copy)
   // holdBoss: false turns off the party's hold-the-boss-in-its-room step (lane leashreset), so qa/sim/party_clock.test.mjs
   // can still play a fight the game leashes mid-way
@@ -283,6 +285,7 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
       for (const m of Object.keys(bossStart)) { const e = w.state.ents.find((x) => x.zone === zid && x.template === m); const sp = ((C0.bossFights || {})[m] || {}).split; if (e && e.dead && sp && w.state.ents.some((x) => x.zone === zid && !x.dead && x.bossAdd === e.id && x.template === sp.mob)) continue; if (e && e.dead && R.bosses[m] == null) { R.bosses[m] = +((w.tick - bossStart[m]) / 20).toFixed(1); R.lastPull[m] = +((w.tick - Math.max(bossStart[m], pullAt[m] ?? 0)) / 20).toFixed(1); } }
       continue;
     }
+    if (until && R.bosses[until] != null) { R.until = until; break; }
     const lastBoss = w.state.ents.find((e) => e.zone === zid && e.template === D.last);
     if (lastBoss && lastBoss.dead) { R.cleared = true; break; }
     for (const h of heroes) if (h.dead) send(h, { t: 'release' });
