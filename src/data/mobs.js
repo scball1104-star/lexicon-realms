@@ -326,7 +326,7 @@ export const BOSS_TUNE = {
   barrow_bellwether: { hpMult: 0.8, dmgMult: 0.42 }, barrow_tallywife: { hpMult: 0.8, dmgMult: 0.42 }, barrow_reeve: { hpMult: 0.8, dmgMult: 0.38 },
   watch_wickwright: { hpMult: 0.7, dmgMult: 0.32 }, watch_stair_captain: { hpMult: 0.65, dmgMult: 0.32 },
   sentinel_long_watch: { hpMult: 0.6, dmgMult: 0.32 },
-  mother_mudge: { hpMult: 0.7, dmgMult: 0.4 }, gutterwick: { hpMult: 0.7, dmgMult: 0.4 }, hollowfang: { hpMult: 0.7, dmgMult: 0.36 },
+  mother_mudge: { hpMult: 0.7, dmgMult: 0.3 }, gutterwick: { hpMult: 0.7, dmgMult: 0.4 }, hollowfang: { hpMult: 0.7, dmgMult: 0.36 },
 };
 for (const [id, m] of Object.entries(MOBS)) {
   m.id = id;
