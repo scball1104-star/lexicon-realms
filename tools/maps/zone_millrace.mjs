@@ -35,6 +35,48 @@ export const WEIR_WORKS_DOOR = { x: 77, y: 35, w: 1, h: 2, out: [77, 38], dir: '
 // the hub's named spots (tiles)
 export const YARD_WHEEL = { x: 104, y: 50, w: 4, h: 2 };   // look5: the yard's pit wheel
 export const YARD_FLUME = { pts: [[120.5, 51], [106.75, 51]], legs: [[108.6, 51], [111.3, 51], [114, 51], [116.7, 51]] };   // look5: the flume that feeds it
+// millyard (backlog 40, 2026-12-07): the mill yard's everyday clutter, drawn by src/render3d/mill3d.js (mr_yard, the
+// start-realm square kit): [kind, x, y, ry] with x, y a piece's centre in tiles and ry in degrees, then the cells it
+// stands on (made solid). Kept off the doors' approaches, the people's spots, the lantern, the roads out and the
+// kitemaster's landing. And the yard's own sun (region lighting.sun, renderer3d.js): held low and warm in the west by
+// day, so the props throw long evening shadows across the planks.
+export const YARD_SUN = { az: -0.95, elev: 0.1, color: '#ffa860', k: 1.9, hemi: 0.7, env: 0.7 };
+// packed-earth work floors in the plaza, where the deck stops square (x0, y0, x1, y1 in tiles): the carts' unloading
+// floor by the yard wheel and the mill's own floor by its cart
+export const YARD_EARTH = [[97, 53, 108, 55], [80, 50, 86, 53]];
+export const YARD_DRESS = [
+  // the inn's front: a barrel behind Dace's trough (the rail and the Courser west of the door are mounts.js MILL_HOOK),
+  // a flower box and jars east of the door
+  ['barrel', 88.5, 40.5, 0, [[88, 40]]],
+  ['flowerbox', 95.0, 40.4, 0, [[94, 40], [95, 40]]], ['jars', 95.5, 41.4, 0, [[95, 41]]],
+  // between the inn and the shop: a stall under an awning, a sack, the shop's flower box west of its door
+  ['stall', 98.9, 43.4, 0, [[97, 43], [98, 43], [99, 43]]], ['sack', 98.4, 40.6, 20, [[98, 40]]],
+  ['flowerbox', 100.0, 40.4, 0, [[99, 40], [100, 40]]],
+  // by the tall house: a barrel, a crate and sacks (the crate by the lamp is the map's own)
+  ['barrel', 104.5, 42.6, 0, [[104, 42]]], ['crate', 105.4, 43.5, 15, [[105, 43]]], ['sack', 105.5, 44.5, 60, [[105, 44]]],
+  // east of the plaza on the grass: a woodpile and a bale
+  ['woodpile', 110.5, 41.5, 0, [[109, 41], [110, 41], [111, 41]]], ['hay', 111.6, 43.4, 30, [[111, 43]]],
+  // the grain for the yard wheel: sacks by its pit, a crate and a barrel, a hay cart on the south side
+  ['sack', 103.4, 50.6, 0, [[103, 50]]], ['sack', 103.5, 51.6, 40, [[103, 51]]],
+  ['crate', 104.6, 52.6, 10, [[104, 52]]], ['barrel', 105.6, 52.7, 0, [[105, 52]]],
+  ['cart', 103.5, 54.4, 0, [[102, 54], [103, 54], [104, 54], [105, 54]]],
+  // the mill's front: a woodpile against the race-side wall, a hay cart and sacks in the west of the yard
+  ['woodpile', 79.2, 41.4, 0, [[78, 41], [79, 41]]],
+  ['cart', 84.1, 49.5, 180, [[82, 49], [83, 49], [84, 49]]], ['sack', 84.4, 47.6, 0, [[84, 47]]], ['sack', 86.5, 49.5, 70, [[86, 49]]],
+  // by the lantern: a bench and a planter north of the lamp, a crate and sacks south east of it
+  ['bench', 95.9, 44.55, 0, [[95, 44], [96, 44]]], ['planter', 97.5, 44.5, 0, [[97, 44]]],
+  ['crate', 96.5, 49.5, 25, [[96, 49]]], ['sack', 97.5, 49.4, 50, [[97, 49]]],
+  // the south edge: planters, a flower box, jars by the trough
+  ['planter', 79.5, 54.5, 0, [[79, 54]]], ['flowerbox', 85.0, 55.3, 0, [[84, 55], [85, 55]]], ['planter', 89.5, 54.6, 0, [[89, 54]]],
+  ['jars', 97.5, 52.5, 0, [[97, 52]]],
+  // millyard fix1: the map's own hay rick (x1_haystack_a at 99,51, a smooth dome in 3D) and bale (x1_haybale at 102,52)
+  // get a thatched straw cover drawn round them; they stand on the decor's own solid cells, so no cells of their own
+  ['haystack', 100.0, 51.5, 0, []], ['roundbale', 102.5, 52.5, 0, []],
+];
+// millyard fix1: flagstones across the yard's centre (x0, y0, x1, y1 in tiles, plaza cells only): the lantern's square
+// and the walks to the mill, inn and shop doors. The deck (mill3d.js) leaves these cells to the stones, so the centre
+// band is no longer one plank material end to end; walkable, render only.
+export const YARD_FLAGS = [[86, 44, 101, 49], [91, 40, 93, 43], [101, 40, 103, 43], [80, 40, 82, 43], [82, 44, 85, 45]];
 export const HUB = {
   plaza: { x0: 78, y0: 40, x1: 108, y1: 55 }, lantern: [92, 48], board: [86, 42], kitemaster: [106, 47], land: [106, 48],
   inn: [91, 42], innkeeper: [92, 41], vendor: [102, 41], clerk: [83, 41], hand: [79, 45], child: [98, 50],
@@ -157,6 +199,9 @@ export function build(db) {
   for (let y = 28; y <= 62; y++) for (let x = 76; x <= 113; x++) if (kind[y][x] !== 4 && kind[y][x] !== 9) dry(x, y, ground[y][x] === 'p' ? 'p' : '.');
   const PZ = HUB.plaza;
   for (let y = PZ.y0; y <= PZ.y1; y++) for (let x = PZ.x0; x <= PZ.x1; x++) if (kind[y][x] !== 4) { dry(x, y, 'p'); kind[y][x] = 2; }
+  // millyard: packed earth where the carts unload, by the yard wheel and by the mill, so the yard is not one deck of
+  // planks end to end (the deck in mill3d.js is laid on plaza cells only; these show the dirt ground)
+  for (const [x0, y0, x1, y1] of YARD_EARTH) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (ground[y][x] === 'p') ground[y][x] = '=';
   // the bank between the race and the mill's west wall: the undercroft door stands on it
   for (let y = 32; y <= 40; y++) { dry(77, y, 'd'); if (kind[y][76] !== 4) deep(76, y); }
 
@@ -270,10 +315,17 @@ export function build(db) {
   // look5: the yard wheel's pit and the flume's trestle legs are solid
   for (let y = YARD_WHEEL.y; y < YARD_WHEEL.y + YARD_WHEEL.h; y++) for (let x = YARD_WHEEL.x; x < YARD_WHEEL.x + YARD_WHEEL.w; x++) coll[y][x] = '#';
   for (const [lx, lz] of [...YARD_FLUME.legs, YARD_FLUME.pts[0]]) for (const y of [Math.floor(lz - 0.46), Math.floor(lz + 0.46)]) coll[y][Math.floor(lx)] = '#';
+  // millyard: the yard's clutter stands on solid cells (each one checked free: walkable and nothing else on it)
+  const taken = new Set([...lanterns.map((l) => `${l.post[0]},${l.post[1]}`)]);
+  for (const [t, , , , cells] of YARD_DRESS) for (const [cx, cy] of cells) {
+    if (coll[cy][cx] !== '.' || taken.has(`${cx},${cy}`)) throw new Error(`millrace: yard ${t} cell ${cx},${cy} is not free`);
+    coll[cy][cx] = '#'; taken.add(`${cx},${cy}`);
+  }
   const millProps = [
     { t: 'mr_wheel', x: 73, y: 37, r: 0, scale: 1 },                  // the great wheel in the race, beside the mill
     { t: 'mr_pitwheel', ...YARD_WHEEL },                              // look5: the yard's wheel in its pit
     { t: 'mr_flume', x: 120, y: 51, pts: YARD_FLUME.pts, legs: YARD_FLUME.legs },   // look5: the flume on its trestles
+    { t: 'mr_yard', x: 0, y: 0, items: YARD_DRESS.map(([t, x, y, ry]) => [t, x, y, ry]), flags: YARD_FLAGS.map((r) => [...r]) },   // millyard: the yard's clutter and flagstones
     { t: 'mr_undercroft', x: WEIR_WORKS_DOOR.x + 1, y: WEIR_WORKS_DOOR.y, h: WEIR_WORKS_DOOR.h },   // the undercroft door in the mill's west wall
     { t: 'mr_board', x: HUB.board[0], y: HUB.board[1] },              // the bounty board by the mill door
     { t: 'mr_chain_down', x: 89, y: 82, w: 7 },                        // Ferrick's chain, lying slack across the road
@@ -319,7 +371,7 @@ export function build(db) {
     water3d: { silt: '#6a6a48', k: 0.7 },   // render only (src/render3d/zone3d.js waterMaterial): the race's water graded toward silt
     levels: [30, 35], arrival: [GATE.arrive[0], GATE.arrive[1]],
     wade: { terrains: ['shallow'], slow: 0.15 },
-    regions: [{ id: 'mr_mill', name: "Ferrick's Mill", kind: 'town', x: 74, y: 28, w: 40, h: 34, levels: [30, 35], music: 'the_downs', lighting: { tint: 'none', dark: 0 }, under: 'grass' }],
+    regions: [{ id: 'mr_mill', name: "Ferrick's Mill", kind: 'town', x: 74, y: 28, w: 40, h: 34, levels: [30, 35], music: 'the_downs', lighting: { tint: 'none', dark: 0, sun: YARD_SUN }, under: 'grass' }],
     areas: [...areas, ...MARKS.map((m) => ({ ...m, banner: false }))], lanterns, npcs, spawns, nodes, signs, hooks: [], secrets: [],
     camps: CAMPS.map((c) => ({ ...c })),
     spots: { weirWorksDoor: { ...WEIR_WORKS_DOOR, out: [...WEIR_WORKS_DOOR.out] }, bountyBoard: [...HUB.board], plaza: { ...HUB.plaza }, fords: [[60, 63, 74, 65], [54, 75, 70, 77]] },
