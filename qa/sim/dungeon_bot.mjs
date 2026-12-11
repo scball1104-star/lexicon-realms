@@ -286,7 +286,13 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
       eating = 0;
       const healerUp = fight.some((m) => m !== tgt && (C0.mobs[m.template].abilities || []).some((x) => (C0.mobAbilities[x.id] || {}).target === 'ally'));
       const bossLow = fight.some((m) => m !== tgt && isBoss(m) && m.hp < m.hpMax * 0.3);
-      if (!tgt || tgt.dead || !fight.includes(tgt) || ((healerUp || bossLow) && w.tick % 10 === 0)) {
+      // barrowadds (backlog 94): a Wayfinder with no Briar Trap (the Grapple Skirmisher) turns to a dungeon boss's adds when
+      // they come (the pick below puts adds first while the boss is above 30%). She kept shooting the boss she already had,
+      // it died with its two adds at full health, and they killed her while low (Barrow @11: all 19 of her deaths over seeds
+      // 1 to 60). Not the trap builds (they hold the adds; adds-first made the Falconer's Watchtower @19 bosses reset 3 -> 12)
+      // and not a cave elite's litter (Mother Mudge's piglets: adds-first doubled the Stormcaller's Rootcellar @4 deaths)
+      const addsUp = cls === 'wayfinder' && !trapper && tgt && isBoss(tgt) && (C0.mobs[tgt.template] || {}).boss && tgt.hp >= tgt.hpMax * 0.3 && fight.some((m) => m.bossAdd);
+      if (!tgt || tgt.dead || !fight.includes(tgt) || ((healerUp || bossLow || addsUp) && w.tick % 10 === 0)) {
         // adds first (they hit soft), then the nearest
         // the boss once it is low; else whoever is hitting me (adds first: they hit soft), then the nearest
         const boss = fight.find((m) => isBoss(m) && m.hp < m.hpMax * 0.3);
