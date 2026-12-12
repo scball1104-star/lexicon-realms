@@ -16,8 +16,13 @@ What it does:
        dungeon  desktop 1920x1080, inside the Wethers' Barrow
        combat   desktop 1920x1080, a Warden fighting slimes in the valley (keys pressed while measuring)
        phone    844x390 at dpr 2, touch, the valley
+       field_med, combat_med   field and combat with Quality pinned at Medium (?aq=medium, renderer3d.js): the same frame
+                every build, so these compare builds; the Auto views above read fps at whatever step Auto settled on, and a
+                cheaper frame can then read LOWER (done/intelfps.md, BACKLOG 113). A pinned view that does not report
+                setting medium fails instead of measuring Auto.
      Before measuring, each view waits for the game's automatic Quality to stop stepping (settle_quality; --no-settle
-     skips it) and records the step it measured at (aqTier, aqStart, aqEnd, aqSettleSec, aqSettled).
+     skips it) and records the step it measured at (aqTier, aqStart, aqEnd, aqSettleSec, aqSettled), plus aqSetting
+     (auto or the pinned setting), aqLevel (0 = High) and aqSteps (Auto's last steps: from, to, mean and p95 ms).
      Each view records: rAF fps and p95 frame ms over --secs (its own frame logger), the game's own fps() and the
      renderer's uncapped probe, request count and transferred MB (CDP Network events, cold cache), console errors, and the
      WebGL renderer string (so every number says which GPU drew it).
@@ -51,6 +56,9 @@ VIEWS = {
     'dungeon': {'q': 'r=3d&dev=1&zone=world&x=28&y=110&cls=warden&name=Probe&tod=0.5', 'vp': DESK, 'dungeon': True},
     'combat': {'q': f'r=3d&dev=1&{FIELD}&cls=warden&name=Probe&tod=0.5', 'vp': DESK, 'combat': True},
     'phone': {'q': f'r=3d&dev=1&{FIELD}&cls=wayfinder&name=Probe&tod=0.5', 'vp': {'width': 844, 'height': 390}, 'phone': True},
+    # pinned at Medium (qa/scorecard/score.mjs PINNED holds the same names)
+    'field_med': {'q': f'r=3d&dev=1&{FIELD}&cls=warden&name=Probe&tod=0.5&aq=medium', 'vp': DESK, 'aq': 'medium'},
+    'combat_med': {'q': f'r=3d&dev=1&{FIELD}&cls=warden&name=Probe&tod=0.5&aq=medium', 'vp': DESK, 'combat': True, 'aq': 'medium'},
 }
 RENDERER_JS = """() => { const c = document.createElement('canvas'); const g = c.getContext('webgl2') || c.getContext('webgl');
   if (!g) return 'no webgl'; const e = g.getExtension('WEBGL_debug_renderer_info');
@@ -203,7 +211,7 @@ def combat_tick(page, mob):
     page.keyboard.press('Digit1')
 
 
-AQ_JS = '(() => { const d = window.__realms.renderer.dev; const a = d && d.autoQ; return a ? { level: a.level, tier: a.tier, steps: (a.steps || []).length } : null; })()'
+AQ_JS = '(() => { const d = window.__realms.renderer.dev; const a = d && d.autoQ; return a ? { level: a.level, tier: a.tier, setting: a.setting, steps: (a.steps || []).length, log: a.steps || [] } : null; })()'
 SETTLE_QUIET, SETTLE_MAX = 8.0, 40.0
 SETTLE = True        # --no-settle: measure at once, as before 2026-11-30
 
@@ -278,6 +286,11 @@ def measure_view(browser, name, spec, base, secs):
         fr = page.evaluate(FRAMES_STOP)
         aq_end = page.evaluate(AQ_JS)
         aq['aqEnd'] = aq_end['tier'] if aq_end else None
+        aq['aqSetting'] = aq_end['setting'] if aq_end else None
+        aq['aqLevel'] = aq_end['level'] if aq_end else None
+        aq['aqSteps'] = [{k: s.get(k) for k in ('from', 'to', 'mean', 'p95')} for s in aq_end['log']] if aq_end else None
+        if spec.get('aq') and (aq['aqSetting'] != spec['aq']):
+            raise RuntimeError(f'pinned view: Quality setting is {aq["aqSetting"]!r}, not {spec["aq"]!r} (?aq= not honoured)')
         game_fps = page.evaluate('window.__realms.fps()')
         unc = page.evaluate('(() => { const m = window.__realms.renderer.measure(20); return { uncappedFps: m.uncappedFps, uncappedMs: m.uncappedMs, calls: m.calls, triangles: m.triangles, size: m.size, low: !!(m.quality && m.quality.low) }; })()')
         gpu = page.evaluate(RENDERER_JS)
