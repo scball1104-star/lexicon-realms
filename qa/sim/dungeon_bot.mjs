@@ -276,14 +276,17 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
   const engaged = () => foesIn().filter((m) => m.ai && m.ai.mode !== 'reset' && m.ai.mode !== 'idle' && ((m.threat && m.threat[pid] != null) || m.ai.target === pid));
   const end = maxMin * MIN;
   const wasReset = new Map();   // wfcavebot: a boss that goes into its leash reset (R.resets)
+  let dodgeHome = null;   // dodgetie: where she stood when this fight began (in the Barrow, ties in the dodge below break toward it)
+  const tieHome = place === 'barrow';
   const countResets = () => { for (const m of foesIn()) if (isBoss(m) && m.ai) { const r = m.ai.mode === 'reset'; if (r && !wasReset.get(m.id)) { if (p.dead) R.deathResets++; else R.resets++; } wasReset.set(m.id, r); } };
   while (w.tick < end) {
     countResets();
     if (trace && trace !== 3 && w.tick % 400 === 0) console.log(`t=${(w.tick / MIN).toFixed(1)} hp=${p.hp}/${p.hpMax} res=${Math.round(p.res.cur)} at=${tileOf(p)} fight=${engaged().map((m) => `${m.template}:${m.hp}/${m.hpMax}@${tileOf(m)}`).join(' ')} sit=${p.sitting}`);
-    if (p.dead) { if (lastDeath !== w.tick) { R.deaths++; lastDeath = w.tick; if (trace) console.log(`DEATH t=${(w.tick / MIN).toFixed(1)} at ${tileOf(p)} by ${foesIn().filter((m) => m.ai && m.ai.target === pid).map((m) => `${m.template}:${m.hp}/${m.hpMax}`).join(' ')}`); } tgt = null; path = null; w.step(); countResets(); while (p.dead && w.tick < end) { w.step(); countResets(); } continue; }
+    if (p.dead) { if (lastDeath !== w.tick) { R.deaths++; lastDeath = w.tick; if (trace) console.log(`DEATH t=${(w.tick / MIN).toFixed(1)} at ${tileOf(p)} by ${foesIn().filter((m) => m.ai && m.ai.target === pid).map((m) => `${m.template}:${m.hp}/${m.hpMax}`).join(' ')}`); } tgt = null; path = null; dodgeHome = null; w.step(); countResets(); while (p.dead && w.tick < end) { w.step(); countResets(); } continue; }
     const fight = engaged();
     if (fight.length) {
       eating = 0;
+      if (!dodgeHome) dodgeHome = { x: p.x, y: p.y };
       const healerUp = fight.some((m) => m !== tgt && (C0.mobs[m.template].abilities || []).some((x) => (C0.mobAbilities[x.id] || {}).target === 'ally'));
       const bossLow = fight.some((m) => m !== tgt && isBoss(m) && m.hp < m.hpMax * 0.3);
       // barrowadds (backlog 94): a Wayfinder with no Briar Trap (the Grapple Skirmisher) turns to a dungeon boss's adds when
@@ -312,14 +315,20 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
         if (hasLos(Z, reader, p) || tileOf(p).join() !== at.join()) moveTo(...at); else stop();
       } else if (d) {
         // step straight away from the warning's centre (a little sideways if that is a wall)
-        let best = null, bd = -1;
+        let best = null, bd = -1, bh = Infinity;
         for (const [vx, vy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
           const [tx, ty] = tileOf({ x: p.x + vx * 2 * TILE, y: p.y + vy * 2 * TILE });
           const [ux, uy] = tileOf({ x: p.x + vx * TILE, y: p.y + vy * TILE });
           if ((Z.collision[ty] || '')[tx] !== '.' || (Z.collision[uy] || '')[ux] !== '.') continue;
           if (trapper && nearExit(Z, p.x + vx * 2 * TILE, p.y + vy * 2 * TILE)) continue;   // wfcavebot: a trapping Wayfinder holds the room, never dodges to the door
           const dd = Math.hypot(p.x + vx * 2 * TILE - d.x, p.y + vy * 2 * TILE - d.y);
-          if (dd > bd) { bd = dd; best = [vx, vy]; }
+          // dodgetie (backlog 103): in the Barrow, ways out equally far from the warning (one centred at her feet: the four
+          // diagonals) break toward where she stood when the fight began. The first in the list, (1,1), won every such tie,
+          // so each warning at her feet walked her 2 tiles south-east, and every class drifts the same way. Over seeds 1 to 60,
+          // 15 builds, Barrow @11: 91 deaths -> 16 (Scribe Wordstorm 76 -> 9). Not the Watchtower: the same rule there took
+          // @19 from 155 deaths to 333 (Stormcaller 15 -> 151, in the Sentinel and Captain fights), so it keeps the old pick
+          const hd = tieHome ? Math.hypot(p.x + vx * 2 * TILE - dodgeHome.x, p.y + vy * 2 * TILE - dodgeHome.y) : 0;
+          if (tieHome ? dd > bd + 1 || (dd > bd - 1 && hd < bh) : dd > bd) { bd = Math.max(bd, dd); best = [vx, vy]; bh = hd; }
         }
         if (best) send({ t: 'move', dx: best[0], dy: best[1] });
         if (trace === 3) console.log(`    t${w.tick} dodge ${best} me=${(p.x / 256).toFixed(1)},${(p.y / 256).toFixed(1)} c=${(d.x / 256).toFixed(1)},${(d.y / 256).toFixed(1)} mv=${p.mx},${p.my} sp=${p.moving}`);
@@ -396,7 +405,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
       for (const m of Object.keys(bossStart)) { const ent = w.state.ents.find((e) => e.zone === zid && e.template === m); if (ent && ent.dead && R.bosses[m] == null) R.bosses[m] = +((w.tick - bossStart[m]) / 20).toFixed(1); }
       continue;
     }
-    tgt = null;
+    tgt = null; dodgeHome = null;
     if (Object.keys(bossStart).length) for (const m of Object.keys(bossStart)) { const ent = w.state.ents.find((e) => e.zone === zid && e.template === m); if (ent && !ent.dead && R.bosses[m] == null) delete bossStart[m]; }
     const lastBoss = w.state.ents.find((e) => e.zone === zid && e.template === last);
     if (lastBoss && lastBoss.dead) { R.cleared = true; break; }
