@@ -1316,6 +1316,10 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
 
   // ---------------------------------------------------------------- the per-tick brain
   let resting = false, think = 0, lastFoes = [];
+  // terracebot (backlog 99): rest out of combat under 85% health, not 65%. Terrace deaths follow fights already lost when
+  // friends join a pull (75 of 92 with 2+ foes on the bot); starting each pull healthier: 21 same-seed band-start pairs
+  // 36 to 39, Keepers' Terrace 5.84 -> 3.59 deaths/h, 36 to 39 in 1.04x the minutes (D:/LQOnline/roadmap/done/terracebot.md)
+  const REST_AT = 0.85;
   function tick(events) {
     const p = me();
     if (R.done) return;
@@ -1359,7 +1363,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     if (fightT) { fightT = null; if (p.autoOn) cmd({ t: 'attack', stop: true }); }
     if (p.cast) return;
     // rest
-    if (!resting && (hpFrac() < 0.65 || (usesMana() && resFrac() < 0.35))) { resting = true; hold(0, 0); if (!p.inCombat) cmd({ t: 'sit' }); return; }
+    if (!resting && (hpFrac() < REST_AT || (usesMana() && resFrac() < 0.35))) { resting = true; hold(0, 0); if (!p.inCombat) cmd({ t: 'sit' }); return; }
     if (resting) {
       R.counters.restSec += 0.05;
       if (hpFrac() >= 0.97 && (!usesMana() || resFrac() >= 0.92)) resting = false;
