@@ -3,8 +3,10 @@
 //   node qa/scorecard/run.mjs                          smoke tests, builds2 gate, perf on RTX and Intel (6 views each)
 //   node qa/scorecard/run.mjs --full                   the full test suite instead of the smoke gate (10+ minutes)
 //   node qa/scorecard/run.mjs --baseline <json>        also compare with an earlier scorecard; flags every number that got worse
+//                                                      (an Auto view's fps or p95 only when both runs settled on the same Auto
+//                                                      Quality step; otherwise it is listed as "step changed", see score.mjs)
 //   node qa/scorecard/run.mjs --compare <a.json> <b.json>   compare two existing scorecards only (b against baseline a), no runs
-//   options: --gpus rtx,intel[,swift]   --views title,town,field,dungeon,combat,phone   --secs 5   --skip tests,builds2,perf
+//   options: --gpus rtx,intel[,swift]   --views title,town,field,dungeon,combat,phone,field_med,combat_med   --secs 5   --skip tests,builds2,perf
 //            --dev   measure the repo's plain files (the dev site) instead of the built site (load lane, 2026-11-28)
 //
 // Writes qa/out/scorecard/<yyyymmdd-hhmmss Eastern>.json and rewrites qa/out/scorecard/index.html (the latest run plus a
@@ -20,6 +22,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { targets, compare } from './score.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, '..', '..');
@@ -89,53 +92,6 @@ function stepPerf(opt, stamp, site) {
   return { ran: !!(m && data), views: m ? +m[1] : null, ok: m ? +m[2] : null, retries: m ? +m[3] : null, sec: r.sec, exit: r.code, timedOut: r.timedOut, log: r.out.split(/\r?\n/).filter(Boolean).slice(-60), ...(data || {}) };
 }
 
-// ---- 1.0 targets (docs/roadmap/ROADMAP.md): { id, label, value, target, ok, better }
-const DESK = ['title', 'town', 'field', 'dungeon', 'combat'];
-function targets(sc) {
-  const T = [];
-  const add = (id, label, value, target, ok, better) => T.push({ id, label, value, target, ok: value == null ? null : ok, better });
-  if (sc.tests) add('tests.fail', `tests failed (${sc.tests.mode})`, sc.tests.fail, '0', sc.tests.fail === 0, 'lower');
-  if (sc.builds2) add('builds2.gate', 'builds2 balance gate', sc.builds2.gate, 'pass', sc.builds2.gate === 'pass', 'pass');
-  const P = (sc.perf && sc.perf.profiles) || {};
-  for (const [prof, e] of Object.entries(P)) {
-    for (const [v, r] of Object.entries(e.views || {})) {
-      if (!r.ok) { add(`${prof}.${v}.ran`, `${prof} ${v}: view ran`, false, 'ran', false, 'pass'); continue; }
-      if (prof === 'rtx' && DESK.includes(v)) { add(`${prof}.${v}.fps`, `RTX ${v} fps (1080p)`, r.fps, '60+', r.fps >= 60, 'higher'); add(`${prof}.${v}.p95ms`, `RTX ${v} p95 frame ms`, r.p95ms, 'under 20', r.p95ms < 20, 'lower'); }
-      if (prof === 'intel' && DESK.includes(v)) add(`${prof}.${v}.fps`, `Intel ${v} fps (1080p)`, r.fps, '40+', r.fps >= 40, 'higher');
-      if (v === 'phone' && prof !== 'swift') add(`${prof}.phone.fps`, `${prof === 'rtx' ? 'RTX' : 'Intel'} phone 844x390 fps`, r.fps, '50+', r.fps >= 50, 'higher');
-      add(`${prof}.${v}.errors`, `${prof} ${v}: console errors`, r.consoleErrors, '0', r.consoleErrors === 0, 'lower');
-    }
-  }
-  const first = Object.values(P).map((e) => e.views && e.views.title).find((r) => r && r.ok);
-  if (first) {
-    add('load.gzipMB', 'first load MB (title, gzip estimate)', first.gzipEstMB, 'under 8', first.gzipEstMB < 8, 'lower');
-    add('load.rawMB', 'first load MB (title, raw local)', first.transferMB, 'n/a', null, 'lower');
-    add('load.requests', 'first load requests (title)', first.requests, 'n/a', null, 'lower');
-  }
-  return T;
-}
-
-// ---- compare: every target with a number that moved the wrong way past its noise allowance
-function compare(base, cur) {
-  const B = Object.fromEntries((base.targets || []).map((t) => [t.id, t])), out = [];
-  for (const t of cur.targets || []) {
-    const b = B[t.id];
-    if (!b || b.value == null) continue;
-    let worse = false, why = '';
-    if (t.better === 'pass') { worse = b.value === 'pass' || b.value === true ? !(t.value === 'pass' || t.value === true) : false; why = `${b.value} -> ${t.value}`; }
-    else if (t.value == null) { worse = true; why = `${b.value} -> no value`; }
-    else if (t.better === 'higher') {
-      const allow = /fps/.test(t.id) ? 2 : 0;          // plan: no view drops more than 2 fps
-      worse = t.value < b.value - allow; why = `${b.value} -> ${t.value}`;
-    } else if (t.better === 'lower') {
-      const allow = /p95ms/.test(t.id) ? Math.max(2, b.value * 0.1) : /MB/.test(t.id) ? 0.1 : 0;
-      worse = t.value > b.value + allow; why = `${b.value} -> ${t.value}`;
-    }
-    if (worse) out.push({ id: t.id, label: t.label, base: b.value, now: t.value, why });
-  }
-  return out;
-}
-
 // ---- HTML: the latest run, its targets, the perf table, and a history of every scorecard JSON in the folder
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function html(sc, file) {
@@ -146,14 +102,15 @@ function html(sc, file) {
   const rows = (sc.targets || []).map((t) => `<tr><td>${esc(t.label)}</td><td class="num">${esc(t.value)}</td><td>${esc(t.target)}</td><td>${badge(t.ok)}</td></tr>`).join('');
   let perf = '';
   for (const [prof, e] of Object.entries((sc.perf && sc.perf.profiles) || {})) {
-    perf += `<h3>${esc(prof)}: <code>${esc(e.renderer)}</code></h3><div class="scroll"><table><tr><th>view</th><th>fps</th><th>p95 ms</th><th>max ms</th><th>uncapped fps</th><th>draw calls</th><th>requests</th><th>raw MB</th><th>gzip MB est.</th><th>errors</th><th>tries</th><th>renderer</th></tr>`;
+    perf += `<h3>${esc(prof)}: <code>${esc(e.renderer)}</code></h3><div class="scroll"><table><tr><th>view</th><th>Auto Quality step</th><th>fps</th><th>p95 ms</th><th>max ms</th><th>uncapped fps</th><th>draw calls</th><th>requests</th><th>raw MB</th><th>gzip MB est.</th><th>errors</th><th>tries</th><th>renderer</th></tr>`;
     for (const [v, r] of Object.entries(e.views || {})) {
-      perf += r.ok ? `<tr><td>${esc(v)}</td><td class="num">${esc(r.fps)}</td><td class="num">${esc(r.p95ms)}</td><td class="num">${esc(r.maxms)}</td><td class="num">${esc(r.uncapped && r.uncapped.uncappedFps)}</td><td class="num">${esc(r.uncapped && r.uncapped.calls)}</td><td class="num">${esc(r.requests)}</td><td class="num">${esc(r.transferMB)}</td><td class="num">${esc(r.gzipEstMB)}</td><td class="num">${esc(r.consoleErrors)}</td><td class="num">${esc(r.attempts)}${r.retryReason ? ` <span class="na" title="${esc(r.retryReason)}">retried</span>` : ''}</td><td class="small">${esc(r.renderer)}</td></tr>`
-        : `<tr><td>${esc(v)}</td><td colspan="11"><span class="bad">failed after ${esc(r.attempts)} tries</span>: ${esc(r.error)}</td></tr>`;
+      perf += r.ok ? `<tr><td>${esc(v)}</td><td>${esc(r.aqSetting && r.aqSetting !== 'auto' ? `${r.aqTier} (pinned ${r.aqSetting})` : r.aqEnd && r.aqEnd !== r.aqTier ? `${r.aqTier} -> ${r.aqEnd}` : r.aqTier)}</td><td class="num">${esc(r.fps)}</td><td class="num">${esc(r.p95ms)}</td><td class="num">${esc(r.maxms)}</td><td class="num">${esc(r.uncapped && r.uncapped.uncappedFps)}</td><td class="num">${esc(r.uncapped && r.uncapped.calls)}</td><td class="num">${esc(r.requests)}</td><td class="num">${esc(r.transferMB)}</td><td class="num">${esc(r.gzipEstMB)}</td><td class="num">${esc(r.consoleErrors)}</td><td class="num">${esc(r.attempts)}${r.retryReason ? ` <span class="na" title="${esc(r.retryReason)}">retried</span>` : ''}</td><td class="small">${esc(r.renderer)}</td></tr>`
+        : `<tr><td>${esc(v)}</td><td colspan="12"><span class="bad">failed after ${esc(r.attempts)} tries</span>: ${esc(r.error)}</td></tr>`;
     }
     perf += '</table></div>';
   }
   const reg = sc.regressions == null ? '<p>No baseline given.</p>' : sc.regressions.length ? `<ul>${sc.regressions.map((r) => `<li class="bad">${esc(r.label)}: ${esc(r.why)}</li>`).join('')}</ul>` : `<p class="ok">Nothing got worse than ${esc(sc.baseline)}.</p>`;
+  const stepc = (sc.stepChanged || []).length ? `<p class="mut">Auto Quality settled on a different step than in the baseline, so these numbers are not compared (the pinned views are):</p><ul>${sc.stepChanged.map((r) => `<li class="na">${esc(r.label)}: ${esc(r.why)}</li>`).join('')}</ul>` : '';
   const histRows = hist.map((h) => `<tr><td><a href="${esc(h.f)}">${esc(h.f)}</a></td><td>${esc(h.at)}</td><td><code>${esc(h.sha)}</code></td><td class="num">${esc(h.ok)}/${esc(h.n)}</td><td class="num">${h.reg == null ? '' : esc(h.reg)}</td></tr>`).join('');
   const steps = ['tests', 'builds2', 'perf'].map((k) => sc[k] ? `<li><b>${k}</b>: ${sc[k].ran ? 'ran' : '<span class="bad">did not finish</span>'} in ${esc(sc[k].sec)} s${sc[k].timedOut ? ' (timed out)' : ''}</li>` : `<li><b>${k}</b>: skipped</li>`).join('');
   const siteLi = sc.site ? `<li><b>site measured</b>: ${sc.site.site === 'dev' ? 'the plain repo files (--dev)' : sc.site.sentinel ? `the built site, <code>${esc(sc.site.sentinel)}</code>` : '<span class="bad">the site build failed</span>'}</li>` : '';
@@ -168,7 +125,7 @@ th{font-weight:600}.num{text-align:right;font-variant-numeric:tabular-nums}.ok{c
 <h1>Realms Scorecard</h1><p class="mut">${esc(sc.at)} (Eastern), tree <code>${esc(sc.sha)}</code>${sc.dirty ? ' with uncommitted changes' : ''}, ${esc(path.basename(file))}</p>
 <ul>${steps}${siteLi}</ul>
 <h2>1.0 targets</h2><div class="scroll"><table><tr><th>check</th><th>value</th><th>target</th><th></th></tr>${rows}</table></div>
-<h2>Compared with the baseline</h2>${reg}
+<h2>Compared with the baseline</h2>${reg}${stepc}
 <h2>Frame rate and load, per GPU</h2><p class="mut">Desktop views at 1920x1080, phone at 844x390 dpr 2 with touch. fps and p95 from a ${esc(sc.perf && sc.perf.secs)} s rAF window after the world settles; uncapped is the renderer's back-to-back probe. Raw MB is what the local server sent (no compression); gzip MB is an estimate of the same files from GitHub Pages. This PC is shared: numbers taken while it was busy run low.</p>${perf || '<p>Perf step skipped.</p>'}
 <h2>History</h2><div class="scroll"><table><tr><th>file</th><th>at</th><th>tree</th><th>targets met</th><th>regressions</th></tr>${histRows}</table></div>
 </body></html>
@@ -180,8 +137,9 @@ const { pos, opt } = parseArgs(process.argv.slice(2));
 fs.mkdirSync(OUT, { recursive: true });
 if (opt.compare) {
   const a = JSON.parse(fs.readFileSync(String(opt.compare), 'utf8')), b = JSON.parse(fs.readFileSync(pos[0], 'utf8'));
-  const r = compare(a, b);
+  const { worse: r, stepChanged } = compare(a, b);
   for (const x of r) console.log(`WORSE ${x.label}: ${x.why}`);
+  for (const x of stepChanged) console.log(`STEP  ${x.label}: ${x.why}`);
   console.log(`SCORECARD_DONE: json=${pos[0]} steps_failed=0 targets_ok=- regressions=${r.length}`);
   process.exit(r.length ? 1 : 0);
 }
@@ -197,7 +155,7 @@ if (!skip.has('perf')) { sc.site = stepSite(opt); sc.perf = stepPerf(opt, now.st
 sc.targets = targets(sc);
 if (opt.baseline) {
   sc.baseline = String(opt.baseline);
-  try { sc.regressions = compare(JSON.parse(fs.readFileSync(sc.baseline, 'utf8')), sc); } catch (e) { sc.regressions = null; sc.baselineError = String(e.message); }
+  try { const c = compare(JSON.parse(fs.readFileSync(sc.baseline, 'utf8')), sc); sc.regressions = c.worse; sc.stepChanged = c.stepChanged; } catch (e) { sc.regressions = null; sc.baselineError = String(e.message); }
 }
 const file = path.join(OUT, `${now.stamp}.json`);
 fs.writeFileSync(file, JSON.stringify(sc, null, 1) + '\n');
@@ -207,6 +165,7 @@ const met = sc.targets.filter((t) => t.ok === true).length, graded = sc.targets.
 console.log('\n[scorecard] targets:');
 for (const t of sc.targets) console.log(`  ${t.ok === true ? 'met   ' : t.ok === false ? 'MISSED' : 'info  '} ${t.label}: ${t.value} (target ${t.target})`);
 if (sc.regressions) for (const r of sc.regressions) console.log(`  WORSE  ${r.label}: ${r.why}`);
+if (sc.stepChanged) for (const r of sc.stepChanged) console.log(`  STEP   ${r.label}: ${r.why}`);
 console.log(`[scorecard] wrote ${path.relative(ROOT, file)} and qa/out/scorecard/index.html`);
 console.log(`SCORECARD_DONE: json=${path.relative(ROOT, file).replace(/\\/g, '/')} steps_failed=${stepsFailed} targets_ok=${met}/${graded} regressions=${sc.regressions ? sc.regressions.length : 'none'}`);
 process.exit(stepsFailed || (sc.regressions && sc.regressions.length) || (opt.baseline && !sc.regressions) ? 1 : 0);
