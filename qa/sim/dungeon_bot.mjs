@@ -3,11 +3,14 @@
 // telegraphs), eat and sit to full between pulls, and walk back from the inside lantern after a death. It uses the
 // played-well class bots of qa/sim/builds2.mjs (each class's named builds, design gear), and only the command API to act.
 //
-//   node qa/sim/dungeon_bot.mjs                         the Barrow at 11, the Watchtower at 19 and 20, the caves at 5, 8, 15, the Deep Halls at 28 and 30; every class
-//   node qa/sim/dungeon_bot.mjs --place barrow --level 11 --cls warden --builds all --seeds 3
+//   node qa/sim/dungeon_bot.mjs                         the Barrow at 11, the Watchtower at 19 and 20, the caves at 5, 8, 15, the Deep Halls at 28 and 30; every class, every build
+//   node qa/sim/dungeon_bot.mjs --place barrow --level 11 --cls warden --builds first --seeds 3
 //   node qa/sim/dungeon_bot.mjs --place barrow_deep --level 30 --depth 3   wave 10 dtiers: the same clear at a depth (src/sim/depths.js)
 //   import { clearRun } from './dungeon_bot.mjs'
-// Prints DUNGEON_BOT_DONE: runs=<n> cleared=<n> max_deaths=<n> gate=<pass|FAIL> (gate: every run clears with deaths <= 2).
+// Prints DUNGEON_BOT_DONE: runs=<n> cleared=<n> max_deaths=<n> gate=<pass|FAIL> (gate: every run clears with deaths at or
+// under its build's own limit at that cell, GATE_LIMITS below, never above 2). Every named build plays by default
+// (gatebuilds, BACKLOG 98: the first-build-only gate never saw the Scribe Wordstorm); --builds first is the old gate.
+// A WORDSTORM line reports that build on its own (BACKLOG 88), and GATE_FAILED_BUILDS names any build over its limit.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createWorld } from '../../src/sim/index.js';
@@ -454,6 +457,31 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
   return R;
 }
 
+// gatebuilds (BACKLOG 98): each named build's own death limit per run at each gate cell. How they were chosen: every one of
+// the 15 builds played seeds 1 to 60 at all 8 cells on this tree (gatebuilds worktree off dodgetie 3fd800a, 7,200 runs,
+// D:\LQOnline\gatebuilds\runs\base\); the limit is the worst run seen there, capped at the suite's 2 (a limit is never set
+// above 2 to fit a build). Unlisted builds at a listed cell never died in those 60 seeds: limit 0. A build whose worst run
+// was over 2 (Scribe Wordstorm, BACKLOG 88; the Scribe Duelist at Tarn Hollow) keeps 2 and fails on those seeds: a bug,
+// listed in done/gatebuilds.md, not a looser limit. A cell not in the table (--place elsewhere) keeps the old 2.
+export const GATE_LIMITS = {
+  'barrow@11': { ellipsis_duelist: 1, wordstorm: 1, grapple_skirmisher: 1 },
+  'watchtower@19': { night_letter: 2, fan_dancer: 1, venom_knife: 1, tidehammer: 1, ellipsis_duelist: 1, wordstorm: 2, forge_reaver: 1, stormcaller: 1, grapple_skirmisher: 2 },
+  'watchtower@20': { night_letter: 1, fan_dancer: 1, venom_knife: 1, ellipsis_duelist: 1, wordstorm: 2 },
+  'rootcellar@5': { stormcaller: 1, grapple_skirmisher: 1 },
+  'smugglers_cut@8': { grapple_skirmisher: 1 },
+  'tarn_hollow@15': { ellipsis_duelist: 2, wordstorm: 2, falconer: 1, stormcaller: 1, grapple_skirmisher: 2 },
+  'barrow_deep@28': { ellipsis_duelist: 1, wordstorm: 2, falconer: 1 },
+  'barrow_deep@30': { ellipsis_duelist: 1, wordstorm: 1 },
+};
+/** The most deaths one run of `build` (an id) may take at `place` @ `level` and still pass the gate. */
+export function gateLimit(place, level, cls, build, { strict = false } = {}) {
+  const cell = GATE_LIMITS[`${place}@${level}`];
+  if (!cell) { if (strict) throw new Error(`no gate limits for ${place}@${level}`); return 2; }
+  const b = typeof build === 'string' ? build : build && build.id;
+  if (strict && !(NAMED_ALL[cls] || []).some((x) => x.id === b)) throw new Error(`${b} is not a ${cls} build`);
+  return Math.min(2, cell[b] || 0);
+}
+
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const args = process.argv.slice(2);
@@ -463,7 +491,7 @@ if (isMain) {
     ? [[arg('--place'), Number(arg('--level', 11))]]
     : [['barrow', 11], ['watchtower', 19], ['watchtower', 20], ['rootcellar', 5], ['smugglers_cut', 8], ['tarn_hollow', 15], ['barrow_deep', 28], ['barrow_deep', 30]];
   const seeds = Number(arg('--seeds', 1));
-  const allBuilds = arg('--builds', 'first') === 'all';
+  const allBuilds = arg('--builds', 'all') !== 'first';   // gatebuilds: every named build by default (--builds first = the old gate)
   const rows = [];
   const t0 = Date.now();
   for (const [place, level] of cells) for (const cls of classes) for (const b of allBuilds ? NAMED_ALL[cls] : [NAMED_ALL[cls][0]]) for (let s = 1; s <= seeds; s++) {
@@ -474,8 +502,19 @@ if (isMain) {
   const hp = rows[0] ? rows[0].bossHp : {};
   console.log(`boss hp: ${JSON.stringify(Object.fromEntries(rows.filter((r, i, a) => a.findIndex((x) => x.place === r.place && x.level === r.level) === i).map((r) => [`${r.place}@${r.level}`, r.bossHp])))}`);
   void hp;
-  const ok = rows.filter((r) => r.cleared && r.deaths <= 2).length;
+  // gatebuilds: each run is held to its own build's limit at that cell (gateLimit), never above the suite's 2
+  const okRow = (r) => r.cleared && r.deaths <= (Number(arg('--depth', 0)) > 0 ? 2 : gateLimit(r.place, r.level, r.cls, r.build));   // a depth run keeps the old 2
+  const ok = rows.filter(okRow).length;
+  const failed = [...new Set(rows.filter((r) => !okRow(r)).map((r) => `${r.cls}/${r.build}@${r.place}${r.level}`))];
   console.log(`${rows.length} runs in ${Date.now() - t0} ms`);
+  // gatebuilds: the Scribe Wordstorm on its own line (BACKLOG 88 rewritecomeback), per cell: deaths, worst run, runs over its limit
+  const ws = rows.filter((r) => r.cls === 'scribe' && r.build === 'wordstorm');
+  if (ws.length) {
+    const byCell = {};
+    for (const r of ws) (byCell[`${r.place}@${r.level}`] ||= []).push(r);
+    console.log(`WORDSTORM (BACKLOG 88): ${Object.entries(byCell).map(([k, rs]) => `${k} deaths=${rs.reduce((a, r) => a + r.deaths, 0)}/${rs.length} max=${Math.max(...rs.map((r) => r.deaths))} over=${rs.filter((r) => !okRow(r)).length}`).join('; ')}`);
+  }
+  if (failed.length) console.log(`GATE_FAILED_BUILDS: ${failed.join(', ')}`);
   console.log(`DUNGEON_BOT_DONE: runs=${rows.length} cleared=${rows.filter((r) => r.cleared).length} max_deaths=${Math.max(0, ...rows.map((r) => r.deaths))} gate=${ok === rows.length ? 'pass' : 'FAIL'}`);
   process.exitCode = ok === rows.length ? 0 : 1;
 }
