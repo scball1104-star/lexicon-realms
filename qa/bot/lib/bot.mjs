@@ -361,11 +361,17 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
   // quest's lamps (src/sim/lamps.js: interact with the lamp's object, a 2 s cast), not from a node or a drop. Before, the bot
   // read it as "no source" and never finished Keep It Lit, which locks 8 of Lampfall's 10 quests behind it.
   const lampIdsFor = (item) => { const q = (C.lampQuests || []).find((x) => x.item === item); return q ? q.lamps || null : null; };
+  // fmbugs 2026-12-11 (backlog 105): a Far Margin survey note (fm_note_pans_w for First Ink, content.inkQuests) comes from
+  // inking the quest's survey mark (src/sim/margin_ink.js: interact with the mark's object, a 3 s cast), not from a node or
+  // a drop. Before, the bot read it as "no source" in 7 of 7 xppace runs and never finished First Ink, which gates #5 and #6.
+  const inkMarkFor = (item) => { const q = (C.inkQuests || []).find((x) => x.item === item); return q ? q.mark : null; };
   function nodeSources(item) {
     const out = [];
     for (const z of Object.values(C.zones)) for (const n of z.nodes || []) if (n.item === item) out.push({ zone: z.id, ...n });
     const lamps = lampIdsFor(item);
     if (lamps) for (const z of Object.values(C.zones)) for (const l of z.lamps || []) if (lamps.includes(l.id)) out.push({ zone: z.id, x: l.x, y: l.y, item, lamp: l.id });
+    const mark = inkMarkFor(item);
+    if (mark) for (const z of Object.values(C.zones)) for (const m of z.marks || []) if (m.id === mark) out.push({ zone: z.id, x: m.x, y: m.y, item, mark });
     return out;
   }
   function areaRect(zone, area) { const z = C.zones[zone]; return z && (z.areas || []).find((a) => a.id === area); }
@@ -1097,11 +1103,12 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
   }
   function gather(g) {
     const p = me();
-    if (p.questChannel || p.lampCast) { hold(0, 0); return; }
+    if (p.questChannel || p.lampCast || p.inkCast) { hold(0, 0); return; }
     const srcs = nodeSources(g.item);
     const zone = srcs[0].zone;
     const lamps = lampIdsFor(g.item);
-    const cands = ents().filter((e) => e.kind === 'object' && e.node && (e.node.item === g.item || (lamps && lamps.includes(e.node.lamp))) && e.zone === zone && !e.dead && (e.node.lamp ? true : now() >= (e.node.readyAt || 0))
+    const mark = inkMarkFor(g.item);
+    const cands = ents().filter((e) => e.kind === 'object' && e.node && (e.node.item === g.item || (lamps && lamps.includes(e.node.lamp)) || (mark && e.node.mark === mark)) && e.zone === zone && !e.dead && (e.node.lamp || e.node.mark ? true : now() >= (e.node.readyAt || 0))
       && !(e.node.perPlayer && (p.nodesUsed || []).includes(e.template)) && (blacklist.get(e.id) || 0) <= now());
     if (!cands.length) {
       // all picked: wait at the first node spot (they respawn)
