@@ -305,7 +305,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
         const healer = fight.find((m) => (C0.mobs[m.template].abilities || []).some((a) => (C0.mobAbilities[a.id] || {}).target === 'ally'));
         tgt = boss || healer || fight.slice().sort((a, b2) => (cls === 'scribe' && (heldByMe(a, pid) - heldByMe(b2, pid))) || ((b2.ai.target === pid) - (a.ai.target === pid)) || (!!b2.bossAdd - !!a.bossAdd) || dpx(a, p) - dpx(b2, p) || a.id - b2.id)[0];
         send({ t: 'target', id: tgt.id });
-        if (!RANGED[cls] || cls === 'wayfinder') send({ t: 'attack', id: tgt.id });
+        if (!RANGED[cls] || cls === 'wayfinder' || (cls === 'mender' && b.melee)) send({ t: 'attack', id: tgt.id });   // mendermeleeswing: a melee Mender swings her rod (battlemenderkindle AT)
       }
       for (const m of fight) if (isBoss(m) && bossStart[m.template] == null) bossStart[m.template] = w.tick;
       if (fight.some((m) => isBoss(m))) R.low = Math.min(R.low, Math.round((100 * p.hp) / p.hpMax));   // the lowest health in a boss fight (%)
@@ -442,6 +442,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
       botPrepare(w, pid, p, cls);
       send({ t: 'target', id: near.id });
       if (RANGED[cls]) {
+        if (cls === 'mender' && b.melee) send({ t: 'attack', id: near.id });   // mendermeleeswing: the pull starts her swing too (battlemenderkindle AT)
         const pick = cls === 'mender' ? MENDER_BOT(w, p, near, mates, b) : BOTS2[cls](w, p, near, view(mates), b);
         if (pick && !p.cast && w.tick >= p.gcdUntil) send({ t: 'cast', ability: pick.ab, ...(pick.target ? { target: pick.target.id } : {}), ...(pick.at ? { at: pick.at } : {}) });
       } else send({ t: 'attack', id: near.id });
