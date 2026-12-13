@@ -401,6 +401,10 @@ export function createAi(C) {
         if (d <= reach) meleeSwing(m, t);
         return;
       }
+      // lampreach: a caster that cannot walk (a watch-lamp) never gets closer, so "cannot reach" is no reason to evade (it
+      // did, every 3 to 5 s, refilling each time, under a Wayfinder's 144 px Auto Shot). It stands and keeps its threat;
+      // the 10 s leash clock above (held while the hero keeps hurting it) resets it once the hero stops
+      if (template(m).stationary || speedOf(m) <= 0) { stop(m); notChasing(m); return; }
       if (cannotReach(m)) { reset(m); return; }
       chase(m, t.x, t.y, speedOf(m), 0);
       return;
