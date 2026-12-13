@@ -654,7 +654,7 @@ export function createAi(C) {
       case 'reset': {
         const H = homeOf(m);
         const d = distPxXY(m.x, m.y, H.x, H.y);
-        if (d <= 2 || (ai.blocked || 0) > 40) {
+        if (d <= 2 || (ai.blocked || 0) > 40 || speedOf(m) <= 0) {   // ktrespawn: a foe that cannot walk (a watch-lamp) snaps home, else a shove left it evading for good
           m.x = H.x; m.y = H.y;
           ai.mode = 'idle'; ai.until = now() + 20; ai.vx = null; ai.vy = null; ai.blocked = 0; ai.anchor = null;
           m.hp = m.hpMax;
