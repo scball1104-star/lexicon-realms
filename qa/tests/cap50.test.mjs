@@ -51,7 +51,7 @@ export const tests = [
       for (let L = 0; L < 45; L++) eq(PROGRESSION.xpToNext[L], XP_TO_NEXT_45[L], `xp to next at ${L} unchanged`);
       eq([45, 46, 47, 48, 49].map((L) => PROGRESSION.xpToNext[L]).join(), '38400,39820,41270,42740,44240', 'the appended rows');
       for (let L = 15; L < 50; L++) eq(PROGRESSION.xpToNext[L], formula(L), `formula at ${L}`);
-      eq(JSON.stringify(PROGRESSION.xpRate), JSON.stringify([[3, 1], [19, 0.75], [39, 1], [44, 0.7]]), 'tuning goes in xpRate rows (decision 17): the 40 to 44 row is the Phase 5 balance loop, BALANCE.md');
+      eq(JSON.stringify(PROGRESSION.xpRate), JSON.stringify([[3, 1], [19, 0.75], [34, 1], [39, 0.85], [44, 0.7]]), 'tuning goes in xpRate rows (decision 17): the 40 to 44 row is the Phase 5 balance loop, 35 to 39 at 0.85 is BACKLOG 118 (xprate3539), BALANCE.md');
     },
   },
   {
