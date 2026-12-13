@@ -319,6 +319,11 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
       } else if (d) {
         // step straight away from the warning's centre (a little sideways if that is a wall)
         let best = null, bd = -1, bh = Infinity;
+        // wtsentineltie (backlog 137): at the Watchtower the same tie-break, but only while an engaged boss stands past half
+        // its leash from home, and not for the Wayfinder. A ranged hero's dodges drifted the Sentinel fight down the stair
+        // corridor to his 480 px leash, so he reset (Tidehammer @19: 12 resets over seeds 1 to 60, 3 on seed 30). The
+        // tie-break the whole fight (dodgetie's note below) costs deaths, so it waits for the boss to be half way out
+        const tieNow = tieHome || (place === 'watchtower' && cls !== 'wayfinder' && fight.some((m) => { if (!isBoss(m)) return false; const H = homeXY(m); return H && Math.hypot(m.x - H.x, m.y - H.y) / SUB > 0.5 * leashOf(C0, m); }));
         for (const [vx, vy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
           const [tx, ty] = tileOf({ x: p.x + vx * 2 * TILE, y: p.y + vy * 2 * TILE });
           const [ux, uy] = tileOf({ x: p.x + vx * TILE, y: p.y + vy * TILE });
@@ -330,8 +335,8 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
           // so each warning at her feet walked her 2 tiles south-east, and every class drifts the same way. Over seeds 1 to 60,
           // 15 builds, Barrow @11: 91 deaths -> 16 (Scribe Wordstorm 76 -> 9). Not the Watchtower: the same rule there took
           // @19 from 155 deaths to 333 (Stormcaller 15 -> 151, in the Sentinel and Captain fights), so it keeps the old pick
-          const hd = tieHome ? Math.hypot(p.x + vx * 2 * TILE - dodgeHome.x, p.y + vy * 2 * TILE - dodgeHome.y) : 0;
-          if (tieHome ? dd > bd + 1 || (dd > bd - 1 && hd < bh) : dd > bd) { bd = Math.max(bd, dd); best = [vx, vy]; bh = hd; }
+          const hd = tieNow ? Math.hypot(p.x + vx * 2 * TILE - dodgeHome.x, p.y + vy * 2 * TILE - dodgeHome.y) : 0;
+          if (tieNow ? dd > bd + 1 || (dd > bd - 1 && hd < bh) : dd > bd) { bd = Math.max(bd, dd); best = [vx, vy]; bh = hd; }
         }
         if (best) send({ t: 'move', dx: best[0], dy: best[1] });
         if (trace === 3) console.log(`    t${w.tick} dodge ${best} me=${(p.x / 256).toFixed(1)},${(p.y / 256).toFixed(1)} c=${(d.x / 256).toFixed(1)},${(d.y / 256).toFixed(1)} mv=${p.mx},${p.my} sp=${p.moving}`);
