@@ -1112,6 +1112,9 @@ function wrap(state, content0, rng, systems) {
       mx = moveAxis(zone, e, vx, 'x', opts);
       my = moveAxis(zone, e, vy, 'y', opts);
       if (combatOn && e.kind === 'mob' && (mx || my) && blockedByObject(e, ox, oy)) { e.x = ox; e.y = oy; mx = 0; my = 0; }
+      // lungeexit (backlog 114): a forced move (a wolf's Lunge throw, a knockback, her own charge) stops at a zone join, so it
+      // never carries a hero out of a dungeon mid-fight; she walks through a door, she is never shoved through one
+      if (e.kind === 'player' && e.forced && (mx || my)) { const [jx, jy] = feetTile(e); if (inJoin(zone, jx, jy)) { e.x = ox; e.y = oy; mx = 0; my = 0; e.forced.left = 0; } }
     }
     if (e.forced && e.forced.left <= 0) {
       const arrive = e.forced.arrive;
