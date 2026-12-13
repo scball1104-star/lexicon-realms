@@ -40,8 +40,10 @@ export const PROGRESSION = {
   // Scott 2026-11-24, "Make the first 3 levels still earn at 100% XP": levels 1 to 3 earn full XP.
   // Phase 5 balance loop (lane tune1, 2026-12-02; docs/design/BALANCE.md "XP pace by band"): once Lampfall's chain is
   // played, the questbot went 40 to 45 in 97 to 134 minutes against 228 (four classes, three seeds). 0.6 overshot (Warden
-  // and Mender over 280); 0.7 gave 0.93x to 1.22x. [39, 1] keeps 20 to 39 at full XP; 45 and up stay at full XP.
-  xpRate: [[3, 1], [19, 0.75], [39, 1], [44, 0.7]],
+  // and Mender over 280); 0.7 gave 0.93x to 1.22x. [34, 1] keeps 20 to 34 at full XP; 45 and up stay at full XP.
+  // Lane xprate3539 (BACKLOG 118, 2026-12-13): 35 to 39 at 0.85. Questbot 35 to 40 on main, seeds 3 and 4, target 208:
+  // Warden and Wayfinder went from 0.58x to 0.64x to 0.86x to 0.98x; Mender and Inkblade from 0.54x to 0.58x to 0.76x to 0.80x.
+  xpRate: [[3, 1], [19, 0.75], [34, 1], [39, 0.85], [44, 0.7]],
   // At the cap, overflow XP fills Renown (below). Gold already banked from the old 1-per-50 rule stays in the bags;
   // leftover xpGoldAcc was never saved and is not converted. capGoldPerXp is kept so old notes and tools still read.
   capGoldPerXp: 50,
