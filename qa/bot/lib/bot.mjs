@@ -70,6 +70,22 @@ export function deathKiller(killerEnt, lastDmg, tick) {
   return { killer: null, killerLevel: null };
 }
 
+/**
+ * The "push on into the join" step of walkTo (midjoin 2026-12-13, backlog 131): the route ended on its last cell and the
+ * join did not fire. A join on a map edge pushes off that edge, as before. A mid-map join (world [156,14..16] to the
+ * Terrace and 18 others) used to get (0,0) here, and the bot stood one cell short for 4.8 sim minutes until the goal gave
+ * up (ktrespawn bug 3, Warden s3 at world [156,17]). Now it pushes toward the nearest cell of the join rect (feet tile,
+ * the sim's own floor((y - 1) / 256)), and when the feet are already inside it, in the join's own `dir`.
+ */
+const JOIN_DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+export function joinPush(j, Z, sx, sy) {
+  const ex = j.x === 0 ? -1 : j.x >= Z.w - 1 ? 1 : 0, ey = j.y === 0 ? -1 : j.y >= Z.h - 1 ? 1 : 0;
+  if (ex || ey) return [ex, ey];
+  const nx = Math.min(Math.max(sx, j.x), j.x + j.w - 1), ny = Math.min(Math.max(sy, j.y), j.y + j.h - 1);
+  const dx = Math.sign(nx - sx), dy = Math.sign(ny - sy);
+  if (dx || dy) return [dx, dy];
+  return JOIN_DIRV[j.dir] || [0, 0];
+}
 export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec = null, opts = {} }) {
   const C = content;
   const nav = createNav(C);
@@ -303,7 +319,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
         const zr = navRoute(p.zone, zone);
         const j = nav.joinTo(p.zone, zr[1], sx, sy, doneQ());
         const Z = C.zones[p.zone];
-        const dx = j.x === 0 ? -1 : j.x >= Z.w - 1 ? 1 : 0, dy = j.y === 0 ? -1 : j.y >= Z.h - 1 ? 1 : 0;
+        const [dx, dy] = NEW ? joinPush(j, Z, sx, sy) : [j.x === 0 ? -1 : j.x >= Z.w - 1 ? 1 : 0, j.y === 0 ? -1 : j.y >= Z.h - 1 ? 1 : 0];
         hold(dx, dy);
         return 'walking';
       }
