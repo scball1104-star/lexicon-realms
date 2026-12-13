@@ -279,8 +279,8 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
   const engaged = () => foesIn().filter((m) => m.ai && m.ai.mode !== 'reset' && m.ai.mode !== 'idle' && ((m.threat && m.threat[pid] != null) || m.ai.target === pid));
   const end = maxMin * MIN;
   const wasReset = new Map();   // wfcavebot: a boss that goes into its leash reset (R.resets)
-  let dodgeHome = null;   // dodgetie: where she stood when this fight began (in the Barrow, ties in the dodge below break toward it)
-  const tieHome = place === 'barrow';
+  let dodgeHome = null;   // dodgetie: where she stood when this fight began (in the Barrow and the Deep Halls, ties in the dodge below break toward it)
+  const tieHome = place === 'barrow' || place === 'barrow_deep';   // deephallsdodgetie: the Deep Halls too (battlemenderresets A)
   const countResets = () => { for (const m of foesIn()) if (isBoss(m) && m.ai) { const r = m.ai.mode === 'reset'; if (r && !wasReset.get(m.id)) { if (p.dead) R.deathResets++; else R.resets++; } wasReset.set(m.id, r); } };
   while (w.tick < end) {
     countResets();
