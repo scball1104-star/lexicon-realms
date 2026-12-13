@@ -13,6 +13,7 @@
 //   node qa/sim/party_bot.mjs                              the Endmarket's Drove Gate, a party of 4 at 30, seeds 1..3
 //   node qa/sim/party_bot.mjs --place barrow_deep --level 30 --party warden,mender,scribe,wayfinder --seeds 2
 //   node qa/sim/party_bot.mjs --party warden,mender         a party of two
+//   node qa/sim/party_bot.mjs --builds mender:battle_mender  a class plays another build (default build 0 of each class)
 //   import { partyRun } from './party_bot.mjs'
 // Prints PARTY_BOT_DONE: runs=<n> cleared=<n> max_deaths=<n> wipes=<n> gate=<pass|FAIL>
 // (gate: a party of four clears every run with at most 2 deaths and no wipe, and every boss fight takes 60 to 300 s;
@@ -78,7 +79,15 @@ function makeHero(w, build, level, name) {
 }
 
 /** One party clear: { place, party, level, cleared, minutes, deaths, wipes, bosses: { id: s }, low, toll: { shared, unpaid }, pens }. */
-export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin = 90, trace = false, day = 20417, withContent = null, holdBoss = true, until = null } = {}) {
+export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin = 90, trace = false, day = 20417, withContent = null, holdBoss = true, until = null, builds = null } = {}) {
+  // builds (lane partymenderbuild, backlog 135): the build each class plays, { cls: index into NAMED_ALL[cls] or a build id },
+  // e.g. { mender: 'battle_mender' }. A class not named plays build 0, so a run without `builds` is the run it always was.
+  const bOf = (cls) => {
+    const L = NAMED_ALL[cls], k = builds && builds[cls] != null ? builds[cls] : 0;
+    const b = typeof k === 'string' ? L.find((x) => x.id === k) : L[k];
+    if (!b) throw new Error(`partyRun: no build ${k} for ${cls}`);
+    return b;
+  };
   // until: a boss id; the run stops at the first quiet moment after that boss has its time (lane partyfloorwt: the Watchtower
   // party band test needs only the Captain, so it skips the Long Watch). Off by default; a stopped run is not `cleared`.
   // withContent: a test's own copy of the content (cap 40: qa/world/sealed_stacks.test.mjs plays the Stacks at 40 on a copy)
@@ -86,14 +95,14 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
   // can still play a fight the game leashes mid-way
   const C0 = withContent || contentAt(level);
   const w = createWorld({ seed: 9100 + seed, content: C0, day });
-  const heroes = party.map((cls, i) => w.get(makeHero(w, { ...NAMED_ALL[cls][0], cls }, level, ['Ash', 'Bryn', 'Cass', 'Dell'][i] || `H${i}`)));
+  const heroes = party.map((cls, i) => w.get(makeHero(w, { ...bOf(cls), cls }, level, ['Ash', 'Bryn', 'Cass', 'Dell'][i] || `H${i}`)));
   for (const h of heroes) w.setParty(h.id, 1);
   const K = w.internals.combat;
   let zid = null;
   for (const h of heroes) zid = w.internals.dungeons.enter(h, place);
   const Z = C0.zones[zid];
   heroes.forEach((h, i) => { h.zone = zid; h.x = (Z.arrival[0] + (i % 2)) * TILE + 128; h.y = (Z.arrival[1] + 1 - Math.floor(i / 2)) * TILE - SUB; });
-  const R = { place, party: party.join('+'), level, cleared: false, minutes: 0, deaths: 0, wipes: 0, bosses: {}, low: 100, toll: { shared: 0, unpaid: 0, solo: 0 }, pens: 0, resets: {}, lastPull: {}, weigh: { paid: 0, unpaid: 0, solo: 0 }, sold: { paid: 0, fail: 0, cleared: 0 }, hooks: 0, loot: {} };
+  const R = { place, party: party.join('+'), builds: party.map((c) => bOf(c).id), level, cleared: false, minutes: 0, deaths: 0, wipes: 0, bosses: {}, low: 100, toll: { shared: 0, unpaid: 0, solo: 0 }, pens: 0, resets: {}, lastPull: {}, weigh: { paid: 0, unpaid: 0, solo: 0 }, sold: { paid: 0, fail: 0, cleared: 0 }, hooks: 0, loot: {} };
   const D = C0.dungeons[place];
   const tank = heroes.find((h) => h.cls === 'warden') || heroes[0];
   const healer = heroes.find((h) => h.cls === 'mender') || null;
@@ -174,7 +183,7 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
   const end = maxMin * MIN;
   const lastDead = new Set();
   function act(h, fight) {
-    const s = st.get(h.id), cls = h.cls, b = NAMED_ALL[cls][0];
+    const s = st.get(h.id), cls = h.cls, b = bOf(cls);
     const isBreak = (m) => m && (m.template === 'em_hurdle' || m.template === 'em_chain_ring');
     // Weigh the Lot: the heavy hero to the gold pan, everyone else to the blue, and keep hitting from there
     const weigh = fight.find((m) => m.cast && m.cast.ability === 'em_weigh_lot');
@@ -231,7 +240,8 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
     else if (h !== healer && foesIn().some((m) => m.template === 'th_called_bidder')) tgt = foesIn().filter((m) => m.template === 'th_called_bidder').sort((a, c) => dpx(a, h) - dpx(c, h))[0];   // s4raid: Lot!'s bidders first
     else { const tt = tank.target != null ? w.get(tank.target) : null; tgt = tt && !tt.dead && tt.zone === zid ? tt : fight[0]; }
     if (!tgt) return;
-    if (s.tgt !== tgt) { s.tgt = tgt; send(h, { t: 'target', id: tgt.id }); if (!RANGED[cls] || cls === 'wayfinder') send(h, { t: 'attack', id: tgt.id }); }
+    // a melee Mender (the Battle Mender, b.melee) swings her rod and stands in melee like any melee hero (lane partymenderbuild)
+    if (s.tgt !== tgt) { s.tgt = tgt; send(h, { t: 'target', id: tgt.id }); if (!RANGED[cls] || cls === 'wayfinder' || (cls === 'mender' && b.melee)) send(h, { t: 'attack', id: tgt.id }); }
     // the Mender: the lowest friend first
     if (h === healer && !h.cast && w.tick >= h.gcdUntil) {
       const low = heroes.filter((x) => !x.dead && dpx(x, h) < 160).sort((a, c) => a.hp / a.hpMax - c.hp / c.hpMax)[0];
@@ -250,7 +260,7 @@ export function partyRun(place, { party = PARTY4, level = 30, seed = 1, maxMin =
         return;
       }
     }
-    const gap = dpx(tgt, h), melee = !RANGED[cls];
+    const gap = dpx(tgt, h), melee = !RANGED[cls] || (cls === 'mender' && !!b.melee);
     const penned = (h.auras || []).some((a) => a.id === 'em_penned');
     if (!penned && (melee ? gap > 34 : gap > 110)) { moveTo(h, ...tileOf(tgt)); return; }
     stop(h);
@@ -323,10 +333,11 @@ if (isMain) {
   const arg = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
   const place = arg('--place', 'endmarket_gate'), level = Number(arg('--level', 30)), seeds = Number(arg('--seeds', 3));
   const party = arg('--party', PARTY4.join(',')).split(',');
+  const bArg = arg('--builds', null), builds = bArg ? Object.fromEntries(bArg.split(',').map((x) => { const [c, v] = x.split(':'); return [c, /^\d+$/.test(v) ? Number(v) : v]; })) : null;
   const rows = [];
   const t0 = Date.now();
   for (let s = 1; s <= seeds; s++) {
-    const r = partyRun(place, { party, level, seed: s, trace: args.includes('--trace2') ? 2 : args.includes('--trace') });
+    const r = partyRun(place, { party, level, seed: s, builds, trace: args.includes('--trace2') ? 2 : args.includes('--trace') });
     rows.push(r);
     console.log(`| ${place} | ${level} | ${r.party} | seed ${s} | ${r.cleared ? 'yes' : 'NO'} | ${r.minutes} min | deaths ${r.deaths} | wipes ${r.wipes} | low ${r.low}% | ${Object.entries(r.bosses).map(([k, v]) => `${k} ${v}s`).join(', ')} | toll ${JSON.stringify(r.toll)} pens ${r.pens} | loot ${JSON.stringify(r.loot)} |${r.bar || r.lot ? ` bar ${JSON.stringify(r.bar)} gavel ${JSON.stringify(r.gavel)} lot ${JSON.stringify(r.lot)} book ${JSON.stringify(r.book)} |` : ''}`);
   }
