@@ -43,7 +43,9 @@ export const PROGRESSION = {
   // and Mender over 280); 0.7 gave 0.93x to 1.22x. [34, 1] keeps 20 to 34 at full XP; 45 and up stay at full XP.
   // Lane xprate3539 (BACKLOG 118, 2026-12-13): 35 to 39 at 0.85. Questbot 35 to 40 on main, seeds 3 and 4, target 208:
   // Warden and Wayfinder went from 0.58x to 0.64x to 0.86x to 0.98x; Mender and Inkblade from 0.54x to 0.58x to 0.76x to 0.80x.
-  xpRate: [[3, 1], [19, 0.75], [34, 1], [39, 0.85], [44, 0.7]],
+  // Lane xprate4549 (BACKLOG 119, 2026-12-14): 45 to 49 at 0.65. Questbot 45 to 50 on main ee8fdc5, target 248: Warden and
+  // Wayfinder went from 0.33x to 0.37x to 0.96x to 1.04x on seeds 3 and 4; Mender 0.40x to 1.12x (seed 3). 0.4 overshot (over 1.8x).
+  xpRate: [[3, 1], [19, 0.75], [34, 1], [39, 0.85], [44, 0.7], [49, 0.65]],
   // At the cap, overflow XP fills Renown (below). Gold already banked from the old 1-per-50 rule stays in the bags;
   // leftover xpGoldAcc was never saved and is not converted. capGoldPerXp is kept so old notes and tools still read.
   capGoldPerXp: 50,
