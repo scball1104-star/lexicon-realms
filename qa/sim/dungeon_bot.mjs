@@ -8,9 +8,11 @@
 //   node qa/sim/dungeon_bot.mjs --place barrow_deep --level 30 --depth 3   wave 10 dtiers: the same clear at a depth (src/sim/depths.js)
 //   import { clearRun } from './dungeon_bot.mjs'
 // Prints DUNGEON_BOT_DONE: runs=<n> cleared=<n> max_deaths=<n> gate=<pass|FAIL> (gate: every run clears with deaths at or
-// under its build's own limit at that cell, GATE_LIMITS below, never above 2). Every named build plays by default
+// under its build's own limit at that cell, GATE_LIMITS below, never above 2, and at most RESET_LIMIT (2) boss resets while
+// alive, BACKLOG 122). Every named build plays by default
 // (gatebuilds, BACKLOG 98: the first-build-only gate never saw the Scribe Wordstorm); --builds first is the old gate.
-// A WORDSTORM line reports that build on its own (BACKLOG 88), and GATE_FAILED_BUILDS names any build over its limit.
+// A WORDSTORM line reports that build on its own (BACKLOG 88), and GATE_FAILED_BUILDS names any build over its limit
+// (with the reset count and seed of any run over the reset limit).
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createWorld } from '../../src/sim/index.js';
@@ -488,6 +490,33 @@ export function gateLimit(place, level, cls, build, { strict = false } = {}) {
   return Math.min(2, cell[b] || 0);
 }
 
+// gateresets (BACKLOG 122): a run also fails the gate if a boss reset on the hero more than RESET_LIMIT times while the hero
+// was alive (R.resets; R.deathResets stays out, a death is already counted). One flat limit for every build and cell, chosen
+// from gatebuilds' 7,200 base runs (done/battlemenderresets.md): 0 resets in 7,122, at most 2 everywhere outside the Battle
+// Mender's Deep Halls drift (fixed by deephallsdodgetie) and one run of the Mender Tidehammer at the Watchtower @19 (seed 30, 3).
+export const RESET_LIMIT = 2;
+/** Why one run fails the gate, '' when it passes: not cleared, deaths over its build's limit, or boss resets while alive over RESET_LIMIT. */
+export function gateFailure(r, { depth = 0 } = {}) {
+  const lim = depth > 0 ? 2 : gateLimit(r.place, r.level, r.cls, r.build);   // a depth run keeps the old 2
+  const why = [];
+  if (!r.cleared) why.push('not cleared');
+  if (r.deaths > lim) why.push(`deaths ${r.deaths} (limit ${lim})`);
+  if ((r.resets || 0) > RESET_LIMIT) why.push(`resets ${r.resets} (limit ${RESET_LIMIT})`);
+  return why.join(', ');
+}
+/** The GATE_FAILED_BUILDS entries for `rows`: one per failing build and cell, `cls/build@placeLevel`, with the reset count of
+ *  each run that failed on resets (`resets 3 seed 30`; the seed when the row has one). */
+export function gateFailedBuilds(rows, opts = {}) {
+  const byKey = new Map();
+  for (const r of rows) {
+    if (!gateFailure(r, opts)) continue;
+    const k = `${r.cls}/${r.build}@${r.place}${r.level}`;
+    if (!byKey.has(k)) byKey.set(k, []);
+    if ((r.resets || 0) > RESET_LIMIT) byKey.get(k).push(`resets ${r.resets}${r.seed != null ? ` seed ${r.seed}` : ''}`);
+  }
+  return [...byKey].map(([k, rs]) => (rs.length ? `${k} (${rs.join('; ')})` : k));
+}
+
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const args = process.argv.slice(2);
@@ -502,16 +531,19 @@ if (isMain) {
   const t0 = Date.now();
   for (const [place, level] of cells) for (const cls of classes) for (const b of allBuilds ? NAMED_ALL[cls] : [NAMED_ALL[cls][0]]) for (let s = 1; s <= seeds; s++) {
     const r = clearRun(place, cls, level, { build: b, seed: s, trace: args.includes('--trace2') ? 2 : args.includes('--trace'), depth: Number(arg('--depth', 0)) });   // wave 10 dtiers: --depth
+    r.seed = s;   // gateresets: GATE_FAILED_BUILDS names the seed of a run over the reset limit
     rows.push(r);
     console.log(`| ${place} | ${level} | ${cls} | ${r.build} | ${r.cleared ? 'yes' : 'NO'} | ${r.minutes} | ${r.deaths} | ${r.low}% | ${r.xpKills} | ${Object.entries(r.bosses).map(([k, v]) => `${k} ${v}s`).join(', ')} |`);
   }
   const hp = rows[0] ? rows[0].bossHp : {};
   console.log(`boss hp: ${JSON.stringify(Object.fromEntries(rows.filter((r, i, a) => a.findIndex((x) => x.place === r.place && x.level === r.level) === i).map((r) => [`${r.place}@${r.level}`, r.bossHp])))}`);
   void hp;
-  // gatebuilds: each run is held to its own build's limit at that cell (gateLimit), never above the suite's 2
-  const okRow = (r) => r.cleared && r.deaths <= (Number(arg('--depth', 0)) > 0 ? 2 : gateLimit(r.place, r.level, r.cls, r.build));   // a depth run keeps the old 2
+  // gatebuilds: each run is held to its own build's limit at that cell (gateLimit), never above the suite's 2;
+  // gateresets: and to at most RESET_LIMIT boss resets while alive (gateFailure)
+  const gopts = { depth: Number(arg('--depth', 0)) };
+  const okRow = (r) => !gateFailure(r, gopts);
   const ok = rows.filter(okRow).length;
-  const failed = [...new Set(rows.filter((r) => !okRow(r)).map((r) => `${r.cls}/${r.build}@${r.place}${r.level}`))];
+  const failed = gateFailedBuilds(rows, gopts);
   console.log(`${rows.length} runs in ${Date.now() - t0} ms`);
   // gatebuilds: the Scribe Wordstorm on its own line (BACKLOG 88 rewritecomeback), per cell: deaths, worst run, runs over its limit
   const ws = rows.filter((r) => r.cls === 'scribe' && r.build === 'wordstorm');
