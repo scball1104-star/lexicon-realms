@@ -7,7 +7,7 @@ import { xpRate } from '../../src/sim/progression.js';
 
 export const tests = [
   {
-    name: 'xp rate: levels 1 to 3 earn full XP, 4 to 19 earn the trimmed share, 20 to 39 full, 40 to 44 earn 0.7, 45 and up full, and a grant is never rounded to 0',
+    name: 'xp rate: levels 1 to 3 earn full XP, 4 to 19 earn the trimmed share, 20 to 39 full, 40 to 44 earn 0.7, 45 to 49 earn 0.65 (BACKLOG 119), 50 full, and a grant is never rounded to 0',
     fn() {
       const C = buildContent();
       eq(xpRate(C.progression, 1), 1, 'full at 1 (Scott 2026-11-24)');
@@ -17,12 +17,13 @@ export const tests = [
       eq(xpRate(C.progression, 19), r, 'same at 19');
       eq(xpRate(C.progression, 20), 1, 'full at 20');
       // Phase 5 balance loop (tune1 2026-12-02, docs/design/BALANCE.md "XP pace by band"): 20 to 39 full, 40 to 44 at 0.7,
-      // 45 to 50 full again (the Far Margin is untouched)
+      // 45 to 50 was full again until BACKLOG 119 (below)
       for (let L = 20; L <= 34; L++) eq(xpRate(C.progression, L), 1, `full at ${L}`);
       // lane xprate3539 (BACKLOG 118, 2026-12-13): 35 to 39 at 0.85
       for (let L = 35; L <= 39; L++) eq(xpRate(C.progression, L), 0.85, `0.85 at ${L}`);
       for (let L = 40; L <= 44; L++) eq(xpRate(C.progression, L), 0.7, `0.7 at ${L}`);
-      for (let L = 45; L <= 50; L++) eq(xpRate(C.progression, L), 1, `full at ${L}`);
+      for (let L = 45; L <= 49; L++) eq(xpRate(C.progression, L), 0.65, `0.65 at ${L}`);   // BACKLOG 119 (xprate4549)
+      eq(xpRate(C.progression, 50), 1, 'full at 50 (the cap)');
       const w = createWorld({ seed: 7, content: C });
       const id = w.addPlayer({ name: 'Trim', cls: 'scribe', level: 4 });
       const e = w.state.ents.find((x) => x.id === id);

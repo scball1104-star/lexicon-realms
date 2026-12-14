@@ -36,6 +36,11 @@ export const tests = [
       eq(xpRate(C.progression, 35), 0.85, '35 at 0.85');
       eq(xpRate(C.progression, 39), 0.85, '39 at 0.85');
       eq(xpRate(C.progression, 40), 0.7, '40 at 0.7');
+      // BACKLOG 119 (lane xprate4549): [49, 0.65], so 45 to 49 earns 0.65 and 50 (the cap) stays full
+      eq(xpRate(C.progression, 44), 0.7, '44 at 0.7');
+      eq(xpRate(C.progression, 45), 0.65, '45 at 0.65');
+      eq(xpRate(C.progression, 49), 0.65, '49 at 0.65');
+      eq(xpRate(C.progression, 50), 1, '50 full');
     },
   },
 ];
