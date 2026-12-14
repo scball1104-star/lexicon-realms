@@ -42,7 +42,7 @@ export function build() {
     spawns,
     chests: [{ id: 'watchtower_cache', x: 56, y: 37, name: "The Captain's Chest" }],
     // the Sentinel's fight reads these spots (as the moor's script did): its adds walk in from the stair head
-    script: { long_watch: { elite: [49, 6], adds_from: [49, 11], lamps: [[44, 6], [54, 6]], leash: 16 } },
+    script: { long_watch: { elite: [49, 6], adds_from: [49, 11], lamps: [[44, 6], [54, 6]] } },
     signs: [{ id: 'tower_order', x: 36, y: 66, text: 'A board by the stair: THE WATCH IS KEPT. Somebody has scratched under it: by whom?' }],
   });
 }
