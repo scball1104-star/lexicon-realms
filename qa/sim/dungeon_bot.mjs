@@ -322,10 +322,12 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
         // step straight away from the warning's centre (a little sideways if that is a wall)
         let best = null, bd = -1, bh = Infinity;
         // wtsentineltie (backlog 137): at the Watchtower the same tie-break, but only while an engaged boss stands past half
-        // its leash from home, and not for the Wayfinder. A ranged hero's dodges drifted the Sentinel fight down the stair
-        // corridor to his 480 px leash, so he reset (Tidehammer @19: 12 resets over seeds 1 to 60, 3 on seed 30). The
-        // tie-break the whole fight (dodgetie's note below) costs deaths, so it waits for the boss to be half way out
-        const tieNow = tieHome || (place === 'watchtower' && cls !== 'wayfinder' && fight.some((m) => { if (!isBoss(m)) return false; const H = homeXY(m); return H && Math.hypot(m.x - H.x, m.y - H.y) / SUB > 0.5 * leashOf(C0, m); }));
+        // its leash from home. A ranged hero's dodges drifted the Sentinel fight down the stair corridor to his 480 px leash,
+        // so he reset (Tidehammer @19: 12 resets over seeds 1 to 60, 3 on seed 30). The tie-break the whole fight (dodgetie's
+        // note below) costs deaths, so it waits for the boss to be half way out
+        // wtwayfindertie (backlog 143): the Wayfinder is no longer left out: her Sentinel resets @19 8 -> 0, @20 7 -> 0 over
+        // seeds 1 to 60 with deaths unchanged (a clamp on her tie point measured no effect on this tree and was removed)
+        const tieNow = tieHome || (place === 'watchtower' && fight.some((m) => { if (!isBoss(m)) return false; const H = homeXY(m); return H && Math.hypot(m.x - H.x, m.y - H.y) / SUB > 0.5 * leashOf(C0, m); }));
         for (const [vx, vy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
           const [tx, ty] = tileOf({ x: p.x + vx * 2 * TILE, y: p.y + vy * 2 * TILE });
           const [ux, uy] = tileOf({ x: p.x + vx * TILE, y: p.y + vy * TILE });
