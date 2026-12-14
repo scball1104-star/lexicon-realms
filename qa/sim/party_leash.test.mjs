@@ -8,6 +8,9 @@
 // 2. Fair Streets seed 15: a Sold! tag cleared without paying leaves h.soldColor behind, and the bot walked the Mender to a
 //    stall during the Catchpole fight, out of heal range; the tank died, then the others, and with the Mender off the
 //    Catchpole's threat list it reset twice (476 s, 6 deaths). The bot now walks to a stall only while the tag is on.
+// hurdlereach (backlog 142, 2026-12-14): with the Pen Hurdle no longer evading at range, seed 12 no longer leashes with the
+// hold step off; the Old Shep check is re-pinned to seed 6 (hold off: 1 reset; hold on: none). Checked: with the hold step
+// removed (party_bot.mjs line 254 `false &&`), this test fails on seed 6 as it did on seed 12.
 import { partyRun } from './party_bot.mjs';
 
 const assert = (c, m) => { if (!c) throw new Error(m); };
@@ -15,13 +18,13 @@ const info = (r) => JSON.stringify({ cleared: r.cleared, deaths: r.deaths, wipes
 
 export const tests = [
   {
-    name: 'party bot leash: Old Shep stays in the Drove Fold on seed 12 (no mid-fight reset); with the hold step off he still leashes',
+    name: 'party bot leash: Old Shep stays in the Drove Fold on seed 6 (no mid-fight reset); with the hold step off he still leashes',
     fn() {
-      const r = partyRun('endmarket_gate', { seed: 12 });
+      const r = partyRun('endmarket_gate', { seed: 6 });
       assert(r.cleared && r.wipes === 0 && r.deaths === 0, `clears clean: ${info(r)}`);
       assert(!r.resets.em_old_shep, `Old Shep does not reset: ${info(r)}`);
       assert(r.bosses.em_old_shep <= 300 && r.bosses.em_old_shep === r.lastPull.em_old_shep, `one pull, inside 300 s: ${info(r)}`);
-      const off = partyRun('endmarket_gate', { seed: 12, holdBoss: false });
+      const off = partyRun('endmarket_gate', { seed: 6, holdBoss: false });
       assert((off.resets.em_old_shep || 0) >= 1, `without the hold step the same seed still leashes (so the step is the fix): ${info(off)}`);
     },
   },

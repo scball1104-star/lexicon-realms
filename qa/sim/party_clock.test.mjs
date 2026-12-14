@@ -7,6 +7,9 @@
 // Lane leashreset (backlog 54) found why Old Shep leashed: the bot party let his Drive charges carry the fight out of
 // the Drove Fold. The bot now holds a boss in its room, so this test turns that step off (holdBoss: false) to keep
 // playing the same leashing fight; qa/sim/party_leash.test.mjs checks the fix.
+// hurdlereach (backlog 142, 2026-12-14): with the Pen Hurdle no longer evading at range, seed 12 no longer leashes with the
+// hold step off; re-pinned to seed 6 (one reset, 215 s from the first pull, 103 s from the last). Checked: with line 179 of
+// party_bot.mjs mutated to restart the clock on every reset, this test fails on seed 6 as it did on seed 12.
 import { partyRun } from './party_bot.mjs';
 
 const assert = (c, m) => { if (!c) throw new Error(m); };
@@ -15,7 +18,7 @@ export const tests = [
   {
     name: 'party bot clock: a boss the game resets mid-fight with the party alive is timed from its first pull, not its last',
     fn() {
-      const r = partyRun('endmarket_gate', { seed: 12, holdBoss: false });
+      const r = partyRun('endmarket_gate', { seed: 6, holdBoss: false });
       const s = r.bosses.em_old_shep, last = r.lastPull.em_old_shep, n = r.resets.em_old_shep || 0;
       const info = JSON.stringify({ cleared: r.cleared, wipes: r.wipes, bosses: r.bosses, lastPull: r.lastPull, resets: r.resets });
       assert(r.cleared && r.wipes === 0, `the run clears with no wipe: ${info}`);

@@ -409,7 +409,10 @@ export function createAi(C) {
       chase(m, t.x, t.y, speedOf(m), 0);
       return;
     }
-    if (template(m).stationary) { stop(m); if (d <= reach) meleeSwing(m, t); return; }
+    // hurdlereach: the same for a foe that cannot walk but is not marked stationary (the raid's Pen Hurdle and Chain Ring,
+    // speed 0): struck from beyond its reach it evaded on cannotReach 3 s later and refilled, so a ranged hero could not break
+    // one. It stands like a stationary foe; the 10 s leash clock above still resets it once the hero stops
+    if (template(m).stationary || speedOf(m) <= 0) { stop(m); if (d <= reach) meleeSwing(m, t); return; }
     if (d > reach && !isObj && useAbilities(m, t, d)) return;
     if (d > reach && !isObj) { if (cannotReach(m)) { reset(m); return; } } else notChasing(m);
     if (d > A.standOff) chase(m, t.x, t.y, speedOf(m), A.standOff - 4); else if (isObj || !spread(m, t, d)) stop(m);
