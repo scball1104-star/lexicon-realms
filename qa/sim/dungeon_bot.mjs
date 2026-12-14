@@ -433,6 +433,12 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
       w.step();
       continue;
     }
+    // wordstormwt20 (BACKLOG 146, row 88 rewritecomeback): a foe the Scribe Rewrote is not hostile, so it is not in the
+    // fight list, and once its packmates died she walked on to the next pack. The charmed foe follows her and goes for the
+    // nearest foe of its old side (src/sim/ai.js charmed), so it pulled that pack, then turned on her at 80% when the 12 s
+    // charm ended: three foes on her (Wordstorm Watchtower @20: 3 deaths on seeds 7, 19, 51). She rests, then waits for
+    // the charm to end before the next pull, as a player would
+    if (cls === 'scribe' && w.state.ents.some((e) => e.kind === 'mob' && e.zone === zid && !e.dead && e.charmedBy === pid)) { stop(); w.step(); continue; }
     // the pre-pull: pets, toggles, stealth (out of combat), then walk to the next living pack in the authored order
     const g = groups.find((gr) => foesIn().some((m) => m.spawn.group === gr));
     if (!g) { w.step(); continue; }
