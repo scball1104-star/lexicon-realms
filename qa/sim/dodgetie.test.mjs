@@ -7,12 +7,17 @@
 // wtsentineltie (backlog 137): at the Watchtower the tie-break runs only while an engaged boss is past half its leash, and not
 // for the Wayfinder. The Tidehammer Mender's dodges walked the Sentinel down the stair corridor to his 480 px leash, so he
 // reset (3 times on @19 seed 30, a 10.3 min clear; 12 over seeds 1 to 60); after: 0
+// wtwayfindertie (backlog 143): the Wayfinder gets the same Watchtower tie-break, but her ties break toward where she stood
+// pushed out to half the boss's leash from his home (the stair corridor, not the Lamp Room). Her dodges drifted the Sentinel
+// to his leash too (Falconer @19: 7 resets over seeds 1 to 60, one on seed 8; Stormcaller @20: 5, one on seed 1); after: 0
 import { clearRun } from './dungeon_bot.mjs';
 import { NAMED_ALL } from './builds2.mjs';
 
 const WORDSTORM = NAMED_ALL.scribe.find((b) => b.id === 'wordstorm');
 const BATTLE_MENDER = NAMED_ALL.mender.find((b) => b.id === 'battle_mender');
 const TIDEHAMMER = NAMED_ALL.mender.find((b) => b.id === 'tidehammer');
+const FALCONER = NAMED_ALL.wayfinder.find((b) => b.id === 'falconer');
+const STORMCALLER = NAMED_ALL.wayfinder.find((b) => b.id === 'stormcaller');
 
 export const tests = [
   {
@@ -42,6 +47,17 @@ export const tests = [
       if (!r.cleared) throw new Error('not cleared');
       if (r.resets > 0) throw new Error(`${r.resets} boss resets while alive, ${r.minutes} min (before the fix: 3, 10.3 min)`);
       if (r.deaths > 1) throw new Error(`${r.deaths} deaths (her Watchtower @19 limit is 1)`);
+    },
+  },
+  {
+    name: 'wtwayfindertie: the Wayfinder clears the Watchtower with no boss reset, Falconer @19 seed 8 and Stormcaller @20 seed 1 (before: 1 Sentinel reset each)',
+    fn() {
+      for (const [build, level, seed] of [[FALCONER, 19, 8], [STORMCALLER, 20, 1]]) {
+        const r = clearRun('watchtower', 'wayfinder', level, { build, seed });
+        if (!r.cleared) throw new Error(`${build.id} @${level} seed ${seed}: not cleared`);
+        if (r.resets > 0) throw new Error(`${build.id} @${level} seed ${seed}: ${r.resets} boss resets while alive, ${r.minutes} min (before the fix: 1)`);
+        if (r.deaths > 0) throw new Error(`${build.id} @${level} seed ${seed}: ${r.deaths} deaths (0 before and after the fix)`);
+      }
     },
   },
 ];
