@@ -47,6 +47,24 @@ export function pursuitStep(pursuit, t, inCombat, tick) {
 }
 
 /**
+ * The committed hunt target (huntpingpong 2026-12-13, backlog 130, covers 107 stickytarget). grind() and hunt() keep the foe
+ * fight() is already walking up to (the pursuit record, fed within the last 2 s) before pickMob re-ranks, while it is alive,
+ * hostile, in my zone, one of the goal's templates, not set aside, not tagged by someone else, not evading home, and closer
+ * than HUNT_KEEP_PX. A fight starts under 400 px (hunt) or 300 px (grind) and is dropped only past 440: a hysteresis band.
+ * Before, the choice was re-made every tick, and two first steps that cross the line in opposite directions flipped the bot
+ * between "fight it" and "walk to the camp spot" for 45 s, then logged unhittable_mob on a foe that was never out of reach:
+ * kt_watch_lamp:681 at 390 to 397 px (ktrespawn bug 4) and fm_eraser:820, where pickMob's nearest-6 window let a foe past
+ * the fight radius win for a tick (fmbugs 106). A real player keeps walking at the foe they picked.
+ */
+export const HUNT_KEEP_PX = 440;
+export function keptHuntTarget(pursuit, m, tick, o) {
+  if (!pursuit || !m || pursuit.id !== m.id || tick - pursuit.last > 2 * 20) return false;
+  if (m.dead || m.kind !== 'mob' || m.faction !== 'hostile' || m.zone !== o.zone || !o.templates.includes(m.template)) return false;
+  if ((o.blacklistUntil || 0) > tick || (m.tagger && m.tagger !== o.me) || (m.ai && m.ai.mode === 'reset')) return false;
+  return o.distPx < HUNT_KEEP_PX;
+}
+
+/**
  * The longest a dead mob may stay down by design, in seconds (rarerespawn 2026-12-09, backlog 80). A rare's respawn is a
  * random time in its content.rares window (src/data/rares.js RARE_RUNTIME and the band/realm copies, rolled in
  * src/sim/worldlife.js rareRoll), so the bound is the TOP of that window. bots150 night 2 flagged 28 rares at
@@ -1080,6 +1098,14 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     }
     return n;
   }
+  /** the foe fight() is walking up to, when grind()/hunt() should keep it rather than re-rank (keptHuntTarget) */
+  function committedFoe(templates) {
+    if (!NEW || !pursuit) return null;
+    const p = me();
+    const m = ents().find((e) => e.id === pursuit.id);
+    if (!m || !keptHuntTarget(pursuit, m, now(), { zone: p.zone, templates, blacklistUntil: blacklist.get(m.id), me: p.id, distPx: dpx(m, p) })) return null;
+    return m;
+  }
   function hunt(g) {
     if (dropStalled(g)) { hold(0, 0); return; }
     const p = me();
@@ -1104,6 +1130,8 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     const safe = spots.filter((s) => !big.some((m) => { const [mx, my] = tileOfSub(m); return Math.hypot(mx - s.x, my - s.y) <= 14; }));
     if (safe.length) spots = safe;
     if (p.zone === zone) {
+      const k = committedFoe(g.mobs);
+      if (k) { fight(k); return; }
       const m = pickMob(g.mobs, zone, g.minLevel || 0, g.maxGap ?? 2, g.region && spots.some((s) => s.region === g.region) ? g.region : null, g.toughGap ?? null, allowHot || !!g.allowHot);
       if (m && dpx(m, p) < 400) { fight(m); return; }
     }
@@ -1197,6 +1225,8 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     if (!tpls.length) return;
     const zg = C.zones[zonePick] ? zonePick : p.zone;
     if (p.zone === zg) {
+      const k = committedFoe(tpls);
+      if (k) { fight(k); return; }
       const m = pickMob(tpls, zg, p.level - 2, 1, null, 0, hotOk);
       if (m && dpx(m, p) < 300) { fight(m); return; }
     }
