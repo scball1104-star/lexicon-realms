@@ -145,6 +145,23 @@ export function scribeDungeonPick(w, Z, C0, p, t, v, b, fight, idle, st = {}) {
   return BOTS2.scribe(w, p, t, { ...v, can: (id, m) => !no(id) && v.can(id, m), ready: (id) => !no(id) && v.ready(id) }, b);
 }
 
+// duelistpull (backlog 125): a wolf's Lunge throws the hero up to 64 px. The Duelist stands still once she is in range, so two
+// or three throws carried her into the next pack's aggro, and it joined with the first still up (Tarn Hollow @15: 59 of 60
+// runs, 18 of her 53 deaths, done/duelisttarn.md). While a Lunge foe is in the fight she steps away from an idle foe that is
+// within one throw plus a tile of its aggro radius. The Duelist only: the same rule cost the Wordstorm 14 deaths there.
+const THROW_PX = 64, THROW_ROOM = 16;
+/** The Duelist's step [dx, dy] away from an unpulled foe a Lunge could throw her onto, or null to play on. `idle`: the living foes not in the fight. */
+export function duelistPullStep(Z, C0, p, b, fight, idle) {
+  if (b.signature !== SCRIBE_BLINK || p.cast) return null;
+  if (!fight.some((m) => (C0.mobs[m.template].abilities || []).some((a) => /lunge|pounce/.test(a.id)))) return null;
+  const room = (m) => dpx(m, p) - ((C0.mobs[m.template] || {}).aggroRadius || 80);
+  const m = idle.filter((x) => x.ai && ['idle', 'walk', 'patrol'].includes(x.ai.mode)).sort((a, c) => room(a) - room(c))[0];
+  if (!m || room(m) > THROW_PX + THROW_ROOM) return null;
+  const dx = Math.sign(p.x - m.x), dy = Math.abs(p.y - m.y) > 2 * TILE ? Math.sign(p.y - m.y) : 0;
+  const [tx, ty] = tileOf({ x: p.x + dx * TILE, y: p.y + dy * TILE });
+  return (Z.collision[ty] || '')[tx] === '.' ? [dx, dy] : null;
+}
+
 // duelistwt19: the Watchtower's gallery patrol (two Tower Sentinels, pat_watch_gallery in src/data/patrols.js, a pair "you
 // must time") walks past the Ink and Page Wraith pair. After scribebarrow the Scribe reached that pair as the patrol came by
 // and pulled all four (Duelist @19: 5 of 10 deaths over 15 seeds, at about 2.8 min). Like a player timing a patrol, she
@@ -385,7 +402,9 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
             if (!ground || v.can('wayfinder_briar_trap', tgt)) { stop(); send({ t: 'cast', ability: 'wayfinder_briar_trap', ...(ground ? { target: tgt.id } : {}) }); trapped = true; }
           }
         }
+        const away = cls === 'scribe' ? duelistPullStep(Z, C0, p, b, fight, foesIn().filter((m) => !fight.includes(m))) : null;   // duelistpull
         if (kiting || trapped) void 0;
+        else if (away) send({ t: 'move', dx: away[0], dy: away[1] });
         else if (melee ? gap > 34 : gap > want + 20) moveTo(...tileOf(tgt));
         else stop();
         // ... and she keeps the Focus for it: a shot that would leave her under the trap's cost when it is nearly ready waits
@@ -477,15 +496,17 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
 // the 15 builds played seeds 1 to 60 at all 8 cells on this tree (gatebuilds worktree off dodgetie 3fd800a, 7,200 runs,
 // D:\LQOnline\gatebuilds\runs\base\); the limit is the worst run seen there, capped at the suite's 2 (a limit is never set
 // above 2 to fit a build). Unlisted builds at a listed cell never died in those 60 seeds: limit 0. A build whose worst run
-// was over 2 (Scribe Wordstorm, BACKLOG 88; the Scribe Duelist at Tarn Hollow) keeps 2 and fails on those seeds: a bug,
+// was over 2 (Scribe Wordstorm, BACKLOG 88; then also the Scribe Duelist at Tarn Hollow) keeps 2 and fails on those seeds: a bug,
 // listed in done/gatebuilds.md, not a looser limit. A cell not in the table (--place elsewhere) keeps the old 2.
+// duelistpull (backlog 125): the Duelist's Tarn Hollow limit is 1 since duelistPullStep (seeds 1 to 60: 53 deaths, worst run
+// 2 -> 14, worst run 1; wider, seeds 61 to 180: worst run 2, on seed 129 only).
 export const GATE_LIMITS = {
   'barrow@11': { ellipsis_duelist: 1, wordstorm: 1, grapple_skirmisher: 1 },
   'watchtower@19': { night_letter: 2, fan_dancer: 1, venom_knife: 1, tidehammer: 1, ellipsis_duelist: 1, wordstorm: 2, forge_reaver: 1, stormcaller: 1, grapple_skirmisher: 2 },
   'watchtower@20': { night_letter: 1, fan_dancer: 1, venom_knife: 1, ellipsis_duelist: 1, wordstorm: 2 },
   'rootcellar@5': { stormcaller: 1, grapple_skirmisher: 1 },
   'smugglers_cut@8': { grapple_skirmisher: 1 },
-  'tarn_hollow@15': { ellipsis_duelist: 2, wordstorm: 2, falconer: 1, stormcaller: 1, grapple_skirmisher: 2 },
+  'tarn_hollow@15': { ellipsis_duelist: 1, wordstorm: 2, falconer: 1, stormcaller: 1, grapple_skirmisher: 2 },
   'barrow_deep@28': { ellipsis_duelist: 1, wordstorm: 2, falconer: 1 },
   'barrow_deep@30': { ellipsis_duelist: 1, wordstorm: 1 },
 };
