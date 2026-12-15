@@ -29,6 +29,7 @@ import { createTalkVoice } from './talk_voice.js';   // wave 6 quest scenes: the
 
 const KEY_GAP_MS = 1200;          // keyed sounds (fail buzzers) at most this often, unless the sound names its own gap
 const BATTLE = 'battle';
+const MILLRACE_DAY = 'millrace_waterwheel';
 const BATTLE_IN_S = 1.5, BATTLE_OUT_S = 2.5;
 const ROAD_MS = 8000;             // a synth road theme only after this long on a road (no flapping at region edges)
 
@@ -61,6 +62,7 @@ export function createAudio(opts = {}) {
   // wave 5b: the synth beside the LQ engine (synth_game.js): themes for places with no track of their own, live sounds
   const syn = eng ? createSynthGame({ engine: eng, onTrackReady: () => { synthPick = true; } }) : null;
   let synthPick = false, synthField = false, roadSince = null, family = null;
+  let millraceCombat = null;
   let songK = null, songMask = null;   // wave 9 music: the letters mask held for the area you are in
   const talkVoice = createTalkVoice(syn);   // wave 6 quest scenes: audio.talk({ say: { npc, text } } | { stop } | { flourish })
   const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -74,7 +76,8 @@ export function createAudio(opts = {}) {
     if (action === 'start') {
       battleOver = field;
       // a synth place fights to its own theme's combat layer once that loop is rendered, else the shipped battle track
-      const own = field && field.startsWith('synth:') ? field.replace(/:(day|night)$/, ':combat') : null;
+      const own = field === MILLRACE_DAY ? millraceCombat :
+        field && field.startsWith('synth:') ? field.replace(/:(day|night)$/, ':combat') : null;
       const track = own && syn && syn.hasTrack(own) ? own : BATTLE;
       ready.then(safe(() => eng.pushMusic(track, { fade: BATTLE_IN_S, fadeIn: BATTLE_IN_S })));
     } else if (action === 'stop') {
@@ -143,11 +146,15 @@ export function createAudio(opts = {}) {
           const hudL = snap && snap.hud && snap.hud[me.id] && snap.hud[me.id].letters;
           if (k !== songK || songMask == null) { songK = k; songMask = hudL && Number.isFinite(hudL.song) ? hudL.song : null; }
           const spec = syn && syn.enabled ? synthPlaceFor({ zoneId: me.zone, zoneKind: zone.kind, zoneName: zone.name, region: place.region, onRoad: roadSince != null && tNow - roadSince > ROAD_MS, letters: songMask }) : null;
-          const sid = spec ? syn.theme(spec, snap && snap.night ? 'night' : 'day') : null;
+          // Waterwheel replaces only Millrace's daytime exploration bed; the Letters-aware night and combat themes stay.
+          const night = !!(snap && snap.night);
+          const recordedDay = spec?.key === 'millrace' && !night && eng.has(MILLRACE_DAY);
+          const sid = recordedDay ? MILLRACE_DAY : spec ? syn.theme(spec, night ? 'night' : 'day') : null;
           if (sid) {
             placeK = k; synthField = true;
             if (field !== sid) playField(sid, 2.0);
-            syn.theme(spec, 'combat');                                  // its combat layer, ready for the first fight
+            const combat = syn.theme(spec, 'combat');                  // its combat layer, ready for the first fight
+            if (recordedDay) millraceCombat = combat;
           } else if (synthField || synthPick) {
             synthField = false; synthPick = false;
             placeK = k;
