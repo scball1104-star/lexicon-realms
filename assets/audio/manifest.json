@@ -49,6 +49,14 @@
    "measuredLufs": -16.46,
    "duration": 88.581
   },
+  "millrace_waterwheel": {
+   "src": "music/millrace-waterwheel.mp3",
+   "volume": 1.0,
+   "loopStart": 0.0,
+   "loopEnd": 26.4440625,
+   "fallback": "the_downs",
+   "duration": 26.4440625
+  },
   "battle": {
    "src": "music/battle.mp3",
    "volume": 1.003,
