@@ -104,6 +104,9 @@ export function joinPush(j, Z, sx, sy) {
   if (dx || dy) return [dx, dy];
   return JOIN_DIRV[j.dir] || [0, 0];
 }
+
+/** inkedretry: nothing left to do at a survey mark: this hero inked it and no quest still needs its note (margin_ink.js interact) */
+export const markSpent = (p, mark, needsNote) => !!mark && (p.margin || []).includes(mark) && !needsNote;
 export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec = null, opts = {} }) {
   const C = content;
   const nav = createNav(C);
@@ -1152,6 +1155,10 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     const zone = srcs[0].zone;
     const lamps = lampIdsFor(g.item);
     const mark = inkMarkFor(g.item);
+    // inkedretry (2026-12-14, backlog 150): the cast took, the mark is inked and the note is in the bag, but the goal is only
+    // chosen again every 2 s: the bot stood there and used the mark 2 more times ("inked"), 13 to 20 fails in a 45 to 50 run.
+    // The HUD shows both facts, so move on at once. A mark inked earlier whose note a quest still needs is used again.
+    if (NEW && markSpent(p, mark, QS.needsItem(p, g.item))) { goal = null; route = null; hold(0, 0); return; }
     const cands = ents().filter((e) => e.kind === 'object' && e.node && (e.node.item === g.item || (lamps && lamps.includes(e.node.lamp)) || (mark && e.node.mark === mark)) && e.zone === zone && !e.dead && (e.node.lamp || e.node.mark ? true : now() >= (e.node.readyAt || 0))
       && !(e.node.perPlayer && (p.nodesUsed || []).includes(e.template)) && (blacklist.get(e.id) || 0) <= now());
     if (!cands.length) {
