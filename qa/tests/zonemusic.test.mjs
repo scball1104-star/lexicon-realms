@@ -8,7 +8,9 @@
 //   2. PIN is the sha256 of that whole table as LEGACY gives it, taken from the 40f197f module before this lane's
 //      edit, so LEGACY itself cannot quietly drift.
 import crypto from 'node:crypto';
+import { readFileSync, statSync } from 'node:fs';
 import { assert, eq } from './_helpers.mjs';
+import { createAudio } from '../../src/audio/audio.js';
 import { synthPlaceFor, synthTrackId, SYNTH_FIELDS, ZONE_THEMES } from '../../src/audio/synth_places.js';
 import { musicFor, bedFor, REALM_MUSIC, ZONE_BEDS } from '../../src/audio/beds.js';
 import { seedFromText } from '../../src/audio/synth/rng.js';
@@ -69,6 +71,47 @@ export function table(placeFor, trackId, inputs = placeInputs()) {
 export const sha = (rows) => crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 
 export const tests = [
+  {
+    name: 'zonemusic: Waterwheel ships as a small, separate loop, preserving the synth-off fallback',
+    fn() {
+      const root = new URL('../../assets/audio/', import.meta.url);
+      const manifest = JSON.parse(readFileSync(new URL('manifest.json', root), 'utf8'));
+      const cue = manifest.music.millrace_waterwheel;
+      assert(cue.loopEnd > cue.loopStart && cue.loopEnd <= cue.duration, 'loop within the recording');
+      eq(cue.fallback, ZONES.millrace.music, 'legacy fallback remains available');
+      assert(statSync(new URL(cue.src, root)).size < 350_000, 'on-demand music stays below 350 KB');
+    },
+  },
+  {
+    name: 'zonemusic: only enabled daytime Millrace selects Waterwheel',
+    async fn() {
+      const manifest = JSON.parse(readFileSync(new URL('../../assets/audio/manifest.json', import.meta.url), 'utf8'));
+      const oldWindow = globalThis.window, oldDocument = globalThis.document;
+      const oldOffline = globalThis.OfflineAudioContext;
+      globalThis.window = {}; globalThis.document = {};
+      globalThis.OfflineAudioContext = class { constructor() { throw new Error('no audio output in this test'); } };
+      try {
+        async function field(id, { night = false, synth = true, withRecording = true } = {}) {
+          const m = structuredClone(manifest);
+          if (!withRecording) delete m.music.millrace_waterwheel;
+          const a = createAudio({ manifest: m, engine: { autoUnlock: false } });
+          await a.ready;
+          a.setSynth(synth);
+          a.frame(0, { me: { id: 1, zone: id }, place: {}, zone: ZONES[id], snap: { night } });
+          return a.debug().field;
+        }
+        eq(await field('millrace'), 'millrace_waterwheel');
+        eq(await field('millrace', { night: true }), ZONES.millrace.music, 'no daytime recording at night');
+        eq(await field('millrace', { synth: false }), ZONES.millrace.music, 'synth-off keeps the previous fallback');
+        eq(await field('millrace', { withRecording: false }), ZONES.millrace.music, 'older manifest keeps previous fallback');
+        eq(await field('keepers_terrace'), ZONES.keepers_terrace.music, 'other zones do not get Waterwheel');
+      } finally {
+        if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow;
+        if (oldDocument === undefined) delete globalThis.document; else globalThis.document = oldDocument;
+        if (oldOffline === undefined) delete globalThis.OfflineAudioContext; else globalThis.OfflineAudioContext = oldOffline;
+      }
+    },
+  },
   {
     name: 'zonemusic: every other place returns exactly what it did on 40f197f (legacy copy + sha256 pin)',
     fn() {
