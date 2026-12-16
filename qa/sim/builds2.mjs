@@ -196,6 +196,20 @@ function view2(world, p, foes) {
   return { alive, knows, ready, can, near, hp: p.hp / p.hpMax, cost };
 }
 
+// scribebracket: the foe a Scribe Brackets, or null. Three or more free foes on her (or on her Ink Hounds); the farthest one
+// that is not her target. Not an elite (immune), not one she has hurt (a hold heals 5% a second: nothing is lost on a fresh
+// foe), not one with her Underline on it (the next tick would break the hold), not one held in the last 15 s (it would be
+// cut to half), not one so small that it dies in less time than the cast (under half her own health, as the dungeon bot has
+// it), and only one she can see.
+function bracketPick(world, p, t, v) {
+  const onUs = (m) => { if (!m.ai || m.ai.target == null) return false; const x = world.get(m.ai.target); return m.ai.target === p.id || !!(x && x.owner === p.id); };
+  const free = v.alive.filter((m) => !held2(m) && onUs(m));
+  if (free.length < 3 || t.hp < t.hpMax * 0.25) return null;
+  return free.filter((m) => m !== t && !(m.mob && m.mob.elite) && m.hp >= m.hpMax * 0.9 && m.hp >= p.hpMax * 0.5 && !auraOn(m, 'scribe_underline', p.id)
+    && !(m.dr && m.dr.incap && m.dr.incap.until > world.tick) && v.can('scribe_bracket', m) && world.internals.combat.losOk(p, m))
+    .sort((x, y) => dpx(y, p) - dpx(x, p) || x.id - y.id)[0] || null;
+}
+
 // Each bot returns null or { ab, target?, at? }; `t` is the current target, `b` the build.
 export const BOTS2 = {
   warden(world, p, t, v, b) {
@@ -221,20 +235,32 @@ export const BOTS2 = {
     return null;
   },
   scribe(world, p, t, v, b) {
+    // scribebracket (backlog 28): Bracket, as qa/sim/pack.mjs's Scribe plays it. One foe of a pull of three or more is held
+    // out of the fight, no area of hers touches it, the others die first, then it. While it is held and another foe is in
+    // reach, every spell goes at that other one, whatever the caller has targeted. On open land only: in a dungeon or cave
+    // the hold is the dungeon bot's call (scribeDungeonPick: never while an Ink Hound is out), and in a party it is the tank's.
+    const open = !((world.content.zones || {})[p.zone] || {}).dungeon;
+    const mine = (open && v.alive.find((m) => auraOn(m, 'scribe_bracket', p.id))) || null;
+    if (mine && t === mine) {
+      const next = v.alive.filter((m) => m !== mine && dpx(m, p) <= 140 && world.internals.combat.losOk(p, m)).sort((x, y) => dpx(x, p) - dpx(y, p) || x.id - y.id)[0];
+      if (next) t = next;
+    }
+    const spare = (r, at) => !mine || t === mine || dpx(mine, at) > r;
     const d = dpx(t, p);
     if (v.hp < 0.8 && v.can('scribe_vellum_ward')) return { ab: 'scribe_vellum_ward' };
     if (v.can('scribe_living_words') && objs(world, p, 'scribe_ink_hound').length < 2) return { ab: 'scribe_living_words' };
+    if (open && !mine && v.can('scribe_bracket')) { const o = bracketPick(world, p, t, v); if (o) return { ab: 'scribe_bracket', target: o }; }
     const close = v.near(40);
     // cap 30: only the build made for Ellipsis (the Duelist) blinks; a Wordstorm that took it second at 20 blinked from fast
     // foes it could not outrun and died to them
     if (close.length && close.some((m) => !held2(m)) && v.hp < 0.7 && b.signature === 'scribe_ellipsis' && v.can('scribe_ellipsis') && p.x > 12 * TILE) return { ab: 'scribe_ellipsis', at: { x: p.x / SUB - 112, y: p.y / SUB } };
-    if (v.near(48).length && v.can('scribe_full_stop')) return { ab: 'scribe_full_stop' };
-    if (v.near(56).some((m) => !held2(m)) && v.can('scribe_exclamation')) return { ab: 'scribe_exclamation' };
+    if (v.near(48).length && spare(48, p) && v.can('scribe_full_stop')) return { ab: 'scribe_full_stop' };
+    if (v.near(56).some((m) => !held2(m)) && spare(64, p) && v.can('scribe_exclamation')) return { ab: 'scribe_exclamation' };
     // Paragraph: a wall across the way of a foe coming at you
     if (v.can('scribe_paragraph') && !held2(t) && d >= 40 && d <= 96 && (!t.ai || t.ai.target === p.id)) return { ab: 'scribe_paragraph', at: { x: (p.x + t.x) / 2 / SUB, y: (p.y + t.y) / 2 / SUB } };
-    if (v.alive.length >= 2 && v.can('scribe_rewrite')) { const o = v.alive.find((m) => m !== t); if (o && v.can('scribe_rewrite', o)) return { ab: 'scribe_rewrite', target: o }; }
+    if (v.alive.length >= 2 && v.can('scribe_rewrite')) { const o = v.alive.find((m) => m !== t && m !== mine); if (o && v.can('scribe_rewrite', o)) return { ab: 'scribe_rewrite', target: o }; }
     const clump = v.alive.filter((m) => dpx(m, t) <= 40).length;
-    if (clump >= 2 && v.can('scribe_scatter_letters')) return { ab: 'scribe_scatter_letters', at: { x: t.x / SUB, y: t.y / SUB } };
+    if (clump >= 2 && spare(48, t) && v.can('scribe_scatter_letters')) return { ab: 'scribe_scatter_letters', at: { x: t.x / SUB, y: t.y / SUB } };
     if (v.can('scribe_erase', t) && !auraOn(t, 'scribe_erased', p.id)) return { ab: 'scribe_erase', target: t };
     if (v.knows('scribe_underline') && !auraOn(t, 'scribe_underline', p.id) && v.can('scribe_underline', t)) return { ab: 'scribe_underline', target: t };
     if (p.res.cur < p.res.max * 0.25 && v.can('scribe_inkwell_pause') && (held2(t) || d > 64 || (t.ai && t.ai.target !== p.id))) return { ab: 'scribe_inkwell_pause' };
