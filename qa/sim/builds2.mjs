@@ -210,6 +210,27 @@ function bracketPick(world, p, t, v) {
     .sort((x, y) => dpx(y, p) - dpx(x, p) || x.id - y.id)[0] || null;
 }
 
+// duelistdeaths (backlog 77): where the Duelist's Ellipsis lands on open land, in px, or null. The spot farthest from the
+// foes on her that she can see and stand on, and that no idle foe would notice her from (a tile of room over its notice
+// range, which is wider in Lampfall's dark). Before, she blinked 7 tiles west whatever stood there, often into the next pack.
+function blinkSpot(world, p, v) {
+  const I = world.internals, Z = world.content.zones[p.zone];
+  const idle = world.state.ents.filter((m) => m.kind === 'mob' && !m.dead && m.zone === p.zone && m.faction === 'hostile' && !v.alive.includes(m) && !(m.ai && m.ai.mode === 'reset') && dpx(m, p) < 360);
+  for (const r of [112, 80]) {
+    let best = null, bd = -1;
+    for (let k = 0; k < 16; k++) {                                             // west first: with no foe to choose by, the old spot
+      const a = Math.PI + (k / 16) * Math.PI * 2, at = { x: Math.round(p.x + Math.cos(a) * r * SUB), y: Math.round(p.y + Math.sin(a) * r * SUB) };
+      if (!I.combat.losOk(p, at) || !I.boxFree(Z, at.x, at.y)) continue;
+      const there = { ...p, ...at };
+      if (idle.some((m) => dpx(m, at) < I.ai.aggroRadius(m, there) + 16)) continue;
+      const d = Math.min(...v.alive.map((m) => dpx(m, at)), 200);
+      if (d > bd) { bd = d; best = at; }
+    }
+    if (best) return { x: best.x / SUB, y: best.y / SUB };
+  }
+  return null;
+}
+
 // Each bot returns null or { ab, target?, at? }; `t` is the current target, `b` the build.
 export const BOTS2 = {
   warden(world, p, t, v, b) {
@@ -253,7 +274,10 @@ export const BOTS2 = {
     const close = v.near(40);
     // cap 30: only the build made for Ellipsis (the Duelist) blinks; a Wordstorm that took it second at 20 blinked from fast
     // foes it could not outrun and died to them
-    if (close.length && close.some((m) => !held2(m)) && v.hp < 0.7 && b.signature === 'scribe_ellipsis' && v.can('scribe_ellipsis') && p.x > 12 * TILE) return { ab: 'scribe_ellipsis', at: { x: p.x / SUB - 112, y: p.y / SUB } };
+    if (close.length && close.some((m) => !held2(m)) && v.hp < 0.7 && b.signature === 'scribe_ellipsis' && v.can('scribe_ellipsis') && p.x > 12 * TILE) {
+      const at = open ? blinkSpot(world, p, v) : { x: p.x / SUB - 112, y: p.y / SUB };   // duelistdeaths: no safe spot, no blink
+      if (at) return { ab: 'scribe_ellipsis', at };
+    }
     if (v.near(48).length && spare(48, p) && v.can('scribe_full_stop')) return { ab: 'scribe_full_stop' };
     if (v.near(56).some((m) => !held2(m)) && spare(64, p) && v.can('scribe_exclamation')) return { ab: 'scribe_exclamation' };
     // Paragraph: a wall across the way of a foe coming at you
