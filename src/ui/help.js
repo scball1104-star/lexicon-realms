@@ -55,6 +55,7 @@ export function helpSections(binds) {
       ['Options, close', 'Esc', 'Gear button'],
       ['Hide chat', `${k(b, 'chat')}, or its button (bottom left)`, 'Its button (left edge)'],
       ['Zoom', '+ and -', 'Options'],
+      ['Smooth zoom', 'Wheel over the world', 'Pinch the world'],   // BACKLOG 194
     ] },
     { title: 'Your bars', rows: [
       ['Green', 'Health. Rest or a healer refills it', ''],

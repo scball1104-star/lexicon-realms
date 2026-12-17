@@ -1115,8 +1115,14 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     const p = toHud(ev.clientX, ev.clientY);
     const r = topRegion(p.x, p.y);
     if (mapMove.wheel(p, r, ev)) { ev.preventDefault(); return; }
-    if (r && r.kind === 'chat') { st.chatScroll += ev.deltaY < 0 ? 1 : -1; ev.preventDefault(); }
-    else { const sr = [...st.regions].reverse().find((o) => o.scroll && inRect(o.rect, p.x, p.y)); if (sr) { sr.scroll(ev.deltaY < 0 ? -1 : 1); ev.preventDefault(); } }
+    if (r && r.kind === 'chat') { st.chatScroll += ev.deltaY < 0 ? 1 : -1; ev.preventDefault(); return; }
+    const sr = [...st.regions].reverse().find((o) => o.scroll && inRect(o.rect, p.x, p.y));
+    if (sr) { sr.scroll(ev.deltaY < 0 ? -1 : 1); ev.preventDefault(); return; }
+    // BACKLOG 194: nothing under the pointer took it, so over the world in play the wheel zooms the camera (main.js wheelZoom;
+    // the Horizon camera's own wheel listener on the canvas handles it when that camera is on). A pinch on a trackpad
+    // arrives as a wheel with ctrlKey: never let it zoom the page itself while the game is up
+    if (st.mode === 'game' && !r && ev.target === canvas && hooks.wheelZoom && hooks.wheelZoom(ev)) { ev.preventDefault(); return; }
+    if (ev.ctrlKey && st.mode === 'game') ev.preventDefault();
   };
   window.addEventListener('mousemove', onMouseMove, true);
   window.addEventListener('mousedown', onMouseDown, true);

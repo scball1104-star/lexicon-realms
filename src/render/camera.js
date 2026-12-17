@@ -29,6 +29,17 @@ export function cameraFor(fx, fy, mapW, mapH, viewW, viewH) {
  * Fields: base (HUD px -> device px), ox, oy (HUD layer origin), hudW, hudH (HUD layer size), ws, viewW, viewH
  * (world buffer), dispW, dispH (world display rect), wox, woy (world display origin before centring), VW, VH.
  */
+/** The world's device px per world px at zoom z. At the three zoom steps (1, 1.5, 2) a whole number, as always:
+ *  round(b * z). Between two steps (BACKLOG 194: the 2D zoom easing from one step to the next) the straight line between
+ *  those two whole numbers, so the picture grows smoothly and lands exactly on the step's scale. */
+export function worldScale(b, z, min = 1) {
+  const L = [1, 1.5, 2], r = (v) => Math.max(min, Math.round(b * v));
+  for (let i = 0; i < L.length - 1; i++) {
+    if (z > L[i] && z < L[i + 1]) { const k = (z - L[i]) / (L[i + 1] - L[i]); return r(L[i]) + (r(L[i + 1]) - r(L[i])) * k; }
+  }
+  return r(z);
+}
+
 export function layoutFor(devW, devH, zoom = 1, VW = 640, VH = 360, opts = {}) {
   if (typeof VW === 'object') { opts = VW; VW = 640; VH = 360; }
   const fit = Math.max(1, Math.floor(Math.min(devW / VW, devH / VH)));
@@ -38,7 +49,7 @@ export function layoutFor(devW, devH, zoom = 1, VW = 640, VH = 360, opts = {}) {
     // At 640x360 and up nothing changes: the largest whole scale, as before
     const fit0 = Math.min(devW / VW, devH / VH);
     const base = fit0 < 1 ? Math.max(0.25, fit0) : fit;
-    const ws = Math.max(base, Math.round(base * zoom));
+    const ws = worldScale(base, zoom, base);
     const dispW = VW * base, dispH = VH * base;
     const ox = Math.floor((devW - dispW) / 2), oy = Math.floor((devH - dispH) / 2);
     const viewW = Math.ceil(dispW / ws), viewH = Math.ceil(dispH / ws);
@@ -53,7 +64,7 @@ export function layoutFor(devW, devH, zoom = 1, VW = 640, VH = 360, opts = {}) {
     return { base, ws, dispW, dispH, ox, oy, wox: ox, woy: oy, viewW, viewH, VW, VH, hudW: VW, hudH: VH, touch: false };
   }
   // touch: the world fills the screen
-  const ws = Math.max(1, Math.round(fit * zoom));
+  const ws = worldScale(fit, zoom, 1);
   const dispW = devW, dispH = devH;
   const viewW = Math.ceil(dispW / ws), viewH = Math.ceil(dispH / ws);
   const dpr = opts.dpr || 1;
