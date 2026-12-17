@@ -6,8 +6,12 @@
 //   buildRealm3d(zone, group)            once per zone build (zone3d.js); returns a handle kept on group.userData.realm
 //   tickRealm3d(group, tick, now)        every frame for the shown zone (renderer3d.js): the glow and the water level
 //   makeVehicle(kind)                    'cart' | 'ferry': a small group to hang under a riding hero (renderer3d.js)
+//   rideAshore(zone, x, y, ride)         true where a ferry has no business: dry ground (world px), a bridge deck aside
+//   tickMoored(group, boats)             a boat at its mooring is gone while a ride is using it (boats: [[x, z]] metres)
 import * as THREE from '../vendor/three/three.module.min.js';
+import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { lavaAt, tideAt } from '../data/realm_cycles.js';
+import { ferryBoat, skiff, sandShip, pierPosts } from './boats.js';   // propfix: lofted hulls, pier piles
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
 const M = {
@@ -19,8 +23,23 @@ const M = {
 const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return o; };
 const cyl = (r0, r1, h, m, x, y, z, seg = 8) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), m); o.position.set(x, y, z); o.castShadow = true; return o; };
 
+/** A static prop's pieces of one material become one mesh: the keep is 3 draws, not 12. */
+function weld(g) {
+  g.updateMatrixWorld(true);
+  const by = new Map();
+  g.traverse((m) => { if (m.isMesh) { if (!by.has(m.material)) by.set(m.material, []); by.get(m.material).push(m); } });
+  for (const [mat, list] of by) {
+    if (list.length < 2) continue;
+    const geo = mergeGeometries(list.map((m) => m.geometry.clone().applyMatrix4(m.matrixWorld)), false);
+    if (!geo) continue;
+    const one = new THREE.Mesh(geo, mat); one.castShadow = list.some((m) => m.castShadow); one.receiveShadow = list.some((m) => m.receiveShadow);
+    for (const m of list) { m.geometry.dispose(); m.removeFromParent(); }
+    g.add(one);
+  }
+}
+
 // one prop at tile (x, y): the group's origin is the tile's centre on the ground (x + 0.5, y + 0.5 in metres)
-function propOf(p) {
+export function propOf(p) {
   const g = new THREE.Group();
   switch (p.t) {
     case 'ep_chimney': g.add(cyl(0.7, 0.9, 6, M.basalt, 0.5, 3, 0), cyl(0.75, 0.75, 0.3, M.ember, 0.5, 6.1, 0)); break;
@@ -45,6 +64,13 @@ function propOf(p) {
       g.add(cyl(3.2, 3.8, 5, M.wetStone, 0, 2.5, 0, 10), cyl(3.6, 3.6, 0.5, M.stone, 0, 5.2, 0, 10));
       for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; g.add(box(0.8, 0.9, 0.8, M.stone, Math.cos(a) * 3.3, 5.9, Math.sin(a) * 3.3)); }
       g.add(box(1.4, 2.4, 0.3, M.darkWood, 0, 1.2, 3.6));
+      // the broken curtain wall either side of it: the map has always been solid there (rows y - 4 to y - 2), with
+      // nothing drawn to say so
+      for (let i = 0; i < 10; i++) {
+        const sx = i < 5 ? -1 : 1, k = i % 5, h = [2.9, 2.3, 2.6, 1.5, 0.9][k] + (sx > 0 ? -0.35 : 0);
+        g.add(box(1.04, h, 2.5 - (k % 2) * 0.5, k % 2 ? M.stone : M.wetStone, sx * (4 + k), h / 2 - 0.05, -3));
+        if (k < 3) g.add(box(0.5, 0.45, 0.6, M.stone, sx * (4 + k), h + 0.15, -3.8));
+      }
       break;
     }
     case 'vw_bell': {
@@ -57,10 +83,16 @@ function propOf(p) {
       const n = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.4), M.net); n.position.set(0, 1.0, 0); g.add(n);
       break;
     }
-    case 'vw_ferry': g.add(makeVehicle('ferry')); break;
+    // boats and docks (propfix): dx, dz (metres) and ry place a hull exactly; a pier prop is the piles round a w x h deck
+    // whose north-west tile is (x, y)
+    case 'vw_ferry': g.add(ferryBoat()); g.userData.moored = true; break;
+    case 'boat_skiff': g.add(skiff()); break;
+    case 'sand_ship': g.add(sandShip()); break;
+    case 'pier_posts': g.add(pierPosts(-0.5, -0.5, p.w - 0.5, p.h - 0.5, p.open || '')); break;
     default: return null;
   }
-  g.position.set(p.x + 0.5, 0, p.y + 0.5);
+  if (!g.userData.moored) weld(g);
+  g.position.set(p.x + 0.5 + (p.dx || 0), 0, p.y + 0.5 + (p.dz || 0)); g.rotation.y = p.ry || 0;
   return g;
 }
 
@@ -68,10 +100,7 @@ function propOf(p) {
 export function makeVehicle(kind) {
   const g = new THREE.Group();
   if (kind === 'ferry') {
-    const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.6, 3.6, 8, 1, false, 0, Math.PI), M.wood);
-    hull.rotation.z = Math.PI / 2; hull.rotation.y = Math.PI / 2; hull.position.set(0, 0.35, 0); hull.castShadow = true; g.add(hull);
-    g.add(box(1.6, 0.08, 3.2, M.darkWood, 0, 0.36, 0), cyl(0.05, 0.05, 2.6, M.darkWood, 0, 1.6, -0.4));
-    const sail = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.6), M.sail); sail.position.set(0, 1.9, -0.4); sail.rotation.y = Math.PI / 2; g.add(sail);
+    g.add(ferryBoat());      // boats.js: the rider's bench is amidships, bow the way they face
   } else {
     g.add(box(1.3, 0.7, 1.6, M.iron, 0, 0.55, 0), box(1.36, 0.08, 1.66, M.brass, 0, 0.92, 0));
     for (const [dx, dz] of [[-0.6, -0.55], [0.6, -0.55], [-0.6, 0.55], [0.6, 0.55]]) { const w = cyl(0.22, 0.22, 0.1, M.basalt, dx, 0.22, dz); w.rotation.z = Math.PI / 2; g.add(w); }
@@ -80,11 +109,24 @@ export function makeVehicle(kind) {
   return g;
 }
 
+const WET = new Set(['water', 'shallow']);
+/** A ferry ride begins and ends with a few seconds on the bank (src/sim/travel.js lift): no boat is drawn there. */
+export function rideAshore(zone, x, y, ride) {
+  if (ride !== 'ferry' || !zone) return false;
+  const tx = Math.floor(x / 16), ty = Math.floor((y - 1) / 16), r = zone.ground[ty], g = r && zone.legend[r[tx]];
+  return !!g && !WET.has(g) && g !== 'plaza';      // plaza: the deck of a bridge it passes
+}
+export function tickMoored(group, boats) {
+  const h = group && group.userData && group.userData.realm;
+  if (!h) return;
+  for (const o of h.moored) o.visible = !boats.some(([x, z]) => Math.hypot(x - o.position.x, z - o.position.z) < 6);
+}
+
 export function buildRealm3d(zone, group) {
   if (!zone || !(zone.realmProps || zone.lava || zone.tide)) return null;
   const root = new THREE.Group(); root.name = 'realm';
   for (const p of zone.realmProps || []) { const o = propOf(p); if (o) root.add(o); }
-  const h = { zone, root, crust: null, crustMat: null, tide: null, tideMat: null };
+  const h = { zone, root, crust: null, crustMat: null, tide: null, tideMat: null, moored: root.children.filter((o) => o.userData.moored) };
   // the crossings: one instanced thin slab per cell, its material glowing with the cycle
   if (zone.lava) {
     const cells = [];

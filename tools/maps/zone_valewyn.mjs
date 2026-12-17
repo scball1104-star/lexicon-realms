@@ -22,6 +22,8 @@ export const P = {
 export const LAKE = { cx: 300, cy: 236, rx: 150, ry: 94 };
 // the ferry leaves from the dock and runs up the channel to the north edge
 export const FERRY = { dock: [346, 100], edge: [350, 0] };
+// her dock's planks, two rows: from the bank out over the channel's near side
+export const DOCK = { x: 347, y: 104, w: 5 };
 
 export function build(db) {
   const LEG = { '.': 'grass', ',': 'tallgrass', ':': 'sand', '=': 'plaza', 'o': 'plaza', '~': 'water', '-': 'shallow', 'f': 'sand', 'p': 'x1_peat', 'b': 'dirt' };
@@ -97,6 +99,11 @@ export function build(db) {
   const bridges = [];
   for (const by of [71, 96, 112]) { k.ford(344, by, 356, by + 1, '=', (x, y) => (y === by ? 'bridge_wood_h_n_m' : 'bridge_wood_h_s_m')); bridges.push(by); }
 
+  // Maren's Dock (propfix 2026-12-17): the dock road runs out over the shallows on planks, so the boats have a dock. Its
+  // three cells over the channel (x 349 to 351) are walkable; the ferry's way out (x 350, rows 99 and up) is clear of it
+  k.ford(DOCK.x, DOCK.y, DOCK.x + DOCK.w - 1, DOCK.y, '=', 'bridge_wood_h_n_m');
+  k.ford(DOCK.x, DOCK.y + 1, DOCK.x + DOCK.w - 1, DOCK.y + 1, '=', 'bridge_wood_h_s_m');
+
   // ---- Valewyn (the town)
   const put = (t, x, y, extra = {}) => { if (!k.put(t, x, y, extra)) throw new Error(`valewyn: ${t} at ${x},${y} does not fit`); };
   put('inn', 272, 94);                      // the Dry Loft, door at (276, 94)
@@ -118,12 +125,17 @@ export function build(db) {
   // the sunken keep on the island: a tower and its broken walls (3D: code-built, zone.realmProps)
   props.push({ t: 'vw_keep', x: 300, y: 244 });
   for (let x = 292; x <= 308; x++) k.wall(x, 240, x, 242);
-  props.push({ t: 'vw_ferry', x: FERRY.dock[0] + 3, y: FERRY.dock[1] });
+  // the tower's own round foot (propfix: only the wall behind it was solid, so a hero walked in one side and out the other)
+  for (let y = 240; y <= 248; y++) for (let x = 296; x <= 304; x++) if (Math.hypot(x - 300, y - 244) < 4.1) k.wall(x, y, x, y);
+  // the ferry at her mooring between the bridge and the dock, every tile under her water; the skiff on the dock's lee side
+  props.push({ t: 'pier_posts', x: DOCK.x, y: DOCK.y, w: DOCK.w, h: 2, open: 'w' });
+  props.push({ t: 'vw_ferry', x: 350, y: 101, ry: Math.PI });
+  props.push({ t: 'boat_skiff', x: 351, y: 107, dz: 0.2, ry: 0.06 });
   // the drowned bells (3D: a bell frame over each; the nodes are the bells)
   const BELLS = [[300, 188], [414, 224], [166, 214]];
-  for (const [x, y] of BELLS) props.push({ t: 'vw_bell', x, y: y - 1 });
+  for (const [x, y] of BELLS) { props.push({ t: 'vw_bell', x, y: y - 1 }); for (let dx = -1; dx <= 1; dx++) k.coll[y - 1][x + dx] = '#'; }   // its frame stands on three tiles
   // the nets on the west shore, fishing posts
-  for (const [x, y] of [[96, 188], [104, 214], [90, 226], [122, 182]]) props.push({ t: 'vw_nets', x, y });
+  for (const [x, y] of [[96, 188], [104, 214], [90, 226], [122, 182]]) { props.push({ t: 'vw_nets', x, y }); for (let dx = -1; dx <= 1; dx++) k.coll[y][x + dx] = '#'; }
   put('x1_turf_hut', 100, 196); put('x1_hearth', 110, 204);
   put('x1_cottage_b', 410, 58); put('x1_haystack_a', 426, 62);
   // reeds and flowers on the grass; rocks and trees on the open shore (not the town, not the roads, not the flats)

@@ -25,6 +25,7 @@ import { regionInfo, underAt } from '../data/maps/compose.js';
 // dungeons and caves (zone kind 'dungeon' | 'cave'): walls, cut, props; the world's doors into them
 import { buildPlaceWalls, buildDoorMouths, cutMat, doorAt, dressPlace } from './dungeon3d.js';
 import { dungeonPlan, isPlaceZone } from '../render/dungeon_plan.js';
+import { deckGround } from './ground_plan.js';   // propfix: bodies stand on a pier's planks
 import { buildRealm3d } from './realm3d.js';   // wave 3: the start realms' props, lava crossings and tide water
 // cap 35 mill3d.js (the Millrace's code-built wheel, board, ledgers, chain, undercroft door) and cap 40 terrace3d.js
 // (Keepers' Terrace and the Sealed Stacks' code-built props, the root knots) load only when a zone that needs them is
@@ -1498,7 +1499,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
   const halo = { set opacity(v) { for (const m of haloMats) m.opacity = v; } };
   let lastCull = null;
   const z = {
-    group, lamps, halo, calls, buildings, town, place, kind: zone.kind || null, stats, done: radii.length === 1, more: null, kit, groundY: kit ? kit.h : null,
+    group, lamps, halo, calls, buildings, town, place, kind: zone.kind || null, stats, done: radii.length === 1, more: null, kit, groundY: place ? (kit ? kit.h : null) : deckGround(zone, kit ? kit.h : null),
     /** Show only the cells within r m of (x, z) (ground, water and halos always draw); past r and within farR, the
      *  cell's far version. Small props are off past SMALL_R. Returns the full cells shown.
      *  lod (horizon camera only, lod_kit.js horizonLod): small props and far tree bark by distance from the camera. */

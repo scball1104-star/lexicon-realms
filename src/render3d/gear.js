@@ -10,6 +10,7 @@ import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtil
 import { addCape, dyeMaterial } from './hero.js';
 import { radial, woodTex, leatherTex, woolTex, seeded } from './textures.js';
 import { LOOKS, HAIRS, HEIGHTS, DYES, appFor, lookWithApp } from '../data/appearance.js';   // wave 6: the customization kit
+import { TUBE, wearQuiver } from './quiver_fit.js';   // propfix: the quiver laid on the wearer's own back, with its strap
 import { legendsWorn, dressLegend, LEGEND_ITEMS } from './legend_kit.js';   // the five skill legendaries' looks (2026-11-27)
 import { outfitFor, liftTo, LUM_FLOOR } from './outfit/catalog.js';   // our own garments (outfitforge, 2026-11-28): what is worn shows
 
@@ -314,14 +315,31 @@ export function arrowMesh({ len = 0.7, glow = null } = {}) {
   for (let i = 0; i < 3; i++) { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.1), fl); f.position.y = 0.07; f.rotation.y = i * Math.PI * 2 / 3; f.translateX(0.015); g.add(f); }
   return g;
 }
+/** A quiver with its origin at the mouth, the tube hanging down -y (quiver_fit.js lays it on the wearer's back). Two
+ *  draw calls: the leather, and everything else in one mesh coloured by vertex. */
 export function quiver({ n = 7 } = {}) {
   const { R } = seeded(4242);
-  const g = new THREE.Group();
-  const mat = M.leather('#4b3122'); mat.side = THREE.DoubleSide;
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.05, 0.52, 10, 1, true), mat); body.position.y = 0.26; g.add(body);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.008, 6, 12), M.bronze()); rim.rotation.x = Math.PI / 2; rim.position.y = 0.52; g.add(rim);
-  for (let i = 0; i < n; i++) { const a = arrowMesh({ len: 0.7 }); a.position.set(R(-0.035, 0.035), 0.0, R(-0.035, 0.035)); a.rotation.set(R(-0.08, 0.08), R(0, 6), R(-0.08, 0.08)); g.add(a); }
-  return compact(castAll(g));
+  const g = new THREE.Group(), bits = [];
+  const mat = M.leather('#5a3a26'); mat.side = THREE.DoubleSide;
+  const bit = (geo, color, x = 0, y = 0, z = 0, rot = null) => {
+    const b = geo.index ? geo.toNonIndexed() : geo, c = new THREE.Color(color), k = b.attributes.position.count, col = new Float32Array(k * 3);
+    if (rot) b.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(rot));
+    b.translate(x, y, z); b.deleteAttribute('uv');
+    for (let i = 0; i < k; i++) c.toArray(col, i * 3);
+    b.setAttribute('color', new THREE.BufferAttribute(col, 3)); bits.push(b);
+  };
+  const L = TUBE.len;
+  g.add(new THREE.Mesh(mergeGeometries([new THREE.CylinderGeometry(TUBE.r1, TUBE.r0, L, 12, 1, true).translate(0, -L / 2, 0), new THREE.CircleGeometry(TUBE.r0, 12).rotateX(Math.PI / 2).translate(0, -L, 0)]), mat));
+  for (const [y, r] of [[0, TUBE.r1], [-0.1, TUBE.r1 - 0.002], [-L + 0.05, TUBE.r0 + 0.002]]) bit(new THREE.TorusGeometry(r, y ? 0.005 : 0.008, 5, 14), y ? '#2b1d14' : '#a06b38', 0, y, 0, new THREE.Euler(Math.PI / 2, 0, 0));
+  for (let i = 0; i < n; i++) {
+    const x = R(-0.034, 0.034), z = R(-0.034, 0.034), up = R(0.13, 0.18), e = new THREE.Euler(R(-0.05, 0.05), R(0, 6), R(-0.05, 0.05));
+    // carried points down, as archers do: what shows at the mouth is the fletching and the nocks
+    bit(new THREE.CylinderGeometry(0.005, 0.005, up + 0.12, 5).translate(0, (up - 0.12) / 2, 0), '#9a7a52', x, 0, z, e);
+    for (let f = 0; f < 3; f++) bit(new THREE.BoxGeometry(0.024, 0.085, 0.002).translate(0.014, up - 0.06, 0).rotateY(f * Math.PI * 2 / 3), f ? '#d8d2c4' : '#b4503a', x, 0, z, e);
+  }
+  g.add(new THREE.Mesh(mergeGeometries(bits), new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.75 })));
+  g.traverse((m) => { if (m.isMesh) m.receiveShadow = true; });
+  return castAll(g);
 }
 const iron = () => new THREE.MeshStandardMaterial({ color: '#2a2522', roughness: 0.5, metalness: 0.7 });
 export function lanternStaff({ h = 1.75, light = '#ffc46b', glass = '#ffe2a8', k = 2.6 } = {}) {
@@ -443,7 +461,6 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
   if (spec.legend) {
     const lg = dressLegend(ch, spec, layer, { low, wield, upright });
     out.lights.push(...lg.lights); out.gearMats = lg.gearMats; out.legendTells = lg.tells;
-    if ((spec.legend || []).includes('far_tether_bow')) { const qv = quiver(); const qs = ch.socket('spine_03', { pos: [0.1, 0.05, -0.18], rot: [0.25, 0, -0.35] }); qs.add(qv); }
     if ((spec.legend || []).includes('errata_quill')) {
       const ring = glyphRing({ col: RAR_GLOW.legendary }); const rs = ch.socket('hand_l', { pos: [0, 0.14, 0.05] }); rs.add(ring);
       ch.fx.push((dt, c, t) => { ring.rotation.y = t * 0.9; });
@@ -471,7 +488,6 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
       out.glyphs = ring;
     } else if (mn.kind === 'bow') {
       const b = bow({ glow: gc }); wield(ch, b, 'L', { pos: [0.0, 0.08, 0.03], rot: [0, 0, 0] });
-      const qv = quiver(); const qs = ch.socket('spine_03', { pos: [0.1, 0.05, -0.18], rot: [0.25, 0, -0.35] }); qs.add(qv);
       if (gc) out.lights.push({ obj: b, color: gc, k: 0.8 });
     }
   }
@@ -520,6 +536,8 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
     const capeCol = coat || liftTo(c.color, LUM_FLOOR.primary / 0.9);
     addCape(ch, layer, { map: woolTex(capeCol, gc || '#c9a24c', c.rank >= 1 ? gc || '#c9a24c' : null), len: c.rank >= 2 ? 1.15 : 1.08, bottom: c.rank >= 2 ? 0.7 : 0.62, emissive: gc });
   }
+  // after the cape, so the quiver hangs outside it: any bow, the Far Tether included (propfix: one mount, not two copies)
+  if ((mn && !legendHand && mn.kind === 'bow') || (spec.legend || []).includes('far_tether_bow')) wearQuiver(ch, quiver());
   if (spec.outfit && spec.outfit.fx && !low) {
     // a legendary armor piece: a few embers rising off the shoulders (one recipe, at most 16 points; none on Low)
     const fx = spec.outfit.fx;

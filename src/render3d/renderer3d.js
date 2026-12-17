@@ -57,7 +57,7 @@ import { isTouchDevice } from '../input/touch.js';
 import { BitmapFont } from '../core/font.js';
 import { createLoader, WINDOW_LIT } from './loader.js';
 import { buildZone, BLD_CUT, flushBuildingFade, LAMP_GLASS, SEE, setBuildingFade, tickWater } from './zone3d.js';
-import { tickRealm3d, makeVehicle } from './realm3d.js';   // wave 3: lava glow, tide water, ride vehicles
+import { tickRealm3d, makeVehicle, rideAshore, tickMoored } from './realm3d.js';   // wave 3: lava glow, tide water, ride vehicles
 // cap 35 the Millrace's wheel turns, cap 40 Keepers' Terrace's root knots follow the root clock: zone3d.js passes these on
 // to mill3d.js and terrace3d.js once a zone that needs them has loaded them (lazy3d lane, 2026-11-29)
 import { tickMill3d, tickTerrace3d } from './zone3d.js';
@@ -563,7 +563,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   // bird looking the way it flies (flightView: lower pitch, further out, the fog pushed back and the far-detail pass on).
   const kites = new Map();          // entity id -> bird group
   function rideKites(snap, view, now, rdt) {
-    const flying = new Set();
+    const flying = new Set(), afloat = [];
     for (const e of snap.entities) {
       if (e.kind !== 'player' || !e.flight || e.zone !== view.zone) continue;
       const a = actors.get(e.id);
@@ -575,7 +575,11 @@ export function createRenderer3D(canvas, assets, opts = {}) {
         if (b && b.userData.vehicle !== e.flight.ride) { if (b.parent) b.parent.remove(b); b = null; }
         if (!b) { b = makeVehicle(e.flight.ride); kites.set(e.id, b); }
         if (b.parent !== a.root) a.root.add(b);
-        b.position.set(0, e.flight.ride === 'ferry' ? -0.25 : -0.3, 0); b.visible = a.root.visible;
+        // propfix: a boat floats where it is drawn (its floorboards at the hero's feet) and is not drawn on dry land
+        const boat = e.flight.ride === 'ferry'; a.rideAshore = rideAshore(zones[view.zone], e.x, e.y, e.flight.ride);
+        b.position.set(0, boat ? 0 : -0.3, 0); b.rotation.z = boat ? Math.sin(now * 1.4) * 0.018 : 0;
+        b.visible = a.root.visible && !a.rideAshore;
+        if (boat && !a.rideAshore) afloat.push([e.x / PX, e.y / PX]);
         continue;
       }
       if (b && b.userData.vehicle) { if (b.parent) b.parent.remove(b); b = null; kites.delete(e.id); }
@@ -586,6 +590,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
       b.position.set(0, -2.05 + (b.userData.bob || 0), 0.05);    // the saddle (about 2.1 m up the bird) under the seated hero
       b.visible = a.root.visible;
     }
+    tickMoored(shown && shown.group, afloat);
     for (const [id, b] of kites) if (!flying.has(id)) { if (b.parent) b.parent.remove(b); kites.delete(id); }
     // the flight camera for the followed hero
     const me = snap.entities.find((e) => e.id === view.followId);
