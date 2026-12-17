@@ -54,7 +54,7 @@ export function rangeContent(content) {
 // A source is { type: 'skill' | 'talent' | 'class' | 'level' | 'gear' | 'buff' | 'target' | 'rule', id, name }.
 function sourceNames(C) {
   const D = C.data;
-  const title = (id) => String(id).replace(/^(b2|lg|power|minor|affix)_/, '').replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
+  const title = (id) => String(id).replace(/^(b2|lg|power|minor|affix|warden|mender|scribe|wayfinder|inkblade)_/, '').replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
   const of = (type, id, name) => ({ type, id, name: name || title(id) });
   let powers = null;
   function powerName(id) {
@@ -553,7 +553,7 @@ export function createRange(spec) {
     if (c && hero.res && hero.res.kind === c.kind && hero.res.cur < c.amount) return false;
     if (r && t && ab.target === 'enemy' && (distPx(hero, t) > r.max || distPx(hero, t) < r.min)) return false;
     if (need.combo && K.comboFor(hero, t) < need.combo) return false;
-    if (need.rideable || (need.outOfCombat && hero.inCombat)) return false;
+    if (need.rideable || (need.outOfCombat && hero.inCombat) || (need.stealthed && !C.stats.hasFlag(hero, 'stealth'))) return false;
     // never write a lasting effect over itself
     const own = (ab.effects || []).find((f) => f.type === 'aura' && f.aura && (ab.toggle || f.aura.tick || f.aura.kind === 'buff'));
     if (own) for (const u of [hero, t]) { const a = u && C.stats.findAura(u, own.aura.id, heroId); if (a && (a.until == null || a.until - world.tick >= TICK_HZ)) return false; }
@@ -566,7 +566,11 @@ export function createRange(spec) {
    */
   function fight(seconds, skills = []) {
     command({ t: 'attack', id: hero.target });
-    return run(seconds, () => {
+    return run(seconds, auto(skills));
+  }
+  /** What fight() does before each tick, for a caller that runs the time itself: run(0.05, auto(skills)). */
+  function auto(skills = []) {
+    return () => {
       if (hero.dead || hero.cast || hero.forced) return;
       const t = world.get(hero.target), far = t && distPx(hero, t) > T.distance + 12;
       if (far) { command({ t: 'move', dx: Math.abs(t.x - hero.x) > 8 * SUB ? Math.sign(t.x - hero.x) : 0, dy: Math.abs(t.y - hero.y) > 8 * SUB ? Math.sign(t.y - hero.y) : 0 }); return; }
@@ -575,7 +579,7 @@ export function createRange(spec) {
       if (world.tick + 1 < hero.gcdUntil) return;
       const id = typeof skills === 'function' ? skills() : skills.find(canUse);
       if (id) command({ t: 'cast', ability: id, target: hero.target });
-    });
+    };
   }
   /** Back to a fresh start: health, resource, cooldowns, buffs, summons, the meter. Talents, gear and targets stay. */
   function reset() {
@@ -634,7 +638,7 @@ export function createRange(spec) {
   if (!okR.ok && Object.keys(ranks).length) throw new Error(`createRange: talents refused (${okR.reason})`);
   setTargets(spec.targets || {});
   return {
-    world, hero, level, cast, step, run, fight, reset, setTargets, setRanks, setPassives, meter, canUse,
+    world, hero, level, cast, step, run, auto, fight, reset, setTargets, setRanks, setPassives, meter, canUse,
     get targets() { return targets.slice(); },
     get ranks() { return { ...((hero.build || {}).ranks || {}) }; },
     /** Skills to press; the passive picks; the class's talent nodes; the points as the talents window counts them. */
@@ -667,6 +671,37 @@ function calm(R) {
   rng.fork = () => ({ next: () => 0.999999, state: 0 });
 }
 
+/** A hit on average dice: a sure crit stays a crit; the rest count their chance to crit. */
+const averageHit = (h, mult) => (h.crit ? h.exact : h.exact * (1 + h.critChance * (mult - 1)));
+
+/**
+ * The same simple fight (fight()) on average dice, so two builds differ only by the build: { seconds, total, dps }.
+ * A generator, so a screen can spread it out: it yields { done, of } after each second of the fight. Chance effects never
+ * go off on average dice (compareTalent's notes name them). spec: as createRange. skills: fight()'s list, or a function that gets
+ * the range and returns what fight() takes.
+ */
+export function* averageFightSteps(spec, seconds = 60, skills = []) {
+  const R = createRange(spec);
+  calm(R);
+  const mult = R.world.internals.P.combat.critMult, each = R.auto(typeof skills === 'function' ? skills(R) : skills), mine = new Set(R.targets);
+  let total = 0, seen = null;
+  for (let s = 0; s < seconds; s++) {
+    R.run(1, each);
+    const fresh = [];
+    for (const h of R.hits()) { if (h === seen) break; fresh.push(h); }
+    if (fresh.length) seen = fresh[0];
+    for (const h of fresh) if (mine.has(h.dst)) total += averageHit(h, mult);
+    yield { done: s + 1, of: seconds };
+  }
+  return { seconds, total, dps: total / seconds };
+}
+/** Run a stepped job (averageFightSteps, compareTalentSteps) to its end at once. */
+export function finish(steps) {
+  let r = steps.next();
+  while (!r.done) r = steps.next();
+  return r.value;
+}
+
 /** Make a `when` true before the skill is used. Returns the parts that cannot be set up here, as text. */
 function setUp(R, when) {
   const C = R.world.internals, K = C.combat, p = R.hero, t = R.world.get(R.targets[0]), now = R.world.tick, missing = [];
@@ -690,13 +725,15 @@ function setUp(R, when) {
   }
   return missing;
 }
+// an effect's or a skill's id as words: 'mender_brand' -> 'Brand'
+const idText = (id) => String(id).replace(/^(b2|warden|mender|scribe|wayfinder|inkblade)_/, '').replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
 function whenText(w) {
   const pct = (v) => `${Math.round(v * 100)}%`;
   const say = { targetHpBelow: (v) => `target under ${pct(v)} health`, selfHpBelow: (v) => `you under ${pct(v)} health`, opener: () => 'from stealth', stealthed: () => 'from stealth',
-    targetAura: (v) => `target has ${v}`, selfAura: (v) => `you have ${v}`, attackerAura: (v) => `the attacker has ${v}`, attackerTrait: (v) => `the attacker is ${v}`, targetCasting: () => 'target casting',
+    targetAura: (v) => `target has ${idText(v)}`, selfAura: (v) => `you have ${idText(v)}`, attackerAura: (v) => `the attacker has ${idText(v)}`, attackerTrait: (v) => `the attacker is ${v}`, targetCasting: () => 'target casting',
     targetHeld: () => 'target held', targetSnared: () => 'target rooted or slowed', targetRooted: () => 'target rooted', targetTrait: (v) => `target is ${v}`,
     targetBeyond: (v) => `target past ${v / 16} tiles`, targetWithin: (v) => `target within ${v / 16} tiles`, inCombatFor: (v) => `${v} s into a fight`, combatUnder: (v) => `first ${v} s of a fight`,
-    still: (v) => `standing still ${v} s`, targetAlone: () => 'target alone', targetIsSelf: (v) => (v ? 'cast on yourself' : 'cast on a friend'), resAbove: (v) => `resource at ${v} or more`, cooling: (v) => `${v} on cooldown`,
+    still: (v) => `standing still ${v} s`, targetAlone: () => 'target alone', targetIsSelf: (v) => (v ? 'cast on yourself' : 'cast on a friend'), resAbove: (v) => `resource at ${v} or more`, cooling: (v) => `${idText(v)} on cooldown`,
     solo: (v) => (v ? 'no friend near' : 'with a friend near'), levelAtLeast: (v) => `level ${v} or more` };
   return Object.entries(w).filter(([k]) => k !== 'fromSelf').map(([k, v]) => (say[k] ? say[k](v) : `${k} ${v}`)).join(', ');
 }
@@ -752,8 +789,7 @@ function measure(spec, id, sit) {
   const mult = C.P.combat.critMult, hits = R.hits().filter((h) => (id === 'auto') === (h.skill === 'auto')).reverse();
   const direct = hits.find((h) => !h.periodic) || hits[0];
   out.hit = direct ? direct.exact : 0; out.critChance = direct ? direct.critChance : 0;
-  // a crit on average dice is a sure one: it stays a crit; the rest count their chance to crit
-  out.total = hits.reduce((s, h) => s + (h.crit ? h.exact : h.exact * (1 + h.critChance * (mult - 1))), 0);
+  out.total = hits.reduce((s, h) => s + averageHit(h, mult), 0);
   out.healing = healing; out.shield = shield;
   return { out, missing };
 }
@@ -765,7 +801,9 @@ function measure(spec, id, sit) {
  * situation the talent names ("target under 35% health"). Average dice: middle rolls, no misses, crits by their chance.
  * Returns { name, text, legal, changed, summary, skills: [{ id, name, changed, changes: [{ what, before, after, change, when }] }], notes, ranks }.
  */
-export function compareTalent(spec, change, { skills = null } = {}) {
+export function compareTalent(spec, change, opts = {}) { return finish(compareTalentSteps(spec, change, opts)); }
+/** The same, a step at a time (one skill in one situation, before and after): yields { done, of }. */
+export function* compareTalentSteps(spec, change, { skills = null } = {}) {
   const probe = createRange({ ...spec, force: true }), D = probe.world.internals.data;
   const ranks = probe.ranks, passives = probe.hero.known.filter((id) => probe.passivePicks().includes(id));
   const next = { ...ranks }, nextPass = new Set(passives);
@@ -812,11 +850,14 @@ export function compareTalent(spec, change, { skills = null } = {}) {
     if (d.script) notes.add('Part of it is a special rule that these uses may not show: run a fight to see it.');
   }
   const same = (p, q) => Math.abs(p - q) <= 1e-6 * Math.max(1, Math.abs(p));
-  const rowOf = (id) => {
+  const ids = skills || [...probe.skills(), 'auto'], of = ids.length * sits.length;
+  let done = 0;
+  function* rowOf(id) {
     const changes = [];
     let failed = null;
     for (const s of sits) {
       const x = measure(A, id, s), y = measure(B, id, s);
+      yield { done: ++done, of };
       for (const m of [...x.missing, ...y.missing]) notes.add(`Not tried: ${m}.`);
       if (x.failed || y.failed) {
         if (!x.failed !== !y.failed) changes.push({ what: 'usable', before: !x.failed, after: !y.failed, change: null, when: s.text });
@@ -830,9 +871,11 @@ export function compareTalent(spec, change, { skills = null } = {}) {
       }
     }
     return { id, name: id === 'auto' ? 'Auto attack' : D.abilities[id].name, changed: changes.length > 0, changes, ...(failed ? { notTried: failed } : {}) };
-  };
+  }
   if (!diff.length) notes.add('This is the build you already have: nothing is added or taken away.');
-  const list = (skills || [...probe.skills(), 'auto']).map(rowOf), hit = list.filter((r) => r.changed);
+  const list = [];
+  for (const id of ids) list.push(yield* rowOf(id));
+  const hit = list.filter((r) => r.changed);
   for (const d of diff) if (d.patch && D.abilities[d.patch] && !hit.some((r) => r.id === d.patch)) notes.add(`It edits ${D.abilities[d.patch].name} in a part this comparison does not measure.`);
   for (const r of list) if (r.notTried) notes.add(`${r.name} could not be used in the test (${r.notTried}).`);
   const summary = hit.length ? `${name} changes ${hit.map((r) => r.name).join(', ')}.`

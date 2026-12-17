@@ -636,6 +636,16 @@ async function boot() {
     heroId: () => playerId, snapshot: () => snap, coop, replay: () => replay, q })).catch((e) => { console.warn('chronicle', e); return null; });
   if (chron) ui.act.chronicle = () => chron.openList();   // wave 9 chronicle: Options: Chronicle
   ui.act.watchFight = async (bossId) => { if (!replay) return false; try { await replay.refresh(); } catch { return false; } const i = replay.list.rows.findIndex((r) => r.bossId === bossId); if (i < 0) return false; replay.watch(i); return true; };   // wave 10 dflow: the run summary's Watch
+  // training range (backlog 167, src/range/range_open.js, loaded on the first press): a sealed sandbox over the running
+  // game. It gets a copy of the hero's save and two yes or no questions; no store, command or world object goes in
+  ui.act.range = ({ cls = null } = {}) => {
+    const own = playerId != null, mode = ui.mode, last = own ? null : ui.act.store.list()[0] || null;
+    const save = own ? (coop.guestSave(playerId) ?? saveState(playerId)) : last && last.state ? { ...last.state, name: last.name, cls: last.cls, look: last.look } : null;
+    for (const id of ['talents', 'help']) if (ui.isOpen(id)) ui.act.close(id);
+    for (const c of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) input.release(c);
+    return import('./range/range_open.js').then((m) => m.openRange({ content, font, save, cls: cls || (last && last.cls), own, toast: (t, s = 4) => ui.notify(t, s), gone: () => ui.mode !== mode,
+      fighting: () => { const h = own ? heroEnt() : null; return !!(h && h.inCombat && !h.dead); } })).catch((e) => { console.warn('training range', e); ui.notify('The training range could not load. Try again.', 4); return false; });
+  };
   const loop = createLoop({ hz: TICK_HZ, tick, render });
   coop.setPump({ loop, tick });
   if (q.get('paused') !== '1') loop.start();
