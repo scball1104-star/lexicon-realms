@@ -55,7 +55,7 @@ export function createMinimapBook(zones, makeCanvas, opts = {}) {
 export function drawMarkers(g, ctx, markers, view, ppt, sx, sy, t = 0) {
   const toScreen = (m) => [Math.round(view.x + (m.x / 16) * ppt - sx), Math.round(view.y + (m.y / 16) * ppt - sy)];
   const inside = (x, y, pad) => x >= view.x + pad && y >= view.y + pad && x < view.x + view.w - pad && y < view.y + view.h - pad;
-  const order = { npc: 0, foe: 1, party: 2, quest: 3, turnin: 3, me: 4 };
+  const order = { npc: 0, foe: 1, node: 1, party: 2, quest: 3, turnin: 3, me: 4 };
   for (const m of [...markers].sort((a, b) => order[a.kind] - order[b.kind])) {
     const [x, y] = toScreen(m);
     if (!inside(x, y, 2)) continue;
@@ -70,7 +70,7 @@ export function drawMarkers(g, ctx, markers, view, ppt, sx, sy, t = 0) {
       if (m.kind === 'quest') { ctx.fillRect(x - 1, y - 3, 3, 4); ctx.fillRect(x - 1, y + 2, 3, 1); }
       else { ctx.fillRect(x - 1, y - 3, 3, 1); ctx.fillRect(x + 1, y - 2, 1, 2); ctx.fillRect(x, y - 0, 1, 1); ctx.fillRect(x, y + 2, 1, 1); }
     } else {
-      const col = { party: '#6ab3e4', foe: '#e06b39', npc: '#fff7d6' }[m.kind];
+      const col = { node: '#ffd23a', party: '#6ab3e4', foe: '#e06b39', npc: '#fff7d6' }[m.kind];
       const r = m.kind === 'npc' ? 1 : 2;
       ctx.fillStyle = '#14101e'; ctx.fillRect(x - r, y - r, r * 2 + 1, r * 2 + 1);
       ctx.fillStyle = col; ctx.fillRect(x - r + 1, y - r + 1, r * 2 - 1, r * 2 - 1);
@@ -557,7 +557,7 @@ function areasAt(ctx, areas, zone, ox, oy, D, u, minR, look, bx, by, bw, bh) {
   }
 }
 
-const ORDER = ['npc', 'foe', 'party', 'quest', 'me'];
+const ORDER = ['npc', 'foe', 'node', 'party', 'quest', 'me'];
 /** Markers at device px: each kind differs by shape as well as colour. u = device px per HUD px. */
 function markersAt(ctx, markers, ox, oy, D, u, bx, by, bw, bh, noFoes) {
   if (!markers) return;
@@ -597,6 +597,10 @@ function markersAt(ctx, markers, ox, oy, D, u, bx, by, bw, bh, noFoes) {
           ctx.lineCap = 'butt';
           ctx.fillRect(x - 0.55 * u, y + 1.15 * u, 1.1 * u, 1.0 * u);
         }
+      } else if (mk === 'node') {
+        // questfix: something a quest wants here (a stranded villager, a bell): a gilt dot with an ink rim
+        ctx.beginPath(); ctx.arc(x, y, 2.5 * u, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffd23a'; ctx.fill(); ctx.lineWidth = Math.max(1.2, u * 0.8); ctx.strokeStyle = '#1a1208'; ctx.stroke();
       } else if (mk === 'foe') {
         const r = 2.4 * u;
         ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();

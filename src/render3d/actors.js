@@ -130,7 +130,8 @@ function objectLook(e, low = false) {
   if (/chicken/.test(sp)) { g.add(chicken()); g.userData.h = 0.7; g.userData.chicken = true; return g; }
   if (e.node && e.node.gather) return gatherLook(e);      // professions: an ore seam or a herb (gather3d.js)
   if (e.node) {
-    if (/^mr_ledger/.test(sp)) { /* the Millrace's washed ledgers: mill3d.js draws the ledger, the node is its glow */ }
+    if (/^vw_bell_/.test(e.template || '')) { /* Valewyn's drowned bells: realm3d.js draws the bell in its frame, the node is its glow */ }
+    else if (/^mr_ledger/.test(sp)) { /* the Millrace's washed ledgers: mill3d.js draws the ledger, the node is its glow */ }
     else if (/^lf_lamp$/.test(sp)) { /* Lampfall (cap 45): a dark lamp cairn you can relight; lampfall3d.js draws the cairn, the node is its glint */ }
     else if (/^fm_mark$/.test(sp)) { /* the Far Margin (cap 50): a survey mark you can ink; margin3d.js draws the pillar, the node is its glint */ }
     else if (/^lf_scraped_lamp/.test(sp)) {
@@ -185,6 +186,10 @@ function objectLook(e, low = false) {
   g.userData.h = 0.4; g.userData.ground = true;
   return g;
 }
+
+/** questfix: Valewyn's stranded villagers are quest nodes drawn as townsfolk (six different ones, npcSpec's stable pick)
+ *  who wave for help; they were wooden crates. Drawing only: the snapshot entity stays a node, so using one is unchanged. */
+export const strandedLook = (e) => (e.kind === 'object' && /^vw_stranded_/.test(e.template || '') ? { ...e, kind: 'npc', stranded: true } : e);
 
 export function createActors(scene, L, { items = null, quality = {}, compile = null } = {}) {
   const layer = new THREE.Group(); layer.name = 'actors'; scene.add(layer);
@@ -418,7 +423,8 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     fxNow = fx;   // animforge: which foe swung (the side a hit comes from)
     const prevById = new Map((prevSnap ? prevSnap.entities : []).map((e) => [e.id, e]));
     const seen = new Set();
-    for (const e of snap.entities) {
+    for (const e0 of snap.entities) {
+      const e = strandedLook(e0);
       if (e.kind === 'mob') {
         if (!e.dead) corpses.delete(e.id);
         else if (!corpses.has(e.id)) { const h = fx.hints(e.id); corpses.set(e.id, h && h.deathT0 != null && now - h.deathT0 < 1 ? h.deathT0 : -1); }
@@ -426,6 +432,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       if (e.zone !== zoneId) continue;
       if (e.dead && e.kind === 'mob') { const d = corpses.get(e.id); if (d == null || d < 0 || now - d >= CORPSE_SECS) continue; }
       if (e.dead && e.kind === 'npc') continue;
+      if (e.dead && e.kind === 'object' && e.node && !e.node.gather && !e.node.secret) continue;   // questfix: a used or tide-closed quest node is gone (it stood there glowing)
       // only bodies near the camera exist (a little hysteresis so walking at the edge does not rebuild them)
       let a = actors.get(e.id);
       if (focus) { const d = Math.hypot(e.x / PX - focus.x, e.y / PX - focus.z); if (d > (a ? reach + 8 : reach)) continue; }

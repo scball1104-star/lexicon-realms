@@ -272,6 +272,7 @@ export function createEmoteKit(THREE, L, quality = {}, { off = false } = {}) {
         }
         a.emPosed = false;
         if (a.emSparks) a.emSparks.visible = false;
+        if (e.stranded) { kit.blend(addA(S2, WAVE_UP, WAVE_SIDE, 0.5 + 0.5 * Math.sin(t * TAU * 1.2)), 1); return; }   // questfix: Valewyn's stranded wave for help
         if (a.emLook) { const look = Math.sin((t / 11 + ph) * TAU); kit.add(LOOK_ONLY, Math.sign(look) * Math.pow(Math.abs(look), 3) * 0.8); }
         return;
       }

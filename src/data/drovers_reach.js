@@ -11,8 +11,8 @@ import { bandRare, questItem, rewardGear, whereIn, bandQuest } from './band20.js
 
 const at = whereIn('drovers_reach');
 const AT = {
-  town: at(860, 406, 6), gap: at(1010, 380, 20), herd: at(700, 566, 40), leys: at(700, 290, 26), scar: at(860, 172, 32), kennels: at(580, 420, 30),
-  waystone: at(520, 250, 16), olddrove: at(330, 146, 40), breakstone: at(410, 586, 36), toll: at(262, 404, 30), pound: at(140, 236, 30),
+  town: at(860, 406, 6), gap: at(1010, 380, 20), herd: at(700, 560, 72), leys: at(708, 284, 44), scar: at(860, 180, 60), kennels: at(580, 420, 30),
+  waystone: at(520, 250, 16), olddrove: at(330, 146, 40), breakstone: at(410, 586, 50), toll: at(262, 404, 42), pound: at(140, 236, 30),
   cairns: at(124, 566, 26), coyle: at(140, 232, 6),
 };
 

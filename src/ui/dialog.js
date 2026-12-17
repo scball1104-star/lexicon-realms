@@ -4,6 +4,7 @@
 // 'vendor' (stock, buyback; your bags open beside it and a right-click or tap on a bag item sells it).
 // Every choice is a sim command (CONTRACTS 2.2): quest_accept, quest_turnin, train, respec, buy, sell, buyback.
 import { frame, itemTooltip } from './menus.js';
+import { offerGoal } from './quest_goal.js';   // questfix
 import { drawTooltip } from './hud.js';
 import { liveStats, itemInfo, abilityInfo, abilityTooltip, classInfo, questInfo, npcInfo, RARITY_COLOR } from './gamedata.js';
 import { flightOptions, drawFlightPage } from './travelui.js';   // big world: inns and flight masters
@@ -112,7 +113,7 @@ export function drawDialog(ctx, env, m, st, regions, act) {
     y += 3;
     if (offer) {
       g.text(ctx, 'Objectives', x0, y, 'gold'); y += g.lh;
-      for (const o of q.objectives) { g.text(ctx, g.clip(`${o.count > 1 ? `${o.count} ` : ''}${o.label}`, w0 - 10), x0 + 8, y, 'white'); y += g.lh; }
+      for (const o of q.objectives) { g.text(ctx, g.clip(offerGoal(o), w0 - 10), x0 + 8, y, 'white'); y += g.lh; }
     }
     const rw0 = q.rewards || {};
     const simRw0 = d.rewards && d.rewards[q.id];

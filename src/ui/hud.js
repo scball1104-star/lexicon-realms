@@ -316,8 +316,8 @@ export function createHud(env) {
         // the selected quest (the one the map and the gold arrow follow) has a gold bullet
         const isSel = row.id && row.id === m.selectedQuest;
         if (row.kind === 'quest') { if (row.done) drawQuestMark(ctx, '?', T.x + 9, y + 10 + up); else { g.rect(ctx, T.x + 6, y + 3 + up, 5, 5, '#14101e'); g.rect(ctx, T.x + 7, y + 4 + up, 3, 3, isSel ? '#ffd23a' : '#d8c8a0'); } }
-        const col = row.kind === 'area' ? 'dim' : row.kind === 'obj' ? (row.done ? 'green' : 'gray') : row.done ? 'green' : 'white';
-        g.text(ctx, row.text, T.x + (row.kind === 'obj' || row.kind === 'area' ? 27 : 19), y, col);
+        const col = row.kind === 'note' ? 'blue' : row.kind === 'area' ? 'dim' : row.kind === 'obj' ? (row.done ? 'green' : 'gray') : row.done ? 'green' : 'white';
+        g.text(ctx, row.text, T.x + (row.kind === 'obj' || row.kind === 'area' || row.kind === 'note' ? 27 : 19), y, col);
         if (row.right) g.text(ctx, row.right, T.x + T.w - 5, y, 'green', { align: 'right' });
         if (row.id && !faded) regions.push({ rect: { x: T.x, y, w: T.w, h: row.h }, kind: 'tracker_quest', id: row.id });
       }

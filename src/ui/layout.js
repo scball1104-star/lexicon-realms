@@ -242,6 +242,9 @@ export function trackerRows(quests, width, wrap, textW, { maxQuests = 5, areas =
       rows.push({ kind: 'quest', text: lines.length > 1 ? `${lines[0]}...` : lines[0] || '', right: count, done: !!q.done, id: q.id, h: 11 });
       if (q !== sel) continue;
       const next = objs.length > 1 ? objs.find((o) => o.cur < o.need) : null;
+      // questfix: a one-goal quest says its goal here too (it showed only the place); the arrow and the map say where
+      const one = !q.done && objs.length === 1 && objs[0].text;
+      if (one) { wrap(one, width - 30).slice(0, 2).forEach((ln) => rows.push({ kind: 'obj', text: ln, id: q.id, h: 11 })); if (q.note) rows.push({ kind: 'note', text: q.note, id: q.id, h: 11 }); continue; }
       const where = q.done ? (q.turnInName ? `Return to ${q.turnInName}` : '') : next ? `${next.need > 1 ? `${next.cur}/${next.need} ` : ''}${next.text}` : (areas ? q.areaName || '' : '');
       if (where) { const wl = wrap(where, width - 30); rows.push({ kind: 'area', text: wl.length > 1 ? `${wl[0]}...` : wl[0], id: q.id, h: 11 }); }
     }
@@ -257,6 +260,9 @@ export function trackerRows(quests, width, wrap, textW, { maxQuests = 5, areas =
     // where to go (CRITIQUE_1 item 9): the objective's area, or who to hand it to
     const where = areas ? (q.done ? (q.turnInName ? `Return to ${q.turnInName}` : '') : q.areaName || '') : '';
     if (where) for (const ln of wrap(where, width - 30).slice(0, 1)) rows.push({ kind: 'area', text: ln, id: q.id, h: 11 });
+    // questfix: a one-goal quest says its goal under the place (the count is on the name's line); a tide quest says when
+    if (objs.length === 1 && objs[0].text && !q.done) for (const ln of wrap(objs[0].text, width - 30).slice(0, 2)) rows.push({ kind: 'obj', text: ln, id: q.id, h: 11 });
+    if (q.note && !q.done) rows.push({ kind: 'note', text: q.note, id: q.id, h: 11 });
     if (objs.length > 1) {
       for (const o of objs) {
         const t = `${o.need > 1 ? `${o.cur}/${o.need} ` : ''}${o.text}`;

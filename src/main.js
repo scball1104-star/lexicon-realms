@@ -178,6 +178,7 @@ async function boot() {
       },
       sound: (kind) => audio.ui(kind),   // menu sounds (src/audio/ui_sounds.js observes the UI state)
       worldMarks: () => worldMarks(),
+      anchorOf: (id) => renderer.anchorOf(id),   // questfix: the name over a quest node
       unitRects: () => unitRects(),
       // the gold quest arrow (ui.js drawGoalPointer): world px -> HUD px, and where the hero was drawn this frame
       toHud: (wx, wy) => renderer.worldToHud(wx, wy),

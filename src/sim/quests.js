@@ -174,6 +174,7 @@ export function createQuests(Q) {
     if (why) { emit({ type: 'cmd_reject', id: p.id, cmd: 'quest_accept', reason: why }); return false; }
     const q = QUESTS[id];
     p.quests[id] = { state: 'active', counts: q.objectives.map(() => 0), at: tick() };
+    if (p.questHints) delete p.questHints[id];
     for (const g of q.giveOnAccept || []) if (bagCount(p, g.item) < g.qty) bagAdd(p, g.item, g.qty - bagCount(p, g.item), null, C);
     emit({ type: 'quest', id: p.id, quest: id, kind: 'accept' });
     q.objectives.forEach((o, i) => {
@@ -341,6 +342,11 @@ export function createQuests(Q) {
         // a kill objective named for a place counts in any copy of it (cap 35: the Weir Works' drowned drovers)
         if (o.kind === 'kill' && o.mob === mob.template && (!o.zone || o.zone === mob.zone || o.zone === zoneBase(mob.zone)) && (!o.region || regionOfMob(mob) === o.region)) setCount(p, id, i, p.quests[id].counts[i] + 1);
       });
+      // questfix: a foe that rises at the quest's own place and does not count for it says so, once (`notThese`; not saved)
+      if (q.notThese && q.notThese.mob === mob.template && p.quests[id].state !== 'ready' && !(p.questHints && p.questHints[id])) {
+        (p.questHints = p.questHints || {})[id] = 1;
+        emit({ type: 'quest_hook', id: p.id, quest: id, hint: true, lines: [q.notThese.text] });
+      }
       checkReady(p, id);
     }
   }

@@ -13,9 +13,9 @@ import { BAND_JUNK, bandRare, questItem, rewardGear, whereIn, bandQuest } from '
 const at = whereIn('larchhill');
 // the places (tiles, tools/maps/zone_larchhill.mjs P and the town at 572, 178)
 const AT = {
-  gate: at(552, 32, 3), cross: at(572, 180, 6), apiary: at(400, 92, 34), sawpit: at(800, 112, 32), kestrel: at(210, 140, 10),
-  meads: at(720, 262, 20), cudgel: at(220, 292, 30), greypost: at(432, 346, 34), shaftmouth: at(900, 300, 10), spoil: at(760, 412, 34),
-  oldlarch: at(600, 562, 46), pitch: at(900, 592, 22), mine: at(1002, 299, 3), captain: at(432, 340, 6),
+  gate: at(552, 32, 3), cross: at(572, 180, 6), apiary: at(408, 98, 62), sawpit: at(798, 112, 54), kestrel: at(210, 140, 10),
+  meads: at(720, 262, 20), cudgel: at(220, 292, 30), greypost: at(432, 346, 34), shaftmouth: at(900, 300, 10), spoil: at(756, 414, 58),
+  oldlarch: at(612, 562, 72), pitch: at(900, 590, 44), mine: at(1002, 299, 3), captain: at(432, 340, 6),
 };
 
 // ---------------------------------------------------------------- people

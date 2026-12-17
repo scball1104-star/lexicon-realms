@@ -5,6 +5,7 @@
 // snapshot (positions for range and the minimap) and from the UI's local PLACEHOLDER state (quests, bag, talents)
 // so the screens work end to end. The fields are named exactly as CONTRACTS section 10 lists them, so moving this
 // code into buildViewModel later changes no HUD code. See the report for the sim fields still needed.
+import { goalText, dropSources, tideWant, tideNote, neededNodes } from './quest_goal.js';   // questfix
 import { classInfo, abilityInfo, abilityCost, seconds, rangePx, xpToNext, talentPointsAt, resourceWord, resourceLabel, resourceGauge, questInfo, npcInfo } from './gamedata.js';
 import { selectedQuest, questNav } from './questnav.js';
 import { wordDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door on the maps
@@ -46,15 +47,23 @@ export function placeName(w, zones = {}, zoneNames = {}) {
 }
 
 /** Quest log rows from the sim's tracker (CONTRACTS 10.1 hud.quests) plus the quest data (names, text, rewards). */
-export function questRows(rows, untracked = new Set(), zoneNames = {}, zones = {}) {
-  return (rows || []).map((r) => {
-    const q = questInfo(r.quest) || {};
+export function questRows(rows, untracked = new Set(), zoneNames = {}, zones = {}, tick = null) {
+  return (rows || []).map((r0) => {
+    const q = questInfo(r0.quest) || {};
+    // questfix: every goal line says what to do ("Defeat Mudsnappers"), and a tide quest says when (quest_goal.js)
+    const defs = q.objectives || [];
+    const r = { ...r0, rows: (r0.rows || []).map((o, i) => (defs[i] ? { ...o, label: goalText(defs[i], o.label, defs[i].item ? dropSources(defs[i].item) : []), item: defs[i].kind === 'collect' ? defs[i].item : null } : o)) };
+    let note = '';
+    if (tick != null && !r.ready) r.rows.forEach((o, i) => {
+      const z = defs[i] && !(o.cur >= o.need) ? zones[((defs[i].where || [])[0] || {}).zone] : null;
+      if (!note && z) note = tideNote(tideWant(defs[i], z), z, tick);
+    });
     const wheres = questWheres(r);
     const tn = (r.turnIn && r.turnIn.name) ? { name: r.turnIn.name } : q.turnIn ? npcInfo(q.turnIn) : null;
     return { id: r.quest, name: r.name || q.name || r.quest, level: r.level || q.level, zone: q.zone, zoneName: zoneNames[q.zone] || q.zone,
       state: 'active', done: !!r.ready, tracked: !untracked.has(r.quest), giver: q.giver, turnIn: q.turnIn,
       turnInName: tn ? tn.name : null, wheres, areaName: wheres.length ? placeName(wheres[0], zones, zoneNames) : '',
-      objectives: (r.rows || []).map((o) => ({ text: o.label, cur: o.cur, need: o.need })), rewards: q.rewards || {}, text: q.text || {} };
+      objectives: (r.rows || []).map((o) => ({ text: o.label, cur: o.cur, need: o.need, ...(o.item ? { item: o.item } : {}) })), ...(note ? { note } : {}), rewards: q.rewards || {}, text: q.text || {} };
   });
 }
 
@@ -208,7 +217,7 @@ function fromSimHud(vm, snap, ctx) {
   const rz = h.group && h.group.rezCast;
   const castBar = c ? { ability: c.ability, name: c.name, frac: c.kind === 'channel' ? 1 - c.frac : c.frac, left: c.left, channel: c.kind === 'channel' }
     : rz ? { ability: null, name: `${rz.spell}: ${rz.name}`, frac: rz.frac, left: rz.left, channel: false } : null;
-  const quests = questRows(h.quests, st.untracked || new Set(), ctx.zoneNames || {}, ctx.zones || {});
+  const quests = questRows(h.quests, st.untracked || new Set(), ctx.zoneNames || {}, ctx.zones || {}, snap.tick);
   // the selected quest leads the tracker: the phone shows only 3 rows and the desktop 5, so a quest picked in the log
   // further down the list used to fall off it (Scott, 2026-11-25)
   const pick = st.navQuest != null ? quests.find((q) => q.id === st.navQuest && q.tracked) : null;
@@ -218,6 +227,7 @@ function fromSimHud(vm, snap, ctx) {
   // speed2: the markers come from this snapshot alone (positions, the sim's npcMarkers), so a frame between two ticks reuses
   // the list built for the snapshot (a fresh array each call: callers may keep or change their own)
   let markers = [];
+  const needed = neededNodes(snap, meE, quests);
   if (meE) {
     const memo = markersMemo.get(snap);
     if (memo && memo.me === meE && memo.marks === h.npcMarkers) markers = memo.list.slice();
@@ -232,6 +242,8 @@ function fromSimHud(vm, snap, ctx) {
       markers.push({ kind: 'me', x: meE.x, y: meE.y, dir: meE.dir, id: meE.id });
       markersMemo.set(snap, { me: meE, marks: h.npcMarkers, list: markers.slice() });
     }
+    // questfix: what a quest wants picked up, freed or rung here, a mark each (minimap and world map)
+    for (const n of needed) markers.unshift({ kind: 'node', x: n.x, y: n.y, id: n.id });
   }
   const tv = h.target;
   const target = vm.target ? {
@@ -255,7 +267,7 @@ function fromSimHud(vm, snap, ctx) {
       titles: (xp.renown && xp.renown.titles) || null,   // cap 50: owned titles and the one shown (src/sim/titles.js via the Renown view)
       mount: (meE && meE.mount) || null, mounts: (meE && meE.mounts) || [] },   // mounts (src/sim/mounts.js): riding, owned
     target, party: partyRows(vm.party), zone: vm.zone, log: vm.log || [],
-    bar, castBar, quests, tracked, selectedQuest: places.selected, nav: places.nav,
+    bar, castBar, quests, questNodes: needed, tracked, selectedQuest: places.selected, nav: places.nav,
     minimap: meE ? { zone: meE.zone, x: meE.x, y: meE.y, markers, areas: places.areas, goal: places.goal,
       wdoors: wordDoorMarks(snap.entities, meE.zone, zoneFor(ctx.zones, meE.zone)) } : null,   // wdoorux: shut word doors
     talents: (meE && meE.talents) || {}, talentPoints: { total: h.talents.total, spent: h.talents.spent, free: h.talents.free },

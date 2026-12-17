@@ -120,9 +120,9 @@ export const MR_QUESTS = {
   mr_ferricks_marks: Q({ id: 'mr_ferricks_marks', num: 404, name: "Ferrick's Marks", level: 32, size: 0.5, giver: 'mr_clerk', turnIn: 'mr_clerk',
     requires: { quests: ['mr_wet_pages'], cls: null, level: 31 }, chain: step(4),
     objectives: [
-      { kind: 'explore', zone: 'millrace', area: 'mr_mark_road', where: [AT.markRoad], label: "Ferrick's mark by the weir road" },
-      { kind: 'explore', zone: 'millrace', area: 'mr_mark_bend', where: [AT.markBend], label: "Ferrick's mark at the bend" },
-      { kind: 'explore', zone: 'millrace', area: 'mr_mark_dam', where: [AT.markDam], label: "Ferrick's mark below the dam" },
+      { kind: 'explore', zone: 'millrace', area: 'mr_mark_road', where: [AT.markRoad], label: "Find Ferrick's mark by the weir road" },
+      { kind: 'explore', zone: 'millrace', area: 'mr_mark_bend', where: [AT.markBend], label: "Find Ferrick's mark at the bend" },
+      { kind: 'explore', zone: 'millrace', area: 'mr_mark_dam', where: [AT.markDam], label: "Find Ferrick's mark below the dam" },
     ],
     rewards: { choice: ['chalk_mark_charm', 'race_walkers_leggings'] },
     text: {

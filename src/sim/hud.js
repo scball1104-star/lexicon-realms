@@ -21,6 +21,14 @@ export function createHud(C) {
       src: a.src, mine: a.src === viewer, absorb: a.absorb || 0, dispel: a.def.dispel || null };
   }
 
+  /** questfix: the 2 s of a quest node (bandaging a villager, ringing a bell) on the cast bar; it had no sign at all. */
+  function nodeCastView(e) {
+    const c = e.questChannel, n = c && C.get(c.node);
+    if (!n || !n.node) return null;
+    const total = Math.max(1, Math.round((n.node.channel || 0) * 20)), left = Math.max(0, c.until - state.tick);
+    return { ability: 'quest_channel', name: n.name, icon: null, kind: 'cast', frac: r2(1 - Math.min(1, left / total)), left: r2(sec(left)), total: r2(sec(total)), target: n.id, interruptible: false };
+  }
+
   function castView(e) {
     const c = e.cast;
     if (!c) return null;
@@ -98,7 +106,7 @@ export function createHud(C) {
     return {
       id: e.id,
       gcdLeft: r2(sec(e.gcdUntil - state.tick)), gcdTotal: 1,
-      cast: castView(e),
+      cast: castView(e) || nodeCastView(e),
       res: e.res ? { kind: e.res.kind, cur: Math.floor(e.res.cur), max: e.res.max } : null,
       auras: e.auras.map((a) => auraView(a, e.id)),
       bar: barView(e),
