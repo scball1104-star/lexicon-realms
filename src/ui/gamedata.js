@@ -273,6 +273,7 @@ function effectLines(fxs, s, out, where = '') {
       // Builds 2 Tolling Hammers (each hammer hits each foe once) and the pets (their bite)
       if (o.hammers && o.effects) { out.push(`Area: ${o.hammers} hammers out to ${tiles(o.reach || 72)} around you over ${o.duration} sec`); for (const h of o.effects) { const r = h.type === 'damage' && effectRange(h, s); if (r) out.push(`Damage: ${fmtR(r)} per hammer to each foe it passes`); } }
       if (o.pet && o.pet.effects) for (const p of o.pet.effects) { const r = p.type === 'damage' && effectRange(p, s); if (r) out.push(`Damage: ${fmtR(r)} every ${o.pet.period || 2} sec (its bite)`); }
+      if (o.stays) out.push('Stays until you send it away');
       if (o.pulse && o.period) {
         const n = Math.max(1, Math.round(o.duration / o.period));
         out.push(`Area: ${tiles(o.radius)} around the spot, ${foes(o.maxTargets || 0)}, for ${o.duration} sec`);

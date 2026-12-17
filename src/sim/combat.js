@@ -1404,7 +1404,7 @@ export function createCombat(C) {
       name: def.name || def.id, level: owner.level, faction: owner.faction, sprite: def.sprite || def.id, template: def.id,
       hp: 1, hpMax: 1, res: null, stats: { str: 0, agi: 0, int: 0, spi: 0, sta: 0, armor: 0 },
       target: null, cast: null, auras: [], cd: {}, gcdUntil: 0, dead: false, owner: owner.id,
-      obj: { def, armAt: now() + T(def.armTime || 0), until: def.duration == null ? null : now() + T(def.duration),
+      obj: { def, armAt: now() + T(def.armTime || 0), until: def.stays || def.duration == null ? null : now() + T(def.duration),
         nextPulse: def.period ? now() + T(def.period) : null, abId: ctx.abId || null, target: ctx.target ? ctx.target.id : null },
     };
     // Builds 2 pets and doubles: a share of the owner's health (or a number of hits), and they may pull the foes' eyes
@@ -1428,6 +1428,37 @@ export function createCombat(C) {
       if (distPx(m, o) > 160) continue;
       if (mg && meleeOwner(owner, m, mg)) continue;
       taunt(owner, m, Math.min(4, o.obj.until != null ? (o.obj.until - now()) / TICK_HZ : 4), o.id);
+    }
+  }
+
+  // ---- summons that stay (`object.stays: true`, 2026-12-17; the Sand Kestrel first): no end time. Such a pet leaves only when it
+  // is killed, replaced or sent away, or when its owner no longer knows the skill or is gone from the world.
+  const STAY_LEASH = 320;       // px: farther than this from its owner (a flight, a lantern wake, a recall) it is back at their side
+  const stayDef = (ab, id) => { const f = ab && (ab.effects || []).find((x) => x && x.type === 'summon' && x.object && x.object.stays && x.object.id === id); return f ? f.object : null; };
+  /** Each tick for a pet that stays: the skill as its owner has it now (gear, talents, level), and its owner's place. False = it left. */
+  function keepPet(o, owner) {
+    const ob = o.obj;
+    if (ob.abId && owner.kind === 'player') {
+      if (!(owner.known || []).includes(ob.abId)) { despawnObject(o, 'unlearned'); return false; }
+      ob.def = stayDef(data.ability(owner, ob.abId), ob.def.id) || ob.def;
+    }
+    o.level = owner.level;
+    if (o.zone !== owner.zone || distPx(o, owner) > STAY_LEASH) { o.zone = owner.zone; o.x = owner.x; o.y = owner.y; o.target = null; }
+    return true;
+  }
+  /** The skills whose pet is out and stays (world.saveFields puts them in the save's build). */
+  function stayingPets(e) {
+    const out = [];
+    for (const o of state.ents) if (o.kind === 'object' && o.owner === e.id && o.obj && o.obj.def.stays && o.obj.def.pet && o.obj.abId) out.push(o.obj.abId);
+    return out;
+  }
+  /** A loaded hero's pets come back (addPlayer): only skills the hero knows that still have a pet that stays. */
+  function restorePets(e, ids) {
+    if (!Array.isArray(ids)) return;
+    for (const id of new Set(ids)) {
+      if (typeof id !== 'string' || !(e.known || []).includes(id)) continue;
+      const ab = data.ability(e, id);
+      for (const f of (ab && ab.effects) || []) if (f && f.type === 'summon' && f.object && f.object.stays && f.object.pet) summon(e, f.object, { abId: id });
     }
   }
 
@@ -1529,6 +1560,10 @@ export function createCombat(C) {
       const ob = o.obj;
       const owner = get(o.owner);
       const expired = ob.until != null && now() >= ob.until;
+      if (owner && ob.def.pet && ob.def.stays) {
+        if (keepPet(o, owner) && !owner.dead && now() >= ob.armAt) petTick(o, owner);   // a fallen owner's pet waits, and wakes with them
+        continue;
+      }
       if (!owner || (ob.def.pet && owner.dead) || (ob.def.pet && owner.zone !== o.zone)) { despawnObject(o, 'expire'); continue; }
       const def = ob.def;
       if (expired) {
@@ -1778,7 +1813,7 @@ export function createCombat(C) {
 
   return {
     cast, castAbility, cancelCast, completeCast, tickUnit, tickWorld, dealDamage, heal, applyAura, removeAura, addThreat, taunt, kill,
-    isHostile, isFriendly, cannotAct, cannotMove, mobAttack, interrupt, runEffects, summon, despawnObject, breakStealth, startAuto,
+    isHostile, isFriendly, cannotAct, cannotMove, mobAttack, interrupt, runEffects, summon, stayingPets, restorePets, despawnObject, breakStealth, startAuto,
     comboFor, castTimeOf, costOf, cdReady, chargeState, abRange, fire, launch, procs, unitsNear, nearest, facingVec, face, losOk,
     isElite, setForced, gainRes, resolveAbilityId, rawAmount, dropThreat, holdThreat, areaUnits, recipients,
   };

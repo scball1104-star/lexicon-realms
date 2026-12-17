@@ -355,7 +355,7 @@ export const BOTS2 = {
 /** What a hero does before the pull (out of combat, the foe not yet hurt): pets, toggles, stealth. */
 function prepare(world, pid, p, cls) {
   const cast = (ab) => { world.enqueue(pid, { t: 'cast', ability: ab }); for (let i = 0; i < 70 && (world.tick < p.gcdUntil || p.cast); i++) world.step(); world.step(); };
-  if (cls === 'wayfinder' && p.known.includes('wayfinder_sand_kestrel')) cast('wayfinder_sand_kestrel');
+  if (cls === 'wayfinder' && p.known.includes('wayfinder_sand_kestrel') && !objs(world, p, 'wayfinder_kestrel').length) cast('wayfinder_sand_kestrel');   // it stays now: a second press would send it away
   if (cls === 'scribe' && p.known.includes('scribe_living_words')) { cast('scribe_living_words'); cast('scribe_living_words'); }
   if (cls === 'inkblade' && p.known.includes('inkblade_fade')) cast('inkblade_fade');
   // the Wayfinder lays her briar on the pull (in the fight), as qa/sim/pack.mjs's bot does: the class identity pass tuned to that
