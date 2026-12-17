@@ -316,6 +316,13 @@ export function build(db) {
   // solids: the sealed Archive door (the overlay is walkable art), the signs are props already
   const solids = [[45, 2], [46, 2], [45, 3], [46, 3]];
 
+  // the landing (propfix 2026-12-17): piles round the pier's deck and Coll's boat tied up at its end, on deep water
+  const PX = RIVER[9][1] - 4;
+  const realmProps = [
+    { t: 'pier_posts', x: PX, y: 8, w: 6, h: 2, open: 'e' },
+    { t: 'vw_ferry', x: PX - 1, y: 12, dx: 0.5, dz: 0.1, ry: 0 },
+  ];
+
   return {
     map: {
       id: 'valley', name: 'Willowmere Valley', kind: 'field', w: W, h: H, music: 'valley', lighting: { tint: 'none', dark: 0 },
@@ -324,6 +331,6 @@ export function build(db) {
         '^': 'cliff_top', '|': 'cliff_face', S: 'cliff_stairs_top', t: 'cliff_stairs_mid', z: 'cliff_stairs_bot', L: 'ledge_s_a', M: 'ledge_s_m', R: 'ledge_s_b' },
       ground, overlays, decor: d.decor, overhead: [], solids, open,
     },
-    realm: { levels: [1, 6], arrival: [1, 52], areas, lanterns: LANTERNS, spawns, npcs, nodes, signs, hooks, joins, secrets: SECRETS.map(secretEntry) },
+    realm: { levels: [1, 6], arrival: [1, 52], areas, lanterns: LANTERNS, spawns, npcs, nodes, signs, hooks, joins, secrets: SECRETS.map(secretEntry), realmProps },
   };
 }

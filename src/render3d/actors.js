@@ -375,7 +375,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     if (e.dead) { if (an.name !== 'Death01') an.play('Death01', { clamp: true, now, fade: 0.12 }); return; }
     if (an.name === 'Death01') an.endOne();
     const stealth = (e.auras || []).some((x) => /stealth|fade/.test(String(x.id)));
-    if (e.flight) { an.endOne(); an.play('Sitting_Idle_Loop', { now }); return; }   // big world: riding the Lantern Kite
+    if (e.flight && !(e.flight.ride && a.rideAshore)) { an.endOne(); an.play('Sitting_Idle_Loop', { now }); return; }   // big world: riding the Lantern Kite
     if (rider.riding(a)) { an.endOne(); if (!(kit && an.play(LR_RIDE, { now, fade: 0.25 }))) an.play('Sitting_Idle_Loop', { now, fade: 0.25 }); return; }   // mounts: in the saddle (animforge seat, else the chair sit)
     if (st.moving) {
       an.endOne();

@@ -525,4 +525,24 @@ let curY = null;
 /** Set the shown zone's visible ground height function (x, z in m) or null (flat: today's ground). */
 export function setGroundY(fn) { curY = typeof fn === 'function' ? fn : null; }
 /** The visible ground height at (x, z) m in the shown zone (0 when flat or the kit is off). */
+/** Deck planks (zone overlays bridge_*) are drawn DECK_Y over the ground; a body on one stands on them (propfix: every
+ *  bridge and pier used to swallow its walkers to the ankle). h: the ground under it, or null. The step up is eased over
+ *  the first STEP_M of the deck, only where the deck meets walkable ground, never along its water sides. */
+export const DECK_H = 0.13, STEP_M = 0.25;
+export function deckGround(zone, h = null) {
+  const deck = new Set();
+  for (const o of zone.overlays || []) if (/^bridge_/.test(o.t) && !/piles|arch/.test(o.t)) deck.add(o.y * zone.w + o.x);
+  if (!deck.size) return h;
+  const on = (x, y) => deck.has(y * zone.w + x);
+  const land = (x, y) => x >= 0 && y >= 0 && x < zone.w && y < zone.h && !on(x, y) && zone.collision[y][x] === '.';
+  return (x, z) => {
+    const g = h ? h(x, z) : 0, i = Math.floor(x), j = Math.floor(z);
+    if (i < 0 || i >= zone.w || !on(i, j)) return g;
+    const fx = x - i, fz = z - j;
+    let d = STEP_M;
+    if (land(i - 1, j)) d = Math.min(d, fx); if (land(i + 1, j)) d = Math.min(d, 1 - fx);
+    if (land(i, j - 1)) d = Math.min(d, fz); if (land(i, j + 1)) d = Math.min(d, 1 - fz);
+    return g + DECK_H * d / STEP_M;
+  };
+}
 export function groundY(x, z) { return curY ? curY(x, z) : 0; }

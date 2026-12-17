@@ -154,6 +154,23 @@ export function build(db) {
 
   // ---- the walls: rock outcrops on the line, the deep dunes behind (canopy 'dunes' in the 3D view)
   k.dress({ line: 'x1_boulder_a', lineAlt: 'x1_menhir_b', deep: 'x1_boulder_a', step: 2, deepStep: 4, skip: 0.2, lineR: 2 });
+  // the sand-ship herself, standing off the pier's end (propfix 2026-12-17: Nico, the quest and the gangway spoke of a
+  // ship nobody could see). She lies on cells that were always closed; the rocks and dunes drawn there give her the room
+  const SHIP = { x: 61, y: 184, w: 9, h: 17 };
+  for (let i = k.decor.length - 1; i >= 0; i--) { const d = k.decor[i]; if (d.x >= SHIP.x && d.x < SHIP.x + SHIP.w && d.y >= SHIP.y && d.y < SHIP.y + SHIP.h) k.decor.splice(i, 1); }
+  // a wide dune (deep 4: a hill up to 8 m in reach) must not roll over ground a hero walks, or over the ship: seven did,
+  // the worst across the west pier, where heroes waded waist deep in a hill that was not there to their feet
+  const open = (x, y) => k.inb(x, y) && (k.coll[y][x] === '.' || (x >= 64 && x <= 68 && y >= 186 && y <= 197));
+  const DUNE_R = 2.1;   // metres of hill per unit of `deep` at its widest (zone3d.js: 0.42 x 5)
+  for (const d of k.decor) if (d.deep > 1) {
+    let near = d.deep * DUNE_R;
+    for (let y = d.y - 9; y <= d.y + 9; y++) for (let x = d.x - 9; x <= d.x + 9; x++) if (open(x, y)) near = Math.min(near, Math.hypot(x - d.x, y - d.y) - 0.5);
+    d.deep = Math.max(1, Math.min(d.deep, Math.floor(near / DUNE_R)));
+  }
+  // her side and the foot of her gangplank, just past the gangway's join cells
+  for (let y = 190; y <= 193; y++) k.wall(68, y, 68, y);
+  k.wall(69, 191, 69, 192);
+  const realmProps = [{ t: 'sand_ship', x: 65, y: 191, dx: 0.8, dz: 0.5 }];
 
   const areas = [
     { id: 'sh_town', name: 'Saffron Haven', x: T.x0 - 8, y: T.y0 - 8, w: T.x1 - T.x0 + 17, h: T.y1 - T.y0 + 24, levels: [1, 2], safe: true, shelter: true },
@@ -236,6 +253,7 @@ export function build(db) {
     areas, lanterns, npcs, spawns, nodes, signs: [], hooks: [], secrets: [],
     // the signature: the storm's shelter (src/data/realms2.js reads these)
     chimes: CHIMES.map(([x, y]) => [x, y]),
+    realmProps,
     // the sand-ship: a one-way ride onto the world (the way back is the Lantern Kite); `ride` is the loading card's line
     joins: [{ x: GANGWAY.x, y: GANGWAY.y, w: GANGWAY.w, h: GANGWAY.h, to: 'world', tx: WORLD_LANDING[0], ty: WORLD_LANDING[1], dir: 'down', needs: 'sh_scorchwind', notYet: 'Nico shakes his head: the sand-ship sails when Ravi Scorchwind is beaten.', ride: 'The sand-ship carries you over the sand sea to the river landing below Willowmere.' }],
   });

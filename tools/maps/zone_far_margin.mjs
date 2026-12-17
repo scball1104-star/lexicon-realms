@@ -237,9 +237,16 @@ export function build(db) {
   prop('fm_sketch_well', 25, 8, { area: 'fm_hamlet' });
 
   // ---- the Shingle: the wreck of the survey boats, a beached skiff; driftwood
-  for (const [x, y, ry, s] of [[118, 58, 0.6, 1.2], [122, 30, -0.4, 1.0], [116, 84, 1.9, 0.9]]) {
+  // solid: for rows y - 2 to y + 2, the first and last tile (from x) her ribs stand on, measured off the drawn hull
+  // (propfix: it was always three tiles east to west, so a hero walked through both ends of her). A wreck that is moved,
+  // turned or resized needs its row ranges again: qa/tests/propfix.test.mjs measures the model and says which tile is off
+  for (const [x, y, ry, s, rows] of [
+    [118, 58, 0.6, 1.2, [[1, 2], [-1, 2], [-2, 1], [-2, 1], [-2, -1]]],
+    [122, 30, -0.4, 1.0, [null, [-2, 1], [-2, 2], [-1, 2], null]],
+    [116, 84, 1.9, 0.9, [[-1, -1], [-1, 0], [-1, 1], [0, 1], [0, 1]]],
+  ]) {
     prop('fm_wreck', x, y, { ry, s });
-    for (const [dx, dy] of [[1, 0], [-1, 0]]) solid(x + dx, y + dy);
+    rows.forEach((r, i) => { if (r) for (let dx = r[0]; dx <= r[1]; dx++) solid(x + dx, y + i - 2); });
   }
 
   // ---- the Last Headland: the scriptorium on its rock shelf (its walls block), the door in the south gable; past it

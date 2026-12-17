@@ -33,7 +33,7 @@ export function composeWorld(regions, wilds) {
     }
     ground.push(g); coll.push(c);
   }
-  const out = { overlays: [], decor: [], overhead: [], areas: [], lanterns: [], npcs: [], spawns: [], nodes: [], signs: [], hooks: [], secrets: [], joins: [] };
+  const out = { overlays: [], decor: [], overhead: [], areas: [], lanterns: [], npcs: [], spawns: [], nodes: [], signs: [], hooks: [], secrets: [], joins: [], realmProps: [] };
   for (const d of wilds.overlays || []) out.overlays.push({ ...d, region: null });
   for (const d of wilds.decor || []) out.decor.push({ ...d, region: null });
   const regionList = [];
@@ -52,7 +52,7 @@ export function composeWorld(regions, wilds) {
     }
     const mv = (o) => ({ ...o, x: o.x + ox, y: o.y + oy, region: id });
     const pt = (p) => [p[0] + ox, p[1] + oy];
-    for (const k of ['overlays', 'decor', 'areas', 'lanterns', 'npcs', 'spawns', 'nodes', 'signs', 'hooks']) for (const o of z[k] || []) {
+    for (const k of ['overlays', 'decor', 'areas', 'lanterns', 'npcs', 'spawns', 'nodes', 'signs', 'hooks', 'realmProps']) for (const o of z[k] || []) {
       const m = mv(o);
       if (k === 'lanterns' && o.post) m.post = pt(o.post);
       if (k === 'nodes' && o.at) m.at = pt(o.at);
