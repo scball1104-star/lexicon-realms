@@ -16,6 +16,7 @@ import { createCreature } from './creatures.js';
 import { radial } from './textures.js';
 import { gatherLook, animateGather, gatherPick, workClip } from './gather3d.js';
 import { createRider, createYard } from './mount3d.js';
+import { gaitFor, reportFeet } from '../core/footfall.js';   // partyfix: the step sounds follow the drawn feet
 import { createAnimKit } from './anim_kit.js';   // heroes' combat moments over the clips (approved 2026-11-23)
 // animforge (2026-11-28): our own clips (tools/animforge) over the library: bow, shield, daggers, casts, hits, emotes
 import { createClipLayer, LR_COMBAT_IDLE, LR_SIT, LR_RIDE, attackClipFor, castClipFor, releaseClipFor, hitClipFor } from './anim_clips.js';
@@ -65,6 +66,8 @@ function makeAnimator(ch) {
     play,
     busy(now) { return oneName && now < oneUntil; },
     get name() { return curName; },
+    get time() { return cur ? cur.time : 0; },
+    get weight() { return cur ? cur.getEffectiveWeight() : 0; },
     get one() { return oneName; },
     endOne() { oneUntil = -1; oneName = null; },
   };
@@ -384,9 +387,8 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     if (rider.riding(a)) { an.endOne(); if (!(kit && an.play(LR_RIDE, { now, fade: 0.25 }))) an.play('Sitting_Idle_Loop', { now, fade: 0.25 }); return; }   // mounts: in the saddle (animforge seat, else the chair sit)
     if (st.moving) {
       an.endOne();
-      if (stealth) an.play('Crouch_Fwd_Loop', { ts: Math.max(0.7, st.speed / 2.2) });
-      else if (st.speed > 2.4) an.play('Jog_Fwd_Loop', { ts: Math.max(0.7, Math.min(1.4, st.speed / 4.2)) });
-      else an.play('Walk_Loop', { ts: Math.max(0.6, Math.min(1.5, st.speed / 1.5)) });
+      const g = gaitFor(st.speed, stealth);
+      an.play(g.clip, { ts: g.ts });
       return;
     }
     // one-shots: an attack, a finished cast, a shot, a hit
@@ -479,6 +481,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         const em = emotes.clip(a, e, b, now, snap, alpha, focus);   // wave 7 anim: jump, dance, sit-down; a job NPC is held
         if (!em) heroAnim(a, e, st);
         if (em !== 'held') b.ch.mixer.update(fdt);
+        if (e.kind === 'player') reportFeet(e.id, em ? null : b.anim.name, b.anim.time, b.anim.weight);   // src/core/footfall.js
         if (b.ch.anim) kitOverlay(a, e, st, snap, alpha, fdt, moving);
         // the library's sit is a chair sit: on open ground the body drops to sit on the grass
         const sy = b.anim.name === 'Sitting_Idle_Loop' ? -0.42 * (b.spec.scale || 1) : 0;

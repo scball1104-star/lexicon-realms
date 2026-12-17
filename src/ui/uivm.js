@@ -252,7 +252,7 @@ function fromSimHud(vm, snap, ctx) {
     elite: !!((tv && tv.elite) || (tE && (tE.elite || tE.rank === 'elite'))), boss: !!(tE && tE.rank === 'boss'), rare: !!(tE && tE.rare),
     hpPct: Math.round((vm.target.hpFrac || 0) * 100),
     head: tE ? (tE.sprite || '').replace(/^npc_/, '') : null, npc: tE && tE.kind === 'npc' ? tE.template : null,
-    auras: tv ? tv.auras : vm.target.auras, threat: tv ? tv.threat : null,
+    auras: tv ? tv.auras.map((x, i) => ({ ...x, flags: (vm.target.auras[i] && vm.target.auras[i].id === x.id && vm.target.auras[i].flags) || undefined })) : vm.target.auras, threat: tv ? tv.threat : null,
     bossFight: tE && tE.bossFight ? tE.bossFight : null,   // wave 10 dbosses: the boss frame
   } : null;
   // wave 10 dbosses: the call-out for the mechanic happening now (any boss in my place that has one)

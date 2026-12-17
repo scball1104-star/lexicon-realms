@@ -8,6 +8,7 @@ import { drawDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door
 import { drawMarginMarks } from './margin_marks.js';   // cap 50: the Far Margin's drafted ground, blank on the minimap
 import { abilityInfo, abilityTooltip, autoTooltip, classInfo, resourceWord, liveStats } from './gamedata.js';
 import { targetCast, threatTag, buffRow, partyExtras } from './group_ui.js';
+import { debuffStrip, debuffList, STRIP_H } from './debuffs.js';   // partyfix: debuffs under the target and boss frame
 import { bossFrameRect, drawBossFrame } from './boss_hud.js';   // wave 10 dbosses: the boss frame
 
 const MENU_ICON = { character: 'icon_helm', bags: 'icon_bag', quests: 'icon_quest', talents: 'icon_star', map: 'icon_scroll', help: 'emote_question_0', menu: 'icon_gear' };
@@ -206,8 +207,23 @@ export function createHud(env) {
     g.text(ctx, t.dead ? 'Dead' : `${t.hpPct}%`, r.x + r.w - 7, r.y + 15, 'white', { align: 'right' });
     if (t.elite && !t.boss) g.text(ctx, 'Elite', r.x + 22, r.y + 22, 'gold');
     else if (t.rare) g.text(ctx, 'Rare', r.x + 22, r.y + 22, RARE_SILVER);
-    let ax = r.x + 22 + ((t.elite && !t.boss) || t.rare ? 26 : 0);
-    for (const a of (t.auras || []).slice(0, 8)) { const ic = `st8_${a.icon || a.id}`; if (g.frame(ic)) { g.icon(ctx, ic, ax, r.y + 24); ax += 9; } }
+  }
+
+  /**
+   * Where the target's debuffs go: { x, y, w, L } (null: none). Under the target or boss frame; L is the layout with the
+   * pieces that sat there moved clear. A desktop boss fight keeps its height (the boss call-out is right below), so there
+   * the cast bar steps to the right of the icons instead.
+   */
+  function debuffSpot(L, t) {
+    if (!t || !debuffList(t.auras).length) return null;
+    const boss = !!t.bossFight, r = boss ? bossFrameRect(L) : L.target;
+    const at = { x: r.x, y: r.y + r.h + (boss ? 2 : 1), w: L.groupStack ? L.target.w : r.w };   // portrait: clear of the tracker column
+    const end = at.y + STRIP_H + 1, down = (p, d) => ({ ...p, y: p.y + d });
+    if (!L.touch && boss) return { ...at, w: 92, L: { ...L, targetCast: { ...L.targetCast, x: r.x + 96 } } };
+    if (!L.touch) return { ...at, L: { ...L, targetCast: { ...L.targetCast, y: end } } };
+    if (!L.groupStack) return { ...at, L };
+    const d = Math.max(0, end - L.targetCast.y);
+    return { ...at, L: { ...L, targetCast: down(L.targetCast, d), threat: down(L.threat, d), buffs: down(L.buffs, d), party: (i) => down(L.party(i), d) } };
   }
 
   /** Under the target frame (group_ui.js): a foe's cast with its interrupt mark and the threat warning; for a party
@@ -544,15 +560,19 @@ export function createHud(env) {
       // a party frame: a click targets that friend (heals, Trade, Rez); a dead one shows Dead and the Rez button
       // wave 10 integrate: on a phone the boss frame (dbosses) is taller than the target frame: the party frames step below it
       const bf = L.touch && m.target && m.target.bossFight ? bossFrameRect(L) : null;
-      const pdy = bf ? Math.max(0, bf.y + bf.h + 2 - L.party(0).y) : 0;
+      // partyfix: the target's debuffs hang under its frame; what sits there steps down (the cast bar; on a phone the party frames too)
+      const deb = debuffSpot(L, m.target);
+      if (deb) L = deb.L;
+      const pdy = Math.max(0, bf ? bf.y + bf.h + 2 - L.party(0).y : 0, deb && L.touch ? deb.y + STRIP_H + 1 - L.party(0).y : 0);
       party.slice(0, 3).forEach((u, i) => {
         const r0 = L.party(i), r = pdy ? { ...r0, y: r0.y + pdy } : r0; partyFrame(ctx, r, u, L.touch);
         regions.push({ rect: r, kind: 'party', id: u.id, ...(act ? { on: () => act.send({ t: 'target', id: u.id }) } : {}) });
         partyExtras(g, ctx, r, u, m.group, regions, act, L.touch);
+        if (!u.dead) debuffStrip(g, ctx, r.x + r.w + 2, r.y + Math.floor((r.h - 18) / 2), L.touch ? 38 : 56, u.auras, regions, { time: false });
       });
       playerFrame(ctx, L, { ...m.player, groupDeath: !!(m.group && m.group.death) }); regions.push({ rect: L.player, kind: 'player' });
       if (L.buffs) buffRow(g, ctx, L.buffs.x, L.buffs.y, m.myAuras, regions);
-      if (m.target) { targetFrame(ctx, L, m.target); regions.push({ rect: L.target, kind: 'target' }); groupTarget(ctx, L, m, regions, act); }
+      if (m.target) { targetFrame(ctx, L, m.target); regions.push({ rect: L.target, kind: 'target' }); if (deb) debuffStrip(g, ctx, deb.x, deb.y, deb.w, m.target.auras, regions); groupTarget(ctx, L, m, regions, act); }
       minimap(ctx, L, m.minimap, m.zone && m.zone.name, regions);
       sized(() => tracker(ctx, L, m, st, regions, opts.fade));
       if (!L.touch) {
