@@ -5,7 +5,7 @@
 // Every choice is a sim command (CONTRACTS 2.2): quest_accept, quest_turnin, train, respec, buy, sell, buyback.
 import { frame, itemTooltip } from './menus.js';
 import { drawTooltip } from './hud.js';
-import { itemInfo, abilityInfo, abilityTooltip, classInfo, questInfo, npcInfo, RARITY_COLOR } from './gamedata.js';
+import { liveStats, itemInfo, abilityInfo, abilityTooltip, classInfo, questInfo, npcInfo, RARITY_COLOR } from './gamedata.js';
 import { flightOptions, drawFlightPage } from './travelui.js';   // big world: inns and flight masters
 
 export const DIALOG_RECT = { x: 60, y: 40, w: 330, h: 262 };
@@ -197,7 +197,7 @@ export function drawDialog(ctx, env, m, st, regions, act) {
         g.window(ctx, x0 + w0 - bw, y + 1, bw, rowH - 3, 'thin', 'forest', 0.95);
         g.text(ctx, 'Train', x0 + w0 - bw / 2, y + Math.floor((rowH - g.lh) / 2), 'cream', { align: 'center' });
       }
-      regions.push({ rect: { x: x0, y, w: w0, h: rowH - 1 }, kind: 'button', tip: abilityTooltip(a, Math.max(m.player.level, o.level), (classInfo(m.player.cls) || {}).resource),
+      regions.push({ rect: { x: x0, y, w: w0, h: rowH - 1 }, kind: 'button', tip: abilityTooltip(a, Math.max(m.player.level, o.level), (classInfo(m.player.cls) || {}).resource, liveStats(m)),   // backlog 178: your own numbers, as on the bar
         on: () => { if (can) act.send({ t: 'train', ability: o.ability, npc: d.ent }); }, label: `train:${o.ability}` });
       y += rowH;
     }
