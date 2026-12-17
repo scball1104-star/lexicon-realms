@@ -596,6 +596,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (m.player && hooks.namePlates) drawNamePlates(ctx, hooks.namePlates());
       if (m.player) chatUi.drawUnder(ctx, L, hooks.talkHeads ? hooks.talkHeads() : []);   // wave 8 talk: speech bubbles, under the HUD
       if (m.player) notesUi.drawUnder(ctx, L, regions, t);   // wave 9 notes: the seals over lantern posts, under the HUD
+      if (m.player && !m.player.dead && hooks.toHud) drawNodeNames(ctx, m, L);   // questfix
       if (m.player && hooks.worldMarks) drawWorldMarks(ctx, hooks.worldMarks().filter((k) => k.id !== talkUi.hiddenMark(st)), t, regions, L);
       if (m.player && hooks.toHud) dlootUi.drawUnder(ctx, env, hooks.toHud, t, !!(hooks.scenes && hooks.scenes()), snap.entities.find((e) => e.id === playerId), regions, L);   // wave 10 dloot
       const fade = m.player && hooks.unitRects ? hooks.unitRects() : [];
@@ -853,6 +854,22 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       g.scrim(ctx, x - 2, y, w + 4, 11, 120);
       g.text(ctx, name, x, y - 1, p.dead ? 'dim' : 'blue');
     }
+  }
+
+  /** questfix: the names of the quest things this hero still needs, over them, when near; the nearest in reach says how. */
+  function drawNodeNames(ctx, m, L) {
+    const me = { x: m.minimap.x, y: m.minimap.y };
+    const near = (m.questNodes || []).map((n) => ({ ...n, d: Math.hypot(n.x - me.x, n.y - me.y) })).filter((n) => n.d < 16 * 14).sort((a, b) => a.d - b.d).slice(0, 6);
+    near.forEach((n, i) => {
+      const a = hooks.anchorOf ? hooks.anchorOf(n.id) : null;
+      const [hx, hy] = a ? hooks.toHud(a.x, a.y - a.h) : hooks.toHud(n.x, n.y - 20);
+      const use = i === 0 && n.d <= 40 && !m.castBar;
+      const s = use ? `${n.name} (${L.touch ? 'tap' : keyLabel(effectiveBinds(options.binds).interact)})` : n.name;
+      const w = g.textW(s), x = Math.round(hx - w / 2), y = Math.round(hy - 14);
+      if (x < 0 || y < 0 || x + w > L.W || y > L.H - 20) return;
+      g.scrim(ctx, x - 2, y, w + 4, 11, 140);
+      g.text(ctx, s, x, y - 1, use ? 'gold' : 'cream');
+    });
   }
 
   /** Quest marks on npc heads (CRITIQUE_1 item 1): gold ! (a quest to take), gold ? (ready to hand in), grey ! (too
@@ -1370,6 +1387,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         return;
       case 'quest_hook':
         if (ev.id === me) for (const l of ev.lines || []) say('say', l);
+        if (ev.id === me && ev.hint) toast((ev.lines || []).join(' '), 8);   // questfix: what counts for the quest
         return;
       // world life (src/sim/worldlife.js): the story card, coming back rested, Night at the Stones
       case 'story':

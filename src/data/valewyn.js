@@ -111,7 +111,7 @@ const qi = (id, name, text, icon = 'icon_scroll') => Object.freeze({ id, name, r
 const junk = (id, name, value, icon) => Object.freeze({ id, name, rarity: 'common', kind: 'junk', slot: null, stack: 20, value, level: 1, reqLevel: 1, icon, classes: null, use: null, bagSlots: 0, stats: {} });
 export const VW_ITEMS = {
   vw_rope_coil: qi('vw_rope_coil', 'Leech-Clean Rope', 'A coil of good net rope, now that the leech is off it.', 'icon_key'),
-  vw_safe_villager: qi('vw_safe_villager', 'Villager Brought Down', 'A name Orla will write in the chapel book: one more off a roof before the water.'),
+  vw_safe_villager: qi('vw_safe_villager', 'Villager Bandaged', 'A name Orla will write in the chapel book: one more home before the water.'),
   vw_bell_note: qi('vw_bell_note', 'Bell Note', 'The note a drowned bell gave when you rang it, caught in a twist of chapel ribbon. It hums.', 'icon_lantern'),
   vw_written_list: qi('vw_written_list', 'The Written List', 'Found on the keep steps when the Widow let go: a page in a cold, careful hand, a list of names, and at the bottom, more names. Orla says Elder Mael must see it.'),
   vw_snapper_claw: junk('vw_snapper_claw', 'Snapper Claw', 3, 'scarab_shell'),
@@ -195,16 +195,17 @@ export const VW_QUESTS = {
     } }),
   vw_stranded: Q({ id: 'vw_stranded', num: 306, name: 'Stranded', level: 3, minLevel: 2, giver: 'vw_orla', turnIn: 'vw_orla',
     requires: { quests: ['vw_wet_feet'], cls: null, level: 2 }, chain: { id: 'valewyn', step: 6 },
-    objectives: [{ kind: 'collect', item: 'vw_safe_villager', count: 5, where: [at(436, 194, 26)], label: 'Villagers brought down off the roofs' }],
+    objectives: [{ kind: 'collect', item: 'vw_safe_villager', count: 5, where: [at(436, 194, 26)], label: 'Bandage stranded villagers at high tide' }],
+    notThese: { mob: 'vw_drowned', text: 'The Drowned do not count here. Bandage the stranded villagers.' },
     rewards: { xp: 460, gold: 15, choice: ['wet_feet_boots', 'chapel_ribbon_charm'] },
     text: {
-      offer: 'When the tide comes in, the folk who still live in the drowned quarter east of here get caught on their own steps and roofs. Go when the water is up, bandage them and bring them down, five of them. At low tide they are fine and will tell you to go away. At high tide they will be glad of you.',
-      progress: 'Wait for the water to rise in the drowned quarter, then bring them down. Five.',
+      offer: 'When the tide comes in, folk in the drowned quarter, south-east of here, get caught in the water by their doors. Go at high tide and bandage five. At low tide they are indoors, so wait. The Drowned rise then too, but it is the living I am sending you for.',
+      progress: 'Wait for high tide in the drowned quarter, then bandage the villagers caught in the water. Five.',
       complete: 'Five names in the chapel book tonight that would have been in the lake. That is the work, and you did it well.',
     } }),
   vw_what_the_tide_brings: Q({ id: 'vw_what_the_tide_brings', num: 307, name: 'What the Tide Brings', level: 4, minLevel: 3, giver: 'vw_orla', turnIn: 'vw_orla',
     requires: { quests: ['vw_stranded'], cls: null, level: 3 }, chain: { id: 'valewyn', step: 7 },
-    objectives: [{ kind: 'kill', mob: 'vw_drowned', count: 6, where: [at(436, 196, 26), at(300, 186, 30)], label: 'The drowned laid to rest' }],
+    objectives: [{ kind: 'kill', mob: 'vw_drowned', count: 6, where: [at(436, 196, 26), at(300, 186, 30)], label: 'Defeat the Drowned at high tide' }],
     rewards: { xp: 590, gold: 19, choice: ['rooftop_hood', 'tidewatch_robe'] },
     text: {
       offer: 'At high tide the drowned walk up out of the flats in the quarter and on the causeway. They are not evil. They are lost, and they are cold, and their touch will make you cold too. Lay six of them to rest. When the water falls they sink back down; wait for the next tide.',
@@ -241,7 +242,7 @@ export const VW_QUESTS = {
     } }),
   vw_tide_bells: Q({ id: 'vw_tide_bells', num: 310, name: 'Tide Bells', level: 5, minLevel: 4, giver: 'vw_orla', turnIn: 'vw_orla',
     requires: { quests: ['vw_what_the_tide_brings'], cls: null, level: 4 }, chain: { id: 'valewyn', step: 10 },
-    objectives: [{ kind: 'collect', item: 'vw_bell_note', count: 3, where: [at(300, 188, 3), at(414, 224, 3), at(166, 214, 3)], label: 'Drowned bells rung' }],
+    objectives: [{ kind: 'collect', item: 'vw_bell_note', count: 3, where: [at(300, 188, 3), at(414, 224, 3), at(166, 214, 3)], label: 'Ring the drowned bells at low tide' }],
     rewards: { xp: 740, gold: 23, choice: ['bell_ringers_charm', 'keep_step_greaves'] },
     text: {
       offer: 'Three of the old chapel bells went under with the streets: one on the causeway, one in the drowned quarter, one in the west shallows. At low tide you can reach them. Ring each one, and catch the note in this ribbon. Three notes, rung together, will loosen her hold on the water.',

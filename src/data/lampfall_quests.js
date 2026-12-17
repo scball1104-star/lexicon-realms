@@ -100,7 +100,7 @@ export const LF_QUESTS = {
     } }),
   lf_keep_it_lit: lfQ({ id: 'lf_keep_it_lit', num: 602, name: 'Keep It Lit', level: 41, size: 0.55, giver: 'lf_ysolde', turnIn: 'lf_ysolde',
     requires: { quests: ['lf_over_the_wall'], cls: null, level: 40 }, chain: step(2),
-    objectives: [{ kind: 'collect', item: 'lf_lamp_tally', count: 5, where: [AT.road], label: 'Lamps relit on the Lamp Road' }],
+    objectives: [{ kind: 'collect', item: 'lf_lamp_tally', count: 5, where: [AT.road], label: 'Relight dark lamps on the Lamp Road' }],
     rewards: { choice: ['lamplighters_gloves', 'wick_trimmer_hood'] },
     text: {
       offer: "Here is the whole of it. A lit lamp holds a ring of light. Inside the ring the things out there leave you be, mostly. Outside it they see you from twice as far as you see them. The lamps go out. I light them. Light five on the road for me. Stand at the cairn, put your hand to the glass, and wait for it to catch.",

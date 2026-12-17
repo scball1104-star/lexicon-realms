@@ -205,7 +205,9 @@ export function createRealmMech(C) {
       const when = nodeTide.get(o.template);
       if (!when) continue;
       const open = when === 'high' ? a.high : !a.high;
-      if (!open && !o.realmParked) {
+      // questfix: one rescued (or rung) in a channel that ended just after the turn set its own short respawn over the
+      // parked one, and stood up again at the wrong tide: park it again
+      if (!open && (!o.realmParked || o.node.readyAt < t + PARKED / 2)) {
         if (!o.dead) emit({ type: 'despawn', id: o.id, template: o.template, zone: o.zone, reason: 'tide' });
         o.dead = true; o.realmParked = true; o.realmReady = o.node.readyAt; o.node.readyAt = t + PARKED;
       } else if (open && o.realmParked) {
