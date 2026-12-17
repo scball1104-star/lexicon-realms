@@ -119,6 +119,10 @@ export function createB2Scripts(C) {
             e.cd.b2_dive = now() + T(15);
             K().applyAura(e, dt, { id: 'wayfinder_kestrel_dive', name: 'Dive', icon: 'icon_stun', kind: 'debuff', duration: 1, flags: ['stun'] }, { abId: ab.id });
             emit({ type: 'b2_proc', id: e.id, what: 'kestrel_dive', target: dt.id });
+          } else if (!e.inCombat && !(dt && !dt.dead && K().isHostile(e, dt)) && now() >= bird.obj.armAt + T(3)) {
+            // a bird that stays needs a way to leave: out of combat with no foe targeted, calling it sends it away. Not in its
+            // first 3 s, so a double press on the call does not undo it
+            K().despawnObject(bird, 'dismissed');
           }
         }
       }
