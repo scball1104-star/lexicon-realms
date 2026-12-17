@@ -130,6 +130,7 @@ export function createStats(C) {
         const n = m.perNear ? foesNear(e, m.perNear) : 1;
         if (m.add != null) add += m.add * n;
         if (m.mul != null) mul *= Math.pow(m.mul, n);
+        if (C.trace) C.trace.mod(stat, m, n, 'talent', m.src);      // training range (src/sim/range.js): which source gave what
       }
     }
     // legendary item powers worn (src/data/legendary_powers.js; recalcPlayer lists the item ids on e.powers)
@@ -137,12 +138,14 @@ export function createStats(C) {
       if (m.stat !== stat || !matches(m, ctx) || !cond(e, m.when, ctx)) continue;
       if (m.add != null) add += m.add;
       if (m.mul != null) mul *= m.mul;
+      if (C.trace) C.trace.mod(stat, m, 1, 'power', pw);
     }
     // rare minor powers worn (src/sim/affixes.js; recalcPlayer lists the ids on e.minors)
     if (e.minors) for (const pw of minorsOf(C.content, e)) for (const m of pw.mods || []) {
       if (m.stat !== stat || !matches(m, ctx) || !cond(e, m.when, ctx)) continue;
       if (m.add != null) add += m.add;
       if (m.mul != null) mul *= m.mul;
+      if (C.trace) C.trace.mod(stat, m, 1, 'minor', pw);
     }
     for (const a of e.auras) {
       const mods = a.def.mods;
@@ -155,6 +158,7 @@ export function createStats(C) {
         const n = m.perStack ? a.stacks : 1;
         if (m.add != null) add += m.add * n;
         if (m.mul != null) mul *= Math.pow(m.mul, n);
+        if (C.trace) C.trace.mod(stat, m, n, 'aura', a);
       }
     }
     return { add, mul };
