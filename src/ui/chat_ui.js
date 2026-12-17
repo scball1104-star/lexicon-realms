@@ -15,6 +15,13 @@
 //   C.bubble(id, text)          C.openSheet()   C.openCard(id)   C.longPress(region)   C.rightClick(region)
 //   C.drawUnder(ctx, L, heads)  heads: [{ id, name, x, y, me, plate, is3d }] HUD px (main.js talkHeads)
 //   C.draw(ctx, L, regions, m)  C.drawWatch(ctx, L, regions)
+//
+// Hide chat (backlog 177; a player, 2026-12-17: "a button to turn it on and off"). The panel at the bottom left is today's
+// log in solo play and the chat window in co-op; options.chat false hides either one. C.drawToggle draws the Hide chat /
+// Show chat button and, while hidden, (1) a count of friends' lines you have not seen on that button and (2) the game's own
+// notices (system lines, what people say to you, errors, friends coming and going) as faint text for a few seconds.
+// Loot, combat and experience lines stay in the log only: it keeps filling while hidden and is all there when it is shown.
+// Starting to type (Enter, Whisper) shows the window until a few seconds after the typed line closes.
 import { PHRASES, bubbleFor, tabHas } from '../net/talk.js';
 
 const CH = { party: '#8fb8ff', whisper: '#d6a8ff', you: '#a8f0b0' };
@@ -22,11 +29,63 @@ const LOG_COLOR = { system: 'gold', combat: 'gray', damage_in: 'red', damage_out
 const TABS = [['all', 'All'], ['party', 'Party'], ['whispers', 'Whispers'], ['combat', 'Combat']];   // drafts
 const SHEET_ROW = ['Type', 'Emotes', 'Chat log', 'Close'];                                          // drafts
 
-export function createChatUI({ g, st, log }) {
+const NOTICE = new Set(['system', 'say', 'error', 'party']);      // shown for a moment while the chat is hidden
+export const NOTICE_SECS = 6, PEEK_SECS = 8;
+
+export function createChatUI({ g, st, log, options = () => null, setShown = () => {}, keyName = () => '' }) {
   const S = { active: false, live: null, host: false, tab: 'all', sheet: false, full: false, card: null, seenW: 0, pressed: null };
   let A = {};
   const bubbles = new Map();          // hero id -> { text, t0 }
   const now = () => st.now || 0;
+  // ---- hide chat
+  const H = { seen: null, last: null, notes: [], peek: -99 };     // seen: the newest line when it was last on screen
+  const shown = () => (options() || {}).chat !== false || now() < H.peek;
+  const after = (ref) => { const i = ref ? log.lastIndexOf(ref) : -1; return log.slice(i + 1); };
+  const unreadTalk = () => after(H.seen).filter((l) => l.talk && !l.talk.out && !l.talk.me && visible(l)).length;
+  function hiddenTick() {
+    if (A.typing && A.typing()) H.peek = now() + PEEK_SECS;
+    const newest = log[log.length - 1] || null;
+    if (shown()) { H.seen = newest; H.notes.length = 0; } else {
+      for (const l of after(H.last)) if (!l.talk && NOTICE.has(l.ch)) H.notes.push({ l, t0: now() });
+      while (H.notes.length && (H.notes.length > 3 || now() - H.notes[0].t0 > NOTICE_SECS)) H.notes.shift();
+    }
+    H.last = newest;
+  }
+  /** Where the button sits: under the panel on a PC, above its three lines on a phone (clear of the skill buttons). */
+  function toggleRect(L, w) {
+    if (!L.touch) return { x: L.chat.x, y: L.chat.bottom + 2, w, h: 16 };
+    const m = L.minHit || 24;
+    const r = { x: L.chat.x, y: L.chat.bottom - 3 * g.lh - 8 - m, w: Math.max(m, w), h: m };
+    if (L.mountBtn && r.x + r.w > L.mountBtn.x) r.y = Math.min(r.y, L.mountBtn.y - m - 2);      // a phone held upright: over the skill rows
+    return r;
+  }
+  function drawToggle(ctx, L, regions) {
+    hiddenTick();
+    const on = shown(), n = on ? 0 : unreadTalk();
+    const key = L.touch ? '' : keyName();
+    const label = (on ? 'Hide chat' : 'Show chat') + (key ? ` (${key})` : '');      // no tooltip: it would cover the skill bar
+    const r = toggleRect(L, g.textW(label) + 10 + (n ? g.textW(String(n)) + 10 : 0));
+    const vh = Math.min(r.h, 16), vy = r.y + Math.floor((r.h - vh) / 2);
+    g.window(ctx, r.x, vy, r.w, vh, 'thin', n ? 'violet' : 'slate', on ? 0.7 : 0.9);
+    g.text(ctx, label, r.x + 5, vy + Math.floor(vh / 2) - g.mid(6), on ? 'gray' : 'cream');
+    if (n) {
+      const bx = r.x + r.w - g.textW(String(n)) - 9;
+      g.rect(ctx, bx, vy + 3, g.textW(String(n)) + 6, vh - 6, '#ffd75a');
+      g.text(ctx, String(n), bx + 3, vy + Math.floor(vh / 2) - g.mid(6), '#2a1c14', { shadow: false });
+    }
+    regions.push({ rect: r, kind: 'button', id: 'chat-toggle', label: 'chat_toggle', on: () => api.toggle() });
+    if (on || !H.notes.length) return;
+    // the notices: faint, over nothing you can press, newest at the bottom, where the panel was
+    const draw = () => {
+      // a phone held upright leaves the panel about 50 px beside the skills: there the notices go over the button, wider
+      const narrow = L.chat.w < 100, nw = narrow ? Math.min(170, L.W - 8) : L.chat.w;
+      const rows = H.notes.flatMap((o) => g.wrap(o.l.text, nw - 10).map((t, i) => ({ t, o, cont: i > 0 }))).slice(-(L.touch ? 3 : 5));
+      const h = rows.length * g.lh + 4, y = (narrow ? r.y - 2 : L.chat.bottom) - h;
+      g.scrim(ctx, L.chat.x, y, nw, h, 70);
+      rows.forEach((w, i) => g.text(ctx, w.t, L.chat.x + 4 + (w.cont ? 6 : 0), y + 2 + i * g.lh, LOG_COLOR[w.o.l.ch] || 'white'));
+    };
+    if (L.touch) draw(); else g.textScope(draw);
+  }
   const muted = (name) => !!(name && A.isMuted && A.isMuted(name));
   const visible = (l) => !(l.talk && muted(l.talk.from) && !l.talk.out);
   const whispers = () => log.filter((l) => l.talk && l.talk.kind === 'whisper' && !l.talk.out && visible(l)).length;
@@ -207,8 +266,14 @@ export function createChatUI({ g, st, log }) {
 
   const on = () => S.active && (!S.live || S.live());   // live: coop.js says a co-op game is still on
   const scoped = (L, fn) => (L.touch ? fn() : g.textScope(fn));
-  return {
+  const api = {
     state: S,
+    /** Is the panel on screen (the option, or a moment's peek while typing)? */
+    get shown() { return shown(); },
+    get unread() { return shown() ? 0 : unreadTalk(); },
+    get notices() { return H.notes.map((o) => o.l.text); },
+    toggle() { const on = !shown(); H.peek = -99; H.notes.length = 0; setShown(on); },
+    drawToggle,
     get active() { return on(); },
     get sheetOpen() { return S.sheet; },
     get cardOpen() { return S.card; },
@@ -238,8 +303,8 @@ export function createChatUI({ g, st, log }) {
       if (!on()) return;
       scoped(L, () => {
         if (L.touch && (S.sheet || S.card || S.full)) {
-          if (S.full) chatWindow(ctx, L, regions, { full: true });
-        } else chatWindow(ctx, L, regions);
+          if (S.full) { chatWindow(ctx, L, regions, { full: true }); H.seen = log[log.length - 1] || null; }   // the whole log, read
+        } else if (shown()) chatWindow(ctx, L, regions);
         if (S.sheet) sheet(ctx, L, regions);
         else if (S.card) card(ctx, L, regions, m);
       });
@@ -250,4 +315,5 @@ export function createChatUI({ g, st, log }) {
       scoped(L, () => { drawBubbles(ctx, L, heads); chatWindow(ctx, L, regions, { full: !!S.full, watch: true }); });
     },
   };
+  return api;
 }

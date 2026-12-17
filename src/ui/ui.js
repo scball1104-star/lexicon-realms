@@ -18,6 +18,7 @@ import { createHud, drawTooltip, drawQuestMark, drawGoalArrow } from './hud.js';
 import { arrowMode } from './questnav.js';
 import { hudLayout, hitPx, inRect, menuRect, designOrigin, cascadePlace, W, H, BAR } from './layout.js';
 import { buildHudModel } from './uivm.js';
+import { createMapMove } from './mapmove.js';   // drag and zoom the world map
 import { drawCharacter, drawBags, drawQuestLog, drawMap, drawOptions, itemCard, itemTooltip } from './menus.js';
 import { drawHelp } from './help.js';
 import { drawTalents } from './talents.js';
@@ -137,7 +138,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   const riftUi = createRiftUI({ g, send, toast });   // wave 10 drift
 
   const depthUi = createDepthUI({ g, send, toast });   // wave 10 dtiers (after delveUi: its rows go on dflow's door card)
-  const chatUi = createChatUI({ g, st, log });   // wave 8 talk (coop.js turns it on and feeds it)
+  const chatUi = createChatUI({ g, st, log, options: () => options, setShown: (v) => act.setOption('chat', v), keyName: () => keyLabel(effectiveBinds(options.binds).chat) });   // wave 8 talk (coop.js turns it on and feeds it)
   const notesUi = createNotesUI({ g, st });   // wave 9 notes (main.js wires it: src/ui/notes_wire.js)
 
   const secondUi = createSecondUI({ g, st, log });   // wave 9 second (src/net/second_coop.js drives it)
@@ -599,11 +600,12 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (m.player && hooks.worldMarks) drawWorldMarks(ctx, hooks.worldMarks().filter((k) => k.id !== talkUi.hiddenMark(st)), t, regions, L);
       if (m.player && hooks.toHud) dlootUi.drawUnder(ctx, env, hooks.toHud, t, !!(hooks.scenes && hooks.scenes()), snap.entities.find((e) => e.id === playerId), regions, L);   // wave 10 dloot
       const fade = m.player && hooks.unitRects ? hooks.unitRects() : [];
-      regions.push(...hud.draw(ctx, m, L, st, { log: chatUi.active ? [] : log, fade, act, keyLabels: Array.from({ length: BAR.n }, (_, i) => keyLabel(effectiveBinds(options.binds)[`slot${i + 1}`])) }));
+      regions.push(...hud.draw(ctx, m, L, st, { log: chatUi.active || !chatUi.shown ? [] : log, fade, act, keyLabels: Array.from({ length: BAR.n }, (_, i) => keyLabel(effectiveBinds(options.binds)[`slot${i + 1}`])) }));
       st.bossUp = !!(m.player && bossCardDraw && bossCardDraw(ctx, g, L, t));   // wave 6: the boss intro card (boss_card.js, set by main.js); toasts wait under it
       if (m.player) prof.drawHud(ctx, env, m, L, regions);     // professions: the gather / craft bar, the node card, tracking
       if (m.player) glyphs.drawHud(ctx, env, m, L, regions);   // Inscriptions: the Margins button
       if (m.player) bossHud.draw(ctx, L, m);   // wave 10 dbosses: the call-out for the mechanic happening now
+      if (m.player) chatUi.drawToggle(ctx, L, regions);        // backlog 177: Hide chat / Show chat, under the chat
       if (m.player) chatUi.draw(ctx, L, regions, m);           // wave 8 talk: the chat window (in co-op), Say sheet, card
       if (m.player) secondUi.pcChip(ctx, L, regions);           // wave 9 second: a phone is paired (click twice: unpair)
 
@@ -1015,9 +1017,11 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     }
   }
 
+  const mapMove = createMapMove({ st, toHud, topRegion, size: () => st.layer || { W, H } });
   const onMouseMove = (ev) => {
     if (overlayEv(ev)) { st.hover = null; return; }
     const p = toHud(ev.clientX, ev.clientY);
+    mapMove.move(p, ev.buttons);
     const lw = (st.layer && st.layer.W) || W, lh = (st.layer && st.layer.H) || H;
     st.hover = p.x >= 0 && p.y >= 0 && p.x < lw && p.y < lh ? p : null;
     if (st.drag && st.drag.drag && (ev.buttons & 1)) st.drag.drag(p.x);
@@ -1032,6 +1036,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     st.mods = { shift: !!ev.shiftKey, ctrl: !!(ev.ctrlKey || ev.metaKey) };
     // PC: an item in the bags (potion, ether, food, antidote) can be dragged onto a bar slot
     const r0 = st.mode === 'game' && ev.button === 0 ? topRegion(p.x, p.y) : null;
+    mapMove.down(p, r0);
     st.itemDrag = r0 && r0.kind === 'bag' && r0.barItem
       ? { entry: `item:${r0.barItem}`, icon: (itemInfo(r0.barItem) || {}).icon || r0.barItem, x0: p.x, y0: p.y, x: p.x, y: p.y, active: false } : null;
     // at the Lantern Chest: a bag item drags into the chest, a chest item drags onto the bags
@@ -1053,6 +1058,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     if (press(p.x, p.y, ev.button)) { ev.stopPropagation(); ev.preventDefault(); }
   };
   const onMouseUp = (ev) => {
+    mapMove.up();
     if (overlayEv(ev)) { st.drag = null; st.itemDrag = null; return; }
     st.drag = null; st.pressed = null;
     const d = st.itemDrag;
@@ -1091,6 +1097,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     if (overlayEv(ev)) return;
     const p = toHud(ev.clientX, ev.clientY);
     const r = topRegion(p.x, p.y);
+    if (mapMove.wheel(p, r, ev)) { ev.preventDefault(); return; }
     if (r && r.kind === 'chat') { st.chatScroll += ev.deltaY < 0 ? 1 : -1; ev.preventDefault(); }
     else { const sr = [...st.regions].reverse().find((o) => o.scroll && inRect(o.rect, p.x, p.y)); if (sr) { sr.scroll(ev.deltaY < 0 ? -1 : 1); ev.preventDefault(); } }
   };
@@ -1098,6 +1105,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   window.addEventListener('mousedown', onMouseDown, true);
   window.addEventListener('mouseup', onMouseUp, true);
   window.addEventListener('wheel', onWheel, { capture: true, passive: false });
+  window.addEventListener('blur', () => mapMove.cancel());
+  for (const k of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(k, (ev) => mapMove.touch(ev), { capture: true, passive: true });
   window.addEventListener('contextmenu', (ev) => { if (!overlayEv(ev)) ev.preventDefault(); }, true);
 
   // ---------------------------------------------------------------- keyboard
@@ -1182,6 +1191,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       else send({ t: 'sit' });
       return;
     }
+    if (route.action === 'chat') { chatUi.toggle(); return; }     // backlog 177
     act.toggle(route.action);
   };
   window.addEventListener('keydown', onKey(true), true);

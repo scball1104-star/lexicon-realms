@@ -29,6 +29,8 @@ export const ACTIONS = [
   { id: 'help', label: 'Help (all controls)', key: 'KeyH', group: 'Menus' },
   { id: 'photo', label: 'Photo mode', key: 'KeyP', group: 'Menus' },      // wave 8 photo (src/ui/photo_ui.js)
   { id: 'menu', label: 'Menu / close', key: 'Escape', group: 'Menus', fixed: true },
+  // last on purpose: a player who already put V on something else keeps it (actionFor takes the first match)
+  { id: 'chat', label: 'Show / hide chat', key: 'KeyV', group: 'Menus' },   // backlog 177 (src/ui/chat_ui.js)
 ];
 export const ACTION_BY_ID = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
 export const MENU_ACTIONS = ['character', 'bags', 'quests', 'talents', 'map', 'help'];
@@ -73,7 +75,7 @@ export function routeKey(code, down, overrides) {
   const defaults = effectiveBinds({});
   const act = actionFor(code, binds);
   const def = actionFor(code, defaults);
-  if (act && (MENU_ACTIONS.includes(act) || act === 'menu' || act === 'interact' || act === 'sit' || act === 'mount')) return { kind: 'ui', action: act };
+  if (act && (MENU_ACTIONS.includes(act) || act === 'menu' || act === 'interact' || act === 'sit' || act === 'mount' || act === 'chat')) return { kind: 'ui', action: act };
   if (act && act === def) return { kind: 'pass' };
   if (!act) {
     // arrows always move (input's own second set); anything an input default used and that moved away is swallowed

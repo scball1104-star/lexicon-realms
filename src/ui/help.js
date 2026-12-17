@@ -44,6 +44,7 @@ export function helpSections(binds) {
     ] },
     { title: 'Where to go', rows: [
       ['Map', `${k(b, 'map')}: bright circles for the quest you picked`, 'Map button: same'],
+      ['Move the map', 'Drag it. Wheel to zoom', 'Drag it. Pinch to zoom'],
       ['Pick a quest', 'Click its tracker line, or Show on map', 'Tap its tracker line'],
       ['Gold arrow', 'At your feet: points the way', 'Same'],
       ['Camera', 'Options: Camera (Horizon: right-drag)', 'Options: Camera (Horizon: two fingers)'],   // rcfirst: the 3D camera option was in no help row
@@ -52,6 +53,7 @@ export function helpSections(binds) {
       ['Windows', `${menus}`, 'Buttons along the top'],
       ['Help', k(b, 'help') || 'H', '? button'],
       ['Options, close', 'Esc', 'Gear button'],
+      ['Hide chat', `${k(b, 'chat')}, or its button (bottom left)`, 'Its button (left edge)'],
       ['Zoom', '+ and -', 'Options'],
     ] },
     { title: 'Your bars', rows: [
