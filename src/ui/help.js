@@ -80,12 +80,24 @@ export function hintsSwitch(ctx, env, r, regions, act, options) {
   return bh + 6;
 }
 
+/** The training range's way in from Help (src/range/range_open.js): beside the hints switch, a full touch target on a phone. */
+function rangeButton(ctx, env, r, regions, act) {
+  const { g } = env;
+  if (!act || !act.range) return 0;
+  const label = 'Training range', bh = Math.max(16, env.L.touch ? env.L.minHit || 0 : 0), bw = g.textW(label) + 18;
+  const b = { x: r.x + 10, y: r.y + r.h - bh - 6, w: bw, h: bh };
+  g.window(ctx, b.x, b.y, b.w, b.h, 'thin', 'ember', 0.95);
+  g.text(ctx, label, b.x + Math.floor(b.w / 2), b.y + Math.floor((b.h - g.lh) / 2) + 1, 'cream', { align: 'center' });
+  regions.push({ rect: b, kind: 'button', label: 'help:range', on: () => act.range(), tip: { title: label, sub: 'Try any class, skill and talent on target dummies. Your hero is not changed.' } });
+  return bh + 6;
+}
+
 export function drawHelp(ctx, env, st, regions, act, binds, options = null) {
   const { g } = env;
   const touch = !!env.L.touch;
   const r = { x: 24, y: 12, w: 592, h: 336 };
   frame(ctx, env, r, 'Help: controls', regions, act, 'help');
-  const foot = hintsSwitch(ctx, env, r, regions, act, options);   // wave 7: the hints switch
+  const foot = Math.max(hintsSwitch(ctx, env, r, regions, act, options), rangeButton(ctx, env, r, regions, act));   // wave 7: the hints switch; the training range
   g.text(ctx, touch ? 'Phone controls' : 'Keyboard and mouse (your own key bindings)', r.x + r.w - 30, r.y + 8, 'dim', { align: 'right' });
   const secs = helpSections(binds);
   if (g.big) {

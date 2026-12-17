@@ -117,8 +117,10 @@ export function drawTitle(ctx, env, st, regions, act, t) {
   const chars = act.store.list();
   const last = chars[0] || null;
   const bw = phone ? 214 : 220, bh = Math.max(20, L.minHit || 0);
-  // a phone: the menu sits low on the left, in thumb reach, sized from the real button height (two rows of two)
-  let y = phone ? Math.max(top + Math.round(logo.height * ls) + 18, L.H - 10 - 52 - 6 - 2 * (bh + 6)) : 132;
+  const rows = Math.max(2, Math.ceil((last ? 3 + (act.host && act.join ? 1 : 0) + (act.range ? 1 : 0) : 2) / 2));   // a phone's rows of two under the big button
+  const lowY = Math.max(top + Math.round(logo.height * ls) + 18, L.H - 10 - (last ? 52 : Math.max(52, bh + 8)) - 6 - rows * (bh + 6));
+  // a phone: the menu sits low on the left, in thumb reach, sized from the real button height (rows of two)
+  let y = phone ? lowY : 132;
   if (last) {
     // Continue: one tap back into the world with the last hero played
     const ch = phone ? 52 : 50, r = { x: mx, y, w: bw, h: ch };
@@ -145,6 +147,7 @@ export function drawTitle(ctx, env, st, regions, act, t) {
   if (last) items.push(['New hero', () => act.go('create'), 'blue', !act.store.full()]);
   if (last && act.host && act.join) items.push([friends ? 'Close' : 'Play with friends', () => { st.friendsOpen = !friends; }, 'violet', true]);
   if (!last && act.restoreHero) items.push(['Restore hero', () => act.restoreHero(), 'blue', true]);   // a cleared browser: bring a hero back from a code or file
+  if (act.range) items.push(['Training range', () => act.range(), 'ember', true]);   // try any class and talent before making a hero (src/range/range_open.js)
   items.push(['Options', () => { st.open.add('menu'); }, 'slate', true]);
   if (phone) {
     const hw = Math.floor((bw - 6) / 2);
@@ -157,7 +160,7 @@ export function drawTitle(ctx, env, st, regions, act, t) {
   }
   if (friends) {
     // co-op with the last hero (docs/NET.md): host for up to 3 friends, or join a friend's game by its code
-    const fw = phone ? 214 : 220, fx = mx + bw + 8, fy = phone ? Math.max(top + Math.round(logo.height * ls) + 18, L.H - 10 - 52 - 6 - 2 * (bh + 6)) : 132;
+    const fw = phone ? 214 : 220, fx = mx + bw + 8, fy = phone ? lowY : 132;
     const box = { x: fx, y: fy, w: Math.min(fw, L.W - fx - 12), h: 2 * bh + 34 };
     g.window(ctx, box.x, box.y, box.w, box.h, 'thin', 'violet', 0.96);
     g.text(ctx, g.clip(`Play as ${last.name}`, box.w - 16), box.x + 8, box.y + 6, 'gold');

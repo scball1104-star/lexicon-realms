@@ -2156,3 +2156,16 @@ card through `addDoorRow`, which now takes `buttons: [[label, fn, scheme?]]`; th
   finishing, if `hasLos`, aura `bf_read` (silence) and a hit (`read`, `read_broken`, `read_hidden`, `read_landed`). Any mech
   may carry `faster`. A fight's `split { at, mob, share, dmg }` tears the boss in two: its health drops to `share` of max,
   an add of `mob` spawns with that much health, and aura `bf_torn` (damageDone x `dmg`) on the boss.
+
+## The training range (2026-12-17, BACKLOG 166 and 167: `src/sim/range.js`, `src/range/`, `src/ui/range_*.js`)
+
+A sealed sandbox where any class, skill and talent is tried on target dummies. It never sees the running world, a store or the command queue.
+
+- **Engine, `src/sim/range.js`** (pure). `createRange({ content, cls, level, gear: 'standard' | 'none' | { slot: item }, ranks | build, passives, seed, targets, force })` makes its own world from read-only content: `cast`, `run`, `fight(seconds, skills)`, `auto(skills)` (what `fight` does before each tick), `meter()`, `hits()`, `setRanks`, `setPassives`, `setTargets`, `reset`. `recompute(hit.lines)` is the hit. `rangeContent(content)` is the part of the content a fight needs (plain data, safe to send to a worker).
+- **Compare and average fight.** `compareTalent(spec, change, { skills })`; `averageFightSteps(spec, seconds, skills)` is `fight` on average dice (middle rolls, crits by their chance, chance effects never go off). Both come as generators that yield `{ done, of }` (`compareTalentSteps`, `averageFightSteps`); `finish(steps)` runs one to its end.
+- **`C.trace`** (world internals; `combat.js`, `stats.js`) is unset in every played world. The range sets it to a ledger that only reads: `tick()`, `mod(stat, m, n, kind, ref)`, `swing(e, w, roll)`, `raw(src, dst, fx, ctx, v)`, `auto(e, p, v)`, `derive(kind, src, from, value)`, `begin(src, dst, raw, info, ability, school)`, `at(stage, amt, x)`, `end(res)`. Every call site is guarded by `if (C.trace)`. A hook must not write state or roll dice. A new step in `dealDamage` needs its own `at('<stage>', amount)` and a case in `createLedger`; until then the range shows that step as `unattributed`.
+- **Line**: `{ op: 'add' | 'mul', kind, name, source: { type, id, name } | null, value }`, kinds in `LINE_KINDS`.
+- **Engine room, `src/range/range_host.js`**: owns one range, runs its time and answers plain JSON messages (listed at the top of the file). It runs in `range_worker.js`, or on the page in slices of about 9 ms where a module worker will not start (`range_client.js`).
+- **Screen, `src/ui/range_ui.js`**: an HTML panel with `data-overlay="range"`. It formats the engine's answers and works out no damage. `src/ui/` still imports nothing from `src/sim/`.
+- **Way in**: `ui.act.range({ cls })`, set by `main.js`, loads `src/range/range_open.js` on the first press (nothing of it is in the first load). The buttons show only when `act.range` exists: the welcome screen, the creation screen, Talents, Help. In play the world keeps running, alone and in co-op; it does not open in a fight, and a fight closes it. It is given a copy of the hero's save.
+- Tests: `qa/sim/range.test.mjs`, `qa/tests/range_ui.test.mjs`, and in a browser `qa/integrate/range_ui.py`.
