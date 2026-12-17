@@ -12,6 +12,7 @@
 //   shareOffers(g, ctx, L, grp, regions, act)  a quest a friend shared: Accept or Decline
 //   tradeWindow(g, ctx, env, m, grp, st, regions, act)   the trade window (rows on desktop, a grid on a phone)
 import { itemInfo, RARITY_COLOR } from './gamedata.js';
+import { debuffIcon, debuffText } from './debuffs.js';   // partyfix
 
 const RAR = { ...RARITY_COLOR, magic: '#6f8cff', set: '#3cdc6a', epic: RARITY_COLOR.epic || '#b061ff' };
 export const BIND_TEXT = { pickup: 'Binds when picked up', equip: 'Binds when equipped', soulbound: 'Soulbound' };
@@ -87,14 +88,14 @@ export function buffRow(g, ctx, x, y, auras, regions, max = 12, size = 14) {
     g.window(ctx, cx, y, size, size, 'thin', bad ? 'crimson' : 'blue', 0.95);
     const ic = a.icon || a.id;
     const src = a.src && a.ab ? a.ab : null;
-    const pick = [ic, src, `icon_${ic}`].find((n) => n && g.frame(n));
+    const pick = bad ? debuffIcon(g, a) : [ic, src, `icon_${ic}`].find((n) => n && g.frame(n));
     if (pick) g.iconIn(ctx, pick, cx, y, size, size); else if (g.frame(`st8_${ic}`)) g.icon(ctx, `st8_${ic}`, cx + 3, y + 3);
     else g.iconIn(ctx, bad ? 'icon_poison' : 'icon_protect', cx, y, size, size);
     if (bad) g.outline(ctx, cx, y, cx + size - 1, y + size - 1, '#e0503a');
     if (a.stacks > 1) g.num(ctx, String(a.stacks), cx + size, y + size - 9, 'white', false, 'right');
     if (a.left != null) { const s = a.left >= 60 ? `${Math.ceil(a.left / 60)}m` : String(Math.ceil(a.left)); g.text(ctx, s, cx + size / 2, y + size - 1, a.left <= 5 ? 'orange' : 'cream', { align: 'center' }); }
     regions.push({ rect: { x: cx, y, w: size, h: size + 9 }, kind: 'aura', id: a.id,
-      tip: { title: a.name || a.id, titleColor: bad ? 'red' : 'gold', sub: bad ? 'Debuff' : 'Buff', body: a.left != null ? `${Math.ceil(a.left)} sec left.` : 'Lasts until it is used or cancelled.' } });
+      tip: { title: a.name || a.id, titleColor: bad ? 'red' : 'gold', sub: bad ? 'Debuff' : 'Buff', body: bad ? `${debuffText(a)}${a.left != null ? ` ${Math.ceil(a.left)} sec left.` : ''}` : a.left != null ? `${Math.ceil(a.left)} sec left.` : 'Lasts until it is used or cancelled.' } });
     cx += size + 2;
   };
   for (const a of buffs.slice(0, max)) draw(a, false);

@@ -16,6 +16,7 @@ import { createBank, renderTheme, wavUrl, BANK_NAMES } from './synth/render.js';
 import { synthTrackId, surfaceOf } from './synth_places.js';
 import { synthSoundsFor } from './synth_table.js';
 import { friendGain, friendPan } from './sfx_table.js';
+import { stepMs, takeFeet, isSneaking } from '../core/footfall.js';   // partyfix: a step sounds when the foot lands
 import { fallsFeet, fallsMix } from './water_sound.js';   // wave 7 water kit: the falls roar
 
 const TILE = 16;
@@ -44,7 +45,7 @@ export function createSynthGame({ engine = null, onTrackReady = null } = {}) {
   const lastKey = new Map();
   // per-frame state
   let snapNow = null, entMap = null, meNow = null;
-  const steps = new Map();          // hero id -> { x, y, t, next }
+  const steps = new Map();          // hero id -> { x, y, t: last time it moved, seen, v: px per second, k: 0..1 of a step }
   const loops = new Map();          // key -> { src, gain, pan, level }
   let scanAt = 0, hearths = null, hearthZone = null;
   let feet = [], fallsZone = null;   // water kit: the falls feet of the shown zone (water_sound.js)
@@ -159,16 +160,20 @@ export function createSynthGame({ engine = null, onTrackReady = null } = {}) {
     for (const e of snapNow.entities || []) {
       if (e.kind !== 'player' || e.dead || e.zone !== meNow.zone) continue;
       const mine = e.id === meNow.id;
-      const s = steps.get(e.id) || { x: e.x, y: e.y, t, next: t + 200, v: 0 };
-      const dt = Math.max(1, t - s.t);
-      const d = Math.hypot(e.x - s.x, e.y - s.y);
-      s.v = s.v * 0.7 + ((d / dt) * 1000) * 0.3;                  // px per second, smoothed
-      s.x = e.x; s.y = e.y; s.t = t;
+      const s = steps.get(e.id) || { x: e.x, y: e.y, t, seen: t, v: 0, k: 0 };
+      // the snapshot moves 20 times a second, the screen more often: speed is measured from move to move, never per frame
+      const d = Math.hypot(e.x - s.x, e.y - s.y), dt = t - s.t;
+      if (d > 0.01) { const v = (d / Math.max(16, dt)) * 1000; s.v = dt > 250 ? 0 : s.v ? s.v * 0.7 + v * 0.3 : v; s.x = e.x; s.y = e.y; s.t = t; } else if (dt > 130) s.v = 0;
+      const since = t - s.seen; s.seen = t;
       steps.set(e.id, s);
-      const walking = s.v > 18 && !e.mount && !e.flight && !e.sitting;
-      if (!walking) { s.next = t + 120; continue; }
-      if (t < s.next) continue;
-      s.next = t + Math.max(260, Math.min(560, (30 / s.v) * 1000));
+      const landed = takeFeet(e.id);                              // the 3D view says when a foot lands; null = no body on screen
+      if (e.mount || e.flight || e.sitting) { s.k = 0; continue; }
+      if (landed != null) { s.k = 0; if (!landed) continue; } else {
+        if (s.v <= 18) { s.k = 0; continue; }                     // the timer, at the pace the run or walk clip would have
+        s.k += since / stepMs(s.v / TILE, isSneaking(e));
+        if (s.k < 1) continue;
+        s.k = Math.min(0.5, s.k - 1);
+      }
       let vol = 0.55, pan = 0;
       if (!mine) {
         const dx = e.x - meNow.x, g = friendGain(dx, e.y - meNow.y, true);

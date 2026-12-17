@@ -19,7 +19,7 @@ const quest = { wm_yard_slimes: { state: 'active', counts: [0] } };
 
 export const tests = [
   {
-    name: 'co-op: a party member near the kill gets their own kill XP and quest credit; a far one and a stranger do not',
+    name: 'co-op: a party member near the kill gets their own kill XP; a far one gets quest credit only, a stranger nothing',
     fn() {
       const { w, kill } = rig();
       const st = C.start;
@@ -45,7 +45,10 @@ export const tests = [
       assert(B.xp > xp0[1] || B.level > 1, 'Bo xp went up');
       eq(A.quests.wm_yard_slimes.counts[0], 1, 'Ann quest credit');
       eq(B.quests.wm_yard_slimes.counts[0], 1, 'Bo quest credit (shared)');
-      eq(F.quests.wm_yard_slimes.counts[0], 0, 'Far: no credit');
+      eq(F.quests.wm_yard_slimes.counts[0], 1, 'Far, same zone: quest credit (partyfix, BACKLOG 183)');
+      assert(!ev.some((e) => e.type === 'loot' && e.id === far), 'Far: no loot roll');
+      eq(ev.find((e) => e.type === 'quest' && e.id === far && e.kind === 'progress').by, 'Ann', 'the line says whose kill it was');
+      assert(!ev.find((e) => e.type === 'quest' && e.id === a && e.kind === 'progress').by, 'the killer line is plain');
       eq(S.quests.wm_yard_slimes.counts[0], 0, 'Solo: no credit');
       assert(ev.some((e) => e.type === 'xp' && e.id === b && e.party === true), 'the shared XP event is marked party');
     },

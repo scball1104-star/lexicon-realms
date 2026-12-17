@@ -20,6 +20,7 @@ export const resourceWord = (kind) => RESOURCE_WORD[kind] || (kind ? kind[0].toU
 let CONTENT_AB = {}, MOB_AB = {};
 // Builds 2's new skills (the Blessings) join the UI's table too, so their names, icons and tooltips show (the sim gates who learns them)
 export function setAbilityContent(abilities, mobAbilities) { CONTENT_AB = { ...B2_ABILITIES, ...POWER_ABILITY_NAMES, ...(abilities || {}) }; MOB_AB = mobAbilities || {}; }
+export const rawAbilities = () => [CONTENT_AB, MOB_AB];   // partyfix: debuffs.js reads what each debuff does
 /** Display name of any ability id, player or mob; null for auto-attack and unknown ids (never the raw id). */
 export function abilityName(id) {
   if (!id || id === 'auto') return null;
