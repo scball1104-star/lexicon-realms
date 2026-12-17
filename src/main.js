@@ -595,7 +595,7 @@ async function boot() {
     view.talk = ui.talkView(snap);                     // wave 6 quest scenes: the talk camera (null: today's)
     // BACKLOG 194: ease the shown zoom toward its target (2D: the target always rests on one of the three steps)
     if (!renderer.is3d) zoomCtl.snap();
-    view.zoom = zoomCtl.frame(zoomMs == null ? 0 : (nowMs - zoomMs) / 1000);
+    view.zoom = renderer.is3d ? zoomCtl.frame(zoomMs == null ? 0 : (nowMs - zoomMs) / 1000) : zoomCtl.target;   // 2D is frozen: it lands on its three steps at once, no easing
     zoomMs = nowMs;
     photoView();                                       // wave 8 photo: this client's own time, weather and camera step
     // secret caches this hero has opened draw open, without their glint (on a copy: a guest's snapshot entities are its

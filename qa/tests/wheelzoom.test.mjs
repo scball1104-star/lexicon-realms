@@ -1,9 +1,9 @@
 // BACKLOG 194: the wheel (and a pinch) zooms the default camera, smoothly, in the range the + and - keys reach
-// (src/input/zoom_ctl.js, src/input/pinch_zoom.js, src/render/camera.js worldScale, src/ui/help.js).
+// (src/input/zoom_ctl.js, src/input/pinch_zoom.js, src/ui/help.js).
 import { assert, eq } from './_helpers.mjs';
 import { createZoomCtl, LEVELS, MIN, MAX, LEAD, nextLevel, wheelPx } from '../../src/input/zoom_ctl.js';
 import { attachPinchZoom, PAIR_MS } from '../../src/input/pinch_zoom.js';
-import { worldScale, layoutFor } from '../../src/render/camera.js';
+import { layoutFor } from '../../src/render/camera.js';
 import fs from 'node:fs';
 
 const settle = (z, s = 2, dt = 1 / 60) => { for (let t = 0; t < s; t += dt) z.frame(dt); return z.zoom; };
@@ -81,16 +81,12 @@ export const tests = [
     },
   },
   {
-    name: 'wheelzoom 2D picture: the world scale is the old whole number at each step and moves smoothly between',
+    name: 'wheelzoom 2D picture: the 2D view is frozen, so it lands on its three steps at once with the old whole-number scale',
     fn() {
-      for (const b of [1, 2, 3, 4]) {
-        for (const l of LEVELS) eq(worldScale(b, l, b === 1 ? 1 : b), Math.max(b, Math.round(b * l)), `base ${b} at ${l}`);
-        let last = worldScale(b, 1, 1);
-        for (let zz = 1; zz <= 2.0001; zz += 0.01) { const w = worldScale(b, Math.min(2, zz), 1); assert(w >= last - 1e-9 && w - last < 0.2, `smooth, growing (${b} ${zz})`); last = w; }
-      }
+      for (const l of LEVELS) { const L = layoutFor(1920, 1080, l); assert(Number.isInteger(L.ws), `whole scale at ${l} (${L.ws})`); }
       eq(layoutFor(1920, 1080, 1.5).ws, 5, '1080p at 1.5x is still 5x, as the client test pins');
-      const mid = layoutFor(1280, 800, 1.25);
-      assert(mid.ws > 2 && mid.ws < 3 && mid.viewW > 0, `between steps the view is in between (${mid.ws})`);
+      const src = fs.readFileSync(new URL('../../src/main.js', import.meta.url), 'utf8');
+      assert(/renderer\.is3d \? zoomCtl\.frame\([^)]*\)[^:]*: zoomCtl\.target/.test(src), '2D takes the target step directly, no easing');
     },
   },
   {
