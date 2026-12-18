@@ -143,7 +143,7 @@ function createLedger(C, names, onHit) {
     for (const p of [...list.filter((x) => 'set' in x), ...list.filter((x) => !('set' in x))]) {
       applyPatch(a, p);
       const next = clone(effectAt(a, en.path));
-      if (JSON.stringify(next) !== JSON.stringify(cur)) en.steps.patched.push({ fx: next, mul: 'mul' in p, source: ix.patch.get(p) || null });
+      if (JSON.stringify(next) !== JSON.stringify(cur)) en.steps.patched.push({ fx: next, mul: 'mul' in p, source: ix.patch.get(p) || (p.link && p.src ? names.byId(p.src) : null) });   // a skill link names its passive (src/sim/links.js)
       cur = next;
     }
     return en.steps;

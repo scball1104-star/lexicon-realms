@@ -32,6 +32,7 @@ import { joinCap40 } from './builds2_cap40.js';
 import { L45_ABILITIES, joinL45 } from './builds2_l45.js';
 import { joinCap45 } from './builds2_cap45.js';
 import { joinCap50 } from './builds2_cap50.js';
+import { LINK_ABILITIES } from './builds2_links.js';
 
 export const BUILD_VERSION = 1;
 export const PICK_LEVELS = [1, 3, 6, 14, 25, 30, 45];   // 25: cap 30 (src/data/builds2_cap30.js); 30: src/data/builds2_l30.js; 45: src/data/builds2_l45.js
@@ -361,6 +362,8 @@ joinL45(BUILDS2, SKILL_PICKS);
 joinCap45(BUILDS2);
 // Cap 50 (src/data/builds2_cap50.js): five more points per named build (46 to 50)
 joinCap50(BUILDS2);
+// Skill links (src/data/builds2_links.js, BACKLOG 199): passives no pick offers yet, so only the training range can turn them on
+Object.assign(B2_ABILITIES, LINK_ABILITIES);
 
 // ------------------------------------------------------------------------------------------------ save shape helpers
 /** A fresh v1 build record (lives in the character save at state.build, save v2). */

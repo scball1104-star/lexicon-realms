@@ -4,6 +4,7 @@
 // state hash. Ability patches (talent `modAbility`) produce an "effective" ability: a deep copy of the data with the
 // talent edits applied (CONTRACTS 7.2, 5.8).
 import { TICK_HZ } from './constants.js';
+import { applyLinks } from './links.js';
 
 export const ticks = (sec) => Math.round((sec || 0) * TICK_HZ);
 export const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -47,7 +48,8 @@ export function createData(content) {
     const key = talentKey(e);
     let c = cache.get(e.id);
     if (c && c.key === key) return c;
-    c = { key, mods: [], procs: [], scripts: new Set(), patches: {}, eff: {}, grants: [] };
+    // links: skill links (src/sim/links.js), applied per skill in abilityOf; linked: skill id -> the link sources that changed it
+    c = { key, mods: [], procs: [], scripts: new Set(), patches: {}, eff: {}, grants: [], links: [], linked: {} };
     const ranked = rankedNodes(e);
     for (const id of passivesKnown(e)) ranked.push([{ id, byRank: [abilities[id].passive] }, 1]);
     for (const [t, r] of ranked) {
@@ -60,6 +62,7 @@ export function createData(content) {
       for (const sc of fx.scripts || []) c.scripts.add(sc);
       if (fx.grant && !c.grants.includes(fx.grant)) c.grants.push(fx.grant);     // Builds 2 +skill nodes (Gate Charge, Vellum Ward, ...)
       for (const p of fx.modAbility || []) (c.patches[p.id] = c.patches[p.id] || []).push(p);
+      for (const l of fx.links || []) c.links.push({ ...l, src: id });
     }
     // class passives (class identity pass): every hero of the class has them, talents or not (CLASSES.md strengths table)
     const pas = (classes[e.cls] || {}).passives;
@@ -83,13 +86,15 @@ export function createData(content) {
         for (const m of fx.mods || []) c.mods.push({ ...m, src: `${sid}_${need}` });
         for (const p of fx.procs || []) c.procs.push({ ...p, src: `${sid}_${need}` });
         for (const p of fx.modAbility || []) (c.patches[p.id] = c.patches[p.id] || []).push(p);
+        for (const l of fx.links || []) c.links.push({ ...l, src: `${sid}_${need}` });
       }
     }
     // legendary item powers that change a skill (BUILDS_2 6.3): `modAbility` on the worn item's power, class-gated by `cls`
     for (const iid of e.powers || []) {
       const pw = ((content.items || {})[iid] || {}).power;
-      if (!pw || !pw.modAbility || (pw.cls && pw.cls !== e.cls)) continue;
-      for (const p of pw.modAbility) (c.patches[p.id] = c.patches[p.id] || []).push(p);
+      if (!pw || !(pw.modAbility || pw.links) || (pw.cls && pw.cls !== e.cls)) continue;
+      for (const p of pw.modAbility || []) (c.patches[p.id] = c.patches[p.id] || []).push(p);
+      for (const l of pw.links || []) c.links.push({ ...l, src: `power_${pw.id}` });
     }
     cache.set(e.id, c);
     return c;
@@ -113,15 +118,21 @@ export function createData(content) {
   }
   function abilityOf(e, id, base) {
     const info = talentInfo(e);
-    if (!info.patches[id]) return base;
+    if (!info.patches[id] && !info.links.length) return base;
     if (!info.eff[id]) {
       const a = clone(base);
       // `set` first (talents, then set bonuses, then legendary powers, so a legendary set wins over a set-bonus set:
       // the Tolling Rod stays 5 hammers over Fairbell's 4). Then add / mul / push, so a set or talent add still
       // applies after a legendary set (Struck-Name +1 s Inkwalk on the Cowl's set: 2 is 3 s).
-      const list = info.patches[id];
+      const list = info.patches[id] || [];
       for (const p of list) if ('set' in p) applyPatch(a, p);
       for (const p of list) if (!('set' in p)) applyPatch(a, p);
+      // skill links (src/sim/links.js): read the skill as the patches left it (so a conversion counts), then change it.
+      // Their patches join the skill's list (never a `set`, so the training range's replay keeps this order).
+      if (info.links.length) {
+        const made = applyLinks(a, info.links, { scripts: info.scripts, mods: info.mods, ability: id }, applyPatch);
+        if (made.length) { info.patches[id] = list.concat(made); info.linked[id] = [...new Set(made.map((p) => p.src))]; }
+      }
       info.eff[id] = a;
     }
     return info.eff[id];
@@ -129,7 +140,30 @@ export function createData(content) {
 
   const hasScript = (e, name) => e.kind === 'player' && talentInfo(e).scripts.has(name);
 
-  return { abilities, classes, talentTrees, talentIndex, b2Index, b2, b2On, talentInfo, ability, hasScript, forget: (id) => cache.delete(id) };
+  /**
+   * Skill links: which of the hero's skills a link source (a passive or node id that carries `links`) changes, as if the
+   * hero had it on top of today's build (the tooltip's "Works with" line). `with` adds more passives to the trial (a
+   * conversion to pair it with). Read-only: a throwaway copy of the hero, forgotten after.
+   */
+  function linkTargets(e, sourceId, { with: more = [] } = {}) {
+    if (!e || e.kind !== 'player') return [];
+    const all = [sourceId, ...more], have = (e.build || {}).ranks || {};
+    const probe = { ...e, id: `${e.id}#links`, known: [...new Set([...(e.known || []), ...all.filter((x) => !b2Index[x])])] };
+    const nodes = all.filter((x) => b2Index[x]);
+    if (nodes.length) probe.build = { ...(e.build || {}), ranks: { ...have, ...Object.fromEntries(nodes.map((x) => [x, Math.max(1, have[x] || 0)])) } };
+    const out = [];
+    try {
+      for (const id of e.known || []) {
+        const base = abilities[id];
+        if (!base || (base.passive && typeof base.passive === 'object')) continue;
+        abilityOf(probe, id, base);
+        if ((talentInfo(probe).linked[id] || []).includes(sourceId)) out.push(id);
+      }
+    } finally { cache.delete(probe.id); }
+    return out;
+  }
+
+  return { abilities, classes, talentTrees, talentIndex, b2Index, b2, b2On, talentInfo, ability, hasScript, linkTargets, forget: (id) => cache.delete(id) };
 }
 
 // ------------------------------------------------------------------------------------------- ability patch engine
