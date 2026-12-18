@@ -1,7 +1,11 @@
 """The training range in the real game (BACKLOG 167): every job on desktop, phone upright and phone sideways, then co-op.
 
     python tools/dev/serve.py --port 9197                       (in another shell)
-    python qa/integrate/range_ui.py [base_url] [--shots DIR] [--only desk,tall,wide,play,coop]
+    python qa/integrate/range_ui.py [base_url] [--shots DIR] [--only desk,tall,wide,play,coop] [--r3d]
+
+--r3d (range3d lane, 2026-12-18): every page loads with r=3d, the game's 3D renderer, and the jobs also check the range's
+3D fight picture (src/render3d/range3d.js): the real hero built, a dummy for every target, a number tapped on the 3D
+picture opens its math, and the 3D view and Flat view buttons. Without it the range must show no 3D stage and no button.
 
 Real clicks, taps and keys. Checks: the ways in (welcome screen, creation screen, Help, Talents); nothing of the range is
 fetched before the first press; every class and named build; talents, forks, passives, skills; each target, foe type and
@@ -25,13 +29,16 @@ def opt(name, default):
     return default
 
 
-SHOTS = opt('--shots', os.path.join(ROOT, 'qa', 'out', 'range_ui'))
+R3D = '--r3d' in argv
+if R3D:
+    argv.remove('--r3d')
+SHOTS = opt('--shots', os.path.join(ROOT, 'qa', 'out', 'range_ui_3d' if R3D else 'range_ui'))
 ONLY = opt('--only', 'desk,tall,wide,play,coop').split(',')
 BASE = argv[0] if argv else 'http://127.0.0.1:9197/index.html'
 os.makedirs(SHOTS, exist_ok=True)
 GPU = ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11']
 ran = {'ok': 0, 'bad': 0}
-PROBE = "async () => { const m = await import(new URL('src/range/range_open.js', location.href).href); const x = m.rangeProbe(); return x ? { ready: x.ready, busy: !!x.busy, fair: x.fair || null, engine: x.engine, build: x.build, play: x.play, total: x.S ? x.S.total : 0, dps: x.S ? x.S.dps : 0, secs: x.S ? x.S.seconds : 0, compare: x.change ? x.change.compare : null, why: x.change ? x.change.why : null, label: x.change ? x.change.label : null, held: x.held, info: !!x.info, summons: x.S ? x.S.summons : [], taken: x.S ? x.S.taken : null } : null; }"
+PROBE = "async () => { const m = await import(new URL('src/range/range_open.js', location.href).href); const x = m.rangeProbe(); return x ? { ready: x.ready, busy: !!x.busy, fair: x.fair || null, engine: x.engine, build: x.build, play: x.play, total: x.S ? x.S.total : 0, dps: x.S ? x.S.dps : 0, secs: x.S ? x.S.seconds : 0, compare: x.change ? x.change.compare : null, why: x.change ? x.change.why : null, label: x.change ? x.change.label : null, held: x.held, info: !!x.info, summons: x.S ? x.S.summons : [], taken: x.S ? x.S.taken : null, view3d: !!x.view3d, can3d: !!x.can3d, s3: x.stage3d ? { built: x.stage3d.built, frames: x.stage3d.frames, dummies: x.stage3d.dummies, failed: x.stage3d.failed, pops: x.stage3d.pops || [] } : null } : null; }"
 
 
 def check(cond, what):
@@ -48,7 +55,7 @@ class Page:
         self.p.on('console', lambda m: self.errors.append(m.text) if m.type == 'error' or 'training range' in m.text else None)
         self.p.on('pageerror', lambda e: self.errors.append(f'page: {e}'))
         self.p.on('request', lambda r: self.urls.append(r.url))
-        self.p.goto(f'{BASE}?{query}', timeout=30000)
+        self.p.goto(f'{BASE}?{query}{"&r=3d" if R3D else ""}', timeout=30000)
         self.p.wait_for_function('window.__realms && (window.__realms.ready || window.__realms.error)', timeout=60000)
         self.p.wait_for_timeout(600)
 
@@ -179,6 +186,8 @@ def bench(P, phone):
     # the fight
     tab('fight')
     P.press('ot:pack'); P.settled(); P.press('auto'); P.press('x:20'); P.p.wait_for_timeout(2500); P.press('x:1')
+    if R3D:
+        three_d(P)
     s = P.probe(); check(s['total'] > 0 and s['secs'] > 20, f'{P.name}: auto-play at 20x: {s["total"]} damage in {s["secs"]:.0f} s, {s["dps"]:.0f} a second')
     check(any(m['name'] == 'Ink Hound' and m['uptime'] > 0.3 for m in s['summons']), f'{P.name}: the summon shows with its uptime {[(m["name"], m["uptime"]) for m in s["summons"]]}')
     P.fits('fight'); P.top('.col2', 0); P.shot('07_fight_top'); P.ev('() => document.querySelector("#lr-range .stage").scrollIntoView()'); P.shot('08_fight_pack'); P.ev('() => document.querySelector("#lr-range .bignum").scrollIntoView()'); P.shot('09_results'); P.top('.col2', 99999); P.shot('10_results_end')
@@ -197,6 +206,57 @@ def bench(P, phone):
     check(s['taken'] and s['taken']['hits'] > 0 and 'What you took' in P.text(), f'{P.name}: a boss that hits back: {s["taken"]}')
     P.ev('() => document.querySelector("#lr-range .stage").scrollIntoView()'); P.shot('12_boss_hits_back'); P.fits('boss')
     P.press('oh:no'); P.settled(); P.press('reset')
+    if R3D:
+        three_d_toggle(P)
+
+
+def three_d(P):
+    """range3d: the 3D picture of a pack: the hero built, five dummies, a number on it tapped opens its math."""
+    t0 = time.time()
+    while time.time() - t0 < 20 and not (P.probe()['s3'] or {}).get('built'):
+        P.p.wait_for_timeout(100)
+    s = P.probe(); s3 = s['s3'] or {}
+    check(s['view3d'] and s3.get('built', 0) >= 1 and s3.get('dummies') == 5 and s3.get('frames', 0) > 10 and not s3.get('failed'), f'{P.name}: 3D: the fight is drawn in 3D, the real hero built, a dummy for each of 5 targets {s3 and {k: s3[k] for k in ("built", "frames", "dummies", "failed")}}')
+    P.ev('() => document.querySelector("#lr-range .stage").scrollIntoView({ block: "center" })'); P.p.wait_for_timeout(300)
+    P.shot('08b_fight_pack_3d')
+    xy = None
+    for _ in range(40):
+        pops = (P.probe()['s3'] or {}).get('pops') or []
+        box = P.ev('() => { const e = document.querySelector("#lr-range .stage.s3d"); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + e.clientLeft, r.top + e.clientTop, e.clientWidth, e.clientHeight]; }')
+        pops = [p for p in pops if box and 4 < p[0] < box[2] - 4 and 12 < p[1] - 8 < box[3] - 4]
+        if pops and box:
+            xy = (box[0] + pops[-1][0], box[1] + pops[-1][1] - 8)
+            break
+        P.p.wait_for_timeout(100)
+    if check(bool(xy), f'{P.name}: 3D: damage numbers show on the 3D picture'):
+        if P.touch:
+            P.p.touchscreen.tap(xy[0], xy[1])
+        else:
+            P.p.mouse.click(xy[0], xy[1])
+        try:
+            P.p.wait_for_selector('#lr-range .page', timeout=3000); ok = True
+        except Exception:
+            ok = False
+        check(ok, f'{P.name}: 3D: a number tapped on the 3D picture opens its math')
+        if ok:
+            P.shot('08c_3d_number_math'); P.p.keyboard.press('Escape'); P.p.wait_for_timeout(150)
+
+
+def three_d_toggle(P):
+    """range3d: Flat view and back, by real presses; the boss in 3D."""
+    P.ev('() => document.querySelector("#lr-range .stage").scrollIntoView({ block: "center" })')
+    P.press('ot:boss'); P.settled(); P.p.wait_for_timeout(600)
+    s = P.probe(); check((s['s3'] or {}).get('dummies') == 1, f'{P.name}: 3D: one boss dummy'); P.shot('12b_boss_3d')
+    P.top('.col2', 0)
+    P.press('v:flat'); P.p.wait_for_timeout(300)
+    flat = P.ev('() => { const e = document.querySelector("#lr-range .stage"); return e && e.tagName; }')
+    check(not P.probe()['view3d'] and flat == 'CANVAS' and P.ev('() => document.querySelector("#lr-range [data-k=\'v:flat\']").getAttribute("aria-pressed")') == 'true', f'{P.name}: 3D: Flat view shows the flat stage ({flat})')
+    P.fits('flat view'); P.shot('12c_flat_view')
+    P.press('v:3d'); P.p.wait_for_timeout(500)
+    deep = P.ev('() => { const e = document.querySelector("#lr-range .stage"); return e && e.className; }')
+    check(P.probe()['view3d'] and 's3d' in deep, f'{P.name}: 3D: and 3D view brings the 3D picture back ({deep})')
+    P.ev('() => document.querySelector("#lr-range .stage").scrollIntoView({ block: "center" })'); P.p.wait_for_timeout(300); P.shot('12d_back_to_3d')
+    P.press('ot:one'); P.settled()
 
 
 def leave(P):
@@ -234,6 +294,10 @@ def title_run(browser, name, w, h, touch):
     s, took = open_range(P, 'Training range')
     more = [u.split('/')[-1] for u in P.urls[n:]]
     check(s['engine'] == 'worker', f'{name}: opened before any hero exists in {took:.1f} s, engine in a worker, {len(more)} files then')
+    if R3D:
+        check(s['can3d'] and s['view3d'] and P.has('v:3d') and P.has('v:flat'), f'{name}: 3D: the game draws in 3D, so the range opens on its 3D view with a Flat view button')
+    else:
+        check(not s['can3d'] and not s['view3d'] and not P.has('v:3d') and not [u for u in P.urls if 'range3d' in u], f'{name}: 2D: no 3D stage, no view button, the 3D stage code never fetched')
     bench(P, touch)
     if not touch:
         keyboard(P)

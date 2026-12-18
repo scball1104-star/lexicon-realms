@@ -669,7 +669,9 @@ async function boot() {
     const save = own ? (coop.guestSave(playerId) ?? saveState(playerId)) : last && last.state ? { ...last.state, name: last.name, cls: last.cls, look: last.look } : null;
     for (const id of ['talents', 'help']) if (ui.isOpen(id)) ui.act.close(id);
     for (const c of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) input.release(c);
-    return import('./range/range_open.js').then((m) => m.openRange({ content, font, save, cls: cls || (last && last.cls), own, toast: (t, s = 4) => ui.notify(t, s), gone: () => ui.mode !== mode,
+    // range3d lane: in 3D (and not after a fall back to 2D) the range draws its fight in 3D too, from the renderer's kit
+    const kit3d = () => (renderer.is3d && renderer.stageOk !== false && renderer.kit3d) || null;
+    return import('./range/range_open.js').then((m) => m.openRange({ content, font, save, cls: cls || (last && last.cls), own, kit3d, toast: (t, s = 4) => ui.notify(t, s), gone: () => ui.mode !== mode,
       fighting: () => { const h = own ? heroEnt() : null; return !!(h && h.inCombat && !h.dead); } })).catch((e) => { console.warn('training range', e); ui.notify('The training range could not load. Try again.', 4); return false; });
   };
   const loop = createLoop({ hz: TICK_HZ, tick, render });

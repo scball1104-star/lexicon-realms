@@ -48,6 +48,19 @@ function plinth(low) {
   return g;
 }
 
+/** The hero as the turntable builds it (look, appearance, gear, scale, shadows), no clip playing. The training range's
+ *  3D stage (range3d.js) builds its hero with this too, so both show the same body. -> { ch, local, spec, sig, lights } */
+export async function heroBody(L, stage, { items = null, quality = {}, sig = null } = {}) {
+  const spec = heroSpec(stage.cls, stage.look, stage.equip || {}, items, stage.app || null);
+  const ch = await assemble(L, spec);
+  const local = new THREE.Group();
+  const dressed = await dress(L, ch, spec, local);
+  await finishApp(L, ch, spec);
+  ch.o.scale.multiplyScalar(spec.scale || 1);
+  ch.o.traverse((m) => { if (m.isMesh) { m.castShadow = !!quality.shadows; m.receiveShadow = true; } });
+  return { ch, local, spec, sig: sig == null ? spec.sig : sig, lights: dressed.lights || [] };
+}
+
 export function createTurntable(L, { items = null, quality = {}, environment = null } = {}) {
   const low = !!quality.low;
   const scene = new THREE.Scene();
@@ -78,16 +91,10 @@ export function createTurntable(L, { items = null, quality = {}, environment = n
     b.local.traverse((m) => { if (m.isMesh || m.isPoints) { m.geometry.dispose(); m.material.dispose(); } });
   }
   async function build(stage, sig) {
-    const spec = heroSpec(stage.cls, stage.look, stage.equip || {}, items, stage.app || null);
-    const ch = await assemble(L, spec);
-    const local = new THREE.Group();
-    const dressed = await dress(L, ch, spec, local);
-    await finishApp(L, ch, spec);
-    ch.o.scale.multiplyScalar(spec.scale || 1);
-    const clip = ch.clip(IDLE[spec.cls] || 'Idle_Loop') || ch.clip('Idle_Loop');
-    if (clip) ch.mixer.clipAction(clip).play();
-    ch.o.traverse((m) => { if (m.isMesh) { m.castShadow = !!quality.shadows; m.receiveShadow = true; } });
-    return { ch, local, spec, sig, lights: dressed.lights || [] };
+    const b = await heroBody(L, stage, { items, quality, sig });
+    const clip = b.ch.clip(IDLE[b.spec.cls] || 'Idle_Loop') || b.ch.clip('Idle_Loop');
+    if (clip) b.ch.mixer.clipAction(clip).play();
+    return b;
   }
   function ask(stage) {
     const sig = heroSpec(stage.cls, stage.look, stage.equip || {}, items, stage.app || null).sig;

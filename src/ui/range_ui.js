@@ -5,6 +5,7 @@
 //   const ui = createRangeUI({ content, g, charArt, engine, save, cls, notice, onClose })   ui.close()
 //   engine   src/range/range_client.js openEngine: every damage number on this screen is its answer, formatted
 //   save     the player's hero as a save (read once, copied), or null: the "your hero" preset
+//   stage3d  (opts) => the 3D fight picture (src/render3d/range3d.js), given only while the game draws in 3D; else null
 //   This file never writes a save, sends no game command and holds no reference to the live hero.
 import { h, put, btn, whole, num, pct, clock, fromTo, deltaText, changeRows, mathPage, createChart, summonRows, areaRows, buffRows } from './range_parts.js';
 import { createStage } from './range_stage.js';
@@ -18,6 +19,7 @@ const REFUSED = { gcd: 'Wait a moment between skills.', cooldown: 'That is not r
   target: 'That skill needs a different target.', combo: 'Not enough Ink Marks on the target.', stunned: 'You are stunned.', silenced: 'You are silenced.', moving: 'You must stand still for that.', combat: 'Not while fighting. Press Reset first.', busy: 'Wait for your cast to finish.', locked: 'That school of magic is locked out for now.', dead: 'Your hero is down. Press Reset.' };
 const RES = { mana: 'Mana', focus: 'Focus', resolve: 'Resolve' };
 const FOCUSABLE = 'button:not([disabled]), [tabindex="0"]';
+let pick3d = true;                  // range3d lane: "3D view" or "Flat view", kept while the page is open (3D first)
 
 /** The panel itself: up at once with a short wait line, before the engine is ready. */
 export function createRangeShell({ onClose }) {
@@ -58,7 +60,7 @@ export function createRangeShell({ onClose }) {
     sorry(text) { put(root, h('div', { class: 'wait' }, h('h2', {}, 'Training range'), h('p', {}, text), btn('Close', close, 'close', { 'data-k': 'close' }))); root.querySelector('button').focus(); } };
 }
 
-export function createRangeUI({ shell, content, g, charArt, engine, save = null, cls = null, own = false }) {
+export function createRangeUI({ shell, content, g, charArt, engine, save = null, cls = null, own = false, stage3d = null }) {
   const { root } = shell, A = skillTable(content), B2 = content.builds2.classes;
   const std = standardHero(content), me = ownHero(content, save);
   const o = { target: 'one', foe: 'plain', spot: 'close', hitBack: false };
@@ -146,7 +148,9 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
       return false;
     });
   }
-  const view = () => ({ cls: b.cls, look: b.who === 'me' ? b.look : 0, target: o.target, spot: o.spot });
+  // equip and app: what the 3D stage dresses the hero in (yours, or the class's starting kit as the creation screen shows it)
+  const view = () => ({ cls: b.cls, look: b.who === 'me' ? b.look : 0, target: o.target, spot: o.spot,
+    equip: b.who === 'me' ? b.gear || {} : (content.classes[b.cls] && content.classes[b.cls].startGear) || {}, app: b.who === 'me' && save ? save.app || null : null });
   /** The question under "Before and after": the whole build's average fight, or what the last change did. */
   function askFair() {
     const n = ++asked, base = ch ? ch.b0 : null, after = ch ? ch.b1 : b;
@@ -323,14 +327,36 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
   }
 
   // ---------------------------------------------------------------- the frame
-  const chart = createChart(), stage = createStage({ g, charArt, onPick: openHit, iconOf });
+  const chart = createChart(), flat = createStage({ g, charArt, onPick: openHit, iconOf });
+  // range3d lane: in 3D the fight picture is the 3D stage, with a button for the flat one; any trouble keeps the flat one
+  let deep = null;
+  if (stage3d) { try { deep = stage3d({ g, onPick: openHit, iconOf }); } catch (e) { console.warn('Lexicon Realms 3D: range stage', e); deep = null; } }
+  let use3d = !!deep && pick3d;
+  const shown = () => (use3d ? deep : flat);
+  const stageBox = h('div', { class: 'stagebox' }, shown().el), viewSeg = h('div', { class: 'vseg' });
+  const stage = {
+    set(m, v) { flat.set(m, v); if (deep) deep.set(m, v); },
+    clear(v) { flat.clear(v); if (deep) deep.clear(v); },
+    draw(dt, hold) { if (use3d && deep.lost) setView(false, true); shown().draw(dt, hold); },
+    get rings() { return shown().rings; },
+  };
+  function drawView() {
+    if (!deep) return;
+    put(viewSeg, h('div', { class: 'seg', role: 'group', 'aria-label': 'Fight picture' }, btn('3D view', () => setView(true), use3d ? 'on' : '', { 'aria-pressed': String(use3d), 'data-k': 'v:3d' }),
+      btn('Flat view', () => setView(false), use3d ? '' : 'on', { 'aria-pressed': String(!use3d), 'data-k': 'v:flat' })));
+  }
+  function setView(on, broke = false) {
+    if (broke) { try { deep.dispose(); } catch { /* already gone */ } deep = null; use3d = false; put(stageBox, flat.el); put(viewSeg); say('The 3D view stopped on this device. Showing the flat view.'); return; }
+    if (!deep || on === use3d) return;
+    use3d = on; pick3d = on; put(stageBox, shown().el); keep(drawView);
+  }
   const hold = { onpointerdown: () => { heldHits = performance.now() + 700; }, onpointerenter: (e) => { if (e.pointerType === 'mouse') heldHits = performance.now() + 4000; }, onpointermove: (e) => { if (e.pointerType === 'mouse') heldHits = performance.now() + 4000; }, onpointerleave: () => { heldHits = Math.min(heldHits, performance.now() + 300); } };
   let parts = null;
   function build() {
     const P = { use: h('div', { class: 'use' }), mtabs: h('div', { class: 'mtabs', role: 'group', 'aria-label': 'Step' }), left: h('div', { class: 'col1' }), fair: h('div', { class: 'panel' }), targets: h('div', {}), status: h('div', { class: 'status' }), bar: h('div', { class: 'bar', role: 'group', 'aria-label': 'Skill bar' }), ctl: h('div', { class: 'ctl' }),
       dps: h('b', {}, '0'), total: h('span', {}), per: h('div', { class: 'per' }), log: h('div', { class: 'log', ...hold }), sums: h('div', {}), strip: h('div', { class: 'strip' }), takenLine: h('p', { class: 'dim' }), takenLog: h('div', { class: 'log', ...hold }), area: h('div', { class: 'per' }), buffs: h('div', {}) };
     P.taken = h('div', { class: 'panel', hidden: true }, h('h3', {}, 'What you took'), P.takenLine, P.takenLog);
-    P.right = h('div', { class: 'col2' }, P.fair, h('div', { class: 'panel' }, h('h3', {}, 'Fight'), P.targets, stage.el, P.status, P.bar, P.ctl), P.taken,
+    P.right = h('div', { class: 'col2' }, P.fair, h('div', { class: 'panel' }, deep ? h('div', { class: 'whead' }, h('h3', {}, 'Fight'), viewSeg) : h('h3', {}, 'Fight'), P.targets, deep ? stageBox : flat.el, P.status, P.bar, P.ctl), P.taken,
       h('div', { class: 'two' }, h('div', { class: 'panel' }, h('div', { class: 'bignum' }, h('span', { class: 'lab' }, 'Damage per second'), P.dps, P.total), h('figure', { class: 'fig' }, h('figcaption', {}, h('span', { class: 'lg' }, 'Last 5 seconds'), h('span', { class: 'lg dash' }, 'Whole fight')), chart), h('h4', {}, 'By skill: tap one for its last hit'), P.per),
         h('div', { class: 'panel' }, h('h4', { style: 'margin-top:0' }, 'Last hits: tap one to see why'), P.log, h('h4', {}, 'Summons and how long they last'), P.sums)),
       h('div', { class: 'two' }, h('div', { class: 'panel' }, h('h4', { style: 'margin-top:0' }, 'Area: foes each skill reached'), h('p', { class: 'dim' }, 'Main is the foe it aimed at. Others is what spread past it. Pick Pack of 5 or Boss and 4 to see it.'), P.area),
@@ -358,7 +384,7 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
   build();
   const first = CLASSES.includes(cls) ? cls : me ? me.cls : 'warden';
   swap(own && me ? ownBuild(content, save, me) : namedBuild(content, first, null, { ...std }));
-  drawTargets(); drawControls(); setTab('build');
+  drawTargets(); drawControls(); drawView(); setTab('build');
   root.focus({ preventScroll: true });
   let last = performance.now();
   const frame = (now) => { raf = requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!document.hidden) stage.draw(dt, held > 0); };
@@ -368,8 +394,8 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
     onState(m) { S = m; stage.set(m, view()); live(); },
     onProgress(m) { progress = m.of ? m.done / m.of : 0; const e = parts.fair.querySelector('.prog'); if (e) { e.firstChild.style.width = `${Math.round(progress * 100)}%`; e.setAttribute('aria-valuenow', String(Math.round(progress * 100))); } },
     onFail(m) { say(m.reason === 'resource' ? `Not enough ${RES[(S && S.hero.res && S.hero.res.kind)] || 'power'} for ${A[m.id].name}.` : REFUSED[m.reason] || 'That skill cannot be used right now.'); },
-    stop() { cancelAnimationFrame(raf); raf = 0; clearTimeout(sayT); document.removeEventListener('visibilitychange', hide); },
+    stop() { cancelAnimationFrame(raf); raf = 0; clearTimeout(sayT); document.removeEventListener('visibilitychange', hide); if (deep) { try { deep.dispose(); } catch { /* already gone */ } deep = null; } },
     /** Drivers: what is on the screen. */
-    get state() { return { build: b, options: { ...o }, play: { ...play }, change: ch, fair, busy: root.dataset.busy === '1', S, info, changes, running: raf !== 0, held, rings: stage.rings }; },
+    get state() { return { build: b, options: { ...o }, play: { ...play }, change: ch, fair, busy: root.dataset.busy === '1', S, info, changes, running: raf !== 0, held, rings: stage.rings, view3d: use3d, can3d: !!deep, stage3d: deep ? { ...deep.dev } : null }; },
   };
 }

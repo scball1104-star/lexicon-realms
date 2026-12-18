@@ -5,6 +5,8 @@
 //   openRange({ content, font, save, cls, own, fighting, gone, toast })
 //   save      a hero save to copy (or null)         own       start on that hero (opened in play)
 //   fighting  () => true when the live hero is in a fight    gone   () => true when the game behind it left the world
+//   kit3d     () => the 3D renderer's kit (renderer3d.js kit3d) while the game draws in 3D, else null: the range's fight
+//             picture is then drawn in 3D too (src/render3d/range3d.js, loaded here only then), with a "Flat view" button
 // In play the world keeps running, alone and in co-op, as under the replay list: not in a fight, and a fight closes it.
 import { loadUiArt } from '../ui/uiassets.js';
 import { createGfx } from '../ui/gfx.js';
@@ -16,7 +18,7 @@ const WATCH_MS = 200;
 export const WORDS = { combat: 'Not in combat.', attacked: 'You are under attack. The training range closed.' };
 let up = null;
 
-export function openRange({ content, font, save = null, cls = null, own = false, fighting = () => false, gone = () => false, toast = () => {}, makeWorker }) {
+export function openRange({ content, font, save = null, cls = null, own = false, fighting = () => false, gone = () => false, toast = () => {}, makeWorker, kit3d = () => null }) {
   if (up) return up.ready;
   if (fighting()) { toast(WORDS.combat); return Promise.resolve(false); }
   const me = { ui: null, engine: null, shell: null, ready: null, watch: 0 };
@@ -32,10 +34,15 @@ export function openRange({ content, font, save = null, cls = null, own = false,
   const copy = save ? JSON.parse(JSON.stringify(save)) : null;
   me.ready = (async () => {
     try {
-      const [art, engine] = await Promise.all([loadUiArt({ font }), openEngine({ content, makeWorker, onState: (m) => me.ui && me.ui.onState(m), onProgress: (m) => me.ui && me.ui.onProgress(m), onFail: (m) => me.ui && me.ui.onFail(m) })]);
+      // range3d lane: the 3D stage's code comes only when the game draws in 3D (a 2D game never fetches three.js for it)
+      let kit = null;
+      try { kit = kit3d() || null; } catch { kit = null; }
+      const [art, engine, deep] = await Promise.all([loadUiArt({ font }), openEngine({ content, makeWorker, onState: (m) => me.ui && me.ui.onState(m), onProgress: (m) => me.ui && me.ui.onProgress(m), onFail: (m) => me.ui && me.ui.onFail(m) }),
+        kit ? import('../render3d/range3d.js').catch((e) => { console.warn('training range 3D view', e); return null; }) : null]);
       if (me.shell.closed) { engine.close(); return false; }
       me.engine = engine;
-      me.ui = createRangeUI({ shell: me.shell, content, g: createGfx(art), charArt: createCharArt(art), engine, save: copy, cls, own });
+      const stage3d = deep ? (o) => deep.createStage3D({ ...o, kit }) : null;
+      me.ui = createRangeUI({ shell: me.shell, content, g: createGfx(art), charArt: createCharArt(art), engine, save: copy, cls, own, stage3d });
       return true;
     } catch (e) {
       console.warn('training range', e);

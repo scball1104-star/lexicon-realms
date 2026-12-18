@@ -1173,6 +1173,8 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     dev,
     is3d: true,
     get stageOk() { return !fallback; },     // wave 6: the creation screen can show the 3D hero (not after a fall back to 2D)
+    /** range3d lane: what the training range's own 3D stage (range3d.js) builds its hero from; null after a fall back to 2D. */
+    get kit3d() { return fallback ? null : { L, items, quality }; },
     get ready() { return !fallback && state.ready && !trans && !!shown && shown === state.zones.get(keyOf(state.zoneId)); },
     get loading() { return fallback ? fallback.loading : (state.ready && shown ? 0 : 1); },
     /** The zone swap behind the loading card (src/ui/loading.js): { to, k: 0..1, ready }. */
