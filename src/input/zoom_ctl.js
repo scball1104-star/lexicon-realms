@@ -8,6 +8,7 @@
 //   z.pinch(ratio, { steps })           a pinch whose spread grew by `ratio` since the last call (2D: whole levels, as above)
 //   z.set(v)                            jump straight to v (Options, drivers): no easing
 //   z.snap()                            2D: send the target to the nearest level (a smooth 3D zoom can stop between levels)
+//   z.jump() -> zoom                    2D: show the target at once (no easing), so the step guard reads the true zoom
 //   z.frame(dtS) -> zoom                ease the shown zoom toward the target; returns it
 //   z.zoom, z.target
 //
@@ -54,6 +55,8 @@ export function createZoomCtl({ zoom = 1 } = {}) {
     set(v) { shown = target = clamp(Number(v) || 1); sum = 0; pinchSum = 0; },
     step(dir) { target = nextLevel(target, dir); },
     snap() { if (!LEVELS.includes(target)) target = nearestLevel(target); },
+    /** 2D (frozen, no easing): what is shown becomes the target at once, so the next notch steps from it. */
+    jump() { shown = target; return shown; },
     wheel(ev, nowS, { steps = false } = {}) {
       const px = Math.max(-MAX_EVENT, Math.min(MAX_EVENT, wheelPx(ev)));
       if (!px) return;
