@@ -21,6 +21,7 @@ import { a2Quarters, faceQuarters, line16Index, pickVariant, terrainLayers, neig
 import { paintPlaceCells } from './dungeon2d.js';
 import { isPlaceZone } from './dungeon_plan.js';
 import { underAt } from '../data/maps/compose.js';
+import { squareProps } from './square2d.js';   // sq2d: the start squares' dressing (the one 2D exception, 2026-12-17)
 
 const TILE = 16;
 // 16 tiles = 256 px a side, 256 KB a canvas. A big phone's view (about 844 x 390 world px) needs about 5 x 3 of them,
@@ -358,6 +359,7 @@ export function bakeZone(zone, { tiles: db, propsDb, img }) {
     cache.clear();
   }
 
+  for (const p of squareProps(zone, db, img)) props.push(p);   // sq2d: every baked square prop drawn, so no invisible walls
   props.sort((a, b) => a.sortY - b.sortY);
   const seq = anim ? anim.frames : [0];
   return {

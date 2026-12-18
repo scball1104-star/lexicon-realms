@@ -7,14 +7,17 @@
 //   heightField(zone, masks)               gentle visual-only hills: { nx, ny, sx, sz, h, at(x, z) } or null (all flat)
 //   grassChunk(masks, hf, i, j, CH)        grass clump and flower spots in one CH x CH m chunk (deterministic)
 //   planSquare(zone, terr, tilesDb)        the dressing for a start-realm town square: { items, flats, keep, walks, pois, hub }
+//   squareOpen(zone)                       the zone as planSquare sees it: its baked square props (zone.squareSolid) open
 //   planGround(zone, plan)                 the square's second ground: worn paths, flagstones, moss seams (per tile 0..255)
 //   SQUARE_LOOK[zone.id]                   each start realm's own colours and clusters (Rootbound woodland, Emberpeak
 //                                          volcanic, Valewyn bright, Saffron warm, Hollow night)
 //   setGroundY(fn) / groundY(x, z)         the shown zone's visible ground height, for bodies and ground marks
 //
-// Everything here is visual only. The sim, its collision and its 20 Hz world stay flat and unchanged: the masks come from
-// the tile map the sim already uses, the hills fade to 0 on and near every road, square, door, water and prop, and the
-// square dressing is placed only where the plan proves it blocks no path, door, NPC or quest object (planSquare).
+// Everything here is visual only. The sim and its 20 Hz world stay flat: the masks come from the tile map the sim already
+// uses, the hills fade to 0 on and near every road, square, door, water and prop, and the square dressing is placed only
+// where the plan proves it blocks no path, door, NPC or quest object (planSquare). squaresolid (BACKLOG 196): the map
+// build bakes the plan's prop tiles solid (tools/maps/square_solid.mjs) and lists them in zone.squareSolid; planSquare
+// plans on the map with those tiles open (squareOpen), so the plan, and so the props drawn, are the same as before.
 import { underAt, regionInfo } from '../data/maps/compose.js';
 
 /** The kit is on at desktop quality unless ?ground=off (quality.ground false). Low quality keeps today's ground. */
@@ -300,6 +303,21 @@ export function reachOf(B, x, y, R = 3) {
   return best;
 }
 
+/** The zone as planSquare plans on it: the map with the tiles the map build baked solid for the square's own props
+ *  (zone.squareSolid, [[x, y], ...], tools/maps/square_solid.mjs) open again. The zone itself when it has none. */
+const openCache = new WeakMap();
+export function squareOpen(zone) {
+  if (!zone || !Array.isArray(zone.squareSolid) || !zone.squareSolid.length) return zone;
+  if (openCache.has(zone)) return openCache.get(zone);
+  const rows = new Map();
+  for (const [x, y] of zone.squareSolid) { if (!rows.has(y)) rows.set(y, zone.collision[y].split('')); rows.get(y)[x] = '.'; }
+  const collision = zone.collision.slice();
+  for (const [y, r] of rows) collision[y] = r.join('');
+  const z = { ...zone, collision };
+  openCache.set(zone, z);
+  return z;
+}
+
 /**
  * Plan the dressing of a start realm's town square (START_TOWNS). Returns null for any other zone.
  * { items: [{ kind, x, z, ry, tiles: [[x, y]] }], keep: Set(tile index), pois, hub: [x, y], box }
@@ -310,6 +328,7 @@ export function reachOf(B, x, y, R = 3) {
  * by a path exactly as short as before.
  */
 export function planSquare(zone, terr, tilesDb = null, { max = 140, fillR = 16 } = {}) {
+  zone = squareOpen(zone);   // squaresolid: plan on the map as it was before its props were baked solid
   const rid = START_TOWNS[zone.id];
   const reg = rid && (zone.regions || []).find((r) => r.id === rid);
   if (!reg) return null;
@@ -466,7 +485,18 @@ export function planSquare(zone, terr, tilesDb = null, { max = 140, fillR = 16 }
       }
     }
   }
-  return { items, flats, keep, walks, pois, hub, box, exits, region: reg, look };
+  // squaresolid: a piece the map build found on or beside something the game adds to the square at load (a kite
+  // master and his landing; zone.squareSkip, tools/maps/square_solid.mjs) is not stood there: it moves, whole, to the
+  // free floor the build picked ([kind, x, y, to x, to y]: its first tile), or it is left out ([kind, x, y])
+  const skip = new Map((zone.squareSkip || []).map((s) => [`${s[0]} ${s[1]},${s[2]}`, s.length > 3 ? [s[3], s[4]] : null]));
+  const kept = [];
+  for (const it of items) {
+    const k = `${it.kind} ${it.tiles[0][0]},${it.tiles[0][1]}`;
+    if (!skip.has(k)) { kept.push(it); continue; }
+    const to = skip.get(k);
+    if (to) { const dx = to[0] - it.tiles[0][0], dy = to[1] - it.tiles[0][1]; kept.push({ ...it, x: it.x + dx, z: it.z + dy, tiles: it.tiles.map(([x, y]) => [x + dx, y + dy]) }); }
+  }
+  return { items: kept, flats, keep, walks, pois, hub, box, exits, region: reg, look };
 }
 const ROUND = new Set(['barrel', 'sack', 'jars', 'planter', 'brazier']);
 
@@ -479,6 +509,7 @@ const ROUND = new Set(['barrel', 'sack', 'jars', 'planter', 'brazier']);
  * ground_kit.js packs these into its mask texture (G, B, A) and the cobble shader draws them.
  */
 export function planGround(zone, plan) {
+  zone = squareOpen(zone);   // squaresolid: the seams hug the walls as before, not the baked props
   const W = zone.w, H = zone.h, N = W * H;
   const path = new Uint8Array(N), flag = new Uint8Array(N), seam = new Uint8Array(N);
   if (!plan) return { path, flag, seam };

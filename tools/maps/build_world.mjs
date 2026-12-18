@@ -420,4 +420,11 @@ console.log(`tiles.json: ${Object.keys(trimmed.terrains).length} terrains, ${Obj
   let n = 0, k = 0; for (const r of Object.values(solidLog)) { n += r.stamped; k += r.kept.length; }
   console.log(`props solid where drawn: ${n} tiles made solid, ${k} drawn tiles left open (--solid-report lists them)`);
 }
+// squaresolid (BACKLOG 196): the five start squares' dressing (ground_plan.js planSquare) is baked solid last, in its own
+// node so it reads the zone modules just written, as the game builds them (square_solid.mjs; --out: not run, say so)
+if (OUT === path.join(ROOT, 'src', 'data', 'maps')) {
+  const { execFileSync } = await import('node:child_process');
+  try { execFileSync(process.execPath, [path.join(ROOT, 'tools', 'maps', 'square_solid.mjs')], { stdio: 'inherit', timeout: 300000 }); }
+  catch { problems.push('start-square props: square_solid.mjs failed (SQUARE_SOLID_FAIL above)'); }
+} else console.log('  NOTE: --out: the start-square props are not baked (run tools/maps/square_solid.mjs on a src tree)');
 console.log(problems.length ? `BUILD_WORLD: ${problems.length} problems` : 'BUILD_WORLD_OK');
