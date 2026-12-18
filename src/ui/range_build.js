@@ -5,7 +5,9 @@
 import { b2Class, nodeWhy, whyText, trackSpend } from './talents2.js';
 
 export const BAR_MAX = 8;
-export const TARGETS = { one: { name: 'One dummy', kind: 'single' }, pack: { name: 'Pack of 5', kind: 'pack', count: 5 }, boss: { name: 'Boss', kind: 'boss' } };
+// the pack and the boss's four stand about a tile apart, so a circle or a cone reaches some and not others (src/sim/range.js CLUSTER)
+export const TARGETS = { one: { name: 'One dummy', kind: 'single' }, pack: { name: 'Pack of 5', kind: 'pack', count: 5, layout: 'cluster' }, boss: { name: 'Boss', kind: 'boss' },
+  bosspack: { name: 'Boss and 4', kind: 'boss', adds: 4, layout: 'cluster' } };
 export const FOES = { plain: { name: 'Plain', traits: [] }, armored: { name: 'Armored', traits: ['armored'] }, fast: { name: 'Fast', traits: ['fast'] }, caster: { name: 'Caster', traits: ['caster'] } };
 export const SPOTS = { close: { name: 'Close', px: 24 }, far: { name: 'Far, 7 tiles', px: 112 } };
 const RANGED = ['mender', 'scribe', 'wayfinder'];
@@ -28,7 +30,7 @@ export const harmless = (a) => !hurts(a) && !/damage|\bdeals?\b|as ink/i.test(a.
 /** The engine's target options for what is picked. */
 export function targetSpec(o) {
   const t = TARGETS[o.target] || TARGETS.one;
-  return { kind: t.kind, ...(t.count ? { count: t.count } : {}), distance: (SPOTS[o.spot] || SPOTS.close).px, traits: (FOES[o.foe] || FOES.plain).traits.slice(), hitBack: !!o.hitBack };
+  return { kind: t.kind, ...(t.count ? { count: t.count } : {}), ...(t.adds ? { adds: t.adds } : {}), ...(t.layout ? { layout: t.layout } : {}), distance: (SPOTS[o.spot] || SPOTS.close).px, traits: (FOES[o.foe] || FOES.plain).traits.slice(), hitBack: !!o.hitBack };
 }
 export const firstSpot = (cls) => (RANGED.includes(cls) ? 'far' : 'close');
 /** What the engine needs of a build. */

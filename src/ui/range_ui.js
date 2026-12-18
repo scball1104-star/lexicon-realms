@@ -6,7 +6,7 @@
 //   engine   src/range/range_client.js openEngine: every damage number on this screen is its answer, formatted
 //   save     the player's hero as a save (read once, copied), or null: the "your hero" preset
 //   This file never writes a save, sends no game command and holds no reference to the live hero.
-import { h, put, btn, whole, num, pct, clock, fromTo, deltaText, changeRows, mathPage, createChart, summonRows } from './range_parts.js';
+import { h, put, btn, whole, num, pct, clock, fromTo, deltaText, changeRows, mathPage, createChart, summonRows, areaRows, buffRows } from './range_parts.js';
 import { createStage } from './range_stage.js';
 import { RANGE_CSS } from './range_css.js';
 import { BAR_MAX, TARGETS, FOES, SPOTS, isPassive, harmless, classSkills, skillTable, targetSpec, firstSpot, engineSpec, namedBuild, standardHero, ownHero, ownBuild, points, stepTalent, stepPassive, stepSkill, talentText, skillText } from './range_build.js';
@@ -98,7 +98,8 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
     if (next && next.disabled) next = next.parentElement.querySelector('button:not([disabled])') || null;
     (next || root).focus({ preventScroll: true });
   }
-  const foeWord = (i) => (o.target === 'boss' ? 'the boss dummy' : o.target === 'pack' ? `dummy ${i + 1}` : 'the dummy');
+  const many = () => o.target === 'pack' || o.target === 'bosspack';
+  const foeWord = (i) => ((o.target === 'boss' || o.target === 'bosspack') && i <= 0 ? 'the boss dummy' : many() ? `dummy ${i + 1}` : 'the dummy');
   const pickRow = (label, opts, cur, on, k) => h('div', { class: 'pick' }, h('span', { class: 'lab' }, label), h('div', { class: 'seg', role: 'group', 'aria-label': label },
     Object.entries(opts).map(([id, v]) => btn(v.name || v, () => on(id), id === cur ? 'on' : '', { 'aria-pressed': String(id === cur), 'data-k': `${k}:${id}` }))));
 
@@ -273,11 +274,25 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
   let heldHits = 0;                  // the list holds still under a pointer, so a tap lands on the hit it aimed at
   function liveHits(el, list) {
     rowsOf(el, list.length, () => { const e = h('button', { class: 'hrow', type: 'button', onclick: () => openHit(e.hit) }, h('span', {}), h('span', { class: 'hv' }), h('span', { class: 'why' }, 'why?')); return e; });
-    list.forEach((x, i) => { const e = el.children[i]; e.hit = x.id; text(e.children[0], x.name + (x.periodic ? ', over time' : '') + (o.target === 'pack' && !x.incoming ? `, dummy ${x.foe + 1}` : '') + (x.result === 'block' ? ', blocked' : '')); text(e.children[1], whole(x.dealt) + (x.crit ? ' crit' : '')); e.children[1].className = `hv${x.crit ? ' crit' : ''}`; });
+    list.forEach((x, i) => { const e = el.children[i]; e.hit = x.id; text(e.children[0], x.name + (x.periodic ? ', over time' : '') + (many() && !x.incoming ? `, ${o.target === 'bosspack' && x.foe === 0 ? 'boss' : `dummy ${x.foe + 1}`}` : '') + (x.result === 'block' ? ', blocked' : '')); text(e.children[1], whole(x.dealt) + (x.crit ? ' crit' : '')); e.children[1].className = `hv${x.crit ? ' crit' : ''}`; });
   }
-  let sumKey = '';
+  let sumKey = '', areaKey = '', buffKey = '';
+  /** Area per skill and the buffs: redrawn only when a number on them moves. */
+  function liveArea(s) {
+    const rows = s ? areaRows(s.skills).slice(0, 9) : [];
+    const ak = JSON.stringify(rows.map((r) => [r.id, r.perUse, r.most, Math.round(r.main), Math.round(r.others), r.area]));
+    if (ak !== areaKey) {
+      areaKey = ak;
+      put(parts.area, rows.length ? rows.map((r) => h('div', { class: 'arow' }, icon(iconOf(r.id), 24), h('span', {}, h('b', {}, r.name), h('small', {}, r.area)),
+        h('span', { class: 'pv' }, r.perUse ? `${num(r.perUse)} a use${r.most > 1 ? `, most ${r.most}` : ''}` : ''),
+        h('span', { class: 'split', role: 'img', 'aria-label': `${whole(r.main)} on the main target, ${whole(r.others)} on others` }, h('span', { style: `width:${Math.round(100 * (1 - r.otherShare))}%` }), h('span', { class: 'oth', style: `width:${Math.round(100 * r.otherShare)}%` })),
+        h('span', { class: 'sd' }, `Main ${whole(r.main)}, others ${whole(r.others)}${r.others ? ` (${pct(r.otherShare, 0)})` : ''}`))) : h('p', { class: 'dim' }, 'Nothing yet. Press a skill.'));
+    }
+    const bk = s ? JSON.stringify(s.buffs.map((x) => [x.id, Math.round(x.upOnYou * 100), Math.round(x.upOnFoes * 100), Math.round(x.added), Math.round(x.saved), x.crit, x.mostStacks, Math.round(x.stacks * 10)])) : '';
+    if (bk !== buffKey) { buffKey = bk; put(parts.buffs, buffRows(s ? s.buffs : [])); }
+  }
   function live() {
-    if (!S) { text(parts.dps, '0'); text(parts.total, 'No damage yet'); for (const e of [parts.per, parts.log]) rowsOf(e, 0); parts.taken.hidden = true; text(parts.status, 'Press a skill to start, or turn on Auto-play.'); sumKey = ''; }
+    if (!S) { text(parts.dps, '0'); text(parts.total, 'No damage yet'); for (const e of [parts.per, parts.log]) rowsOf(e, 0); parts.taken.hidden = true; text(parts.status, 'Press a skill to start, or turn on Auto-play.'); sumKey = ''; areaKey = buffKey = 'x'; }
     const s = S;
     if (s) {
       text(parts.dps, whole(s.dps)); text(parts.total, `${whole(s.total)} damage in ${clock(Math.floor(s.seconds))}, ${s.crits} of ${s.hits} hits were crits${s.refills ? `. Target refilled ${s.refills} ${s.refills === 1 ? 'time' : 'times'}` : ''}`);
@@ -300,6 +315,7 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
       b.bar.forEach((id, i) => { const e = parts.bar.children[i]; if (!e) return; const cd = s.cds[id], cast = H.cast && H.cast.id === id; e.querySelector('.cd').style.height = cast ? `${100 * H.cast.left / Math.max(0.05, H.cast.total)}%` : cd ? `${Math.min(100, 100 * cd.left / Math.max(0.05, cd.total))}%` : '0'; text(e.querySelector('.cdn'), cast ? 'cast' : cd ? String(Math.ceil(cd.left)) : ''); e.classList.toggle('busy', !!cd); e.classList.toggle('hot', !!cast || s.queued === id); });
       chart.live(s);
     } else chart.live({ trend: [], seconds: 0 });
+    liveArea(s);
     const barSums = info ? Object.values(info.summonSkill).filter((x) => x.pet && b.bar.includes(x.skill)).map((x) => ({ ...x, name: x.name || A[x.skill].name })) : [];
     const key = s && s.summons.length ? JSON.stringify(s.summons) : `none:${barSums.map((x) => x.skill)}`;
     if (key !== sumKey) { sumKey = key; put(parts.sums, summonRows(s, barSums)); }
@@ -311,11 +327,13 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
   let parts = null;
   function build() {
     const P = { use: h('div', { class: 'use' }), mtabs: h('div', { class: 'mtabs', role: 'group', 'aria-label': 'Step' }), left: h('div', { class: 'col1' }), fair: h('div', { class: 'panel' }), targets: h('div', {}), status: h('div', { class: 'status' }), bar: h('div', { class: 'bar', role: 'group', 'aria-label': 'Skill bar' }), ctl: h('div', { class: 'ctl' }),
-      dps: h('b', {}, '0'), total: h('span', {}), per: h('div', { class: 'per' }), log: h('div', { class: 'log', ...hold }), sums: h('div', {}), strip: h('div', { class: 'strip' }), takenLine: h('p', { class: 'dim' }), takenLog: h('div', { class: 'log', ...hold }) };
+      dps: h('b', {}, '0'), total: h('span', {}), per: h('div', { class: 'per' }), log: h('div', { class: 'log', ...hold }), sums: h('div', {}), strip: h('div', { class: 'strip' }), takenLine: h('p', { class: 'dim' }), takenLog: h('div', { class: 'log', ...hold }), area: h('div', { class: 'per' }), buffs: h('div', {}) };
     P.taken = h('div', { class: 'panel', hidden: true }, h('h3', {}, 'What you took'), P.takenLine, P.takenLog);
     P.right = h('div', { class: 'col2' }, P.fair, h('div', { class: 'panel' }, h('h3', {}, 'Fight'), P.targets, stage.el, P.status, P.bar, P.ctl), P.taken,
       h('div', { class: 'two' }, h('div', { class: 'panel' }, h('div', { class: 'bignum' }, h('span', { class: 'lab' }, 'Damage per second'), P.dps, P.total), h('figure', { class: 'fig' }, h('figcaption', {}, h('span', { class: 'lg' }, 'Last 5 seconds'), h('span', { class: 'lg dash' }, 'Whole fight')), chart), h('h4', {}, 'By skill: tap one for its last hit'), P.per),
-        h('div', { class: 'panel' }, h('h4', { style: 'margin-top:0' }, 'Last hits: tap one to see why'), P.log, h('h4', {}, 'Summons and how long they last'), P.sums)));
+        h('div', { class: 'panel' }, h('h4', { style: 'margin-top:0' }, 'Last hits: tap one to see why'), P.log, h('h4', {}, 'Summons and how long they last'), P.sums)),
+      h('div', { class: 'two' }, h('div', { class: 'panel' }, h('h4', { style: 'margin-top:0' }, 'Area: foes each skill reached'), h('p', { class: 'dim' }, 'Main is the foe it aimed at. Others is what spread past it. Pick Pack of 5 or Boss and 4 to see it.'), P.area),
+        h('div', { class: 'panel' }, h('h4', { style: 'margin-top:0' }, 'Buffs and auras'), h('p', { class: 'dim' }, 'Added is what this fight would lose without that one alone.'), P.buffs)));
     P.B = h('div', { class: 'B' }, P.left, P.right);
     parts = P;
     put(root, h('div', { class: 'top' }, h('h2', {}, 'Training range'), P.use, P.mtabs, btn('X', shell.close, 'close', { 'aria-label': 'Close the training range', 'data-k': 'close' })), P.B, P.strip, toast);
@@ -351,6 +369,6 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
     onFail(m) { say(m.reason === 'resource' ? `Not enough ${RES[(S && S.hero.res && S.hero.res.kind)] || 'power'} for ${A[m.id].name}.` : REFUSED[m.reason] || 'That skill cannot be used right now.'); },
     stop() { cancelAnimationFrame(raf); raf = 0; clearTimeout(sayT); document.removeEventListener('visibilitychange', hide); },
     /** Drivers: what is on the screen. */
-    get state() { return { build: b, options: { ...o }, play: { ...play }, change: ch, fair, busy: root.dataset.busy === '1', S, info, changes, running: raf !== 0, held }; },
+    get state() { return { build: b, options: { ...o }, play: { ...play }, change: ch, fair, busy: root.dataset.busy === '1', S, info, changes, running: raf !== 0, held, rings: stage.rings }; },
   };
 }

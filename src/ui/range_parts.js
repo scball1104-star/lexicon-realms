@@ -1,6 +1,6 @@
 // The training range's pieces (BACKLOG 167): small DOM builders, number formats, the page that shows a hit's chain, the
 // before and after rows, the DPS line and the summons. They only format what the engine (src/range/range_host.js)
-// reports: no damage is worked out here. The drawn stage is range_stage.js.
+// reports: no damage is worked out here. Also the area and buff words (BACKLOG 198). The drawn stage is range_stage.js.
 
 /** h('div', { class, onclick, ... }, kids): an element. */
 export function h(tag, a, ...kids) {
@@ -75,9 +75,69 @@ export function mathPage(hit, foeName) {
     h('div', { class: 'math' }, body, h('div', { class: 'mtot' }, h('span', {}, 'The real hit'), h('b', {}, `${whole(hit.dealt)} damage`))),
     hit.absorbed ? h('p', {}, `A shield soaked ${whole(hit.absorbed)} of it.`) : null,
     critLine,
+    areaPage(hit, hit.incoming ? 'you' : foeName),
     hit.actsAlone ? h('p', {}, h('b', {}, 'Your own damage talents do not reach this summon. '), 'It strikes for itself with your level and power. Only bonuses made for the summon count.') : null,
     hit.unattributed ? h('p', {}, h('b', {}, 'Part of this hit is unattributed. '), 'The total is still the real one. The range just cannot say which rule made that step.') : null,
     h('p', { class: 'fine' }, 'Steps are in the order the game takes them. They are rounded to read. The game keeps every decimal until the end.')];
+}
+
+// ---------------------------------------------------------------- area and buffs (BACKLOG 198)
+const T16 = (x) => num(x / 16);
+const tileWord = (x) => `${T16(x)} ${x === 16 ? 'tile' : 'tiles'}`;
+const AT = { self: 'round you', target: 'round the target', ground: 'where you aim', holder: 'round the foe it lands on', other: 'from the target' };
+/** One shape a skill reaches, in words: "Cone, 2 tiles, 120 degrees, up to 4 foes". Pure. */
+export function shapeText(a) {
+  const most = a.max ? `, up to ${a.max} ${a.max === 1 ? 'foe' : 'foes'}` : '';
+  switch (a.shape) {
+    case 'circle': return `Circle, ${tileWord(a.radius)} ${AT[a.at] || AT.self}${most}`;
+    case 'cone': return `Cone, ${tileWord(a.radius)} long, ${a.angle} degrees wide${most}`;
+    case 'line': return `Line, ${tileWord(a.length)} long, ${tileWord(a.width)} wide${most}`;
+    case 'near': return a.at === 'other' ? `Jumps to 1 foe within ${tileWord(a.radius)} of the target` : `Burst, ${tileWord(a.radius)} ${AT[a.at] || AT.self}${most}`;
+    case 'bounce': return `Bounces to ${a.count} foes, each within ${tileWord(a.radius)} of the last`;
+    case 'zone': return `Zone, ${tileWord(a.radius)} across from its middle${a.lasts ? `, lasts ${num(a.lasts)} s` : ''}`;
+    case 'jump': return `Jumps to ${a.count} more ${a.count === 1 ? 'foe' : 'foes'} within ${tileWord(a.radius)} for ${pct(a.pct, 0)}`;
+    default: return a.shape;
+  }
+}
+/** A skill's whole reach in words; "One target" when nothing spreads. Pure. */
+export const areaText = (list) => (list && list.length ? list.map(shapeText).join('. ') : 'One target');
+/** The per-skill area rows: [{ id, name, area, perUse, most, main, others, otherShare }]. Pure (tests read it). */
+export function areaRows(skills) {
+  return skills.filter((k) => k.hits).map((k) => ({ id: k.id, name: k.name, area: areaText(k.area), spreads: !!(k.area && k.area.length),
+    perUse: k.foesPerUse, most: k.mostFoes, uses: k.uses, casts: k.casts, main: k.onMain, others: k.onOthers, otherShare: k.total ? k.onOthers / k.total : 0 }));
+}
+/** Uptime in words: "on you 100%", "on foes 48%". Pure. */
+export function upText(b) {
+  const out = [];
+  if (b.upOnYou > 0) out.push(`on you ${pct(b.upOnYou, 0)}`);
+  if (b.upOnFoes > 0) out.push(`on foes ${pct(b.upOnFoes, 0)}`);
+  return out.length ? `Up ${out.join(', ')} of the fight` : 'Not up yet';
+}
+/** What a buff did, in words. Pure. */
+export function buffDid(b) {
+  const out = [];
+  if (b.added > 0.5) out.push(`added ${whole(b.added)} damage (${pct(b.share, 1)} of all)`);
+  if (b.saved > 0.5) out.push(`kept ${whole(b.saved)} damage off you`);
+  if (b.crit > 0) out.push(`crit chance ${signed(b.crit * 100)}%`);
+  if (b.mostStacks > 1) out.push(`${Math.round(b.stacks * 10) / 10} stacks on average, ${b.mostStacks} at most`);
+  return out.length ? out.join(', ') : 'No damage it added or saved was seen in this fight';
+}
+export function buffRows(buffs) {
+  if (!buffs || !buffs.length) return [h('p', { class: 'dim' }, 'No buff or aura of yours yet. Blessings, Storm Quiver, stacking buffs and your summons\' auras show here once they are up.')];
+  return buffs.map((b) => h('div', { class: 'sum buff' }, h('b', {}, b.name), h('span', {}, b.kind === 'debuff' ? 'on foes' : ''),
+    h('span', { class: 'tb' }, h('span', { style: `width:${Math.round(100 * Math.max(b.upOnYou, b.upOnFoes))}%` })),
+    h('span', { class: 'sd' }, `${upText(b)}. ${buffDid(b).replace(/^./, (x) => x.toUpperCase())}.`)));
+}
+/** The area part of a hit's page: this use of the skill, and the skill over the fight. */
+export function areaPage(hit, foeName) {
+  const u = hit.use;
+  if (!u || hit.incoming) return null;
+  const spread = u.area && u.area.length;
+  const rows = [h('p', {}, h('b', {}, 'Reach: '), `${areaText(u.area)}.`)];
+  if (hit.use.extra) rows.push(h('p', {}, 'This hit is an extra one: it jumped or was copied from a hit on another foe.'));
+  rows.push(h('p', {}, h('b', {}, u.cast ? 'This cast: ' : 'This strike: '), `reached ${u.foes} ${u.foes === 1 ? 'foe' : 'foes'} for ${whole(u.total)} damage so far, ${whole(u.main)} of it on ${foeName === 'you' ? 'its target' : 'the one it aimed at'}${u.ring && u.ring.inShape > u.foes ? `. ${u.ring.inShape} stood in its shape` : ''}.`));
+  if (spread || u.foesPerUse > 1) rows.push(h('p', {}, h('b', {}, 'Over the fight: '), `${num(u.foesPerUse)} foes a use on average, ${u.mostFoes} at most. ${whole(u.skillMain)} on the main target, ${whole(u.skillOthers)} on the others.`));
+  return h('div', { class: 'areabox' }, h('div', { class: 'msec' }, h('b', {}, 'Area'), h('span', {}, 'measured in this fight')), rows);
 }
 
 // ---------------------------------------------------------------- before and after

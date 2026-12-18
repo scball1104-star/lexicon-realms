@@ -17,12 +17,14 @@ import { createWorld } from './world.js';
 import { TICK_HZ, SUB } from './constants.js';
 import { levelValue, applyPatch, clone } from './data.js';
 import { resolveItem } from './loot.js';
-import { distPx } from './geom.js';
+import { distPx, unitTo } from './geom.js';
 
 const ZONE = 'training_range';
 const W = 80, H = 40, HX = 30, HY = 20;                 // the arena in tiles, and where the hero stands
 const MAX_HITS = 2000;                                  // breakdowns kept (the meter's totals never drop any)
 const EPS = 1e-9;
+// a packed group, about a tile apart (px from the front one, x away from the hero): the first is the one she aims at
+const CLUSTER = [[0, 0], [-4, -15], [-4, 15], [7, -8], [7, 8], [16, -18], [16, 18], [20, 0], [28, -10], [28, 10]];
 // What a fight needs from the game's content. Zones, spawns, quests, towns, dungeons and the rest stay out.
 const COMBAT_KEYS = ['classes', 'abilities', 'mobAbilities', 'talents', 'builds2', 'progression', 'weaponTypes', 'armorTypes', 'classGear',
   'items', 'rarity', 'affixes', 'sets', 'glyphs', 'hitTable', 'resist', 'bossRules', 'mobs'];
@@ -94,7 +96,7 @@ const RULE_DAMAGE = { b2_unwritten: '1.5 x the spell you stored', b2_spellbreake
   wayfinder_shared_hunt: 'Half of the shot that set it off' };
 
 // ------------------------------------------------------------------------------------------------ the ledger (C.trace)
-function createLedger(C, names, onHit) {
+function createLedger(C, names, onHit, onFire) {
   const D = C.data;
   let pending = [], recent = [], swung = null;
   const stack = [];
@@ -215,6 +217,10 @@ function createLedger(C, names, onHit) {
     tick() { recent = []; pending = []; swung = null; stack.length = 0; },
     mod(stat, m, n, kind, ref) { pending.push({ stat, m, n, kind, ref }); },
     swing(e, w, roll) { swung = { w, roll, mods: take('weaponMul', 'mul') }; pending = []; },
+    /** A skill was used (combat.js fire): who, what, at whom, and the area it reached (ctx.area). */
+    fire(e, ab, t, ctx) { if (onFire) onFire(e, ab, t, ctx); },
+    /** Ask the engine a question (stats.mod) without its answer joining the hit being traced. */
+    quiet(f) { const keep = pending; try { return f(); } finally { pending = keep; } },
 
     /** An effect's number (combat.js rawAmount). Heals pass through it too: only damage is kept. */
     raw(src, dst, fx, ctx, v) {
@@ -277,7 +283,8 @@ function createLedger(C, names, onHit) {
       pending = [];
       if (!r || r.value === value || !r.value) return;
       const source = kind === 'cleave' ? (mods[0] ? names.ofMod(mods[0]) : null) : kind === 'copy' ? names.byId('inkblade_mirrorshade') : names.of('rule', 'melee_guard', 'Weaker while you fight in melee');
-      remember({ ...r, value, lines: [...r.lines, line('mul', source ? 'multiplied' : 'unattributed', { cleave: 'Cleave share', copy: 'Copied hit', pet: 'Summon share' }[kind], source, value / r.value)] });
+      // a cleave or a copy is a whole extra hit: without its source there is no hit at all (`whole`)
+      remember({ ...r, value, lines: [...r.lines, line('mul', source ? 'multiplied' : 'unattributed', { cleave: 'Cleave share', copy: 'Copied hit', pet: 'Summon share' }[kind], source, value / r.value, kind === 'pet' ? null : { whole: true })] });
     },
 
     begin(src, dst, raw, info, ability, school) {
@@ -361,7 +368,7 @@ function createLedger(C, names, onHit) {
       if (!c) return;
       const lines = settle(c.lines, c.amt);
       onHit(c, { tick: C.state.tick, src: c.src.id, dst: c.dst.id, skill: c.skill, name: names.byId(c.skill).name, ability: c.ability, summon: c.summon, school: c.school, periodic: !!c.info.periodic,
-        crit: !!c.crit, critChance: c.critChance, critSources: c.critSources, glancing: !!res.glancing, result: res.result,
+        crit: !!c.crit, critChance: c.critChance, critSources: c.critSources, glancing: !!res.glancing, result: res.result, extra: !!(c.info.cleave || c.info.copied),
         dealt: c.amt, health: res.amount, absorbed: res.absorbed, exact: c.exact, lines, unattributed: lines.filter((l) => l.kind === 'unattributed').length });
     },
   };
@@ -402,9 +409,11 @@ export function createRange(spec) {
   // ---------------------------------------------------------------- the meter
   function clearMeter() {
     M = { start: null, total: 0, hits: 0, crits: 0, ableToCrit: 0, avoided: {}, skills: new Map(), summons: new Map(), seconds: [], list: [], byTarget: {}, refills: 0,
-      taken: { total: 0, absorbed: 0, blocked: 0, hits: 0, avoided: {}, healed: 0, deaths: 0, cheatDeaths: 0 } };
+      taken: { total: 0, absorbed: 0, blocked: 0, hits: 0, avoided: {}, healed: 0, deaths: 0, cheatDeaths: 0 },
+      uses: new Map(), last: new Map(), useNo: 0, rings: [], ringNo: 0, buffs: new Map() };
   }
-  const newRow = (id) => ({ id, name: names.byId(id).name, total: 0, hits: 0, crits: 0, ableToCrit: 0, periodic: 0, biggest: 0, avoided: 0 });
+  const newRow = (id) => ({ id, name: names.byId(id).name, total: 0, hits: 0, crits: 0, ableToCrit: 0, periodic: 0, biggest: 0, avoided: 0,
+    casts: 0, landed: 0, reached: 0, mostFoes: 0, onMain: 0, onOthers: 0 });
   const skillRow = (id) => { if (!M.skills.has(id)) M.skills.set(id, newRow(id)); return M.skills.get(id); };
   function summonRow(id, def = null) {
     let r = M.summons.get(id);
@@ -419,7 +428,7 @@ export function createRange(spec) {
     const charmed = c.src.charmedBy === heroId, ours = isTarget(c.dst) && (c.src === hero || c.src.owner === heroId || charmed);
     if (charmed) h.summon = h.skill = 'scribe_rewrite';
     M.list.push(h); if (M.list.length > MAX_HITS) M.list.shift();
-    if (c.dst === hero) { const t = M.taken; t.total += h.health; t.absorbed += h.absorbed; t.hits++; if (h.result === 'block') t.blocked++; return; }
+    if (c.dst === hero) { const t = M.taken; t.total += h.health; t.absorbed += h.absorbed; t.hits++; if (h.result === 'block') t.blocked++; buffSaved(h, c.src); return; }
     if (!ours) return;
     begun();
     tally(M, h);
@@ -428,6 +437,109 @@ export function createRange(spec) {
     M.seconds[s] = (M.seconds[s] || 0) + h.dealt;
     count(skillRow(h.skill), h);
     if (h.summon) count(summonRow(h.summon), h);
+    reachOf(h);
+    buffShare(h);
+  }
+
+  // ---------------------------------------------------------------- area: each use of a skill and the foes it reached
+  // A use is one cast (a channel is one use however often it pulses). What is not cast (auto attacks, a summon's strikes,
+  // an effect set off by something else) counts each moment it strikes as a use. Every hit belongs to the newest use of
+  // its skill: a placed zone or a damage over time keeps adding to the cast that put it out.
+  const px = (v) => v / SUB;
+  function newUse(skill, target, cast) {
+    const u = { n: ++M.useNo, skill, tick: world.tick, target, cast, foes: new Map(), total: 0, main: 0, ring: null };
+    M.uses.set(u.n, u);
+    if (M.uses.size > 600) M.uses.delete(M.uses.keys().next().value);
+    M.last.set(skill, u);
+    if (cast) skillRow(skill).casts++;
+    return u;
+  }
+  function onFire(e, ab, t, ctx) {
+    if (e !== hero) return;
+    const was = M.last.get(ab.id), chan = ab.channel && hero.cast ? hero.cast : null;
+    if (chan && was && was.chan === chan) return;
+    begun();
+    const u = newUse(ab.id, t && t !== hero ? t.id : null, true);
+    u.chan = chan;
+    if (ctx.area) {
+      const a = ab.area, [fx, fy] = t && t !== hero ? unitTo(hero, t, hero.dir) : [1, 0];
+      u.ring = { n: ++M.ringNo, use: u.n, skill: ab.id, tick: world.tick, shape: a.shape, at: a.at || 'self', radius: a.radius || 0, angle: a.angle || 0, length: a.length || 0, width: a.width || 0,
+        x: px(ctx.area.cx - home.x), y: px(ctx.area.cy - home.y), dx: fx, dy: fy, max: a.maxTargets || 0, inShape: ctx.area.enemies.filter(isTarget).length,
+        hurts: /"type":"damage"/.test(JSON.stringify(ab.effects || [])) };
+      M.rings.push(u.ring);
+      if (M.rings.length > 40) M.rings.shift();
+    }
+  }
+  function reachOf(h) {
+    let u = M.last.get(h.skill);
+    if (!u || (!u.cast && u.tick !== h.tick)) u = newUse(h.skill, h.extra ? null : h.dst, false);
+    const r = skillRow(h.skill);
+    if (!u.foes.size) r.landed++;
+    if (!u.foes.has(h.dst)) { r.reached++; u.foes.set(h.dst, 0); r.mostFoes = Math.max(r.mostFoes, u.foes.size); }
+    u.foes.set(h.dst, u.foes.get(h.dst) + h.dealt);
+    u.total += h.dealt;
+    const main = h.dst === (u.target ?? targets[0]);           // a copy on the same foe is still on the main target
+    if (main) { u.main += h.dealt; r.onMain += h.dealt; } else r.onOthers += h.dealt;
+    h.use = u.n; h.onMain = main;
+  }
+
+  // ---------------------------------------------------------------- buffs and auras: how long they were up, what they added
+  // Up: a tick counts when the aura is on the hero (hers, or from her summons) or on any target (hers). Added: each hit's
+  // own lines. A "damage done" or "damage taken" line of x f made the hit f times bigger, so without that one source the
+  // hit would be hit / f (added = hit - hit / f). A cleave or a copy (Storm Quiver's jump) is a whole hit it added. A flat
+  // amount (power from a buff) is its share of the adds, times what the hit became. Saved: the same on the hits she took.
+  const ownSrc = (id) => id === heroId || (world.get(id) && world.get(id).owner === heroId);
+  function buffRow(id, name) {
+    let r = M.buffs.get(id);
+    if (!r) M.buffs.set(id, (r = { id, name, you: 0, foes: 0, stackTicks: 0, most: 0, kind: null, added: 0, hits: 0, saved: 0, crit: 0, stat: new Set() }));
+    return r;
+  }
+  function upTick() {
+    const seen = new Map();
+    const put = (a, where) => {
+      if (!a.def || !a.def.name || !ownSrc(a.src)) return;
+      const k = seen.get(a.def.id) || { a, where: new Set(), stacks: 0 };
+      k.where.add(where); k.stacks = Math.max(k.stacks, a.stacks || 1); seen.set(a.def.id, k);
+    };
+    for (const a of hero.auras) put(a, 'you');
+    for (const id of targets) for (const a of world.get(id).auras || []) put(a, 'foes');
+    for (const [id, k] of seen) {
+      const r = buffRow(id, k.a.def.name);
+      r.kind = k.a.def.kind || r.kind;
+      for (const w of k.where) r[w]++;
+      r.stackTicks += k.stacks; r.most = Math.max(r.most, k.stacks);
+      for (const m of k.a.def.mods || []) r.stat.add(m.stat);
+    }
+  }
+  function buffShare(h) {
+    const lines = h.lines, firstMul = lines.findIndex((l) => l.op === 'mul');
+    const adds = lines.slice(0, firstMul < 0 ? lines.length : firstMul).reduce((s, l) => s + l.value, 0);
+    const got = new Map();
+    lines.forEach((l, i) => {
+      if (!l.source || l.source.type !== 'buff') return;
+      let v = 0;
+      if (l.whole) v = h.dealt;
+      else if (l.op === 'mul' && l.value > 0) v = h.dealt * (1 - 1 / l.value);
+      else if (l.op === 'add' && (firstMul < 0 || i < firstMul) && adds > 0) v = (h.dealt * l.value) / adds;
+      got.set(l.source.id, { name: l.source.name, v: (got.get(l.source.id) || { v: 0 }).v + v });
+    });
+    for (const c of h.critSources || []) if (c.source && c.source.type === 'buff') { const r = buffRow(c.source.id, c.source.name); r.crit = Math.max(r.crit, c.add); }
+    for (const [id, x] of got) { const r = buffRow(id, x.name); r.added += x.v; r.hits++; }
+  }
+  /** What her own buffs kept off her on one hit she took: damage-taken lines, and armor from a buff (the engine's own armor rule, run without it). */
+  function buffSaved(h, attacker) {
+    for (const l of h.lines) if (l.source && l.source.type === 'buff' && l.op === 'mul' && l.value > 0 && l.value < 1) buffRow(l.source.id, l.source.name).saved += h.dealt * (1 / l.value - 1);
+    const arm = h.lines.find((l) => l.kind === 'target' && l.source && l.source.id === 'armor' && l.op === 'mul');
+    if (!arm || !(arm.value > 0)) return;
+    const PA = C.P.combat.armor, lv = (attacker && attacker.level) || 1, cutOf = (a) => (a > 0 ? Math.min(PA.cap, a / (a + PA.perLevel * lv + PA.flat)) : 0);
+    const a = ((hero.stats && hero.stats.armor) || 0) * C.trace.quiet(() => C.stats.mod(hero, 'armorMul').mul);
+    for (const au of hero.auras) {
+      if (!au.def || !ownSrc(au.src)) continue;
+      const m = (au.def.mods || []).filter((x) => x.stat === 'armor' && x.mul).reduce((f, x) => f * Math.pow(x.mul, au.stacks || 1), 1);
+      if (m === 1) continue;
+      const without = (h.dealt / arm.value) * (1 - cutOf(a / m));
+      buffRow(au.def.id, au.def.name).saved += Math.max(0, without - h.dealt);
+    }
   }
   function watch(events) {
     const t = M.taken;
@@ -450,6 +562,7 @@ export function createRange(spec) {
       if (o.obj.until == null) r.timeless = true; else r.until = Math.max(r.until || 0, o.obj.until);
     }
     for (const r of M.summons.values()) if (r.out) r.up++;
+    if (M.start != null) upTick();
   }
   /**
    * Everything measured since the last reset, from the first cast or hit to now. `window`: seconds in the trend's rolling DPS.
@@ -468,9 +581,17 @@ export function createRange(spec) {
     }
     const view = (r) => ({ id: r.id, name: r.name, total: r.total, dps: dps(r.total), share: M.total ? round(r.total / M.total) : 0, hits: r.hits, average: r.hits ? round(r.total / r.hits, 2) : 0,
       biggest: r.biggest, overTime: r.periodic, avoided: r.avoided, ...crits(r) });
+    // casts: times it was used; uses: casts, or strikes for what is not cast; foesPerUse: foes reached per use that landed
+    const area = (r) => ({ area: areaOf(r.id), casts: r.casts, uses: r.landed, foesPerUse: r.landed ? round(r.reached / r.landed, 2) : 0, mostFoes: r.mostFoes, onMain: r.onMain, onOthers: r.onOthers });
+    const up = (n) => round(Math.min(1, n / ticks));
     const order = (a, b) => b.total - a.total || (a.id < b.id ? -1 : 1);
     return { seconds: round(secs, 2), total: M.total, dps: dps(M.total), hits: M.hits, ...crits(M), avoided: { ...M.avoided }, refills: M.refills,
-      skills: [...M.skills.values()].map(view).sort(order),
+      skills: [...M.skills.values()].map((r) => ({ ...view(r), ...area(r) })).sort(order),
+      // her buffs and her debuffs on the targets: uptime (on her, on any target), stacks, damage added (and its share), damage saved
+      buffs: [...M.buffs.values()].map((r) => ({ id: r.id, name: r.name, kind: r.kind, upOnYou: up(r.you), upOnFoes: up(r.foes), stacks: r.you + r.foes ? round(r.stackTicks / Math.max(r.you, r.foes), 2) : 0, mostStacks: r.most,
+        added: r.added, share: M.total ? round(r.added / M.total) : 0, hits: r.hits, saved: r.saved, crit: r.crit, stats: [...r.stat] }))
+        .sort((a, b) => b.added + b.saved - a.added - a.saved || Math.max(b.upOnYou, b.upOnFoes) - Math.max(a.upOnYou, a.upOnFoes) || (a.id < b.id ? -1 : 1)),
+      rings: M.rings.map((g) => ({ ...g, hit: (M.uses.get(g.use) || { foes: new Map() }).foes.size })),
       // remaining: seconds left on the newest one out; null = it stays until told otherwise; 0 = none out
       summons: [...M.summons.values()].map((r) => ({ ...view(r), kind: r.kind, out: r.out, mostOut: r.most, uptime: round(Math.min(1, r.up / Math.max(1, ticks))), duration: r.duration,
         remaining: !r.out ? 0 : r.timeless ? null : round((r.until - world.tick) / TICK_HZ, 2), damageTaken: r.hurt })).sort(order),
@@ -480,26 +601,72 @@ export function createRange(spec) {
 
   // ---------------------------------------------------------------- targets
   /**
-   * { kind: 'single' | 'pack' | 'boss', count (pack: 3), level (the hero's), distance (px), traits: ['armored', ...],
+   * { kind: 'single' | 'pack' | 'boss', count (pack: 3), adds (boss: plain dummies round it, 0), layout: 'line' | 'cluster',
+   *   level (the hero's), distance (px), traits: ['armored', ...],
    *   hitBack: false, mob: a foe's id from the content (its body and numbers; a boss's scripted fight does not run),
    *   hold: null | 0..1 (keep its health at this share, for skills that need a wounded foe) }
+   * 'line' stands a pack in a row across her front, 18 px apart. 'cluster' packs them about a tile apart round the first (CLUSTER), so a
+   * circle or a cone reaches some and not others. The first target is always the one in front, the one she aims at.
    * A target never dies: at 0 health it is full again (meter().refills).
    */
   function setTargets(t = {}) {
     if (t.mob && !spec.content.mobs[t.mob]) throw new Error(`setTargets: no foe ${t.mob}`);
     for (const id of targets) { const e = world.get(id); if (e) C.remove(e); }
     targets = [];
-    T = { kind: 'single', level, distance: reach, traits: [], hitBack: false, mob: null, hold: null, ...t };
-    const n = T.kind === 'pack' ? Math.max(1, Math.min(10, T.count || 3)) : 1, id = T.mob || 'range_dummy';
-    if (!T.mob) content.mobs[id] = { id, name: T.kind === 'boss' ? 'Boss Dummy' : 'Training Dummy', level: T.level, sprite: 'briar_wolf', faction: 'hostile', family: 'range', behavior: 'passive', aggroRadius: 0, wander: 0,
-      traits: [...T.traits], ...(T.kind === 'boss' ? { boss: true, elite: true } : {}) };
+    T = { kind: 'single', level, distance: reach, traits: [], hitBack: false, mob: null, hold: null, layout: 'line', adds: 0, ...t };
+    const boss = T.kind === 'boss', adds = boss ? Math.max(0, Math.min(CLUSTER.length - 1, T.adds | 0)) : 0;
+    const n = T.kind === 'pack' ? Math.max(1, Math.min(10, T.count || 3)) : 1 + adds, id = T.mob || 'range_dummy';
+    const dummy = (mid, name, big) => ({ id: mid, name, level: T.level, sprite: 'briar_wolf', faction: 'hostile', family: 'range', behavior: 'passive', aggroRadius: 0, wander: 0,
+      traits: [...T.traits], ...(big ? { boss: true, elite: true } : {}) });
+    if (!T.mob) content.mobs[id] = dummy(id, boss ? 'Boss Dummy' : 'Training Dummy', boss);
+    if (adds) content.mobs.range_add = dummy('range_add', 'Training Dummy', false);
+    const cluster = T.layout === 'cluster' || adds > 0;
     for (let i = 0; i < n; i++) {
-      const m = world.get(world.spawnMob({ mob: id, zone: ZONE, x: HX, y: HY, level: T.level, wander: 0, temporary: true }));
-      m.spawn.x = home.x + Math.round(T.distance * SUB); m.spawn.y = home.y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18 * SUB;
+      const m = world.get(world.spawnMob({ mob: i && adds ? 'range_add' : id, zone: ZONE, x: HX, y: HY, level: T.level, wander: 0, temporary: true }));
+      const [ox, oy] = cluster ? CLUSTER[i] : [0, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18];
+      m.spawn.x = home.x + Math.round((T.distance + ox) * SUB); m.spawn.y = home.y + oy * SUB;
       targets.push(m.id);
     }
     reset();
     return targets.slice();
+  }
+  /** Where everything stands, in px from where she starts (x to the targets): her, the targets, what she has out. */
+  function layout() {
+    const at = (e) => ({ x: round(px(e.x - home.x), 2), y: round(px(e.y - home.y), 2) });
+    return { hero: { ...at(hero), dead: !!hero.dead }, foes: targets.map((id) => { const m = world.get(id); return { ...at(m), boss: !!(m.mob && m.mob.boss), r: m.radius || 0 }; }),
+      objects: world.state.ents.filter((o) => o.kind === 'object' && o.obj && o.owner === heroId).map((o) => ({ id: o.obj.def.id, ...at(o), radius: o.obj.def.radius || (o.obj.def.trigger && o.obj.def.trigger.radius) || 0, pet: !!(o.obj.def.pet || o.obj.def.copy) })) };
+  }
+
+  // ---------------------------------------------------------------- what each skill reaches, from its data as she has it now
+  // The engine's own fallbacks where the data leaves a radius out (combat.js recipients and splash), so the words say what
+  // it does; qa/sim/rangearea.test.mjs checks them against real casts.
+  const NEAR = { enemies_near_holder: 48, other_near_target: 32, enemies_near_self: 40 };
+  const CLEAVE_RANGE = 32, LINE = { length: 256, width: 16 };
+  /** [{ shape: 'circle' | 'cone' | 'line' | 'near' | 'bounce' | 'zone' | 'jump', at, radius, angle, length, width, count, max, pct }], px. */
+  function areaOf(id) {
+    const ab = id === 'auto' ? null : D.ability(hero, id), out = [], seen = new Set();
+    const add = (x) => { const k = JSON.stringify(x); if (!seen.has(k)) { seen.add(k); out.push(x); } };
+    if (ab) {
+      if (ab.area) add({ shape: ab.area.shape, at: ab.area.at || 'self', radius: ab.area.radius || 0, angle: ab.area.angle || 0, length: ab.area.length || 0, width: ab.area.shape === 'line' ? ab.area.width || 16 : 0, max: ab.area.maxTargets || 0 });
+      if (ab.bounce) add({ shape: 'bounce', count: ab.bounce.count, radius: ab.bounce.radius });
+      if (ab.flow) add({ shape: 'line', at: 'self', length: ab.flow.distance, width: ab.flow.width, max: 0 });
+      const walk = (o) => {
+        if (!o || typeof o !== 'object') return;
+        if (Array.isArray(o)) { for (const v of o) walk(v); return; }
+        if (NEAR[o.to]) add({ shape: 'near', at: o.to === 'enemies_near_self' ? 'self' : o.to === 'other_near_target' ? 'other' : 'holder', radius: o.radius || NEAR[o.to], max: o.to === 'other_near_target' ? 1 : o.maxTargets || 0 });
+        if (o.to === 'enemies_in_line') add({ shape: 'line', at: 'target', length: o.length || LINE.length, width: o.width || LINE.width, max: 0 });
+        if (o.type === 'summon' && o.object && !o.object.pet && !o.object.copy) {
+          const r = o.object.radius || (o.object.trigger && o.object.trigger.radius) || o.object.reach || 0;
+          if (r) add({ shape: 'zone', at: o.object.at || 'self', radius: r, max: 0, lasts: o.object.duration ?? null });
+        }
+        for (const [k, v] of Object.entries(o)) if (k !== 'area' && k !== 'bounce' && k !== 'flow') walk(v);
+      };
+      walk([ab.effects, ab.land, ab.onCast]);
+    }
+    const ctx = { ability: id, school: ab ? ab.school : 'physical', target: world.get(targets[0]) }, mod = (k) => C.trace.quiet(() => C.stats.mod(hero, k, ctx).add);
+    const n = Math.floor(mod('cleave'));
+    if (n > 0) add({ shape: 'jump', count: n, radius: mod('cleaveRange') || CLEAVE_RANGE, pct: mod('cleavePct') || 0.5 });
+    return out;
   }
   const think = C.ai.think, cheat = C.scripts.cheatDeath;
   C.ai.think = (m) => {
@@ -624,7 +791,7 @@ export function createRange(spec) {
   }
 
   clearMeter();
-  C.trace = createLedger(C, names, onHit);
+  C.trace = createLedger(C, names, onHit, onFire);
   let ranks = spec.ranks || {}, passives = spec.passives || [];
   if (spec.build) {
     const b = content.builds2.classes[cls].builds.find((x) => x.id === spec.build);
@@ -638,7 +805,9 @@ export function createRange(spec) {
   if (!okR.ok && Object.keys(ranks).length) throw new Error(`createRange: talents refused (${okR.reason})`);
   setTargets(spec.targets || {});
   return {
-    world, hero, level, cast, step, run, auto, fight, reset, setTargets, setRanks, setPassives, meter, canUse,
+    world, hero, level, cast, step, run, auto, fight, reset, setTargets, setRanks, setPassives, meter, canUse, layout, areaOf,
+    /** One use of a skill: { n, skill, target, cast, total, main, foes: [{ id, damage }], ring }; null once it is old. */
+    use: (n) => { const u = M.uses.get(n); return u ? { n: u.n, skill: u.skill, target: u.target, cast: u.cast, tick: u.tick, total: u.total, main: u.main, foes: [...u.foes].map(([id, damage]) => ({ id, damage })), ring: u.ring } : null; },
     get targets() { return targets.slice(); },
     get ranks() { return { ...((hero.build || {}).ranks || {}) }; },
     /** Skills to press; the passive picks; the class's talent nodes; the points as the talents window counts them. */

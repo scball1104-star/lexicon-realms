@@ -449,6 +449,7 @@ export function createCombat(C) {
   function fire(e, ab, t, at, ctx0 = {}) {
     const ctx = { ...ctx0, ab, abId: ab.id, target: t, at, caster: e, combo: comboFor(e, t) };
     if (ab.area) ctx.area = areaUnits(e, ab, t, at);
+    if (C.trace) C.trace.fire(e, ab, t, ctx);          // training range (src/sim/range.js): a use of a skill and its area; reads only
     S().beforeFire(e, ab, t, ctx);
     // Builds 2 Gatewheel: effects on the caster the moment it casts (the projectile's own effects land later)
     if (ab.onCast && !ctx.skip) runEffects(e, ab.onCast, { ...ctx, target: e });
