@@ -67,6 +67,8 @@ import { duskTod } from '../data/lampfall.js';   // cap 45: Lampfall's late-dusk
 import { createActors } from './actors.js';
 import { createCreature } from './creatures.js';
 import { createFx3d } from './fx3d.js';
+import { createNumbers3d } from './numbers3d.js';   // foedebuffs: the floating numbers, coloured by school (fire, poison, crit)
+import { plateDebuffs, plateIconOf, plateLeft, sharedIcons, PLATE_ICON } from '../ui/debuffs.js';   // foedebuffs: party debuffs under a foe's bar
 import { createLegend3d } from './legend3d.js';   // the skill legendaries' skill tells (2026-11-27)
 import { createDloot3d } from './dloot3d.js';   // wave 10 dloot: light columns at drops
 import { regionInfo } from '../data/maps/compose.js';
@@ -255,6 +257,9 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     // combat feel: a number waits for its 3D bolt, own and hits-on-you numbers larger, phones smaller (feel_numbers.js)
     feel: feelOn, hold: (s) => fx3.pending(s.dst, s.src), phone: () => !!(layout && layout.touch), ceil: () => (layout ? numCeil(layout) : 0),
   });
+  // foedebuffs: with the feel pass on (the default) the numbers are drawn here, coloured by school; ?feel=0 keeps fx2's
+  const nums3 = feelOn ? createNumbers3d({ numFont: () => numFont || (numFont = assets.has('font_num') ? fontFrom(assets.json('font_num'), assets.img('font_num')) : null),
+    hold: (s) => fx3.pending(s.dst, s.src), phone: () => !!(layout && layout.touch), ceil: () => (layout ? numCeil(layout) : 0) }) : null;
 
   const state = { preload: null, ready: false, failed: null, zones: new Map(), building: new Map(), buildK: new Map(), zoneId: null, playerId: null };
   const keyOf = (id) => (id == null ? id : zoneBase(id));
@@ -308,6 +313,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   let layout = layoutFor(canvas.width, canvas.height, 1, { fill: true });
   let dloot3 = null;   // wave 10 dloot (src/render3d/dloot3d.js)
   const dev = { clock: null, stats: { ms: 0, avg: 0, n: 0 }, sky: null, quality, info: null, camDist: null };   // camDist: drivers' close-up
+  dev.nums = nums3;   // drivers (qa/ui/foedebuff_shots.py): the numbers on screen and their colours
   dev.three = () => ({ THREE, scene, camera, renderer, shown });   // drivers (speed lane bench and probes): the live scene
   let lastNow = null;
   let camK = null, camT = 0;     // camera blend: 0 field, 1 town (eased in real time)
@@ -799,7 +805,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     const now = dev.clock != null ? dev.clock : view.time || 0;
     const dt = lastNow == null ? 0 : Math.max(0, Math.min(0.1, now - lastNow));
     lastNow = now;
-    if (view.followId != null) { state.playerId = view.followId; fx2.setPlayer(view.followId); }
+    if (view.followId != null) { state.playerId = view.followId; fx2.setPlayer(view.followId); if (nums3) nums3.setPlayer(view.followId); }
     const zone = zones[view.zone];
     // into or out of a dungeon or cave: hold the swap behind the loading card until the new scene is built and warm
     // (big world, 2026-11-22: any zone change now, so a pass between two outdoor zones holds behind the card too)
@@ -1019,11 +1025,12 @@ export function createRenderer3D(canvas, assets, opts = {}) {
       const [rx] = toDev(v3.set(p.x + 0.45, p.y, p.z));
       anchors.set(a.id, { x: Math.round(p.x * PX), y: Math.round(p.z * PX), h: Math.round(h2), dev: { fx, fy, hx, hy, hw: Math.max(10, Math.abs(rx - fx)), z: fz }, a });
     }
-    fx2.update(now, (id) => { const an = anchors.get(id); return an ? { x: an.x, y: an.y, h: an.h + 12, hand: null } : null; });   // numbers start above the nameplate
+    if (nums3) nums3.update(now, (id) => { const an = anchors.get(id); return an ? { x: an.x, y: an.y, h: an.h + 12 } : null; });   // numbers start above the nameplate
+    else fx2.update(now, (id) => { const an = anchors.get(id); return an ? { x: an.x, y: an.y, h: an.h + 12, hand: null } : null; });
 
     // overlay: nameplates for the target and foes on you, then the floating numbers (HUD px, crisp at every zoom)
     octx.clearRect(0, 0, layout.hudW, layout.hudH);
-    if (!photoClean) { drawPlates(snap, view); fx2.drawNumbers(octx, worldToHud, now); }   // wave 8 photo: a clean picture
+    if (!photoClean) { drawPlates(snap, view); if (nums3) nums3.draw(octx, worldToHud, now); else fx2.drawNumbers(octx, worldToHud, now); }   // wave 8 photo: a clean picture
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(over, 0, 0, layout.hudW, layout.hudH, layout.ox, layout.oy, layout.hudW * layout.base, layout.hudH * layout.base);
     const ms = performance.now() - t0;
@@ -1085,9 +1092,47 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     flushBuildingFade();
   }
 
+  // foedebuffs: who counts as the party for the icons under a foe's bar (you, party mates, and pets of either); reused
+  const partyIds = new Set(), plateList = [], isParty = (id) => partyIds.has(id);
+  function fillParty(snap, me) {
+    partyIds.clear();
+    if (me == null) return;
+    partyIds.add(me);
+    let mine = null;
+    for (const e of snap.entities) if (e.id === me) { mine = e.party; break; }
+    for (const e of snap.entities) if (e.kind === 'player' && mine != null && e.party === mine) partyIds.add(e.id);
+    for (const e of snap.entities) if (e.owner != null && partyIds.has(e.owner)) partyIds.add(e.id);
+  }
+  /** The party's debuffs on a foe, small icons centred under its bar at (x, y): yours gold-edged, a mate's red, a time
+   *  line under each (orange in its last 3 s), "+N" past PLATE_MAX. */
+  function drawPlateDebuffs(e, x, y, tick) {
+    const g = sharedIcons();
+    if (!g || !g.iconScaled) return;
+    const more = plateDebuffs(e.auras, isParty, view0.me, tick, plateList);
+    const n = plateList.length;
+    if (!n) return;
+    const S = PLATE_ICON, step = S + 3, tw = more ? font.measure(`+${more}`) + 2 : 0;
+    let cx = Math.round(x - (n * step - 1 + tw) / 2);
+    for (const a of plateList) {
+      octx.fillStyle = '#14101e'; octx.fillRect(cx, y, S + 2, S + 4);
+      g.iconScaled(octx, plateIconOf(g, a), cx + 1, y + 1, S);
+      octx.fillStyle = a.src === view0.me ? '#f9d77a' : '#c0453a';
+      octx.fillRect(cx, y, S + 2, 1); octx.fillRect(cx, y + S + 1, S + 2, 1); octx.fillRect(cx, y, 1, S + 2); octx.fillRect(cx + S + 1, y, 1, S + 2);
+      if (a.until != null) {
+        const k = plateLeft(a, tick);
+        octx.fillStyle = a.until - tick <= 60 ? '#ff9a3a' : '#f6f4ee'; octx.fillRect(cx + 1, y + S + 2, Math.max(1, Math.round(S * k)), 1);
+      }
+      if (a.stacks > 1) font.draw(octx, String(a.stacks), cx + S + 2, y + S - 7, { align: 'right', color: 'white', outline: '#14101e' });
+      cx += step;
+    }
+    if (more) font.draw(octx, `+${more}`, cx + 1, y + 1, { color: '#f2e6c8', outline: '#14101e' });
+  }
+  const view0 = { me: null };
+
   function drawPlates(snap, view) {
     if (!font) return;
     const me = view.followId;
+    view0.me = me; fillParty(snap, me);
     for (const [id, an] of anchors) {
       const e = an.a.e;
       if (!e || e.dead || e.kind === 'object' || id === me) continue;
@@ -1114,6 +1159,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
         const w = 26, k = Math.max(0, Math.min(1, e.hp / e.hpMax));
         octx.fillStyle = '#14101e'; octx.fillRect(x - w / 2 - 1, y - 1, w + 2, 4);
         octx.fillStyle = e.faction === 'hostile' ? '#e06b39' : '#8fe07a'; octx.fillRect(x - w / 2, y, Math.round(w * k), 2);
+        if (e.kind === 'mob') drawPlateDebuffs(e, x, y + (errata ? 9 : 5), snap.tick);   // foedebuffs
       }
     }
   }
@@ -1157,11 +1203,11 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     feed(events) {
       if (fallback) return fallback.feed(events);
       const now = dev.clock != null ? dev.clock : lastNow || 0;
-      fx2.feed(events, now);
+      if (nums3) nums3.feed(events, now); else fx2.feed(events, now);
       fx3.feed(events, now, state.playerId, (id, w) => actors.at(id, w));
       legend3.feed(events, now, (id, w) => actors.at(id, w), (id) => { const a = actors.get(id); return a ? a.e : null; });
     },
-    setPlayer(id) { state.playerId = id; fx2.setPlayer(id); if (fallback) fallback.setPlayer(id); },
+    setPlayer(id) { state.playerId = id; fx2.setPlayer(id); if (nums3) nums3.setPlayer(id); if (fallback) fallback.setPlayer(id); },
     get layout() { return fallback ? fallback.layout : layout; },
     get camera() { return fallback ? fallback.camera : { x: camera.position.x * PX, y: camera.position.z * PX }; },
     pick,

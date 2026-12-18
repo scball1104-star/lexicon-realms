@@ -140,6 +140,16 @@ export function createGfx(art) {
       ctx.drawImage(r.img, f[0], f[1], f[2], f[3], Math.round(x + (w - f[2]) / 2), Math.round(y + (h - f[3]) / 2), f[2], f[3]);
       ctx.globalAlpha = pa;
     },
+    /** foedebuffs: a 16 px icon drawn into an s x s box (the small debuff icons under a foe's bar in 3D). */
+    iconScaled(ctx, name, x, y, s) {
+      const r = findIcon(name, true);
+      if (!r) return false;
+      const f = r.f, sm = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = s !== f[2];
+      ctx.drawImage(r.img, f[0], f[1], f[2], f[3], Math.round(x), Math.round(y), s, s);
+      ctx.imageSmoothingEnabled = sm;
+      return true;
+    },
     /** LQ gauge: 3-slice frame + stretched fill. kind: hp (auto mid/low colours) | mp | exp | atb | fury. */
     gauge(ctx, x, y, w, frac, kind = 'hp', thin = false, lag = null) {
       x = Math.round(x); y = Math.round(y); w = Math.round(w);

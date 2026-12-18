@@ -6,6 +6,9 @@
 //   debuffIcon(g, a) -> frame name              its own ability's icon, else the status icon, else one by what it does
 //   debuffText(a) -> 'Moves slower.'            what it does, in plain words (no numbers: talents and ranks change them)
 //   debuffStrip(g, ctx, x, y, w, auras, regions, { time, rows })   draws the row; returns its height (0: none)
+//   plateDebuffs(auras, isParty, me, tick, out)  foedebuffs: the party's debuffs on a foe, for the icons under its bar in
+//                                               the 3D world (renderer3d drawPlates); returns how many did not fit
+//   plateIconOf(g, a)  shareIcons(g)  sharedIcons()   the same art as the target frame; ui.js shares its gfx
 import * as B2 from '../data/builds2.js';
 import * as POWERS from '../data/legendary_powers.js';
 import { TALENTS } from '../data/talents.js';
@@ -99,4 +102,39 @@ export function debuffStrip(g, ctx, x, y, w, auras, regions, { time = true } = {
     regions.push({ rect: { x: cx, y, w: CELL, h }, kind: 'aura', id: 'more', tip: { title: `${rest.length} more`, titleColor: 'red', body: rest.map((a) => a.name).join(', ') } });
   }
   return h;
+}
+
+// ---- foedebuffs (2026-12-18): the debuffs you and your party put on a foe, small under its overhead bar in the 3D world.
+// Only the party's own (not the foe's buffs, not a debuff another foe put on it), yours first, then in the order they
+// went on; at most PLATE_MAX icons and a "+N". The renderer calls this every frame per plate: no allocation here.
+export const PLATE_MAX = 3, PLATE_ICON = 10;
+let sharedG = null;
+/** ui.js hands over its gfx (the icon atlases) so the 3D renderer draws the same art as the target frame. */
+export function shareIcons(g) { sharedG = g; }
+export const sharedIcons = () => sharedG;
+
+const plateShows = (a, tick) => a.kind === 'debuff' && !(a.flags && a.flags.includes('hidden')) && (a.until == null || a.until > tick);
+/** Fills out (a reused array) with the debuffs to draw; isParty(id): you, a party mate or one of your party's pets. */
+export function plateDebuffs(auras, isParty, me, tick, out, max = PLATE_MAX) {
+  out.length = 0;
+  let more = 0;
+  if (!auras || !auras.length) return 0;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const a of auras) {
+      if (!plateShows(a, tick) || a.src == null) continue;
+      if (pass === 0 ? a.src !== me : a.src === me || !isParty(a.src)) continue;
+      if (out.length < max) out.push(a); else more++;
+    }
+  }
+  return more;
+}
+/** 0..1 of its time left (1: no end). */
+export const plateLeft = (a, tick) => (a.until == null || a.startTick == null || a.until <= a.startTick ? 1 : Math.max(0, Math.min(1, (a.until - tick) / (a.until - a.startTick))));
+const plateIcons = new Map();
+/** debuffIcon, remembered per effect (the plates ask every frame). */
+export function plateIconOf(g, a) {
+  const k = a.id + '|' + (a.icon || '');
+  let n = plateIcons.get(k);
+  if (n === undefined) { n = debuffIcon(g, a); plateIcons.set(k, n); }
+  return n;
 }

@@ -12,6 +12,7 @@
 // whole window at that scale with the HUD at its edges and the 640x360 window designs centred (2026-11-21).
 import { loadUiArt } from './uiassets.js';
 import { createGfx } from './gfx.js';
+import { shareIcons } from './debuffs.js';
 import { createCharArt } from './charsprite.js';
 import { createMinimapBook, createMapPass } from './minimap.js';
 import { createHud, drawTooltip, drawQuestMark, drawGoalArrow } from './hud.js';
@@ -72,6 +73,7 @@ const PHONE_ORDER = ['quests', 'map', 'talents', 'menu', 'help', 'prof', 'glyphs
 export async function createUI({ canvas, font, zones, zoneNames = {}, storage = null, touch = false, hooks = {}, demo = null }) {
   const art = await loadUiArt({ font });
   const g = createGfx(art);
+  shareIcons(g);   // foedebuffs: the 3D renderer draws party debuffs under a foe's bar with this same icon art
   // window style and text size (wave 6 uiskin, src/ui/skin.js): Settings rows; ?skin= and ?text= in the link override them
   const skinQ = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
   const charArt = createCharArt(art);
