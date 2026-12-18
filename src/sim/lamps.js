@@ -220,11 +220,13 @@ export function createLamps(X) {
     const { zone, lamp } = lampOf.get(c.lamp);
     light(zone, lamp, p);
     // a quest that counts relights (Keep It Lit): its tally token, one a lamp of its list
+    // partyuse (BACKLOG 187): and one for each party member in the zone whose quest still needs it (QS.partners)
     for (const q of content.lampQuests || []) {
       if (q.lamps && !q.lamps.includes(c.lamp)) continue;
       const QS = X.quests();
-      if (!QS || !QS.needsItem(p, q.item)) continue;
-      if (X.bagAdd(p, q.item, 1, null, content) > 0) { emit({ type: 'loot', id: p.id, from: c.obj, gold: 0, items: [{ item: q.item, qty: 1 }] }); QS.onBag(p); }
+      if (!QS) continue;
+      if (QS.needsItem(p, q.item) && X.bagAdd(p, q.item, 1, null, content) > 0) { emit({ type: 'loot', id: p.id, from: c.obj, gold: 0, items: [{ item: q.item, qty: 1 }] }); QS.onBag(p); }
+      if (QS.partners) for (const m of QS.partners(p)) if (QS.needsItem(m, q.item)) QS.shareItem(m, p, q.item, c.obj);
     }
   }
 

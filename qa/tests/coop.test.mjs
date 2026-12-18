@@ -19,7 +19,8 @@ const quest = { wm_yard_slimes: { state: 'active', counts: [0] } };
 
 export const tests = [
   {
-    name: 'co-op: a party member near the kill gets their own kill XP; a far one gets quest credit only, a stranger nothing',
+    // BACKLOG 200 and 201: XP and the loot roll reach every living member anywhere in the foe's zone (was 40 tiles)
+    name: 'co-op: party members near and far in the zone get their own kill XP and loot roll and quest credit; a stranger nothing',
     fn() {
       const { w, kill } = rig();
       const st = C.start;
@@ -40,13 +41,14 @@ export const tests = [
       const xpTo = (id) => ev.filter((e) => e.type === 'xp' && e.id === id).reduce((s, e) => s + e.amount, 0);
       assert(xpTo(a) > 0, 'the tagger gets kill XP');
       assert(xpTo(b) > 0, 'the near party member gets kill XP');
-      eq(xpTo(far), 0, 'a party member 60 tiles away gets none');
+      assert(xpTo(far) > 0, 'a party member 60 tiles away in the zone gets kill XP too (BACKLOG 200)');
+      eq(ev.filter((e) => e.type === 'xp' && e.id === far && e.source === 'kill').length, 1, 'one kill XP grant');
       eq(xpTo(solo), 0, 'a player outside the party gets none');
       assert(B.xp > xp0[1] || B.level > 1, 'Bo xp went up');
       eq(A.quests.wm_yard_slimes.counts[0], 1, 'Ann quest credit');
       eq(B.quests.wm_yard_slimes.counts[0], 1, 'Bo quest credit (shared)');
       eq(F.quests.wm_yard_slimes.counts[0], 1, 'Far, same zone: quest credit (partyfix, BACKLOG 183)');
-      assert(!ev.some((e) => e.type === 'loot' && e.id === far), 'Far: no loot roll');
+      assert(ev.filter((e) => e.type === 'loot' && e.id === far).length <= 1, 'Far: at most one loot roll (his own, BACKLOG 201)');
       eq(ev.find((e) => e.type === 'quest' && e.id === far && e.kind === 'progress').by, 'Ann', 'the line says whose kill it was');
       assert(!ev.find((e) => e.type === 'quest' && e.id === a && e.kind === 'progress').by, 'the killer line is plain');
       eq(S.quests.wm_yard_slimes.counts[0], 0, 'Solo: no credit');

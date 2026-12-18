@@ -97,8 +97,8 @@ export const tests = [
         eq(tileOf(e).join(','), `${wx},${wy}`, `restored from ${x},${y}`);
         eq(e.y, (wy + 1) * TILE - SUB, 'standing point');
       }
-      // a free saved tile is kept exactly (Lantern Square, the arrival)
-      for (const [x, y] of [[22, 16], z.arrival]) {
+      // a free saved tile is kept exactly (Lantern Square beside the well, the arrival; 22,16 is the well's ring now, fixups BACKLOG 197)
+      for (const [x, y] of [[21, 16], z.arrival]) {
         const w = createWorld({ seed: 5, content: C });
         const e = w.get(w.addPlayer({ name: 'Saved', cls: 'warden', zone: 'willowmere', x, y }));
         eq(tileOf(e).join(','), toWorld('willowmere', x, y).join(','), 'free tile kept');

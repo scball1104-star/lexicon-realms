@@ -121,7 +121,8 @@ export const tests = [
     },
   },
   {
-    name: 'two heroes on the same gather quests, everywhere: one using a node blocks the other 30 s at most, then the other gets it too',
+    // partyuse (BACKLOG 187): a partner in the zone gets the use's credit at once; a hero outside the party waits 30 s at most
+    name: 'gather quests, everywhere: a party partner in the zone gets each use too; a stranger is blocked 30 s at most, then gets it',
     fn() {
       const list = Object.entries(C.zones).flatMap(([zone, zz]) => (zz.nodes || []).filter((n) => n.item && !n.tide).map((n) => ({ ...n, zone })));
       const qs = {}, one = [];
@@ -131,7 +132,8 @@ export const tests = [
       }
       assert(one.length >= 10, `gather quests: ${one.length}`);
       const w = createWorld({ seed: 9, content: C });
-      const a = hero(w, 'Ann', { party: 1, level: 50, quests: JSON.parse(JSON.stringify(qs)) }), b = hero(w, 'Bo', { party: 1, level: 50, quests: JSON.parse(JSON.stringify(qs)) });
+      const spec = (party) => ({ ...(party ? { party } : {}), level: 50, quests: JSON.parse(JSON.stringify(qs)) });
+      const a = hero(w, 'Ann', spec(1)), b = hero(w, 'Bo', spec(1)), c = hero(w, 'Cy', spec(null));
       const has = (p, n) => (p.qbag || []).concat(p.bag || []).some((x) => x && x.item === n.item);
       const go = (p, o) => { p.zone = o.zone; p.x = o.x; p.y = o.y; p.hp = p.hpMax; p.questChannel = null; w.enqueue(p.id, { t: 'interact', id: o.id }); };
       // nothing to fight: this is about the nodes
@@ -139,12 +141,14 @@ export const tests = [
       for (const n of one) {
         const o = w.state.ents.find((x) => x.template === n.id && x.zone === n.zone);
         assert((n.respawn || 30) <= 30, `${n.id} comes back in ${n.respawn} s`);
+        b.zone = o.zone; b.x = o.x + 40 * 256; b.y = o.y;       // the partner is far off in the same zone
         go(a, o); run(w, 4 + Math.round((n.channel || 0) * 20)); assert(has(a, n), `${n.id}: the first hero gets it`);
-        go(b, o); run(w, 2);
-        if (!n.perPlayer) assert(!has(b, n), `${n.id}: gone for a moment`);
+        assert(has(b, n), `${n.id}: his partner in the zone gets it too`);
+        go(c, o); run(w, 2);
+        if (!n.perPlayer) assert(!has(c, n), `${n.id}: gone for a moment for a stranger`);
       }
       run(w, 620);
-      for (const n of one) { const o = w.state.ents.find((x) => x.template === n.id && x.zone === n.zone); if (!has(b, n)) { go(b, o); run(w, 4 + Math.round((n.channel || 0) * 20)); } assert(has(b, n), `${n.id}: then the second hero gets it`); }
+      for (const n of one) { const o = w.state.ents.find((x) => x.template === n.id && x.zone === n.zone); if (!has(c, n)) { go(c, o); run(w, 4 + Math.round((n.channel || 0) * 20)); } assert(has(c, n), `${n.id}: then the stranger gets it`); }
     },
   },
 ];

@@ -67,7 +67,18 @@ export function createQuests(Q) {
   }
   const bountyDoneToday = (p, id) => !!(p.bounties && p.bounties.day === today() && (p.bounties.done || []).includes(id));
   const tick = () => Q.state.tick;
-  const emit = (ev) => Q.emit(ev);
+  // partyuse (BACKLOG 187): while `byTag` is set, a progress line names the partner whose use counted (creditFrom)
+  let byTag = null;
+  const emit = (ev) => Q.emit(byTag && ev.type === 'quest' && ev.kind === 'progress' && ev.id !== byTag.self ? { ...ev, by: byTag.by, byWhat: byTag.what } : ev);
+  /** Run fn (it credits hero m) with m's progress lines marked as `by`'s doing (the partner chat line, like a shared kill). */
+  function creditFrom(m, by, fn, what = 'use') {
+    const was = byTag;
+    byTag = { self: by && by.id === m.id ? m.id : -1, by: by ? by.name : '', what };
+    try { return fn(); } finally { byTag = was; }
+  }
+  /** The party members who share a quest use (questShare's rule for kills): same party, same zone, alive or dead. */
+  const NONE_P = [];
+  const partners = (p) => (Q.partners ? Q.partners(p) : NONE_P);
   const ensure = (p) => { if (!p.quests) p.quests = {}; if (!p.questsDone) p.questsDone = []; if (!p.nodesUsed) p.nodesUsed = []; return p; };
   const done = (p, id) => ensure(p).questsDone.includes(id);
   // a story chain step counts as done when the hero has done or holds a LATER step of it (src/data/worldlife.js storyLater):
@@ -439,12 +450,21 @@ export function createQuests(Q) {
     return true;
   }
 
+  /** Does hero m still want what this node gives? (a perPlayer node counts once per hero) */
+  function wants(m, t) {
+    ensure(m);
+    return needsItem(m, t.node.item) && !(t.node.perPlayer && m.nodesUsed.includes(t.template));
+  }
+
   function pickNode(p, t) {
     const n = t.node;
     if (n.secret) return openSecret(p, t);
     if (t.dead || tick() < n.readyAt) { emit({ type: 'interact_fail', src: p.id, id: t.id, reason: 'empty' }); return false; }
-    if (!needsItem(p, n.item)) { emit({ type: 'interact_fail', src: p.id, id: t.id, reason: 'not_needed' }); return false; }
-    if (n.perPlayer && p.nodesUsed.includes(t.template)) { emit({ type: 'interact_fail', src: p.id, id: t.id, reason: 'used' }); return false; }
+    // partyuse (BACKLOG 187): a hero may use a node a partner in the zone still needs, even when his own count is full
+    if (!wants(p, t) && !partners(p).some((m) => wants(m, t))) {
+      emit({ type: 'interact_fail', src: p.id, id: t.id, reason: needsItem(p, n.item) ? 'used' : 'not_needed' });
+      return false;
+    }
     if (n.channel > 0) {
       p.questChannel = { node: t.id, until: tick() + Math.round(n.channel * 20), x: p.x, y: p.y, hp: p.hp };
       emit({ type: 'cast_start', src: p.id, ability: 'quest_channel', target: t.id, castTicks: Math.round(n.channel * 20), node: t.template });
@@ -453,13 +473,37 @@ export function createQuests(Q) {
     return giveNode(p, t);
   }
 
+  /**
+   * A quest node is used: the user gets its item, and so (partyuse, BACKLOG 187) does every party member in the zone whose
+   * quest still wants it, with a progress line naming the user. Mob drops are not shared (loot stays per hero). Solo play
+   * is unchanged: the user gets the item even if a channel ended after the need went away.
+   */
   function giveNode(p, t) {
     const n = t.node;
-    if (bagAdd(p, n.item, 1, null, C) < 1) { emit({ type: 'interact_fail', src: p.id, id: t.id, reason: 'bag_full' }); return false; }
-    if (n.perPlayer) p.nodesUsed.push(t.template);
+    const others = partners(p).filter((m) => wants(m, t));
+    const mine = !others.length || wants(p, t);
+    if (mine && bagAdd(p, n.item, 1, null, C) < 1) { emit({ type: 'interact_fail', src: p.id, id: t.id, reason: 'bag_full' }); return false; }
+    if (n.perPlayer) { if (mine) p.nodesUsed.push(t.template); }
     else { t.dead = true; n.readyAt = tick() + Math.round(n.respawn * 20); emit({ type: 'despawn', id: t.id, template: t.template, zone: t.zone }); }
-    emit({ type: 'loot', id: p.id, from: t.id, gold: 0, items: [{ item: n.item, qty: 1 }] });
-    recountCollect(p);
+    if (mine) {
+      emit({ type: 'loot', id: p.id, from: t.id, gold: 0, items: [{ item: n.item, qty: 1 }] });
+      recountCollect(p);
+    }
+    // a partner bandaging the same node at the same time is done too: his credit came with this one (no double count)
+    for (const m of partners(p)) {
+      if (m.questChannel && m.questChannel.node === t.id) { m.questChannel = null; emit({ type: 'cast_stop', src: m.id, ability: 'quest_channel', target: t.id, reason: 'done' }); }
+    }
+    for (const m of others) shareItem(m, p, n.item, t.id, () => { if (n.perPlayer) m.nodesUsed.push(t.template); });
+    return true;
+  }
+
+  /** Hero m gets one `item` because partner `by` used something (a node, a lamp, a survey mark). False if m's bag is full. */
+  function shareItem(m, by, item, from, after) {
+    ensure(m);
+    if (bagAdd(m, item, 1, null, C) < 1) { emit({ type: 'interact_fail', src: m.id, id: from, reason: 'bag_full' }); return false; }
+    if (after) after();
+    emit({ type: 'loot', id: m.id, from, gold: 0, items: [{ item, qty: 1 }], by: by.name });
+    creditFrom(m, by, () => recountCollect(m));
     return true;
   }
 
@@ -708,5 +752,5 @@ export function createQuests(Q) {
   }
 
   return { accept, abandon, turnIn, interact, onKill, onBag: recountCollect, onMove, onDamaged, tick: step, spawnObjects,
-    marker, status, needsItem, tracker, offersAt, canAccept, inArea, areaAt, ensureEscorts, ensureStoryNpcs, rewardsFor, whereOf, ambushSpots, bountiesToday };
+    marker, status, needsItem, partners, shareItem, creditFrom, tracker, offersAt, canAccept, inArea, areaAt, ensureEscorts, ensureStoryNpcs, rewardsFor, whereOf, ambushSpots, bountiesToday };
 }
