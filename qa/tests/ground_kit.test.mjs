@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, eq } from './_helpers.mjs';
 import { ZONES } from '../../src/data/maps/index.js';
-import { KIT_CLASS, START_TOWNS, bfs, footprintTiles, grassChunk, groundMasks, groundY, heightField, kitOn, planSquare, reachOf, setGroundY, squarePois, terrainGrid } from '../../src/render3d/ground_plan.js';
+import { KIT_CLASS, START_TOWNS, bfs, footprintTiles, grassChunk, groundMasks, groundY, heightField, kitOn, planSquare, reachOf, setGroundY, squareOpen, squarePois, terrainGrid } from '../../src/render3d/ground_plan.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TILES = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets', 'tiles', 'tiles.json'), 'utf8'));
@@ -100,8 +100,9 @@ export const tests = [
     name: 'ground kit: every start-realm square is dressed, never on a path, door, NPC, quest object or decor piece, and no walk gets longer',
     fn() {
       for (const id of Object.keys(START_TOWNS)) {
-        const { z, terr } = prep(id);
+        let { z, terr } = prep(id);
         const P = planSquare(z, terr, TILES);
+        z = squareOpen(z);   // squaresolid: the props' tiles are baked solid in the map; these rules hold on the map as planned
         assert(P && P.items.length >= 15, `${id}: dressed (${P && P.items.length} props)`);
         const kinds = new Set(P.items.map((i) => i.kind));
         for (const k of ['stall', 'barrel', 'crate']) assert(kinds.has(k), `${id} has a ${k}`);

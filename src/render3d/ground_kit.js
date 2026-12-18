@@ -225,13 +225,28 @@ const PROP_LIGHT = {
   brazier: { at: [0, 1.3, 0], color: '#ff7a30', k: 0.9, fire: true },
 };
 /** A square prop as a group at (x, z), turned ry (code-built, deterministic by position); look: SQUARE_LOOK colours. */
-export function squareProp(kind, x, z, ry = 0, y = 0, look = null) {
+export function squareProp(kind, x, z, ry = 0, y = 0, look = null, lite = false) {
   const g = new THREE.Group();
   const R = (s) => hash2(Math.round(x * 8), Math.round(z * 8), 300 + s);
   const L = { cloth: CLOTH_DEF, ...(look || {}) };
   (MAKE[kind] || MAKE.crate)(g, R, L);
+  // lite (Low quality, phones): the same shape without its fine detail (fruit on a stall, blooms, embers: every piece
+  // under LITE_MIN m across), so the body a hero bumps into reads the same at a fraction of the triangles
+  if (lite) for (const m of [...g.children]) if (Math.max(m.scale.x, m.scale.y, m.scale.z) < LITE_MIN) m.removeFromParent();
   g.position.set(x, y, z); g.rotation.y = ry;
   return g;
+}
+export const LITE_MIN = 0.12;
+/** squaresolid (BACKLOG 196): a start square's dressing where the ground kit is off (Low quality, phones, ?ground=off).
+ *  The map build bakes these props solid (tools/maps/square_solid.mjs), so they are drawn at every quality and nobody
+ *  walks into an invisible wall. The same plan and pieces as the kit's dress(), merged by the zone batcher the same way
+ *  (shared materials, no new textures), on flat ground, without the fine detail (squareProp lite), the flat drains and
+ *  rugs (walked over) and the light spots (Low quality keeps its two lights for the lanterns). Returns the pieces drawn. */
+export function dressSquareLite(zone, terr, tilesDb, B) {
+  const plan = planSquare(zone, terr, tilesDb);
+  if (!plan) return 0;
+  for (const it of plan.items) B.mergeGroup(squareProp(it.kind, it.x, it.z, it.ry, 0, plan.look, true));
+  return plan.items.length;
 }
 /** The materials the square props draw with (tests: the dressing stays within a few draw calls). */
 export const PROP_MATERIALS = [PROP_MAT, CLOTH_MAT, GLOW_MAT, EMBER_MAT];

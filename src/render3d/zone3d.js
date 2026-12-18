@@ -31,7 +31,7 @@ import { buildRealm3d } from './realm3d.js';   // wave 3: the start realms' prop
 // (Keepers' Terrace and the Sealed Stacks' code-built props, the root knots) load only when a zone that needs them is
 // built: see loadZoneDress below (lazy3d lane, 2026-11-29)
 import { poolCells, waterPlan, surfaceUniforms, patchSurface, buildFalls, tickWaterKit } from './water_kit.js';   // wave 7 water kit
-import { createGroundKit } from './ground_kit.js';   // wave 5 ground kit: hills, cobbles, grass, square dressing (desktop only)
+import { createGroundKit, dressSquareLite } from './ground_kit.js';   // wave 5 ground kit: hills, cobbles, grass, square dressing (desktop; with no kit, dressSquareLite)
 import { plazaTilesWithoutKit } from './low_ground.js';   // look3: which plazas the Low tier still draws as tiles (planks only)
 import { barkPart, lodCell, unLodCell, trunkFirst, trimOn, trimOff } from './lod_kit.js';   // wave 8: the horizon camera's level of detail (off for today's camera)
 import { LOW_BLD, LOW_GLSL, disposeLowCopy, isLow, lowCopy } from './cutaway.js';   // look1: low props stay solid round the hero
@@ -1442,7 +1442,9 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
       if (!ln.post || !inPart(ln.post[0], ln.post[1])) continue;
       const lp = lampPost(ln.post[0] + 0.5, ln.post[1] + 0.5); B.mergeGroup(lp.g); lamp({ pos: lp.light, color: roots ? '#bcd8ff' : '#ffc46b', k: 1.2 });
     }
-    if (kit && pi === 0) kit.dress(B, lamp);   // a start-realm square's stalls, carts, barrels, lamps (ground_kit.js)
+    // a start-realm square's stalls, carts, barrels, lamps (ground_kit.js). squaresolid: they are solid in the map, so
+    // with no kit (Low quality, phones) they are drawn too, lighter (dressSquareLite)
+    if (pi === 0) { if (kit) kit.dress(B, lamp); else dressSquareLite(zone, terr, tilesDb, B); }
     // small ground dressing: flowers, tufts, tall grass (desktop quality only)
     if (quality.grass) {
       for (const o of zone.overlays || []) {
