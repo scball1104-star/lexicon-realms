@@ -29,7 +29,7 @@ export const LH_NPCS = {
     vendor: { items: [{ item: 'gear_sword', ilvl: 21 }, { item: 'gear_shield', ilvl: 21 }, { item: 'gear_dagger', ilvl: 21 }, { item: 'gear_bow', ilvl: 21 }, { item: 'gear_rod', ilvl: 21 }, { item: 'gear_quill', ilvl: 21 },
       { item: 'gear_plate_chest', ilvl: 21 }, { item: 'gear_mail_chest', ilvl: 21 }, { item: 'gear_leather_chest', ilvl: 21 }, { item: 'gear_cloth_chest', ilvl: 21 }] },
     talk: ['Pick heads, saw teeth, door hinges. And swords, since the cudgels came.', 'Larch charcoal burns hot and clean. Best steel this side of the Downs.'] }),
-  lh_ashby: N({ id: 'lh_ashby', name: 'Widow Ashby', sprite: 'npc_innkeeper', title: 'Provisions', roles: ['quest', 'vendor'],
+  lh_ashby: N({ id: 'lh_ashby', name: 'Widow Ashby', sprite: 'npc_old_woman', title: 'Provisions', roles: ['quest', 'vendor'],
     vendor: { items: [{ item: 'hi_potion' }, { item: 'hi_ether' }, { item: 'honey_roll' }, { item: 'antidote' }, { item: 'drovers_pack' }, { item: 'potion' }, { item: 'ether' }] },
     talk: ['Honey cake, pine tea, rope and lamp oil. The four things a valley runs on.', 'If you see Mabry, tell her the cake was lovely. It was not. Tell her anyway.'] }),
   lh_ines: N({ id: 'lh_ines', name: 'Ines Quarrel', sprite: 'npc_scholar', title: 'Copyist',
@@ -44,7 +44,7 @@ export const LH_NPCS = {
     talk: ['The Larch Mine has been shut eleven years. The blackdamp took a shift and we sealed it. Now the couriers want it open.', 'Down there the air goes bad without warning. If your lamp gutters, run.'] }),
   lh_pegg: N({ id: 'lh_pegg', name: 'Old Pegg', sprite: 'npc_farmer', title: 'Retired Miner',
     talk: ['I was on the shift before. I came up. They did not. Eleven years and I still count them every morning.', 'You hear a pick down there at night. Nobody is digging. Somebody is digging.'] }),
-  lh_orla: N({ id: 'lh_orla', name: 'Orla Fenn', sprite: 'npc_ferry', title: 'Huntress',
+  lh_orla: N({ id: 'lh_orla', name: 'Orla Fenn', sprite: 'npc_penny', title: 'Huntress',
     talk: ['The bears in the Old Larches grow bark on their backs. Arrows stick in it like pins in a cushion.', 'Walk soft in the old wood. The trees remember everyone who was rude to them.'] }),
   // the escort: Wynn the carter (src/sim/quests.js escort-lite; spawned at the start when the quest is taken)
   lh_wynn: N({ id: 'lh_wynn', name: 'Wynn', sprite: 'npc_shopkeeper', title: 'Carter', roles: ['escort'], escort: { follow: 2, hpPct: 0.45 },

@@ -44,14 +44,14 @@ function standingHero(q, { cls = 'warden', content = null, x = 10, y = 15, day =
 
 export const tests = [
   {
-    name: 'cap 50 XP: levels 1 to 44 pinned, rows 45 to 49 only appended (38,400 / 39,820 / 41,270 / 42,740 / 44,240), each on the formula; xpRate rows only (40 to 44 earn 0.7 since the balance loop)',
+    name: 'cap 50 XP: levels 1 to 44 pinned, rows 45 to 49 only appended (38,400 / 39,820 / 41,270 / 42,740 / 44,240), each on the formula; xpRate rows only (trimmed rows from the balance loop on, last BACKLOG 191)',
     fn() {
       eq(PROGRESSION.maxLevel, 50, 'cap 50');
       eq(PROGRESSION.xpToNext.length, 50, 'indexes 0 to 49 (50 is the cap)');
       for (let L = 0; L < 45; L++) eq(PROGRESSION.xpToNext[L], XP_TO_NEXT_45[L], `xp to next at ${L} unchanged`);
       eq([45, 46, 47, 48, 49].map((L) => PROGRESSION.xpToNext[L]).join(), '38400,39820,41270,42740,44240', 'the appended rows');
       for (let L = 15; L < 50; L++) eq(PROGRESSION.xpToNext[L], formula(L), `formula at ${L}`);
-      eq(JSON.stringify(PROGRESSION.xpRate), JSON.stringify([[3, 1], [19, 0.75], [34, 1], [39, 0.85], [44, 0.7], [49, 0.65]]), 'tuning goes in xpRate rows (decision 17): the 40 to 44 row is the Phase 5 balance loop, 35 to 39 at 0.85 is BACKLOG 118 (xprate3539), 45 to 49 at 0.65 is BACKLOG 119 (xprate4549), BALANCE.md');
+      eq(JSON.stringify(PROGRESSION.xpRate), JSON.stringify([[3, 1], [9, 0.75], [19, 0.65], [29, 1], [34, 0.9], [39, 0.7], [44, 0.6], [49, 0.55]]), 'tuning goes in xpRate rows (decision 17): Phase 5 balance loop, BACKLOG 118 (xprate3539) and 119 (xprate4549), then BACKLOG 191 (namexp: kill XP x1.3 with 10 to 19 at 0.65, 30 to 34 at 0.9, 35 to 39 at 0.7, 40 to 44 at 0.6, 45 to 49 at 0.55), BALANCE.md');
     },
   },
   {

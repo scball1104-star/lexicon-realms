@@ -106,7 +106,7 @@ export const SH_RARE_SPAWN = { zone: 'saffron', mob: SH_RARE.id, level: SH_RARE.
 
 // ---------------------------------------------------------------- people
 export const SH_NPCS = {
-  sh_sava: { id: 'sh_sava', name: 'Sava', sprite: 'npc_sorrel', title: 'the Trailmaster', faction: 'friendly', roles: ['quest', 'trainer'], vendor: null, trainer: { cls: 'wayfinder' }, innkeeper: false,
+  sh_sava: { id: 'sh_sava', name: 'Sava', sprite: 'npc_penny', title: 'the Trailmaster', faction: 'friendly', roles: ['quest', 'trainer'], vendor: null, trainer: { cls: 'wayfinder' }, innkeeper: false,
     talk: ['Off the caravan and still on your feet. Good. Most people sit down in the shade and cry a little first.', 'Read the sand, read the sky, and keep the chimes in your ears. That is the whole of the trail.', 'Ravi rides out of the storm. One day the storm will not be there to hide her.'] },
   sh_haddu: { id: 'sh_haddu', name: 'Haddu', sprite: 'npc_shopkeeper', title: 'Trader', faction: 'friendly', roles: ['quest', 'vendor'], innkeeper: false, trainer: null,
     vendor: { items: [{ item: 'potion' }, { item: 'ether' }, { item: 'honey_roll' }, { item: 'antidote' }, { item: 'travel_satchel' },
@@ -116,12 +116,12 @@ export const SH_NPCS = {
     talk: ['I have never lost a letter. Not one. A dust devil does not count. It cheated.', 'Every letter in my bag is somebody waiting. I do not like keeping people waiting.'] },
   sh_juba: { id: 'sh_juba', name: 'Old Juba', sprite: 'npc_elder', title: 'Tracker', faction: 'friendly', roles: ['quest'], vendor: null, trainer: null, innkeeper: false,
     talk: ['Tracks do not lie. People lie. Tracks just sit there being true.', 'That lion leaves prints the size of a bread loaf. Even I can follow those, and I am nearly blind.'] },
-  sh_nico: { id: 'sh_nico', name: 'Nico', sprite: 'npc_ferry', title: 'Deckhand of the sand-ship', faction: 'friendly', roles: ['quest'], vendor: null, trainer: null, innkeeper: false,
+  sh_nico: { id: 'sh_nico', name: 'Nico', sprite: 'npc_farmer', title: 'Deckhand of the sand-ship', faction: 'friendly', roles: ['quest'], vendor: null, trainer: null, innkeeper: false,
     talk: ['She sails on sand like a ship on water. Smoother, some days. Ask me about the gangway at the end of the pier.', 'When Ravi is done, the sand-ship sails for the river port. Willowmere is a short walk up the road from there.'] },
   sh_oma: { id: 'sh_oma', name: 'Oma', sprite: 'npc_tamsin', title: 'Caravan Master', faction: 'friendly', roles: ['quest'], vendor: null, trainer: null, innkeeper: false,
     talk: ['Forty camels I had. Now I have nine, and one of them bites.', 'The Caravan Rest is the last water before the storm wall. Drink while you can.'] },
   // the water caravan on the Storm Road ("Through the Storm"): the escort (src/sim/quests.js escorts)
-  sh_caravan_escort: { id: 'sh_caravan_escort', name: 'Nico and the Water Camel', sprite: 'npc_ferry', title: null, faction: 'friendly', roles: ['escort'], vendor: null, trainer: null, innkeeper: false,
+  sh_caravan_escort: { id: 'sh_caravan_escort', name: 'Nico and the Water Camel', sprite: 'npc_farmer', title: null, faction: 'friendly', roles: ['escort'], vendor: null, trainer: null, innkeeper: false,
     escort: { follow: 2, hpPct: 0.4 },
     talk: ['Keep close. In a storm the chimes are the only road.', 'The camel says it is fine. The camel always says that.'] },
 };

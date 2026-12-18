@@ -21,7 +21,7 @@ const N = (o) => ({ faction: 'friendly', roles: ['quest'], vendor: null, trainer
 export const DR_NPCS = {
   dr_marrow: N({ id: 'dr_marrow', name: 'Marrow', sprite: 'npc_tamsin', title: 'Drove-Boss of Highdrove',
     talk: ['Forty years I drove these roads. Now I sit in Highdrove and count what Coyle lets through.', 'Every head is counted. Every name is written. That is Coyle\'s toll.'] }),
-  dr_una: N({ id: 'dr_una', name: 'Una Cleat', sprite: 'npc_smith', title: 'Smith', roles: ['quest', 'vendor'],
+  dr_una: N({ id: 'dr_una', name: 'Una Cleat', sprite: 'npc_parent', title: 'Smith', roles: ['quest', 'vendor'],
     vendor: { items: [{ item: 'gear_sword', ilvl: 26 }, { item: 'gear_shield', ilvl: 26 }, { item: 'gear_dagger', ilvl: 26 }, { item: 'gear_bow', ilvl: 26 }, { item: 'gear_rod', ilvl: 26 }, { item: 'gear_quill', ilvl: 26 },
       { item: 'gear_plate_legs', ilvl: 26 }, { item: 'gear_mail_legs', ilvl: 26 }, { item: 'gear_leather_legs', ilvl: 26 }, { item: 'gear_cloth_legs', ilvl: 26 }] },
     talk: ['I shod the drove oxen once. Now I make chain cutters, and I do not ask who for.', 'Good iron, Reach iron. It holds a shoe and it breaks a chain. Depends who swings it.'] }),
@@ -38,11 +38,11 @@ export const DR_NPCS = {
     talk: ['When the gang took the drovers, the herds had nobody. Now they have no manners either.', 'An ox gone wild is the worst thing on four legs. It knows exactly how big it is.'] }),
   dr_hester: N({ id: 'dr_hester', name: 'Hester Moss', sprite: 'npc_old_woman', title: 'Shepherd',
     talk: ['The kites on the scar follow the gang. Wherever the chain goes, there is something to eat.', 'My flock is down to nine. Nine and a very brave dog.'] }),
-  dr_maudie: N({ id: 'dr_maudie', name: 'Maudie Fold', sprite: 'npc_innkeeper', title: 'Keeper of the Waystone',
+  dr_maudie: N({ id: 'dr_maudie', name: 'Maudie Fold', sprite: 'npc_tamsin', title: 'Keeper of the Waystone',
     talk: ['The Waystone was where the drovers rested. I still keep the fire in. Somebody might come.', 'Every drover who passed touched the stone for luck. It is worn smooth with luck.'] }),
   dr_bede: N({ id: 'dr_bede', name: 'Old Bede', sprite: 'npc_elder', title: 'Ghost-Teller',
     talk: ['I tell the ghosts where the market went. They never believe me.', 'Hang a bell on a cairn and the shade that owned it can go home. That is the old way.'] }),
-  dr_dunstan: N({ id: 'dr_dunstan', name: 'Dunstan', sprite: 'npc_brindle', title: 'Freed Drover',
+  dr_dunstan: N({ id: 'dr_dunstan', name: 'Dunstan', sprite: 'npc_odo', title: 'Freed Drover',
     talk: ['I was in the chain three winters. I counted every stone I broke. Eleven thousand and six.', 'The tallymen do not hit you. They write your name down. That is worse.'] }),
   // the escort: Corrie, a drover lad still in the Breakstone Cut (spawned at the start when the quest is taken)
   dr_corrie: N({ id: 'dr_corrie', name: 'Corrie', sprite: 'npc_child_a', title: 'Drover Lad', roles: ['escort'], escort: { follow: 2, hpPct: 0.45 },

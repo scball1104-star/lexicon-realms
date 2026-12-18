@@ -97,17 +97,17 @@ export const NH_RARE_SPAWN = { zone: 'hollow', mob: NH_RARE.id, level: NH_RARE.l
 
 // ---------------------------------------------------------------- people
 export const NH_NPCS = {
-  nh_corvin: { id: 'nh_corvin', name: 'Corvin', sprite: 'npc_sloe', title: 'of the rooftops', faction: 'friendly', roles: ['quest', 'trainer'], vendor: null, trainer: { cls: 'inkblade' }, innkeeper: false,
+  nh_corvin: { id: 'nh_corvin', name: 'Corvin', sprite: 'npc_sorrel', title: 'of the rooftops', faction: 'friendly', roles: ['quest', 'trainer'], vendor: null, trainer: { cls: 'inkblade' }, innkeeper: false,
     talk: ['Stay off the streets. That is the first lesson and most days the only one.', 'A lantern only sees what is in front of it. Be beside it. Be behind it. Never be in front of it.', 'I had a name for this town once. I can feel the shape of it, like a missing tooth.'] },
-  nh_vessa: { id: 'nh_vessa', name: 'Vessa', sprite: 'npc_shopkeeper', title: 'Fence', faction: 'friendly', roles: ['quest', 'vendor'], innkeeper: false, trainer: null,
+  nh_vessa: { id: 'nh_vessa', name: 'Vessa', sprite: 'npc_penny', title: 'Fence', faction: 'friendly', roles: ['quest', 'vendor'], innkeeper: false, trainer: null,
     vendor: { items: [{ item: 'potion' }, { item: 'ether' }, { item: 'honey_roll' }, { item: 'antidote' }, { item: 'travel_satchel' },
       { item: 'gear_leather_chest', ilvl: 3 }, { item: 'gear_leather_feet', ilvl: 3 }, { item: 'gear_leather_hands', ilvl: 3 }, { item: 'gear_leather_head', ilvl: 3 }, { item: 'gear_cloth_chest', ilvl: 3 }, { item: 'gear_dagger', ilvl: 3 }, { item: 'gear_sword', ilvl: 3 }, { item: 'gear_quill', ilvl: 3 }, { item: 'gear_bell', ilvl: 3 }] },
     talk: ['I deal in things people forgot they owned. Business is very good.', 'If you find anything with a name scratched on it, bring it to me. Names are worth more than gold here.'] },
   nh_elian: { id: 'nh_elian', name: 'Mayor Elian', sprite: 'npc_elder', title: 'Mayor of the Hollow', faction: 'friendly', roles: ['quest'], vendor: null, trainer: null, innkeeper: false,
     talk: ['I am the mayor of... of... It is on the tip of my tongue. I hate this.', 'I gave a speech last week. Wonderful speech. I could not say where I was the mayor of. Nobody clapped.'] },
-  nh_nim: { id: 'nh_nim', name: 'Nim', sprite: 'npc_child_a', title: "the Lamplighter's Girl", faction: 'friendly', roles: ['quest'], vendor: null, trainer: null, innkeeper: false,
+  nh_nim: { id: 'nh_nim', name: 'Nim', sprite: 'npc_child_b', title: "the Lamplighter's Girl", faction: 'friendly', roles: ['quest'], vendor: null, trainer: null, innkeeper: false,
     talk: ['The watchmen took Pa\'s lanterns. Now they carry them round and nobody is allowed out.', 'You can walk right past a watchman if you stay out of his light. I do it all the time. Do not tell Corvin.'] },
-  nh_ida: { id: 'nh_ida', name: 'Ida', sprite: 'npc_bellkeeper', title: 'Bellringer', faction: 'friendly', roles: ['quest'], vendor: null, trainer: null, innkeeper: false,
+  nh_ida: { id: 'nh_ida', name: 'Ida', sprite: 'npc_old_woman', title: 'Bellringer', faction: 'friendly', roles: ['quest'], vendor: null, trainer: null, innkeeper: false,
     talk: ['A bell rings the name of its town. Ours has nothing to ring.', 'Bring the mayor up here and I will make this old bell shout.'] },
   // the mayor on the walk to the bell tower ("Names for the Mayor"): the escort
   nh_elian_escort: { id: 'nh_elian_escort', name: 'Mayor Elian', sprite: 'npc_elder', title: null, faction: 'friendly', roles: ['escort'], vendor: null, trainer: null, innkeeper: false,

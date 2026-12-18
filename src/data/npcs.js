@@ -300,7 +300,7 @@ export const NPCS = {
   },
 
   sorrel: {
-    id: 'sorrel', name: 'Sorrel', sprite: 'npc_sorrel', title: 'Peat-cutter', faction: 'friendly', roles: ['quest'],
+    id: 'sorrel', name: 'Sorrel', sprite: 'npc_tamsin', title: 'Peat-cutter', faction: 'friendly', roles: ['quest'],
     vendor: null, trainer: null, innkeeper: false, lq: null,
     talk: [
       'Every hearth in Thornfold burns my peat. I like to think they think of me. They do not.',

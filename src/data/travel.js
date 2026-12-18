@@ -83,17 +83,17 @@ export const FLIGHT = Object.freeze({
 
 /** The new npcs: innkeepers and flight masters (src/data/npcs.js shape). Merged into content.npcs. */
 export const TRAVEL_NPCS = Object.freeze({
-  tb_innkeeper: { id: 'tb_innkeeper', name: 'Marta', sprite: 'npc_innkeeper', title: 'Innkeeper', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
+  tb_innkeeper: { id: 'tb_innkeeper', name: 'Marta', sprite: 'npc_parent', title: 'Innkeeper', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
     talk: ['Wool blankets, hot broth, and a fire that never quite goes out. Thornfold looks after its own.', 'Sleep here once and the hearth remembers you.'] },
   fm_willowmere: { id: 'fm_willowmere', name: 'Wren', sprite: 'npc_ferry', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'willowmere',
     talk: ['The Lantern Kites know every road from up high. Pick a light on the map and hold on.', 'They are gentle birds. Mostly. Do not wave your arms.'] },
-  fm_thornfold: { id: 'fm_thornfold', name: 'Fenwick', sprite: 'npc_brindle', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'thornfold',
+  fm_thornfold: { id: 'fm_thornfold', name: 'Fenwick', sprite: 'npc_sorrel', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'thornfold',
     talk: ['A kite flies over the Downs faster than a dog can run. And the dogs here are fast.', 'Mind the standing stones on the way in. The kites like to circle them.'] },
   fm_ridge: { id: 'fm_ridge', name: 'Odalie', sprite: 'npc_old_woman', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'ridge_path',
     talk: ['Mist up here, so the kites fly low and slow. Low and slow is still faster than you.', 'The moor wind is cold. Keep your hood up.'] },
-  rb_kitemaster: { id: 'rb_kitemaster', name: 'Pell Underbough', sprite: 'npc_scholar', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'willow_library',
+  rb_kitemaster: { id: 'rb_kitemaster', name: 'Pell Underbough', sprite: 'npc_shopkeeper', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'willow_library',
     talk: ['Yes, a kite flies underground. It flies up the Root Stair and out into the sky. They love it.', 'Come back when you are grown, and the kites will take you anywhere you have been.'] },
-  rb_innkeeper: { id: 'rb_innkeeper', name: 'Bryony', sprite: 'npc_innkeeper', title: 'Keeper of the Lamplit Shelf', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
+  rb_innkeeper: { id: 'rb_innkeeper', name: 'Bryony', sprite: 'npc_old_woman', title: 'Keeper of the Lamplit Shelf', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
     talk: ['Every bed here is a bookshelf with a blanket on it. You will sleep like a closed book.', 'Make this your home and the Lantern Stone will always find its way back down.'] },
   ...BAND_TRAVEL_NPCS,                  // Larch Cross and Highdrove (src/data/band_travel.js)
   ...R2.npcs,

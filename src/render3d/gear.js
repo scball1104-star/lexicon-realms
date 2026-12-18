@@ -9,7 +9,7 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { addCape, dyeMaterial } from './hero.js';
 import { radial, woodTex, leatherTex, woolTex, seeded } from './textures.js';
-import { LOOKS, HAIRS, HEIGHTS, DYES, appFor, lookWithApp } from '../data/appearance.js';   // wave 6: the customization kit
+import { LOOKS, HAIRS, HEIGHTS, DYES, NPC_BODY, appFor, lookWithApp } from '../data/appearance.js';   // wave 6: the customization kit
 import { TUBE, wearQuiver } from './quiver_fit.js';   // propfix: the quiver laid on the wearer's own back, with its strap
 import { legendsWorn, dressLegend, LEGEND_ITEMS } from './legend_kit.js';   // the five skill legendaries' looks (2026-11-27)
 import { outfitFor, liftTo, LUM_FLOOR } from './outfit/catalog.js';   // our own garments (outfitforge, 2026-11-28): what is worn shows
@@ -165,9 +165,9 @@ export function npcSpec(template, sprite = '') {
     let h = 0;
     for (const c of String(template || sprite)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const { r } = seeded(h + 1);
-    const fem = /penny|nella|mira|tamsin|brindle|old_woman|child_b/.test(`${template} ${sprite}`) || r() < 0.4;
+    const fem = NPC_BODY[template] ? NPC_BODY[template] === 'female' : (/penny|nella|mira|tamsin|brindle|old_woman|child_b/.test(`${template} ${sprite}`) || r() < 0.4);
     const hairs = fem ? ['Hair_Long', 'Hair_Buns'] : ['Hair_SimpleParted', 'Hair_Buzzed'];
-    lk = { base: fem ? 'female' : 'male', hair: hairs[Math.floor(r() * 2)], beard: !fem && r() < 0.5 ? 'Hair_Beard' : null,
+    lk = { base: fem ? 'female' : 'male', hair: hairs[Math.floor(r() * 2)], beard: !fem && r() < 0.5 && !/child/.test(sprite) ? 'Hair_Beard' : null,
       hairColor: ['#3a2416', '#6a4428', '#b07a3a', '#1a1410', '#8a8a8a'][Math.floor(r() * 5)], out: 'Peasant', map: r() < 0.5 ? 'peasant2' : null,
       dye: { hue: r(), sat: 0.4 + r() * 0.5, val: 0.7 + r() * 0.6 } };
   }

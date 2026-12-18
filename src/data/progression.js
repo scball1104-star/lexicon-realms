@@ -45,7 +45,12 @@ export const PROGRESSION = {
   // Warden and Wayfinder went from 0.58x to 0.64x to 0.86x to 0.98x; Mender and Inkblade from 0.54x to 0.58x to 0.76x to 0.80x.
   // Lane xprate4549 (BACKLOG 119, 2026-12-14): 45 to 49 at 0.65. Questbot 45 to 50 on main ee8fdc5, target 248: Warden and
   // Wayfinder went from 0.33x to 0.37x to 0.96x to 1.04x on seeds 3 and 4; Mender 0.40x to 1.12x (seed 3). 0.4 overshot (over 1.8x).
-  xpRate: [[3, 1], [19, 0.75], [34, 1], [39, 0.85], [44, 0.7], [49, 0.65]],
+  // Lane namexp (BACKLOG 191, 2026-12-18), the second change that goes with killXp.mul 1.3: kill XP x1.3 alone made the
+  // questbot 16 to 28 % faster from 30 up (Warden and Wayfinder, seed 3). These rows give it back, quests a little lower:
+  // 10 to 19 at 0.65 (4 to 9 stay 0.75), 30 to 34 at 0.9, 35 to 39 at 0.7, 40 to 44 at 0.6, 45 to 49 at 0.55. Same seeds, base 9c98974 vs this: 35 to 50 back
+  // inside 0.85x to 1.15x (0.87x to 1.06x); 10 to 20 0.82x to 0.89x (base 0.75x to 0.97x); 30 to 35 back to its old pace (0.52x to 0.55x, it was 0.48x to 0.50x before).
+  // Runs and table: D:/LQOnline/roadmap/done/namexp.md.
+  xpRate: [[3, 1], [9, 0.75], [19, 0.65], [29, 1], [34, 0.9], [39, 0.7], [44, 0.6], [49, 0.55]],
   // At the cap, overflow XP fills Renown (below). Gold already banked from the old 1-per-50 rule stays in the bags;
   // leftover xpGoldAcc was never saved and is not converted. capGoldPerXp is kept so old notes and tools still read.
   capGoldPerXp: 50,
@@ -62,8 +67,11 @@ export const PROGRESSION = {
   // applies it to every spawn, area and zone level; quests.js and mobs.js carry the shipped numbers.
   zoneRespread: [0, 1, 2, 3, 4, 5, 6, 8, 10, 11, 13, 14, 16, 17, 19, 20],
 
-  // Kill XP (2.1): (base + perLevel * mobLevel) * gap multiplier * kind multiplier.
-  killXp: { base: 20, perLevel: 4 },
+  // Kill XP (2.1): (base + perLevel * mobLevel) * gap multiplier * kind multiplier * mul.
+  // mul (namexp, BACKLOG 191, player note 2026-12-17 "normal mobs might need a lil more xp"): every foe's kill XP and
+  // nothing else (quest, bounty, explore, dungeon, gather and ink XP keep base and perLevel). Measured before the change,
+  // kills were 15% (20 to 30) to 53% (45 to 50) of a band's XP: D:/LQOnline/roadmap/done/namexp.md.
+  killXp: { base: 20, perLevel: 4, mul: 1.3 },
   // mob level minus your level -> multiplier. Below -4 = grey, no XP.
   killGap: { '4': 1.4, '3': 1.3, '2': 1.2, '1': 1.1, '0': 1.0, '-1': 0.9, '-2': 0.75, '-3': 0.55, '-4': 0.35 },
   killKind: { normal: 1, weak: 0.6, elite: 2.5, caster: 1, armored: 1 },

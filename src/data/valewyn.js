@@ -88,9 +88,9 @@ export const VW_RARE_SPAWN = { zone: 'valewyn', mob: VW_RARE.id, level: VW_RARE.
 
 // ---------------------------------------------------------------- people
 export const VW_NPCS = {
-  vw_orla: { id: 'vw_orla', name: 'Sister Orla', sprite: 'npc_bellkeeper', title: 'the Tide Chapel', faction: 'friendly', roles: ['quest', 'trainer'], vendor: null, trainer: { cls: 'mender' }, innkeeper: false,
+  vw_orla: { id: 'vw_orla', name: 'Sister Orla', sprite: 'npc_old_woman', title: 'the Tide Chapel', faction: 'friendly', roles: ['quest', 'trainer'], vendor: null, trainer: { cls: 'mender' }, innkeeper: false,
     talk: ['The tide takes and the tide gives back. Our part is to be standing there with a bandage when it does.', 'Keep your feet dry when you can and your hands steady when you cannot.', 'She was kind once, the Widow. Grief is only love with nowhere to go.'] },
-  vw_maren: { id: 'vw_maren', name: 'Maren', sprite: 'npc_ferry', title: 'Ferrywoman', faction: 'friendly', roles: ['quest', 'ride'], vendor: null, trainer: null, innkeeper: false, ride: 'vw_ferry_up',
+  vw_maren: { id: 'vw_maren', name: 'Maren', sprite: 'npc_penny', title: 'Ferrywoman', faction: 'friendly', roles: ['quest', 'ride'], vendor: null, trainer: null, innkeeper: false, ride: 'vw_ferry_up',
     talk: ['This one is Creak, that one is Sigh, and the little one is Tock. You name a boat by the sound of its ropes.', 'If you see Tilly, tell her to come home. If you see her near the keep, bring her.'] },
   vw_tilly: { id: 'vw_tilly', name: 'Tilly', sprite: 'npc_child_b', title: null, faction: 'friendly', roles: ['ambient'], vendor: null, trainer: null, innkeeper: false,
     talk: ['I can hold my breath for a whole tide. Nearly.', 'Mum says the drowned are sad, not bad. I say they can be both.'] },
@@ -280,9 +280,9 @@ export const VW_TRAVEL = {
     { zone: 'valewyn', pts: [[350, 0], [350, 50], [330, 90], [306, 106]] },
   ] })],
   npcs: {
-    vw_kitemaster: { id: 'vw_kitemaster', name: 'Sabine', sprite: 'npc_sorrel', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'valewyn',
+    vw_kitemaster: { id: 'vw_kitemaster', name: 'Sabine', sprite: 'npc_ferry', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'valewyn',
       talk: ['The kites like the lake. The lake does not like the kites. It keeps trying to reach them.', 'When you are grown, the kites will take you anywhere you have been.'] },
-    vw_innkeeper: { id: 'vw_innkeeper', name: 'Dorrit', sprite: 'npc_innkeeper', title: 'Keeper of the Dry Loft', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
+    vw_innkeeper: { id: 'vw_innkeeper', name: 'Dorrit', sprite: 'npc_parent', title: 'Keeper of the Dry Loft', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
       talk: ['The Dry Loft is the one room in Valewyn the tide has never reached. I check every morning.', 'Make this your home and the Lantern Stone will always bring you back to dry boards.'] },
     // the ferry hand at the North Landing in the valley: the ride back down to Valewyn
     wm_vw_ferryhand: { id: 'wm_vw_ferryhand', name: 'Coll', sprite: 'npc_ferry', title: "Maren's Ferry", faction: 'friendly', roles: ['ride'], vendor: null, trainer: null, innkeeper: false, ride: 'vw_ferry_down',

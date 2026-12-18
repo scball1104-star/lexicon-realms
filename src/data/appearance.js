@@ -43,6 +43,26 @@ export const LOOKS = {
 
 // ---------- the option tables (names are ours; colours chosen by eye against the game's lights) ----------
 export const BODIES = [{ id: 'male', name: 'A' }, { id: 'female', name: 'B' }];
+
+// Townsfolk bodies (namexp, BACKLOG 190, 2026-12-17): the body a named NPC is drawn with, where the hash in
+// src/render3d/gear.js npcSpec (any NPC without an NPC_LOOKS entry) gave the wrong one. Set from the words the game uses
+// about them (he, she, Aunt, Brother, Huntress) or, where the text is silent, from a name that is clearly one or the
+// other. Each row's 2D sprite agrees (qa/tests/npc_body_pronouns.test.mjs). Names that could go either way are not here.
+export const NPC_BODY = Object.freeze({
+  brindle: 'male', sorrel: 'female', tb_innkeeper: 'female', fm_thornfold: 'male', rb_kitemaster: 'male',
+  rb_innkeeper: 'female', lh_innkeeper: 'female', dr_kitemaster: 'male', ep_innkeeper: 'female',
+  vw_kitemaster: 'female', vw_innkeeper: 'female', sh_innkeeper: 'female', nh_kitemaster: 'male',
+  nh_innkeeper: 'female', mr_kitemaster: 'female', kt_innkeeper: 'female', kt_kitemaster: 'female',
+  lf_kitemaster: 'male', fm_innkeeper: 'male', fm_kitemaster: 'male', fm_kite_shingle_npc: 'male', rb_tobin: 'male',
+  rb_hollis: 'male', wynn: 'female', sh_sava: 'female', sh_nico: 'male', sh_caravan_escort: 'male', nh_corvin: 'male',
+  nh_vessa: 'female', nh_elian: 'male', nh_nim: 'female', nh_ida: 'female', mr_clerk: 'male', mr_hand: 'female',
+  mr_child: 'male', kt_hollis_escort: 'male', kt_vendor: 'female', dunstan: 'male', hesper: 'female',
+  maudie: 'female', corwen: 'male', ep_bess: 'female', ep_corwin: 'male', ep_carter: 'female', vw_orla: 'female',
+  vw_maren: 'female', vw_perrin: 'male', lh_ashby: 'female', lh_brann: 'male', lh_orla: 'female', dr_una: 'female',
+  dr_ned: 'male', dr_tobias: 'male', dr_gil: 'male', dr_maudie: 'female', dr_dunstan: 'male', lf_vendor: 'female',
+  fm_vendor: 'female', mb_linnet: 'female', mb_agnes: 'female', mb_osric: 'male', mb_corra: 'female', mb_jory: 'male',
+  mb_pim: 'male',
+});
 export const SKINS = [
   { name: 'Snow', hex: '#f4dccb' }, { name: 'Shell', hex: '#ecc7a8' }, { name: 'Wheat', hex: '#dcaf88' }, { name: 'Honey', hex: '#c99467' },
   { name: 'Clay', hex: '#ad7650' }, { name: 'Umber', hex: '#8d5a3a' }, { name: 'Walnut', hex: '#6c4229' }, { name: 'Night', hex: '#4c2e1e' },

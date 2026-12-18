@@ -63,11 +63,11 @@ export const R2_FLIGHT_ROUTES = [
 export const R2_TRAVEL_NPCS = {
   sh_kitemaster: { id: 'sh_kitemaster', name: 'Amri', sprite: 'npc_brindle', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'saffron_haven',
     talk: ['The kites love the desert. Warm air, all the way up. Just never fly one into a storm.', 'Come back when you are grown, and a kite will take you anywhere you have been.'] },
-  sh_innkeeper: { id: 'sh_innkeeper', name: 'Zafira', sprite: 'npc_innkeeper', title: 'Keeper of the Blue Sail', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
+  sh_innkeeper: { id: 'sh_innkeeper', name: 'Zafira', sprite: 'npc_penny', title: 'Keeper of the Blue Sail', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
     talk: ['Cool water, a shaded bed, and a sail over the window to keep the sand out. Mostly.', 'Make this your home and the Lantern Stone will always find the oasis.'] },
-  nh_kitemaster: { id: 'nh_kitemaster', name: 'Teodor', sprite: 'npc_scholar', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'blank_sign',
+  nh_kitemaster: { id: 'nh_kitemaster', name: 'Teodor', sprite: 'npc_quill', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'blank_sign',
     talk: ['A kite flies above the fog. Up there it is a clear night, every night.', 'The watch cannot see a kite. I have checked. Many times.'] },
-  nh_innkeeper: { id: 'nh_innkeeper', name: 'Old Moll', sprite: 'npc_innkeeper', title: 'Keeper of the Blank Sign', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
+  nh_innkeeper: { id: 'nh_innkeeper', name: 'Old Moll', sprite: 'npc_old_woman', title: 'Keeper of the Blank Sign', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
     talk: ['No name over the door, no name in the book. Nobody asks questions here. Nobody can.', 'Make this your home and the Lantern Stone will find its way back through the fog.'] },
 };
 export const R2_TRAVEL_SPAWNS = [

@@ -31,15 +31,19 @@ export const tests = [
       const rows = C.progression.xpRate;
       for (let i = 1; i < rows.length; i++) eq(rows[i][0] > rows[i - 1][0], true, `row ${i} (${rows[i][0]}) is above row ${i - 1} (${rows[i - 1][0]})`);
       eq(xpRate(C.progression, C.progression.maxLevel), 1, 'full XP at the cap');
-      // BACKLOG 118 (lane xprate3539): [34, 1] then [39, 0.85], so 30 to 34 stays full and 35 to 39 earns 0.85
-      eq(xpRate(C.progression, 34), 1, '34 full');
-      eq(xpRate(C.progression, 35), 0.85, '35 at 0.85');
-      eq(xpRate(C.progression, 39), 0.85, '39 at 0.85');
-      eq(xpRate(C.progression, 40), 0.7, '40 at 0.7');
-      // BACKLOG 119 (lane xprate4549): [49, 0.65], so 45 to 49 earns 0.65 and 50 (the cap) stays full
-      eq(xpRate(C.progression, 44), 0.7, '44 at 0.7');
-      eq(xpRate(C.progression, 45), 0.65, '45 at 0.65');
-      eq(xpRate(C.progression, 49), 0.65, '49 at 0.65');
+      // BACKLOG 191 (lane namexp, after 118 and 119): [9, 0.75], [19, 0.65], [29, 1], [34, 0.9], [39, 0.7], [44, 0.6], [49, 0.55]; 50 (the cap) full
+      eq(xpRate(C.progression, 9), 0.75, '9 at 0.75');
+      eq(xpRate(C.progression, 10), 0.65, '10 at 0.65');
+      eq(xpRate(C.progression, 19), 0.65, '19 at 0.65');
+      eq(xpRate(C.progression, 29), 1, '29 full');
+      eq(xpRate(C.progression, 30), 0.9, '30 at 0.9');
+      eq(xpRate(C.progression, 34), 0.9, '34 at 0.9');
+      eq(xpRate(C.progression, 35), 0.7, '35 at 0.7');
+      eq(xpRate(C.progression, 39), 0.7, '39 at 0.7');
+      eq(xpRate(C.progression, 40), 0.6, '40 at 0.6');
+      eq(xpRate(C.progression, 44), 0.6, '44 at 0.6');
+      eq(xpRate(C.progression, 45), 0.55, '45 at 0.55');
+      eq(xpRate(C.progression, 49), 0.55, '49 at 0.55');
       eq(xpRate(C.progression, 50), 1, '50 full');
     },
   },

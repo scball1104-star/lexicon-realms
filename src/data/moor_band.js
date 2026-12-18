@@ -64,20 +64,20 @@ export function placeMoorBand(world) {
 // ---------------------------------------------------------------- people (existing looks only)
 const P = (o) => ({ faction: 'friendly', roles: ['quest'], vendor: null, trainer: null, innkeeper: false, lq: null, ...o });
 export const MB_NPCS = {
-  mb_linnet: P({ id: 'mb_linnet', name: 'Linnet Lake', sprite: 'npc_scholar', title: 'Surveyor',
+  mb_linnet: P({ id: 'mb_linnet', name: 'Linnet Lake', sprite: 'mira', title: 'Surveyor',
     talk: ['Fifty paces between posts. The sign says so. My chain says otherwise, and my chain has never lied to me.', 'I measure things. It is restful. The things do not argue back, usually.'] }),
-  mb_agnes: P({ id: 'mb_agnes', name: 'Agnes Thatch', sprite: 'npc_farmer', title: 'Carter',
+  mb_agnes: P({ id: 'mb_agnes', name: 'Agnes Thatch', sprite: 'npc_old_woman', title: 'Carter',
     talk: ['Peat down to Thornfold, wool back up. The pony knows the road better than I do. That is the trouble.', 'Mist on the moor makes the pony sing. Badly.'] }),
-  mb_osric: P({ id: 'mb_osric', name: 'Osric Reed', sprite: 'npc_ferry', title: 'Reed-cutter',
+  mb_osric: P({ id: 'mb_osric', name: 'Osric Reed', sprite: 'npc_farmer', title: 'Reed-cutter',
     talk: ['Reeds for thatch, reeds for lamps, reeds for my lunch if the week goes badly.', 'The tarn is quiet. Quiet water is the kind that remembers.'] }),
   mb_ewan: P({ id: 'mb_ewan', name: 'Ewan Strake', sprite: 'npc_elder', title: 'Chime Walker',
     talk: ['I ring the posts backwards, nine to one. Somebody has to hear them the other way round.', 'Odo and I have not spoken in forty years. We are both very good at it.'] }),
-  mb_corra: P({ id: 'mb_corra', name: 'Corra Vane', sprite: 'npc_smith', title: 'Glass-grinder',
+  mb_corra: P({ id: 'mb_corra', name: 'Corra Vane', sprite: 'npc_scholar', title: 'Glass-grinder',
     talk: ['Watcher lamp glass is the clearest glass in the valley. The watchers are not keen to share it.', 'The Stile is choked with roots. Roots are patient. So am I, mostly.'] }),
   // the escorts (src/sim/quests.js escort-lite; spawned at the start when the quest is taken)
-  mb_jory: P({ id: 'mb_jory', name: 'Old Jory', sprite: 'npc_brindle', title: 'Shepherd', roles: ['escort'], escort: { follow: 2, hpPct: 0.45 },
+  mb_jory: P({ id: 'mb_jory', name: 'Old Jory', sprite: 'npc_odo', title: 'Shepherd', roles: ['escort'], escort: { follow: 2, hpPct: 0.45 },
     talk: ['Forty-one sheep. I had forty-one. Now I have forty-one and no idea where I am.', 'Is that a wolf or a rock? Do not answer. I would rather not know.'] }),
-  mb_pim: P({ id: 'mb_pim', name: 'Pim', sprite: 'npc_child_b', title: null, roles: ['escort'], escort: { follow: 2, hpPct: 0.4 },
+  mb_pim: P({ id: 'mb_pim', name: 'Pim', sprite: 'npc_child_a', title: null, roles: ['escort'], escort: { follow: 2, hpPct: 0.4 },
     talk: ['I was not lost. I was watching the boars. They were watching me back.', 'Aunt Sorrel says brave people make poor peat-cutters. I am going to be a boar-watcher.'] }),
 };
 

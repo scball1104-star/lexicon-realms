@@ -45,8 +45,10 @@ export const tests = [
     const trio = addMob(world, 'brute_8', 20, 14, { pack: 3, group: 't3' });
     const pair = addMob(world, 'brute_8', 20, 18, { pack: 2, group: 't2' });
     const x = C.prog.killXp(p, solo);
-    eq(C.prog.killXp(p, trio), Math.round(x * PROGRESSION.packs[3].xp), 'trio xp');
-    eq(C.prog.killXp(p, pair), Math.round(x * PROGRESSION.packs[2].xp), 'pair xp');
+    // x is already rounded once (and carries killXp.mul, namexp), so the share can land 1 off the twice-rounded figure
+    const near1 = (got, want, msg) => assert(Math.abs(got - want) <= 1, `${msg}: ${got} vs ${want}`);
+    near1(C.prog.killXp(p, trio), x * PROGRESSION.packs[3].xp, 'trio xp');
+    near1(C.prog.killXp(p, pair), x * PROGRESSION.packs[2].xp, 'pair xp');
   } },
   { name: 'packs: the camp table tags real camps of 2 or 3 at level 3 and up; the first quests\' camps stay single pulls', fn() {
     const { day } = allSpawns();

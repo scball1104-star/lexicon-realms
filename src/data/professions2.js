@@ -333,16 +333,16 @@ export const FISH = {
 // ---------------------------------------------------------------- trainers in Willowmere
 // Realm hubs (Thornfold, the Rootbound's camp and the other start realms) should get these four later: see the report.
 export const PROF_NPCS2 = {
-  hesper: { id: 'hesper', name: 'Hesper', sprite: 'npc_farmer', title: 'Skinning and Leatherwork Trainer', faction: 'friendly', roles: ['trainer', 'vendor'],
+  hesper: { id: 'hesper', name: 'Hesper', sprite: 'npc_tess', title: 'Skinning and Leatherwork Trainer', faction: 'friendly', roles: ['trainer', 'vendor'],
     vendor: { items: [{ item: 'tanners_salt' }, { item: 'coarse_thread' }] }, trainer: null, innkeeper: false, lq: null,
     talk: ['Skin it clean, salt it well, and never rush the cure.', 'A good hide remembers the beast. Treat it kindly.', 'Wayfinders want mail. Inkblades want leather. I want both of them to pay.'] },
-  maudie: { id: 'maudie', name: 'Maudie', sprite: 'npc_parent', title: 'Tailoring Trainer', faction: 'friendly', roles: ['trainer', 'vendor'],
+  maudie: { id: 'maudie', name: 'Maudie', sprite: 'npc_tamsin', title: 'Tailoring Trainer', faction: 'friendly', roles: ['trainer', 'vendor'],
     vendor: { items: [{ item: 'coarse_thread' }, { item: 'fine_thread' }] }, trainer: null, innkeeper: false, lq: null,
     talk: ['A bag is just a promise you can carry.', 'Bring me linen and I will show you a stitch that holds.', 'Menders and Scribes both wear cloth. They both complain about it too.'] },
   old_fen: { id: 'old_fen', name: 'Old Fen', sprite: 'npc_ferry', title: 'Fishing Trainer', faction: 'friendly', roles: ['trainer'],
     vendor: null, trainer: null, innkeeper: false, lq: null,
     talk: ['Cast, wait, and do not talk to the water.', 'They say a carp under the Tarn rings like a bell. I have heard it once.', 'Patience. The fish have more of it than you.'] },
-  corwen: { id: 'corwen', name: 'Corwen', sprite: 'npc_scholar', title: 'Inscription Trainer', faction: 'friendly', roles: ['trainer', 'vendor'],
+  corwen: { id: 'corwen', name: 'Corwen', sprite: 'npc_quill', title: 'Inscription Trainer', faction: 'friendly', roles: ['trainer', 'vendor'],
     vendor: { items: [{ item: 'coarse_thread' }] }, trainer: null, innkeeper: false, lq: null,
     talk: ['Ink from leaves, paper from skins, and a letter for every margin.', 'Spell a word in steel and it answers.', 'Glyphs drop where they like. I make them where I like.'] },
 };
