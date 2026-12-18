@@ -273,6 +273,9 @@ export function createCombat(C) {
         return true;
       }
     }
+    // a summon that stays with a send-away rule (`object.dismiss`, Kindred Light and the Ink Hounds): free and instant, as above
+    const away = sendAway(e, ab);
+    if (away != null) return away;
     const gcdTicks = ab.gcd === false ? 0 : typeof ab.gcd === 'number' ? T(ab.gcd) : GCD_TICKS;
     if (gcdTicks && now() < e.gcdUntil) return fail(e, ab, 'gcd');
     const special = S().castSpecial(e, ab, cmd);        // Sworn Strike's long reach
@@ -664,7 +667,7 @@ export function createCombat(C) {
       }
       case 'combo': comboEffect(src, r, fx, ctx); return 1;
       case 'move': moveEffect(src, r, fx, ctx); return 1;
-      case 'summon': if (fx.mob) summonMobs(src, fx, ctx); else summon(src, fx.object, ctx); return 1;
+      case 'summon': if (fx.mob) summonMobs(src, fx, ctx); else summon(src, fx.object, ctx, fx.key); return 1;
       case 'cooldown': {
         if (fx.reset) { delete r.cd[fx.ability]; if (r.charges && r.charges[fx.ability]) { const ab = data.ability(r, fx.ability); r.charges[fx.ability] = { n: ab.charges, next: 0 }; } }
         else if (fx.reduce && r.cd[fx.ability]) r.cd[fx.ability] -= T(fx.reduce);
@@ -1418,7 +1421,7 @@ export function createCombat(C) {
   }
 
   // ------------------------------------------------------------------------------------------------ placed objects
-  function summon(src, def, ctx) {
+  function summon(src, def, ctx, key = null) {
     if (!def) return null;
     const owner = src.kind === 'object' ? get(src.owner) : src;
     if (!owner) return null;
@@ -1428,7 +1431,10 @@ export function createCombat(C) {
     if (def.at === 'here') { const h = ctx.at || src; x = h.x; y = h.y; }
     const max = def.max || 1;
     const mine = state.ents.filter((o) => o.kind === 'object' && o.obj && o.owner === owner.id && o.obj.def.id === def.id);
-    while (mine.length >= max) despawnObject(mine.shift(), 'replaced');
+    // a pet that stays and has health (the Ink Hounds): a call with every one out replaces the most hurt (the oldest on a tie),
+    // not just the oldest: there is no end time to retire the old ones any more (stayall, 2026-12-17 night)
+    const worst = () => mine.reduce((b, o, i) => (o.hp / o.hpMax < mine[b].hp / mine[b].hpMax ? i : b), 0);
+    while (mine.length >= max) despawnObject(mine.splice(def.stays && def.hpPct ? worst() : 0, 1)[0], 'replaced');
     const o = {
       id: state.nextId++, kind: 'object', zone: owner.zone, x, y, dir: 'down', moving: false, mx: 0, my: 0,
       name: def.name || def.id, level: owner.level, faction: owner.faction, sprite: def.sprite || def.id, template: def.id,
@@ -1438,6 +1444,7 @@ export function createCombat(C) {
         nextPulse: def.period ? now() + T(def.period) : null, abId: ctx.abId || null, target: ctx.target ? ctx.target.id : null },
     };
     // Builds 2 pets and doubles: a share of the owner's health (or a number of hits), and they may pull the foes' eyes
+    if (def.stays && key) o.obj.key = key;   // which summon of its skill it is (The Fair Copy's second hound does not bite)
     if (def.hpPct) { o.hp = o.hpMax = Math.max(1, Math.round(owner.hpMax * def.hpPct)); }
     if (def.hits) { o.obj.hitsLeft = def.hits; o.hp = o.hpMax = def.hits; }
     if (def.pet) o.obj.nextAct = now() + T(def.pet.first != null ? def.pet.first : 0.5);
@@ -1464,31 +1471,87 @@ export function createCombat(C) {
   // ---- summons that stay (`object.stays: true`, 2026-12-17; the Sand Kestrel first): no end time. Such a pet leaves only when it
   // is killed, replaced or sent away, or when its owner no longer knows the skill or is gone from the world.
   const STAY_LEASH = 320;       // px: farther than this from its owner (a flight, a lantern wake, a recall) it is back at their side
-  const stayDef = (ab, id) => { const f = ab && (ab.effects || []).find((x) => x && x.type === 'summon' && x.object && x.object.stays && x.object.id === id); return f ? f.object : null; };
+  const STAY_BLOCKED = 1;       // s: a pet on foot with a wall between it and its owner this long is back at their side
+  const STAY_GUARD = 3;         // s: a send-away press inside this time after the last call is ignored (a double press is safe)
+  const stayFx = (ab) => ((ab && ab.effects) || []).filter((x) => x && x.type === 'summon' && x.object && x.object.stays && x.object.pet);
+  // the summon effect a pet came from: its key when it has one (The Fair Copy's second hound, `hound2`), else the first with its id
+  const stayDef = (ab, id, key = null) => {
+    const all = stayFx(ab).filter((x) => x.object.id === id);
+    const f = (key && all.find((x) => x.key === key)) || all[0];
+    return f ? f.object : null;
+  };
   /** Each tick for a pet that stays: the skill as its owner has it now (gear, talents, level), and its owner's place. False = it left. */
   function keepPet(o, owner) {
     const ob = o.obj;
     if (ob.abId && owner.kind === 'player') {
       if (!(owner.known || []).includes(ob.abId)) { despawnObject(o, 'unlearned'); return false; }
-      ob.def = stayDef(data.ability(owner, ob.abId), ob.def.id) || ob.def;
+      ob.def = stayDef(data.ability(owner, ob.abId), ob.def.id, ob.key) || ob.def;
     }
     o.level = owner.level;
-    if (o.zone !== owner.zone || distPx(o, owner) > STAY_LEASH) { o.zone = owner.zone; o.x = owner.x; o.y = owner.y; o.target = null; }
+    // a pet on foot (the Ink Hounds) walks straight at its owner and cannot path round a wall: after STAY_BLOCKED s with a wall
+    // between them it is back at their side too (stayall: hounds left behind a corner never reached the next pull)
+    const walled = !ob.def.pet.fly && o.zone === owner.zone && !losBetween(C.zoneOf(o), o.x, o.y, owner.x, owner.y);
+    ob.walled = walled ? (ob.walled || 0) + 1 : 0;
+    if (o.zone !== owner.zone || distPx(o, owner) > STAY_LEASH || ob.walled > T(STAY_BLOCKED)) { o.zone = owner.zone; o.x = owner.x; o.y = owner.y; o.target = null; ob.walled = 0; }
+    // a pet with health (Kindred Light, the Ink Hounds): its share follows its owner's health now (the hurt part kept in
+    // proportion), and out of combat it rests back to full as a hero sits (P.rest.sitPct of its health a second, after
+    // P.rest.standDelay s out of the fight). A pet that falls is gone; the skill calls a new one on its own cooldown.
+    if (ob.def.hpPct && !ob.def.hits) {
+      const max = Math.max(1, Math.round(owner.hpMax * ob.def.hpPct));
+      if (max !== o.hpMax) { o.hp = Math.max(1, Math.min(max, Math.round((o.hp * max) / Math.max(1, o.hpMax)))); o.hpMax = max; }
+      if (o.hp < o.hpMax && !owner.dead && !owner.inCombat && now() - (owner.combatEnd || 0) >= T(P.rest.standDelay)) {
+        ob.hpAcc = (ob.hpAcc || 0) + (P.rest.sitPct * o.hpMax) / TICK_HZ;
+        const whole = Math.floor(ob.hpAcc);
+        if (whole > 0) { ob.hpAcc -= whole; o.hp = Math.min(o.hpMax, o.hp + whole); }
+      }
+    }
     return true;
   }
-  /** The skills whose pet is out and stays (world.saveFields puts them in the save's build). */
+  /**
+   * A skill whose summon stays and has a send-away rule (`object.dismiss`): calling it again while its pets are out.
+   * 'out' (Kindred Light): with the spirit out, the call sends it away when out of combat with no foe targeted; otherwise
+   * it is refused (there is no time left to refresh). 'full' (Ink Hounds): only with every hound out (the skill's `max`):
+   * out of combat with no foe targeted it sends them all away; otherwise the call writes a fresh hound in place of the
+   * oldest, as before. Never in the first STAY_GUARD s after a call. Sending away is free and instant and starts no cooldown.
+   * Returns null (cast as normal), true (sent away) or false (refused).
+   */
+  function sendAway(e, ab) {
+    if (e.kind !== 'player') return null;
+    const f = stayFx(ab).find((x) => x.object.dismiss);
+    if (!f) return null;
+    const def = f.object;
+    const mine = state.ents.filter((o) => o.kind === 'object' && o.obj && o.owner === e.id && o.obj.def.id === def.id);
+    if (!mine.length || (def.dismiss === 'full' && mine.length < (def.max || 1))) return null;
+    const t = e.target != null ? get(e.target) : null;
+    const foe = !!(t && !t.dead && isHostile(e, t));
+    const fresh = mine.some((o) => now() < o.obj.armAt + T(STAY_GUARD));
+    if (e.inCombat || foe) return def.dismiss === 'full' ? null : fail(e, ab, e.inCombat ? 'combat' : 'requires');
+    if (fresh) return fail(e, ab, 'requires');
+    for (const o of mine) despawnObject(o, 'dismissed');
+    return true;
+  }
+  /** The pets out that stay, one entry each (world.saveFields puts them in the save's build): the skill id, plus `@key`
+   *  for a summon that is not its skill's first (The Fair Copy's second hound). */
   function stayingPets(e) {
     const out = [];
-    for (const o of state.ents) if (o.kind === 'object' && o.owner === e.id && o.obj && o.obj.def.stays && o.obj.def.pet && o.obj.abId) out.push(o.obj.abId);
+    for (const o of state.ents) {
+      if (o.kind !== 'object' || o.owner !== e.id || !o.obj || !o.obj.def.stays || !o.obj.def.pet || !o.obj.abId) continue;
+      const first = stayFx(data.ability(e, o.obj.abId))[0];
+      out.push(o.obj.key && first && first.key !== o.obj.key ? `${o.obj.abId}@${o.obj.key}` : o.obj.abId);
+    }
     return out;
   }
-  /** A loaded hero's pets come back (addPlayer): only skills the hero knows that still have a pet that stays. */
+  /** A loaded hero's pets come back (addPlayer), at full health: only skills the hero knows that still have a pet that
+   *  stays, one per entry (at most 8; the skill's `max` still holds). Saves from before 2026-12-17 night hold one id per pet too. */
   function restorePets(e, ids) {
     if (!Array.isArray(ids)) return;
-    for (const id of new Set(ids)) {
-      if (typeof id !== 'string' || !(e.known || []).includes(id)) continue;
-      const ab = data.ability(e, id);
-      for (const f of (ab && ab.effects) || []) if (f && f.type === 'summon' && f.object && f.object.stays && f.object.pet) summon(e, f.object, { abId: id });
+    for (const raw of ids.slice(0, 8)) {
+      if (typeof raw !== 'string') continue;
+      const [id, key] = raw.split('@');
+      if (!(e.known || []).includes(id)) continue;
+      const all = stayFx(data.ability(e, id));
+      const f = (key && all.find((x) => x.key === key)) || all[0];
+      if (f) summon(e, f.object, { abId: id }, f.key || null);
     }
   }
 

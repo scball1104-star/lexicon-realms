@@ -715,7 +715,7 @@ T('Riptide Step: she flows 7 tiles the way she walks; foes on the way are slowed
   assert(h3.p.y > y0 + 4 * TILE, `standing: the way she faces (${((h3.p.y - y0) / TILE).toFixed(1)} tiles)`);
 });
 
-T('Kindred Light: a spirit with 40% of her health takes the foe\'s blows, hits her target and heals her 2% every 2 s; a recast refreshes it (one spirit)', () => {
+T('Kindred Light: a spirit with 40% of her health takes the foe\'s blows, hits her target and heals her 2% every 2 s; it stays, and a call in the fight is refused (one spirit, its health kept)', () => {
   const h = H('mender', { known: ['mender_kindred_light'], mobs: [['brute_15', 12, 15]] });
   castNow(h.w, h.pid, 'mender_kindred_light'); for (let i = 0; i < 60 && h.p.cast; i++) h.w.step();
   const sp = h.w.state.ents.find((o) => o.kind === 'object' && o.template === 'mender_kindred_light');
@@ -730,17 +730,15 @@ T('Kindred Light: a spirit with 40% of her health takes the foe\'s blows, hits h
   assert(heals.length >= 2 && heals.length <= 4, `a heal every 2 s (${heals.length} in 6 s)`);
   const mul = h.C.stats.mod(h.p, 'healingDone', { ability: 'mender_kindred_light' }).mul;
   near(heals[0].amount + (heals[0].overheal || 0), 0.02 * h.p.hpMax * mul, 2, '2% of max health');
-  // the recast (no foe this time): the same spirit, its time back to 60 s, its health kept
-  const g = H('mender', { known: ['mender_kindred_light'] });
-  castNow(g.w, g.pid, 'mender_kindred_light'); for (let i = 0; i < 60 && g.p.cast; i++) g.w.step();
-  const sp2 = g.w.state.ents.find((o) => o.kind === 'object' && o.template === 'mender_kindred_light');
-  stepN(g.w, 200); sp2.hp = Math.round(sp2.hpMax / 2);
-  const until0 = sp2.obj.until;
-  free(g.w, g.p); g.p.cd.mender_kindred_light = 0;
-  castNow(g.w, g.pid, 'mender_kindred_light'); for (let i = 0; i < 60 && g.p.cast; i++) g.w.step();
-  const all = g.w.state.ents.filter((o) => o.kind === 'object' && o.template === 'mender_kindred_light');
-  eq(all.length, 1, 'still one spirit'); eq(all[0].id, sp2.id, 'the same one');
-  assert(sp2.obj.until > until0 + 150, 'its time refreshed'); eq(sp2.hp, Math.round(sp2.hpMax / 2), 'its health is not');
+  // it stays (stayall, 2026-12-17 night): no end time; a call in the fight is refused before it starts (no mana, no cast)
+  eq(sp.obj.until, null, 'no end time');
+  free(h.w, h.p); h.p.cd.mender_kindred_light = 0;
+  const hp1 = sp.hp, mana1 = h.p.res.cur;
+  const ev2 = castNow(h.w, h.pid, 'mender_kindred_light');
+  assert(ofType(ev2, 'cast_fail', (e) => e.ability === 'mender_kindred_light' && e.reason === 'combat').length === 1, 'refused in the fight');
+  assert(!h.p.cast && h.p.res.cur >= mana1, 'no cast, no mana');
+  const all = h.w.state.ents.filter((o) => o.kind === 'object' && o.template === 'mender_kindred_light');
+  eq(all.length, 1, 'still one spirit'); eq(all[0].id, sp.id, 'the same one'); assert(sp.hp <= hp1 + 1, 'its health is not refreshed');
 });
 
 T('skill bar: every named build at level 15 (picks, signature, path) has every skill it knows on the bar, at most 8', () => {

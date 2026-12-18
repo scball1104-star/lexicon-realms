@@ -126,11 +126,8 @@ export function createB2Scripts(C) {
           }
         }
       }
-      // Kindred Light: calling the spirit while it is out refreshes its time (it keeps its health)
-      if (ab.id === 'mender_kindred_light') {
-        const sp = myObjects(e, 'mender_kindred_light')[0];
-        if (sp) { ctx.skip = true; sp.obj.until = now() + T(sp.obj.def.duration || 60); emit({ type: 'b2_proc', id: e.id, what: 'kindred_refresh', object: sp.id }); }
-      }
+      // Kindred Light stays (2026-12-17 night): a call while the spirit is out is sent away or refused before it starts
+      // (src/sim/combat.js sendAway), so there is no time to refresh here
       if (ab.id === 'inkblade_spill' && e.b2Stored && t && has(e, 'b2_unwritten')) {
         const s = e.b2Stored; e.b2Stored = null;
         K().dealDamage(e, t, s.raw * 1.5, { ability: 'b2_unwritten', school: 'shadow', canCrit: true, threatMult: 1 });
