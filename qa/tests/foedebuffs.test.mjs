@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, eq } from './_helpers.mjs';
 import { plateDebuffs, plateLeft, plateIconOf, debuffIcon, PLATE_MAX } from '../../src/ui/debuffs.js';
-import { numberColor, NUM_TINT, slotAt, placeUnder } from '../../src/render3d/numbers3d.js';
+import { numberColor, NUM_TINT, slotAt, placeUnder, keepIn } from '../../src/render3d/numbers3d.js';
 import { overlaps } from '../../src/render/feel_numbers.js';
 import { SCHOOLS } from '../../src/render/fx_table.js';
 import { planEvent } from '../../src/render/fxplan.js';
@@ -81,5 +81,13 @@ export const tests = [
     assert(/nums3\.draw\(octx, worldToHud, now\)/.test(r3) && /nums3\.feed\(events, now\)/.test(r3), 'the coloured numbers');
     assert(/shareIcons\(g\)/.test(fs.readFileSync(path.join(ROOT, 'src/ui/ui.js'), 'utf8')), 'ui.js shares its icon art');
     assert(!/plateDebuffs|numbers3d/.test(fs.readdirSync(path.join(ROOT, 'src/render')).map((f) => fs.readFileSync(path.join(ROOT, 'src/render', f), 'utf8')).join('\n')), '2D untouched');
+  } },
+  { name: 'foedebuffs: numbers stay inside the screen left and right (phone edge cut, verify_foedebuffs.md)', fn() {
+    eq(keepIn(-20, 40, 390), 4, 'left edge');
+    eq(keepIn(370, 40, 390), 346, 'right edge');
+    eq(keepIn(100, 40, 390), 100, 'middle unchanged');
+    eq(keepIn(-20, 40, 0), -20, 'no width known');
+    eq(keepIn(-20, 400, 390), -20, 'wider than the screen');
+    assert(/width: \(\) => \(layout \? layout\.hudW/.test(fs.readFileSync(path.join(ROOT, 'src/render3d/renderer3d.js'), 'utf8')), 'renderer passes the screen width');
   } },
 ];

@@ -47,15 +47,22 @@ export function slotAt(i, r, top) {
 }
 /** pickSlot (feel_numbers.js) through slotAt, so numbers on a foe near the top of the screen spread out instead of all
  *  pressing onto the ceiling line in one spot. Returns [slot, x, y]. */
-export function placeUnder(r, placed, top) {
+export function placeUnder(r, placed, top, width = 0) {
   let first = null;
   for (let i = 0; i < SLOTS.length; i++) {
-    const [x, y] = slotAt(i, r, top);
+    const [x0, y] = slotAt(i, r, top), x = Math.round(keepIn(x0, r.w, width));
     const q = { x, y, w: r.w, h: r.h };
     if (!first) first = [i, q.x, q.y];
     if (!placed.some((p) => overlaps(p, q))) return [i, q.x, q.y];
   }
   return first;
+}
+
+/** A number drawn from x, W wide, kept inside a screen `width` wide with `pad` to spare (a foe at a phone's edge cut its
+ *  numbers in half, verify_foedebuffs.md). No width known, or a number wider than the screen: x as it was. */
+export function keepIn(x, W, width, pad = 4) {
+  if (!(width > 0) || W + pad * 2 > width) return x;
+  return Math.min(Math.max(x, pad), width - pad - W);
 }
 
 const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -81,7 +88,7 @@ export function tintedNumFont(nf) {
   return new BitmapFont({ ...nf.def, variants }, c, { id: 'num3d' });
 }
 
-export function createNumbers3d({ numFont, hold = null, phone = () => false, ceil = () => 0 }) {
+export function createNumbers3d({ numFont, hold = null, phone = () => false, ceil = () => 0, width = () => 0 }) {
   const floats = [], lastPos = new Map(), placed = [];
   let playerId = null, seq = 0, tinted = null, tintTried = false, scratch = null;
 
@@ -125,7 +132,7 @@ export function createNumbers3d({ numFont, hold = null, phone = () => false, cei
     const nf0 = numFont();
     if (!nf0) return;
     if (!tintTried) { tintTried = true; tinted = tintedNumFont(nf0); }
-    const nf = tinted || nf0, ph = !!phone(), top = ceil() || 0;
+    const nf = tinted || nf0, ph = !!phone(), top = ceil() || 0, wide = width() || 0;
     placed.length = 0;
     for (const n of floats) {
       if (n.held) continue;
@@ -143,9 +150,10 @@ export function createNumbers3d({ numFont, hold = null, phone = () => false, cei
       const W = w0 * k, H = h0 * k;
       const [hx, hy] = toHud(a.x, a.y - (a.h || 24) - 2);
       let x = Math.round(hx + m.dx - W / 2), y = Math.round(hy + Math.round(m.dy * 1.3) - H);
-      const r = { x, y, w: W, h: H };
-      if (n.slot == null) n.slot = placeUnder(r, placed, top)[0];
+      const r = { x: Math.round(keepIn(x, W, wide)), y, w: W, h: H };   // pulled in from the edge first, so the free slot is picked where it will be drawn
+      if (n.slot == null) n.slot = placeUnder(r, placed, top, wide)[0];
       [x, y] = slotAt(n.slot, r, top);    // stops at the toast line; a line-up slot there goes a line down
+      x = Math.round(keepIn(x, W, wide));  // and stays on the screen left and right
       placed.push({ x, y, w: W, h: H });
       const alpha = m.alpha * (own || onMe || crit ? 1 : 0.85);
       const c = scratchCtx(w0 + 2, h0 + 2);

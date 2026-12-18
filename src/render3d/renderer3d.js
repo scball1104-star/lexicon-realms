@@ -259,7 +259,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   });
   // foedebuffs: with the feel pass on (the default) the numbers are drawn here, coloured by school; ?feel=0 keeps fx2's
   const nums3 = feelOn ? createNumbers3d({ numFont: () => numFont || (numFont = assets.has('font_num') ? fontFrom(assets.json('font_num'), assets.img('font_num')) : null),
-    hold: (s) => fx3.pending(s.dst, s.src), phone: () => !!(layout && layout.touch), ceil: () => (layout ? numCeil(layout) : 0) }) : null;
+    hold: (s) => fx3.pending(s.dst, s.src), phone: () => !!(layout && layout.touch), ceil: () => (layout ? numCeil(layout) : 0), width: () => (layout ? layout.hudW : 0) }) : null;
 
   const state = { preload: null, ready: false, failed: null, zones: new Map(), building: new Map(), buildK: new Map(), zoneId: null, playerId: null };
   const keyOf = (id) => (id == null ? id : zoneBase(id));
