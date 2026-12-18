@@ -19,7 +19,7 @@ export const KT_NPCS = {
     talk: ['Mind the knots. They close when the chime says so, and they open when it says so. Nobody argues with the chime.',
       'Every bed out there was planted for a name. I weed them anyway. Somebody should.',
       'The Keepers went down under the garden one by one. I stayed up here. Somebody had to water things.'] }),
-  kt_vendor: N({ id: 'kt_vendor', name: 'Ada Pike', sprite: 'npc_shopkeeper', title: 'Provisions', roles: ['vendor'],
+  kt_vendor: N({ id: 'kt_vendor', name: 'Ada Pike', sprite: 'npc_tamsin', title: 'Provisions', roles: ['vendor'],
     vendor: { items: [{ item: 'hi_potion' }, { item: 'hi_ether' }, { item: 'honey_roll' }, { item: 'antidote' }, { item: 'drovers_pack' }] },
     talk: ['I came up the stile the day the roots let go. I brought bread. You would be surprised how few people bring bread.',
       'Hollis pays me in pears. The pears are very good. Do not tell him I said so.'] }),
@@ -45,10 +45,10 @@ export const KT_ROUTES = [
   { a: 'thornfold', b: 'lower_cloister', legs: [{ zone: 'world', pts: [[82, 135], [86, 112], [100, 72], [128, 40], [148, 20], [156, 15]] }, FROM_STILE] },
 ];
 export const KT_TRAVEL_NPCS = {
-  kt_innkeeper: { id: 'kt_innkeeper', name: 'Dorrit', sprite: 'npc_innkeeper', title: 'Keeper of the Warming Room', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
+  kt_innkeeper: { id: 'kt_innkeeper', name: 'Dorrit', sprite: 'npc_parent', title: 'Keeper of the Warming Room', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
     talk: ['The Warming Room. The Keepers came in here to thaw their hands after a cold morning in the beds. The stove still works.',
       'Make this your home and the Lantern Stone will bring you back up the stile.'] },
-  kt_kitemaster: { id: 'kt_kitemaster', name: 'Lark', sprite: 'npc_ferry', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'lower_cloister',
+  kt_kitemaster: { id: 'kt_kitemaster', name: 'Lark', sprite: 'npc_tamsin', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'lower_cloister',
     talk: ['The kites would not fly over the roots. Now the roots have drawn back, the kites come up from the mill and the moor every day.',
       'Ferrick\'s Mill, Thornfold, the Ridge Path. Pick one. Hold on.'] },
 };

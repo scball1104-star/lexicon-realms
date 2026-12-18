@@ -100,7 +100,7 @@ export const MOUNT_ITEMS = Object.freeze(Object.fromEntries(MOUNT_KINDS.map((k) 
 
 /** Wynn, the Stable Master, and Brannoch at Last Lamp (the npcs.js shape). */
 export const MOUNT_NPCS = Object.freeze({
-  wynn: { id: 'wynn', name: 'Wynn', sprite: 'npc_farmer', title: 'Stable Master', faction: 'friendly', roles: ['vendor'],
+  wynn: { id: 'wynn', name: 'Wynn', sprite: 'npc_tess', title: 'Stable Master', faction: 'friendly', roles: ['vendor'],
     vendor: { items: MOUNT_ORDER.map((k) => ({ item: MOUNTS[k].item })) }, trainer: null, innkeeper: false, lq: null,
     talk: ['Ten winters on the road and you still walk everywhere? Come and meet Clover.',
       'A horse from level 10, and the big ones once you have seen a bit more of the world. Press Z to ride, or tap the horseshoe.',

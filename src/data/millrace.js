@@ -15,11 +15,11 @@ const N = (o) => ({ faction: 'friendly', roles: [], vendor: null, trainer: null,
 
 /** The hub's townsfolk (src/data/npcs.js shape; placed by the zone's own npcs list). */
 export const MR_NPCS = {
-  mr_clerk: N({ id: 'mr_clerk', name: 'Clement Ivers', sprite: 'npc_scholar', title: 'Mill Clerk',
+  mr_clerk: N({ id: 'mr_clerk', name: 'Clement Ivers', sprite: 'npc_quill', title: 'Mill Clerk',
     talk: ['I keep the mill book. Sacks in, flour out, every name in its column. The flood took half the columns.', 'The pages keep washing up against the wheel. Some of them are not ours.'] }),
-  mr_hand: N({ id: 'mr_hand', name: 'Nan Pollard', sprite: 'npc_farmer', title: 'Mill-hand',
+  mr_hand: N({ id: 'mr_hand', name: 'Nan Pollard', sprite: 'npc_ferry', title: 'Mill-hand',
     talk: ['Keep to the planks out west. The shallows will only slow you. The deep will not let you in at all.', 'The wheel still turns. Nobody asked it to.'] }),
-  mr_child: N({ id: 'mr_child', name: 'Ivo', sprite: 'npc_child_b', title: null,
+  mr_child: N({ id: 'mr_child', name: 'Ivo', sprite: 'npc_child_a', title: null,
     talk: ['I can count the wheel. Twelve paddles. Mum says stop counting it.', 'A page floated past with my name on it. Not my name. Somebody else called Ivo.'] }),
   mr_vendor: N({ id: 'mr_vendor', name: 'Silas Mott', sprite: 'npc_shopkeeper', title: 'Provisions', roles: ['vendor'],
     vendor: { items: [{ item: 'hi_potion' }, { item: 'hi_ether' }, { item: 'honey_roll' }, { item: 'antidote' }, { item: 'drovers_pack' }] },
@@ -42,7 +42,7 @@ export const MR_ROUTES = [
 export const MR_TRAVEL_NPCS = {
   mr_innkeeper: { id: 'mr_innkeeper', name: 'Merry Dunn', sprite: 'npc_innkeeper', title: 'Keeper of the Wet Wheel', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
     talk: ['The Wet Wheel. The beds are dry. The name is a joke. Mostly.', 'Make this your home and the Lantern Stone will bring you back over the water.'] },
-  mr_kitemaster: { id: 'mr_kitemaster', name: 'Wenna Tull', sprite: 'npc_ferry', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'ferricks_mill',
+  mr_kitemaster: { id: 'mr_kitemaster', name: 'Wenna Tull', sprite: 'npc_penny', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'ferricks_mill',
     talk: ['The kites came back the day the chain came down. They missed the mill, I think.', 'Willowmere and Thornfold, over the Downs. The kites fly the road Ferrick shut.'] },
 };
 export const MR_TRAVEL_NPC_SPAWNS = [

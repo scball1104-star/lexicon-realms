@@ -22,7 +22,7 @@ export const BAND_ROUTES = [
   ] },
 ];
 export const BAND_TRAVEL_NPCS = {
-  lh_innkeeper: { id: 'lh_innkeeper', name: 'Nell', sprite: 'npc_innkeeper', title: 'Keeper of the Pick and Pinecone', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
+  lh_innkeeper: { id: 'lh_innkeeper', name: 'Nell', sprite: 'npc_tamsin', title: 'Keeper of the Pick and Pinecone', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
     talk: ['Pine on the fire, honey in the tea, and a bed that does not move. The Pick and Pinecone.', 'Make this your home and the Lantern Stone brings you back to the larches.'] },
   lh_kitemaster: { id: 'lh_kitemaster', name: 'Hap', sprite: 'npc_ferry', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'larch_cross',
     talk: ['Over the larches is the only way to see the valley. Under them you only see larches.', 'The kites come and go to Thornfold, and west to Highdrove once you have been.'] },

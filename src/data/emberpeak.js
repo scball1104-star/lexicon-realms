@@ -110,7 +110,7 @@ export const EP_RARE_SPAWN = { zone: 'emberpeak', mob: EP_RARE.id, level: EP_RAR
 export const EP_NPCS = {
   ep_harl: { id: 'ep_harl', name: 'Captain Harl', sprite: 'npc_guard', title: 'the Gate Watch', faction: 'friendly', roles: ['quest', 'trainer'], vendor: null, trainer: { cls: 'warden' }, innkeeper: false,
     talk: ['The Gate holds because somebody stands in it. Today that somebody might be you.', 'Shields up, chin down, and never step back onto glowing rock.', 'Brask was a good foreman once. Then he listened to the furnaces.'] },
-  ep_bess: { id: 'ep_bess', name: 'Bess', sprite: 'npc_baker', title: 'Bellows Square Canteen', faction: 'friendly', roles: ['quest', 'vendor'], trainer: null, innkeeper: false,
+  ep_bess: { id: 'ep_bess', name: 'Bess', sprite: 'npc_parent', title: 'Bellows Square Canteen', faction: 'friendly', roles: ['quest', 'vendor'], trainer: null, innkeeper: false,
     vendor: { items: [{ item: 'potion' }, { item: 'ether' }, { item: 'honey_roll' }, { item: 'antidote' }, { item: 'travel_satchel' }] },
     talk: ['Sit, eat, and tell me something I have not heard. You will not manage it, but try.', 'Every rumor on this mountain comes through my canteen sooner or later. Usually hungry.'] },
   ep_corwin: { id: 'ep_corwin', name: 'Corwin', sprite: 'npc_smith', title: 'Smith', faction: 'friendly', roles: ['quest', 'vendor'], trainer: null, innkeeper: false,
@@ -119,7 +119,7 @@ export const EP_NPCS = {
     talk: ['One day I will have a forge in Willowmere with my name over the door. Today I have this one, and a cough.', 'Good iron sings when you quench it. Bad iron complains.'] },
   ep_tibb: { id: 'ep_tibb', name: 'Watchman Tibb', sprite: 'npc_guard', title: 'the Gate Watch', faction: 'friendly', roles: ['quest'], vendor: null, trainer: null, innkeeper: false,
     talk: ['Three nights on the Gate and I have not sat down once. My feet have filed a complaint.', 'You hear the Foundry? Every hammer stroke is Brask telling us he is still there.'] },
-  ep_carter: { id: 'ep_carter', name: 'Hettie Railsworth', sprite: 'npc_farmer', title: 'the Ore Cart Line', faction: 'friendly', roles: ['ride'], vendor: null, trainer: null, innkeeper: false, ride: 'ep_cart_down',
+  ep_carter: { id: 'ep_carter', name: 'Hettie Railsworth', sprite: 'npc_ferry', title: 'the Ore Cart Line', faction: 'friendly', roles: ['ride'], vendor: null, trainer: null, innkeeper: false, ride: 'ep_cart_down',
     talk: ['The cart goes down the mountain, the cart comes back up. That is the whole timetable.', 'Keep your hands inside the cart. The mountain likes fingers.'] },
 };
 
@@ -294,7 +294,7 @@ export const EP_TRAVEL = {
   npcs: {
     ep_kitemaster: { id: 'ep_kitemaster', name: 'Rook', sprite: 'npc_tess', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight: 'emberpeak',
       talk: ['The kites hate the smoke. They fly up through it fast, and so will you.', 'Grow a little, and the kites will carry you anywhere you have been.'] },
-    ep_innkeeper: { id: 'ep_innkeeper', name: 'Mags', sprite: 'npc_innkeeper', title: 'Keeper of the Bellows Inn', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
+    ep_innkeeper: { id: 'ep_innkeeper', name: 'Mags', sprite: 'npc_ferry', title: 'Keeper of the Bellows Inn', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
       talk: ['Beds by the chimney breast. Warm all night, a bit sooty by morning.', 'Make this your home and the Lantern Stone will find its way up the mountain.'] },
     // the cart line's carter at the bottom, on Gate Road South: the ride back up
     wm_ep_carter: { id: 'wm_ep_carter', name: 'Josse Railsworth', sprite: 'npc_farmer', title: 'the Ore Cart Line', faction: 'friendly', roles: ['ride'], vendor: null, trainer: null, innkeeper: false, ride: 'ep_cart_up',

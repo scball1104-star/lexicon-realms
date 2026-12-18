@@ -40,7 +40,7 @@ export const FM_NPCS = {
     talk: ['Pencil first, then ink. Pencil can be rubbed out. Ink is a promise.',
       'We walked out here to map the edge. The edge keeps moving. Somebody is still drawing it.',
       'If the ground looks like paper, it is not finished. Find the mark and ink it, and it will hold.'] }),
-  fm_vendor: N({ id: 'fm_vendor', name: 'Ada Salt', sprite: 'npc_shopkeeper', title: 'Salt, Bread and Ink', roles: ['vendor'],
+  fm_vendor: N({ id: 'fm_vendor', name: 'Ada Salt', sprite: 'npc_penny', title: 'Salt, Bread and Ink', roles: ['vendor'],
     vendor: { items: [{ item: 'hi_potion' }, { item: 'hi_ether' }, { item: 'honey_roll' }, { item: 'antidote' }, { item: 'drovers_pack' }] },
     talk: ['Salt from the pans, boiled on the fire. Bread from the Blank House. Ink from the scriptorium, if you dare buy it.',
       'Nobody here has a name for this place. We call it Unmarked because the map does. It suits us.'] }),
@@ -67,15 +67,15 @@ export const FM_ROUTES = [
   { a: 'unmarked', b: 'fm_kite_shingle', legs: [{ zone: 'far_margin', pts: [[60, 78], [84, 74], [104, 62], [114, 46], [116, 36]] }] },
   { a: 'unmarked', b: 'fm_kite_headland', legs: [{ zone: 'far_margin', pts: [[60, 78], [66, 60], [64, 44], [58, 28]] }] },
 ];
-const K = (id, name, flight, talk) => ({ id, name, sprite: 'npc_ferry', title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight, talk });
+const K = (id, name, flight, talk, sprite = 'npc_ferry') => ({ id, name, sprite, title: 'Kitemaster', faction: 'friendly', roles: ['flight'], vendor: null, trainer: null, flight, talk });
 export const FM_TRAVEL_NPCS = {
   fm_innkeeper: { id: 'fm_innkeeper', name: 'Brother Pell', sprite: 'npc_innkeeper', title: 'Keeper of the Blank House', faction: 'friendly', roles: ['innkeeper'], vendor: null, trainer: null, innkeeper: true,
     talk: ['The Blank House. Blank because nobody would write a name over the door, and then we got used to it.',
       'Make this your home and the Lantern Stone will bring you back here, wherever here turns out to be.'] },
   fm_kitemaster: K('fm_kitemaster', 'Teo', 'unmarked', ['The kites fly well here. Nothing to catch on. The wind comes straight off the sea and the map.',
-    'Last Lamp, and the marks out on the pans, the shingle and the headland. Anywhere you have been.']),
+    'Last Lamp, and the marks out on the pans, the shingle and the headland. Anywhere you have been.'], 'npc_farmer'),   // namexp: Teo is a man (BACKLOG 190)
   fm_kite_pans_npc: K('fm_kite_pans_npc', 'Merrit', 'fm_kite_pans', ['I hold the kite line for the pans. Ink the mark and you can fly straight here.', 'The salt gets in the knots. Mind your hands.']),
-  fm_kite_shingle_npc: K('fm_kite_shingle_npc', 'Jory', 'fm_kite_shingle', ['Wind off the sea, every hour of the day. The kites love it. I do not.', 'Unmarked is south. The boats are a wreck. Fly or walk.']),
+  fm_kite_shingle_npc: K('fm_kite_shingle_npc', 'Jory', 'fm_kite_shingle', ['Wind off the sea, every hour of the day. The kites love it. I do not.', 'Unmarked is south. The boats are a wreck. Fly or walk.'], 'npc_farmer'),   // namexp: Jory is a man (BACKLOG 190)
   fm_kite_headland_npc: K('fm_kite_headland_npc', 'Hesk', 'fm_kite_headland', ['From up here you can see where the map stops. I try not to look.', 'Unmarked, the pans, the shingle. Not past the headland. Nobody flies past the headland.']),
 };
 export const FM_TRAVEL_NPC_SPAWNS = [
