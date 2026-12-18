@@ -168,7 +168,7 @@ export function createStage3D({ kit, g, onPick, iconOf }) {
     dev.building = true;
     building = heroBody(L, st, { items, quality, sig }).then(async (b) => {
       // compile its shaders before it shows, so the first frame with it does not stall the page
-      try { if (renderer.compileAsync) await renderer.compileAsync(b.ch.o, cam, scene); } catch { /* compiled on first draw instead */ }
+      try { if (!gone && renderer.compileAsync) await renderer.compileAsync(b.ch.o, cam, scene); } catch { /* compiled on first draw instead */ }
       building = null; dev.building = false;
       if (gone || b.sig !== want) { free(b); return; }
       free(body); body = b; dev.sig = b.sig; dev.built++;
@@ -392,7 +392,9 @@ export function createStage3D({ kit, g, onPick, iconOf }) {
       for (const x of [groundMat, yardMat, fenceMat]) x.dispose();
       grass.dispose();
       if (scene.environment) scene.environment.dispose();
-      renderer.dispose(); renderer.forceContextLoss();
+      // a hero still compiling keeps three's compile poll alive: free the renderer only after it settles (verify_range3d.md)
+      const end = () => { renderer.dispose(); renderer.forceContextLoss(); };
+      if (building) building.then(end, end); else end();
       el.remove();
     },
   };
