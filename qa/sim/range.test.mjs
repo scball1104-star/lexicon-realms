@@ -101,8 +101,8 @@ export const tests = [
       const s = R.meter().summons.find((x) => x.id === 'mender_kindred_light');
       assert(s && s.kind === 'summon' && s.total > 0 && s.hits > 0, JSON.stringify(s));
       const o = R.world.state.ents.find((e) => e.kind === 'object' && e.owner === R.hero.id);
-      near(s.remaining, (o.obj.until - R.world.tick) / 20, 0.01, 'remaining');
-      eq(s.duration, o.obj.def.duration);
+      // Kindred Light stays (stayall, 2026-12-17 night): no end, so no time left (the meter says null; a timed summon below)
+      eq(o.obj.until, null, 'it stays'); eq(s.remaining, null, 'no time left'); eq(s.duration ?? undefined, o.obj.def.duration);
       assert(s.uptime > 0.8 && s.uptime <= 1 && s.out === 1, `uptime ${s.uptime}`);
       const hits = R.hits({ summon: 'mender_kindred_light' });
       eq(hits.reduce((v, h) => v + h.dealt, 0), s.total);

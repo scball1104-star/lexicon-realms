@@ -113,7 +113,7 @@ function menderFight(build, level, seed, { pack = 1 } = {}) {
   if (p.known.some((k) => k.startsWith('mender_blessing'))) { const bl = p.known.find((k) => k.startsWith('mender_blessing')); world.enqueue(pid, { t: 'cast', ability: bl }); world.step(); world.step(); }
   for (let i = 0; i < 25; i++) world.step();
   // the Lamplighter calls her spirit before the pull (as the Scribe writes her hounds)
-  if (p.known.includes('mender_kindred_light')) { world.enqueue(pid, { t: 'cast', ability: 'mender_kindred_light' }); for (let i = 0; i < 70 && (world.tick < p.gcdUntil || p.cast); i++) world.step(); world.step(); }
+  if (p.known.includes('mender_kindred_light') && !objs(world, p, 'mender_kindred_light').length) { world.enqueue(pid, { t: 'cast', ability: 'mender_kindred_light' }); for (let i = 0; i < 70 && (world.tick < p.gcdUntil || p.cast); i++) world.step(); world.step(); }
   const foes = [];
   const spots = [[0, 0], [0, 1], [1, 0]];
   for (let i = 0; i < pack; i++) {
@@ -269,7 +269,9 @@ export const BOTS2 = {
     const spare = (r, at) => !mine || t === mine || dpx(mine, at) > r;
     const d = dpx(t, p);
     if (v.hp < 0.8 && v.can('scribe_vellum_ward')) return { ab: 'scribe_vellum_ward' };
-    if (v.can('scribe_living_words') && objs(world, p, 'scribe_ink_hound').length < 2) return { ab: 'scribe_living_words' };
+    // the hounds stay (2026-12-17 night): one carried in badly hurt from the last pull is written fresh (it replaces the most hurt)
+    const hounds = objs(world, p, 'scribe_ink_hound');
+    if (v.can('scribe_living_words') && (hounds.length < 2 || hounds.some((o) => o.hp < o.hpMax * 0.35))) return { ab: 'scribe_living_words' };
     if (open && !mine && v.can('scribe_bracket')) { const o = bracketPick(world, p, t, v); if (o) return { ab: 'scribe_bracket', target: o }; }
     const close = v.near(40);
     // cap 30: only the build made for Ellipsis (the Duelist) blinks; a Wordstorm that took it second at 20 blinked from fast
@@ -356,7 +358,8 @@ export const BOTS2 = {
 function prepare(world, pid, p, cls) {
   const cast = (ab) => { world.enqueue(pid, { t: 'cast', ability: ab }); for (let i = 0; i < 70 && (world.tick < p.gcdUntil || p.cast); i++) world.step(); world.step(); };
   if (cls === 'wayfinder' && p.known.includes('wayfinder_sand_kestrel') && !objs(world, p, 'wayfinder_kestrel').length) cast('wayfinder_sand_kestrel');   // it stays now: a second press would send it away
-  if (cls === 'scribe' && p.known.includes('scribe_living_words')) { cast('scribe_living_words'); cast('scribe_living_words'); }
+  // the hounds stay (2026-12-17 night): write only the missing ones. A call with both out and no foe targeted sends them away
+  if (cls === 'scribe' && p.known.includes('scribe_living_words')) for (let i = 0; i < 2 && objs(world, p, 'scribe_ink_hound').length < 2; i++) cast('scribe_living_words');
   if (cls === 'inkblade' && p.known.includes('inkblade_fade')) cast('inkblade_fade');
   // the Wayfinder lays her briar on the pull (in the fight), as qa/sim/pack.mjs's bot does: the class identity pass tuned to that
   return false;
