@@ -92,7 +92,10 @@ def run_one(browser, r, place, touch, port, out):
             p.mouse.wheel(0, -100)
             seq = p.evaluate(SAMPLE, 500)
             mids = {round(v, 4) for v in seq if v not in (1, 1.5, 2)}
-            check(seq[-1] > z0 and len(mids) >= 3, f'{tag}: one notch zooms in, eased over {len(mids)} in-between frames ({z0} -> {seq[-1]:.3f})')
+            if r == '2d':
+                check(seq[-1] > z0 and not mids, f'{tag}: one notch zooms in by one whole step, no easing in the frozen 2D view ({z0} -> {seq[-1]:.3f})')
+            else:
+                check(seq[-1] > z0 and len(mids) >= 3, f'{tag}: one notch zooms in, eased over {len(mids)} in-between frames ({z0} -> {seq[-1]:.3f})')
             for _ in range(12):
                 p.mouse.wheel(0, -100); p.wait_for_timeout(40)
             p.wait_for_timeout(900)

@@ -86,7 +86,12 @@ export const tests = [
       for (const l of LEVELS) { const L = layoutFor(1920, 1080, l); assert(Number.isInteger(L.ws), `whole scale at ${l} (${L.ws})`); }
       eq(layoutFor(1920, 1080, 1.5).ws, 5, '1080p at 1.5x is still 5x, as the client test pins');
       const src = fs.readFileSync(new URL('../../src/main.js', import.meta.url), 'utf8');
-      assert(/renderer\.is3d \? zoomCtl\.frame\([^)]*\)[^:]*: zoomCtl\.target/.test(src), '2D takes the target step directly, no easing');
+      assert(/renderer\.is3d \? zoomCtl\.frame\([^)]*\)[^:]*: zoomCtl\.jump\(\)/.test(src), '2D shows the target step at once, no easing');
+      const z = createZoomCtl({ zoom: 1 }); const seen = [];
+      for (let i = 0; i < 4; i++) { z.wheel(notch(-100), i, { steps: true }); z.snap(); seen.push(z.jump()); }
+      eq(seen.join(','), '1.5,2,2,2', 'in 2D the wheel steps 1 to 1.5 to 2 and stops at 2 (verify_int94 bug)');
+      for (let i = 0; i < 3; i++) { z.wheel(notch(100), 10 + i, { steps: true }); z.snap(); z.jump(); }
+      eq(z.zoom, 1, 'and the wheel steps back down to 1');
     },
   },
   {
