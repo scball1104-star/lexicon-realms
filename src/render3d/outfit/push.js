@@ -186,15 +186,23 @@ export function drapeShares(A, data, { yTrim = null } = {}) {
   return any ? K : null;
 }
 
+// A^-1 (t) for the 3x3 part of the flattened column-major matrix M at e (cofactors / determinant)
+function inv3(M, e, tx, ty, tz) {
+  const a = M[e], b = M[e + 1], c = M[e + 2], d = M[e + 4], f = M[e + 5], g = M[e + 6], h = M[e + 8], k = M[e + 9], l = M[e + 10];
+  // columns (a b c), (d f g), (h k l); rows of the inverse are the cross products of column pairs over the determinant
+  const r0 = [f * l - g * k, g * h - d * l, d * k - f * h], r1 = [c * k - b * l, a * l - c * h, b * h - a * k], r2 = [b * g - c * f, c * d - a * g, a * f - b * d];
+  const det = a * r0[0] + b * r0[1] + c * r0[2] || 1;
+  return [(r0[0] * tx + r0[1] * ty + r0[2] * tz) / det, (r1[0] * tx + r1[1] * ty + r1[2] * tz) / det, (r2[0] * tx + r2[1] * ty + r2[2] * tz) / det];
+}
 // one bone: p (posed, skeleton space) back into the bone's bind frame, out to the floor, and posed again.
-// M: flattened bone offset matrices (rotation x uniform scale + translation)
+// M: flattened bone offset matrices (rotation x scale + translation; a build's scale is not uniform)
 function pushOne(p, M, bi, ax, f) {
   if (!(f > 0)) return;
   const e = bi * 16;
   const tx = p[0] - M[e + 12], ty = p[1] - M[e + 13], tz = p[2] - M[e + 14];
-  const s2 = M[e] * M[e] + M[e + 1] * M[e + 1] + M[e + 2] * M[e + 2] || 1;
-  // transpose(A) / s^2 = A^-1 for a rotation with a uniform scale
-  const b = [(M[e] * tx + M[e + 1] * ty + M[e + 2] * tz) / s2, (M[e + 4] * tx + M[e + 5] * ty + M[e + 6] * tz) / s2, (M[e + 8] * tx + M[e + 9] * ty + M[e + 10] * tz) / s2];
+  // gearfit: the exact inverse of the bone's 3x3 (a build, appearance.js BUILDS, scales a leg bone across its
+  // thickness only, so transpose(A) / s^2, right for a uniform scale, put a Strong or Stout thigh's floor inside it)
+  const b = inv3(M, e, tx, ty, tz);
   const d = [b[0] - ax.h[0], b[1] - ax.h[1], b[2] - ax.h[2]];
   const s = d[0] * ax.u[0] + d[1] * ax.u[1] + d[2] * ax.u[2];
   if (s > ax.len + ax.past) return;
@@ -257,8 +265,8 @@ export const PUSH_VERT_PARS = `
 attribute vec2 aPushT; attribute vec2 aPushC; attribute vec2 aDrape; uniform vec4 uPushB; uniform vec3 uPushH[4]; uniform vec3 uPushU[4]; uniform vec4 uPushL; uniform vec4 uPushS0; uniform vec4 uPushS1;
 vec3 lr_push(vec3 p, mat4 T, vec3 h, vec3 u, float len, float s0, float s1, float f) {
   if (f <= 0.0) return p;
-  mat3 A = mat3(T); float s2 = max(dot(A[0], A[0]), 1e-12);
-  vec3 b = (transpose(A) * (p - T[3].xyz)) / s2;
+  mat3 A = mat3(T);
+  vec3 b = inverse(A) * (p - T[3].xyz);
   vec3 d = b - h; float s = dot(d, u);
   float k = smoothstep(s0, s1, s) * step(s, len);
   vec3 r = d - s * u; float rho = length(r);

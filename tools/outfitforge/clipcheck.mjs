@@ -69,6 +69,22 @@ async function lib() {
   return LIB;
 }
 
+/** The game's build on a body's bones (custom_kit.js applyBuild, the same ratios); null puts every scale back to 1. */
+export function setBuild(sm, b) {
+  const B = Object.fromEntries(sm.skeleton.bones.map((x) => [x.name, x]));
+  for (const x of sm.skeleton.bones) x.scale.set(1, 1, 1);
+  if (!b) return;
+  const sc = (n, x, z = x) => { if (B[n]) B[n].scale.set(x, 1, z); };
+  const inv = (n, x, z = x) => { if (B[n]) B[n].scale.set(1 / x, 1, 1 / z); };
+  const mid = (b.trunk + b.chest) / 2;
+  sc('spine_01', b.trunk); sc('spine_02', mid / b.trunk); sc('spine_03', b.chest / mid);
+  inv('neck_01', b.chest);
+  for (const side of ['l', 'r']) {
+    inv(`clavicle_${side}`, b.chest);
+    sc(`upperarm_${side}`, b.arm); sc(`lowerarm_${side}`, (1 + b.arm) / 2 / b.arm); inv(`hand_${side}`, (1 + b.arm) / 2);
+    sc(`thigh_${side}`, b.leg); sc(`calf_${side}`, (1 + b.leg) / 2 / b.leg); inv(`foot_${side}`, (1 + b.leg) / 2);
+  }
+}
 /** Skin matrices for the current pose (bone world x inverse bind), flattened. */
 function boneMats(sm) {
   const bs = sm.skeleton.bones, out = new Float32Array(bs.length * 16), m = new THREE.Matrix4();
@@ -112,8 +128,11 @@ function posedBody(A, M) {
 }
 
 /** Check one outfit on one body. Returns { pieces: [{ shape, slot, verts, sunk, worst, clip }], verts, sunk, worst }. */
-export async function checkOutfit(base, outfit, { clips = CLIPS, samples = 4, onSunk = null } = {}) {
+export async function checkOutfit(base, outfit, { clips = CLIPS, samples = 4, onSunk = null, build = null } = {}) {
   const B = await body(base), L = await lib();
+  // gearfit: a build (appearance.js BUILDS: Slim, Fit, Strong, Stout) thickens the bones as the game does
+  // (custom_kit.js applyBuild); the clips never key scale, so the bones keep it while posed. Undone at the end.
+  setBuild(B.sm, build);
   const A = B.A, rig = lapRig(A);
   const pieces = outfit.pieces.map((d) => ({ d, data: buildPiece(A, d).data }));
   // which vertices sat outside the body at rest (bind pose)
@@ -153,6 +172,7 @@ export async function checkOutfit(base, outfit, { clips = CLIPS, samples = 4, on
     }
     B.mixer.uncacheClip(clip);
   }
+  setBuild(B.sm, null);
   let verts = 0, sunk = 0, worst = 0;
   const groups = Object.fromEntries(GROUPS.map((gname) => [gname, { all: 0, skirt: 0 }]));
   let skirtVerts = 0;
