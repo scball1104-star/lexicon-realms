@@ -19,6 +19,11 @@ import { composeWorld } from '../../src/data/maps/compose.js';
 import { withDoors } from '../../src/data/maps/doors.js';
 import { DUNGEONS } from '../../src/data/dungeons.js';
 import { REALMS2_ZONES } from './zone_realms2.mjs';   // wave 3 realms2: Saffron Haven, the Nameless Hollow
+import { propSolid } from './prop_solid.mjs';          // townsolid: props solid where drawn
+import { STABLE, MILL_HOOK } from '../../src/data/mounts.js';
+import { fairGateDecor } from '../../src/data/raid_endmarket.js';
+import { MB_NPC_SPOTS, MB_NODES } from '../../src/data/moor_band.js';
+import { REGION_AT } from '../../src/data/maps/layout.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 // --out <dir> writes the zone modules elsewhere (diffing a change); --no-assets skips assets/tiles (the map lane only
@@ -27,6 +32,45 @@ const argOut = process.argv.indexOf('--out');
 const OUT = argOut >= 0 ? path.resolve(process.argv[argOut + 1]) : path.join(ROOT, 'src', 'data', 'maps');
 const NO_ASSETS = process.argv.includes('--no-assets');
 const db = loadLqDb();
+// townsolid (BACKLOG 193, 180): every zone's standing props are solid on the tiles they draw over at body height
+// (prop_solid.mjs). Applied as each zone is built, so every check below runs on the solid props. --solid-report <file>
+// writes what was made solid and every drawn tile left open, with why.
+const SOLID = await propSolid(ROOT, db);
+const solidLog = {};
+// what src/data/maps/index.js adds to a zone at load: the stable yard (world tiles), the mill's hitching trough, the
+// Fair Gate's dressing and its tally man, the Moor band's people and nodes. Their props are made solid here too.
+const LOAD_ADDS = {
+  willowmere: { extraDecor: STABLE.decor.map(([t, x, y]) => ({ t, x: x - REGION_AT.willowmere[0], y: y - REGION_AT.willowmere[1] })) },
+  millrace: { extraDecor: MILL_HOOK.decor.map(([t, x, y]) => ({ t, x, y })), extraPoints: MILL_HOOK.animals.map((a) => [Math.floor(a.x), Math.floor(a.y)]) },
+  moor: { extraPoints: [...MB_NPC_SPOTS, ...MB_NODES].map((n) => [n.x, n.y]) },
+};
+// every person, foe, node, lantern, sign, hook, gathering point and ride tile the game places (src/data/maps/index.js buildContent, read from the
+// zone modules as they stand: their places do not depend on collision). World points also guard the area under them.
+const RUN_POINTS = {};
+{
+  const { buildContent } = await import('../../src/data/maps/index.js');
+  const RC = buildContent();
+  const addP = (zid, x, y) => { if (zid != null && x != null && y != null) (RUN_POINTS[zid] ||= []).push([x, y]); };
+  for (const sp of [...(RC.spawns || []), ...(RC.nightSpawns || [])]) addP(sp.zone, sp.x, sp.y);
+  for (const [zid, z] of Object.entries(RC.zones)) for (const k of ['npcs', 'nodes', 'lanterns', 'signs', 'hooks', 'spawns']) for (const p of z[k] || []) { const [x, y] = p.at || [p.x, p.y]; addP(zid, x, y); }
+  // gathering points (professions pools) and every tile a ride's rider passes over (src/sim/travel.js legs)
+  for (const pool of Object.values((RC.professions && RC.professions.pools) || {})) for (const [x, y] of pool.points || []) addP(pool.zone, x, y);
+  for (const r of Object.values((RC.travel && RC.travel.rides) || {})) for (const L of r.legs || []) for (let i = 0; i + 1 < L.pts.length; i++) {
+    const [ax, ay] = L.pts[i], [bx, by] = L.pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 4));
+    for (let k = 0; k <= n; k++) addP(L.zone, Math.round(ax + (bx - ax) * k / n), Math.round(ay + (by - ay) * k / n));
+  }
+}
+const runPoints = (z, opts) => {
+  if (opts.world) return RUN_POINTS.world || [];
+  const o = opts.region && REGION_AT[opts.region];
+  if (o) return (RUN_POINTS.world || []).map(([x, y]) => [x - o[0], y - o[1]]).filter(([x, y]) => x >= 0 && y >= 0 && x < z.w && y < z.h);
+  return RUN_POINTS[z.id] || [];
+};
+const solid = (z, opts = {}) => {
+  opts = { ...opts, extraPoints: [...(opts.extraPoints || []), ...runPoints(z, opts)] };
+  if (z.id === 'drovers_reach') { const v = fairGateDecor(z); opts = { ...opts, decor: v.decor, extraPoints: [...opts.extraPoints, ...v.npcs.slice((z.npcs || []).length).map((n) => [n.x, n.y])] }; }
+  const add = LOAD_ADDS[z.id]; if (add) opts = { ...opts, ...add, extraPoints: [...opts.extraPoints, ...(add.extraPoints || [])] };
+  const r = SOLID.apply(z, opts); solidLog[z.id] = r; if (r.lost.length) problems.push(`${z.id}: props cut off ${r.lost.length} points`); return z; };
 const problems = [];
 const warn = (s) => console.warn('  warn: ' + s);
 
@@ -169,7 +213,7 @@ for (const id of ['valley', 'downs', 'moor']) {
   if (!fs.existsSync(path.join(path.dirname(fileURLToPath(import.meta.url)), `zone_${id}.mjs`))) { console.warn(`  (no zone_${id}.mjs yet)`); continue; }
   gens.push(generated(await import(`./zone_${id}.mjs`)));
 }
-const zones = [await willowmere(), ...gens].map(finish);
+const zones = [await willowmere(), ...gens].map((z) => solid(z, { region: z.id })).map(finish);
 
 // joins land on walkable, reachable cells on the other side
 const byId = Object.fromEntries(zones.map((z) => [z.id, z]));
@@ -183,7 +227,7 @@ for (const z of zones) for (const j of z.joins) {
 // ---------------------------------------------------------------- the one world (layout.js, compose.js)
 // The wilds fill the gaps between the areas; the composed world must be one walk: every spawn, npc, node, lantern and
 // area reachable from the town arrival, and no pits (the areas' own pit check counted their joins as ways out).
-const wilds = buildWilds(byId);
+const wilds = solid(buildWilds(byId), { world: true });
 const world = composeWorld(byId, wilds);
 {
   const z = world;
@@ -223,7 +267,7 @@ const places = [];
 for (const d of Object.values(DUNGEONS)) {
   const file = path.join(path.dirname(fileURLToPath(import.meta.url)), `zone_${d.id}.mjs`);
   if (!fs.existsSync(file)) { problems.push(`dungeon ${d.id}: no zone_${d.id}.mjs`); continue; }
-  const z = (await import(`./zone_${d.id}.mjs`)).build();
+  const z = solid((await import(`./zone_${d.id}.mjs`)).build());
   z.source = `tools/maps/zone_${d.id}.mjs`;
   const [ax, ay] = z.arrival;
   const seen = reach(z, ax, ay);
@@ -286,7 +330,7 @@ const outdoor = [];
 const RIDE_REALMS = ['emberpeak', 'valewyn'];
 for (const id of ['rootbound', 'larchhill', 'drovers_reach', 'millrace', 'keepers_terrace', 'lampfall', 'far_margin', ...RIDE_REALMS, ...REALMS2_ZONES]) {   // cap 35: + the Millrace; cap 40: + Keepers' Terrace; cap 45: + Lampfall; cap 50: + the Far Margin
   if (!fs.existsSync(path.join(path.dirname(fileURLToPath(import.meta.url)), `zone_${id}.mjs`))) { problems.push(`outdoor ${id}: no zone_${id}.mjs`); continue; }
-  const z = (await import(`./zone_${id}.mjs`)).build(db);
+  const z = solid((await import(`./zone_${id}.mjs`)).build(db));
   z.source = `tools/maps/zone_${id}.mjs`;
   outdoor.push(finish(z));
 }
@@ -370,4 +414,10 @@ if (NO_ASSETS) {
   for (const f of ['props.json', 'props.png']) fs.copyFileSync(path.join(LQ, 'assets', 'sprites', f), path.join(tilesOut, f));
 }
 console.log(`tiles.json: ${Object.keys(trimmed.terrains).length} terrains, ${Object.keys(trimmed.walls).length} walls, ${Object.keys(trimmed.tiles).length} tiles, ${Object.keys(trimmed.objects).length} objects; sheets ${[...sheets].join(', ')}`);
+{
+  const argR = process.argv.indexOf('--solid-report');
+  if (argR >= 0) fs.writeFileSync(path.resolve(process.argv[argR + 1]), JSON.stringify(solidLog));
+  let n = 0, k = 0; for (const r of Object.values(solidLog)) { n += r.stamped; k += r.kept.length; }
+  console.log(`props solid where drawn: ${n} tiles made solid, ${k} drawn tiles left open (--solid-report lists them)`);
+}
 console.log(problems.length ? `BUILD_WORLD: ${problems.length} problems` : 'BUILD_WORLD_OK');
