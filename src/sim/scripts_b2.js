@@ -126,6 +126,25 @@ export function createB2Scripts(C) {
           }
         }
       }
+      // Iron Muster (wardencall, BACKLOG 170): two Ashsworn that stay. A press with some out calls back only the ones that fell
+      // (they keep their health); with both out it does nothing and costs no cooldown; out of combat with no foe targeted it
+      // sends them away (not in the first 3 s after a call, so a double press is safe)
+      if (ab.id === 'warden_iron_muster') {
+        const out = myObjects(e, 'warden_ashsworn');
+        if (out.length) {
+          ctx.skip = true;
+          const dt = e.target != null ? get(e.target) : null;
+          const foe = !!(dt && !dt.dead && K().isHostile(e, dt));
+          const calls = (ab.effects || []).filter((f) => f && f.type === 'summon');
+          if (!e.inCombat && !foe && now() >= Math.max(...out.map((o) => o.obj.armAt)) + T(3)) {
+            for (const o of out) K().despawnObject(o, 'dismissed');
+            e.cd[ab.id] = now();
+          } else if (out.length < calls.length) {
+            K().runEffects(e, calls.slice(out.length), ctx);
+            emit({ type: 'b2_proc', id: e.id, what: 'muster_recall', count: calls.length - out.length });
+          } else e.cd[ab.id] = now();
+        }
+      }
       // Kindred Light: calling the spirit while it is out refreshes its time (it keeps its health)
       if (ab.id === 'mender_kindred_light') {
         const sp = myObjects(e, 'mender_kindred_light')[0];

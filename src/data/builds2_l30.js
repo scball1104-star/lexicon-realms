@@ -107,7 +107,7 @@ export const L30_ABILITIES = {
 
 // The suggested level 30 pick per named build (the side that matches the build's play).
 export const PICK_30_OF = {
-  shieldwheel: 'warden_gate_oath', forge_reaver: 'warden_breaker_iron', spellbreaker: 'warden_breaker_iron',
+  shieldwheel: 'warden_gate_oath', forge_reaver: 'warden_breaker_iron', spellbreaker: 'warden_breaker_iron', iron_marshal: 'warden_breaker_iron',
   tidehammer: 'mender_biting_word', lamplighter: 'mender_well_of_names', battle_mender: 'mender_well_of_names',
   ellipsis_duelist: 'scribe_heavy_quill', author_of_beasts: 'scribe_kennel_law', wordstorm: 'scribe_heavy_quill',
   // Grapple Skirmisher never stands still for Aimed Shot, so Shared Hunt (the kestrel mark and ricochet, which works on the move) is its side

@@ -64,9 +64,9 @@ T('data: each class has six tracks (3 strength, 3 weakness) of 17 points, a fork
       eq(p.ready, true, `${cls} pick ${p.level} ready`);
       for (const o of p.options) assert(ABILITIES[o] || B2_ABILITIES[o], `${cls} pick ${o} exists`);
     }
-    eq(cd.signatures.length, 3, `${cls} three signatures`);
+    eq(cd.signatures.length, cls === 'warden' ? 4 : 3, `${cls} three signatures (the Warden four: Iron Muster, wardencall)`);
     for (const s of cd.signatures) { eq(s.ready, true, s.id); assert(B2_ABILITIES[s.id], `${s.id} built`); assert(icons.has(B2_ABILITIES[s.id].icon), `${s.id} icon`); }
-    eq(cd.builds.length, 3, `${cls} three named builds`);
+    eq(cd.builds.length, cls === 'warden' ? 4 : 3, `${cls} three named builds (the Warden four: the Iron Marshal, wardencall)`);
   }
   for (const a of Object.values(B2_ABILITIES)) assert(!/—/.test(a.text + a.name), `no em dash in ${a.id}`);
 });

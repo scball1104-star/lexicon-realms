@@ -8,6 +8,9 @@ const P = pathMaker('warden');
 const R8 = { min: 0, max: 128 };
 
 // ------------------------------------------------------------------------------------------------ new skills
+// Iron Muster's fighter (one object, called twice: max 2). Numbers are a first pass, tuned on qa/sim/builds2.mjs (wardencall).
+const ASHSWORN = { type: 'summon', key: 'muster', object: { id: 'warden_ashsworn', name: 'Ashsworn', sprite: 'ink_double', at: 'self', armTime: 0, stays: true, max: 2,
+  hpPct: 0.2, holdThreat: true, pet: { period: 2, range: 24, speed: 88, flank: 18, blow: 'a sword cut', effects: [{ type: 'damage', weapon: 0.2, amount: lv(1, 0.6), school: 'physical' }] } } };
 export const WARDEN_ABILITIES = {
   // level 3 pick (vs Taunt): reach
   warden_hurl_hammer: {
@@ -76,6 +79,17 @@ export const WARDEN_ABILITIES = {
       mods: [{ stat: 'speed', mul: 0.9 }, { stat: 'cleave', add: 2, ability: ['warden_strike', 'auto', 'warden_shield_bash', 'warden_anvil_drop'] }, { stat: 'cleavePct', add: 0.6 }],
       tick: [{ type: 'damage', to: 'enemies_near_self', radius: 32, amount: lv(1, 0.5), school: 'fire', canCrit: false }] } }],
     text: 'For 15 s you are a molten giant: slows and knockbacks cannot touch you, your strikes and swings also hit 2 more foes for 60%, and you burn foes next to you. Move 10% slower. Costs 60 Resolve.',
+  },
+  // the fourth signature (wardencall, BACKLOG 170, 2026-12-17): two Ashsworn, Emberpeak's oath-bound gate guards, fight beside
+  // you. They stay (src/sim/combat.js `object.stays`) until killed or sent away; nothing is held back from Resolve or mana. A
+  // press calls back any that fell (cooldown 20 s); out of combat with no foe targeted it sends them away (src/sim/scripts_b2.js).
+  // Each has a share of your health and swings a part of your weapon, so gear and a Greatblade grow them too. They draw the eye
+  // of the foes that fight you (holdThreat), which is how they die.
+  warden_iron_muster: {
+    id: 'warden_iron_muster', name: 'Iron Muster', icon: 'icon_helm', cls: 'warden', learnLevel: 10, school: 'physical',
+    cost: null, castTime: 0, cooldown: 20, gcd: true, range: null, target: 'none', threatMult: 0,
+    effects: [ASHSWORN, ASHSWORN],
+    text: 'Call two Ashsworn to fight beside you. Each has 20% of your health and hits your target for {dmg} every 2 s, and the foes you fight turn on them. They stay until they fall or you send them away. Use it again to call back any that fell. Use it out of combat with no foe targeted: they leave.',
   },
 };
 
@@ -187,6 +201,8 @@ export const WARDEN_SIGNATURES = [
   { id: 'warden_gatewheel', name: 'Gatewheel', icon: 'icon_shield', ready: true, text: 'Throw your shield: it bounces between up to 5 foes within 6 tiles, double threat. No block until it returns.' },
   { id: 'warden_ember_leap', name: 'Ember Leap', icon: 'icon_heat', ready: true, text: 'Leap 4 to 10 tiles; the landing burns every foe near you and gives Resolve for each.' },
   { id: 'warden_furnace_form', name: 'Furnace Form', icon: 'icon_fire', ready: true, text: 'For 15 s a molten giant: no slows, every strike hits 3 foes, you burn what stands near.' },
+  // wardencall (BACKLOG 170): the fourth choice. A hero still takes three (10, 20, 35), so one is always left out
+  { id: 'warden_iron_muster', name: 'Iron Muster', icon: 'icon_helm', ready: true, text: 'Two Ashsworn fight beside you and draw the foe\'s eye. They stay until they fall; call them back on a cooldown.' },
 ];
 
 // ------------------------------------------------------------------------------------------------ named builds (BUILDS_2_PLAY 1.4)
@@ -209,6 +225,16 @@ export const WARDEN_BUILDS = [
     picks: { 1: 'warden_second_wind', 3: 'warden_hurl_hammer', 6: 'warden_iron_hide', 14: 'warden_anvil_drop' },
     path: [...rep(P('sigilward', 'runed_plate'), 3), ...rep(P('sigilward', 'steady_will'), 2), P('sigilward', 'spellward'), ...rep(P('sigilward', 'bash_breaker'), 2), P('stride', 'long_stride'),
       P('sigilward', 'spellbreaker'), P('stride', 'long_stride'), ...rep(P('stride', 'gate_charge'), 2), P('stride', 'iron_chain'), P('oathblade', 'keen_edge')] },
+  // wardencall (BACKLOG 170, 2026-12-17): the fourth build, a two-handed fighter who calls two Ashsworn and keeps them. Oathblade
+  // for the Greatblade, Oathkeeper because the Ashsworn's pull counts as his taunt (Commanding Voice, Retribution), Bulwark last.
+  // He gives up the shield (no block, armor -15%) and the foe's eye. Iron Muster first; Gatewheel is left out (no shield to
+  // throw). Its later points and picks sit in the cap tables like the others'. The talent fork that grows the fighters is not
+  // built yet (D:/LQOnline/roadmap/done/wardencall.md): until it is, the path takes Challenge at Oathkeeper's tier 3.
+  { id: 'iron_marshal', name: 'Iron Marshal', line: 'Swing a two-handed blade with two Ashsworn beside you. They stay until they fall.', tracks: ['oathblade', 'oathkeeper', 'bulwark'],
+    forks: ['greatblade', 'challenge'], keystone: 'gatekeeper', signature: 'warden_iron_muster', signatures: ['warden_iron_muster', 'warden_furnace_form', 'warden_ember_leap'],
+    picks: { 1: 'warden_sweeping_blow', 3: 'warden_taunt', 6: 'warden_war_cry', 14: 'warden_anvil_drop' },
+    path: [...rep(P('bulwark', 'iron_skin'), 2), ...rep(P('oathblade', 'keen_edge'), 3), ...rep(P('oathblade', 'momentum'), 3), ...rep(P('oathblade', 'finishing_cut'), 2),
+      ...rep(P('oathkeeper', 'commanding_voice'), 2), ...rep(P('oathkeeper', 'hold_the_line'), 2), P('oathblade', 'greatblade')] },
 ];
 
 // Cap 20 (phase 5, BUILDS_2 5.4): five more points per build for levels 16 to 20, on the build's own tracks (ranks the
@@ -217,14 +243,16 @@ const PAST_15 = {
   shieldwheel: [...rep(P('bulwark', 'iron_skin'), 2), P('bulwark', 'steady_shield'), ...rep(P('oathkeeper', 'commanding_voice'), 2)],
   forge_reaver: [...rep(P('bulwark', 'iron_skin'), 2), ...rep(P('oathblade', 'keen_edge'), 2), P('oathblade', 'momentum')],   // armor first: damage first ran 1.25x the Spellbreaker at 17
   spellbreaker: [...rep(P('oathblade', 'keen_edge'), 2), ...rep(P('sigilward', 'bash_breaker'), 2), P('sigilward', 'steady_will')],
+  iron_marshal: [...rep(P('bulwark', 'iron_skin'), 2), ...rep(P('oathblade', 'keen_edge'), 2), P('oathblade', 'momentum')],
 };
 for (const b of WARDEN_BUILDS) b.path.push(...PAST_15[b.id]);
+
 
 export const WARDEN = {
   tracks: WARDEN_TRACKS,
   nodes: Object.fromEntries(WARDEN_NODES.map((n) => [n.id, n])),
   signatures: WARDEN_SIGNATURES,
-  signatureAxis: 'Wall vs Leap vs Giant',
+  signatureAxis: 'Wall vs Leap vs Giant vs Muster',
   builds: WARDEN_BUILDS,
   defaultBuild: 'shieldwheel',
   // BUILDS_2 4.1 baseline rules new in Builds 2: S2 +2 Resolve a second per foe in melee beyond the first; W2 move -5%;

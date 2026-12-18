@@ -226,8 +226,9 @@ function contentAbility(a) {
 
 /** One effect list's numbers. where: how the hits land ('each foe in the area' etc). */
 function effectLines(fxs, s, out, where = '') {
-  for (const fx of fxs || []) {
+  for (const [i, fx] of (fxs || []).entries()) {
     if (!fx) continue;
+    if (i > 0 && fx.type === 'summon' && fxs.slice(0, i).includes(fx)) continue;   // one fighter called twice (Iron Muster): its lines once
     const perMark = fx.scaleCombo ? ' per Ink Mark' : '';
     const to = fx.to === 'enemies' || fx.to === 'enemies_near_holder' ? where || ' to each foe' : '';
     if (fx.type === 'damage') {
@@ -273,8 +274,10 @@ function effectLines(fxs, s, out, where = '') {
       }
       // Builds 2 Tolling Hammers (each hammer hits each foe once) and the pets (their bite)
       if (o.hammers && o.effects) { out.push(`Area: ${o.hammers} hammers out to ${tiles(o.reach || 72)} around you over ${o.duration} sec`); for (const h of o.effects) { const r = h.type === 'damage' && effectRange(h, s); if (r) out.push(`Damage: ${fmtR(r)} per hammer to each foe it passes`); } }
-      if (o.pet && o.pet.effects) for (const p of o.pet.effects) { const r = p.type === 'damage' && effectRange(p, s); if (r) out.push(`Damage: ${fmtR(r)} every ${o.pet.period || 2} sec (its bite)`); }
-      if (o.stays) out.push('Stays until you send it away');
+      if (o.pet && o.pet.effects) for (const p of o.pet.effects) { const r = p.type === 'damage' && effectRange(p, s); if (r) out.push(`Damage: ${fmtR(r)} every ${o.pet.period || 2} sec (${o.pet.blow || 'its bite'})`); }
+      const called = (fxs || []).filter((x) => x === fx).length;
+      if (called > 1) out.push(`Calls ${called}${o.hpPct ? `, each with ${Math.round(o.hpPct * 100)}% of your health` : ''}`);
+      if (o.stays) out.push(called > 1 ? 'They stay until they fall or you send them away' : 'Stays until you send it away');
       if (o.pulse && o.period) {
         const n = Math.max(1, Math.round(o.duration / o.period));
         out.push(`Area: ${tiles(o.radius)} around the spot, ${foes(o.maxTargets || 0)}, for ${o.duration} sec`);
