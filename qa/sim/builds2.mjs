@@ -239,6 +239,7 @@ export const BOTS2 = {
     if (v.hp < 0.45 && v.can('warden_oath_of_iron')) return { ab: 'warden_oath_of_iron' };
     if (v.hp < 0.5 && v.can('warden_second_wind')) return { ab: 'warden_second_wind' };
     if (v.hp < 0.6 && v.can('warden_iron_hide')) return { ab: 'warden_iron_hide' };
+    if (v.can('warden_iron_muster') && objs(world, p, 'warden_ashsworn').length < 2) return { ab: 'warden_iron_muster' };   // wardencall: call back a fallen Ashsworn
     if (v.can('warden_war_cry')) return { ab: 'warden_war_cry' };
     if (v.can('warden_taunt', t) && !auraOn(t, 'warden_taunted', p.id)) return { ab: 'warden_taunt', target: t };   // off the GCD: +10 Resolve, Kept Name's +15%
     if (v.can('warden_furnace_form') && res >= 60) return { ab: 'warden_furnace_form' };
@@ -358,6 +359,7 @@ export const BOTS2 = {
 function prepare(world, pid, p, cls) {
   const cast = (ab) => { world.enqueue(pid, { t: 'cast', ability: ab }); for (let i = 0; i < 70 && (world.tick < p.gcdUntil || p.cast); i++) world.step(); world.step(); };
   if (cls === 'wayfinder' && p.known.includes('wayfinder_sand_kestrel') && !objs(world, p, 'wayfinder_kestrel').length) cast('wayfinder_sand_kestrel');   // it stays now: a second press would send it away
+  if (cls === 'warden' && p.known.includes('warden_iron_muster') && !objs(world, p, 'warden_ashsworn').length) cast('warden_iron_muster');   // they stay: a second press out of combat would send them away
   // the hounds stay (2026-12-17 night): write only the missing ones. A call with both out and no foe targeted sends them away
   if (cls === 'scribe' && p.known.includes('scribe_living_words')) for (let i = 0; i < 2 && objs(world, p, 'scribe_ink_hound').length < 2; i++) cast('scribe_living_words');
   if (cls === 'inkblade' && p.known.includes('inkblade_fade')) cast('inkblade_fade');

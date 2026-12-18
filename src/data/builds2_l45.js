@@ -86,7 +86,7 @@ export const L45_ABILITIES = {
 
 // The suggested level 45 pick per named build (the side that matches the build's play).
 export const PICK_45_OF = {
-  shieldwheel: 'warden_deep_reserve', forge_reaver: 'warden_quick_temper', spellbreaker: 'warden_quick_temper',
+  shieldwheel: 'warden_deep_reserve', forge_reaver: 'warden_quick_temper', spellbreaker: 'warden_quick_temper', iron_marshal: 'warden_quick_temper',
   tidehammer: 'mender_bright_word', lamplighter: 'mender_slow_flame', battle_mender: 'mender_slow_flame',
   // the Duelist already walks and casts (Running Hand); the other two stand
   ellipsis_duelist: 'scribe_walking_script', author_of_beasts: 'scribe_steady_desk', wordstorm: 'scribe_steady_desk',

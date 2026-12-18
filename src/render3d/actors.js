@@ -192,7 +192,9 @@ function objectLook(e, low = false) {
 
 /** questfix: Valewyn's stranded villagers are quest nodes drawn as townsfolk (six different ones, npcSpec's stable pick)
  *  who wave for help; they were wooden crates. Drawing only: the snapshot entity stays a node, so using one is unchanged. */
-export const strandedLook = (e) => (e.kind === 'object' && /^vw_stranded_/.test(e.template || '') ? { ...e, kind: 'npc', stranded: true } : e);
+export const strandedLook = (e) => (e.kind === 'object' && /^vw_stranded_/.test(e.template || '') ? { ...e, kind: 'npc', stranded: true }
+  // wardencall: the Warden's Ashsworn (Iron Muster) are summons drawn as armed townsfolk in Warden colours (gear.js NPC_LOOKS)
+  : e.kind === 'object' && e.template === 'warden_ashsworn' ? { ...e, kind: 'npc', summoned: true } : e);
 
 export function createActors(scene, L, { items = null, quality = {}, compile = null } = {}) {
   const layer = new THREE.Group(); layer.name = 'actors'; scene.add(layer);

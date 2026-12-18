@@ -128,6 +128,25 @@ export function createB2Scripts(C) {
       }
       // Kindred Light stays (2026-12-17 night): a call while the spirit is out is sent away or refused before it starts
       // (src/sim/combat.js sendAway), so there is no time to refresh here
+      // Iron Muster (wardencall, BACKLOG 170): two Ashsworn that stay. A press with some out calls back only the ones that fell
+      // (they keep their health); with both out it does nothing and costs no cooldown; out of combat with no foe targeted it
+      // sends them away (not in the first 3 s after a call, so a double press is safe)
+      if (ab.id === 'warden_iron_muster') {
+        const out = myObjects(e, 'warden_ashsworn');
+        if (out.length) {
+          ctx.skip = true;
+          const dt = e.target != null ? get(e.target) : null;
+          const foe = !!(dt && !dt.dead && K().isHostile(e, dt));
+          const calls = (ab.effects || []).filter((f) => f && f.type === 'summon');
+          if (!e.inCombat && !foe && now() >= Math.max(...out.map((o) => o.obj.armAt)) + T(3)) {
+            for (const o of out) K().despawnObject(o, 'dismissed');
+            e.cd[ab.id] = now();
+          } else if (out.length < calls.length) {
+            K().runEffects(e, calls.slice(out.length), ctx);
+            emit({ type: 'b2_proc', id: e.id, what: 'muster_recall', count: calls.length - out.length });
+          } else e.cd[ab.id] = now();
+        }
+      }
       if (ab.id === 'inkblade_spill' && e.b2Stored && t && has(e, 'b2_unwritten')) {
         const s = e.b2Stored; e.b2Stored = null;
         K().dealDamage(e, t, s.raw * 1.5, { ability: 'b2_unwritten', school: 'shadow', canCrit: true, threatMult: 1 });

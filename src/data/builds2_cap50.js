@@ -12,6 +12,8 @@ export const PAST_45 = {
   shieldwheel: [...rep(W('stride', 'gate_charge'), 2), ...rep(W('stride', 'unstoppable'), 2), W('stride', 'battering_ram')],
   forge_reaver: [W('bulwark', 'rebuke'), ...rep(W('oathblade', 'finishing_cut'), 2), W('bulwark', 'rooted_stance'), W('bulwark', 'living_wall')],
   spellbreaker: [...rep(W('stride', 'unstoppable'), 5)],
+  // wardencall (BACKLOG 170): the Iron Marshal (src/data/builds2_warden.js)
+  iron_marshal: [...rep(W('bulwark', 'rebuke'), 4), W('bulwark', 'living_wall')],
   // Mender
   tidehammer: [...rep(M('bell', 'ring_back'), 4), M('bell', 'great_bell')],
   lamplighter: [...rep(M('wardlight', 'last_light'), 3), M('wardlight', 'moonward'), M('wardlight', 'unbroken')],

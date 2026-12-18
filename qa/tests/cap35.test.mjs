@@ -107,7 +107,8 @@ export const tests = [
         eq(p.level, 35, `${b.id}: 35`);
         const sg = C.b2.picksOpen(p).find((x) => x.signature);
         assert(sg && sg.level === 35, `${b.id}: the third signature is open at 35`);
-        eq(sg.options.join(), order[2], `${b.id}: the one not yet taken`);
+        // the Warden has four signatures (Iron Muster, wardencall): at 35 the two not yet taken; three-signature classes, the one left
+        assert(sg.options.includes(order[2]) && sg.options.length === BUILDS2[cls].signatures.length - 2, `${b.id}: the ones not yet taken (${sg.options})`);
         const gold = p.gold || 0;
         world.enqueue(p.id, { t: 'b2_pick', level: 35, ability: order[2] });
         world.step();

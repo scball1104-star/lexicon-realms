@@ -35,10 +35,10 @@ function withBird(spec) {
 const saveOf = (w, pid) => { const e = w.get(pid); return JSON.parse(JSON.stringify({ ...w.saveFields(pid), known: e.known, bar: e.bar })); };
 
 export const tests = [
-  { name: 'staypets data: the Sand Kestrel, Kindred Light and Living Words stay (stayall, 2026-12-17 night); the bird has no duration, and its text says so', fn() {
+  { name: 'staypets data: the Sand Kestrel, Kindred Light, Living Words (stayall) and the Warden Iron Muster (wardencall) stay; the bird has no duration, and its text says so', fn() {
     const stay = [];
     for (const [id, a] of Object.entries({ ...C.abilities, ...B2_ABILITIES })) for (const f of a.effects || []) if (f && f.type === 'summon' && f.object && f.object.stays) stay.push(id);
-    eq(stay.sort().join(','), ['mender_kindred_light', 'scribe_living_words', SK].join(','));
+    eq([...new Set(stay)].sort().join(','), ['mender_kindred_light', 'scribe_living_words', SK, 'warden_iron_muster'].sort().join(','));
     const a = B2_ABILITIES[SK];
     eq(a.effects[0].object.duration, undefined, 'no duration'); eq(a.effects[0].object.max, 1);
     assert(/stays until you send it away/.test(a.text) && !/—/.test(a.text), a.text);

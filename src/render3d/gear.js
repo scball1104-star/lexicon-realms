@@ -153,6 +153,9 @@ const NPC_LOOKS = {
   mr_ferrick_hurt: { base: 'male', hair: 'Hair_Buzzed', beard: 'Hair_Beard', hairColor: '#4a3e32', out: 'Peasant', map: 'peasant2', dye: { hue: 0.1, sat: 0.25, val: 0.95 }, scale: 1.08 },
   // outfit7: Brannoch the elk herder at Last Lamp (src/data/mounts.js, sprite npc_elder): an older bearded man in a
   // weathered brown smock. Without an entry the id hash picked the female body for him
+  // wardencall: the Warden's Ashsworn (Iron Muster), Emberpeak's gate guards: plated ranger cut, nasal helm, sword and shield,
+  // iron-grey cloth (a hue shift cannot turn every Ranger part red: tried 0.97, 0.72, 0.85) under the Warden's red cape (src/data/appearance.js, the second Warden look)
+  warden_ashsworn: { base: 'male', hair: null, beard: 'Hair_Beard', hairColor: '#3a2416', out: 'Ranger', shoulders: true, helm: 'nasal', dye: { hue: 0, sat: 0.2, val: 0.7 }, main: 'sword', off: 'shield', cape: '#6a1c1c' },
   lf_brannoch: { base: 'male', hair: 'Hair_Long', beard: 'Hair_Beard', hairColor: '#8a8478', out: 'Peasant', map: 'peasant2', dye: { hue: 0.07, sat: 0.45, val: 0.8 } },
 };
 export function npcSpec(template, sprite = '') {

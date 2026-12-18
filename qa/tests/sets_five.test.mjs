@@ -237,7 +237,7 @@ T('sets five: the band, every named build at 40 with the whole set worn over its
       assert(Math.abs(five.ttk / three.ttk - 1) <= 0.06, `${b.id} at ${L}: the 5-piece line moved the time ${three.ttk.toFixed(2)} -> ${five.ttk.toFixed(2)}`);
     }
   } finally { setHeroHook(null); }
-  assert(lines.length === 15, 'fifteen cells');
+  assert(lines.length === CLASSES.reduce((n, c) => n + NAMED_ALL[c].length, 0) && lines.length >= 16, 'every named build (sixteen since the Iron Marshal, wardencall)');
 });
 
 T('cross sets: Wanderer\'s Road (3 pieces, any class, ilvl 22) and Lanternbearer\'s (2 pieces, ilvl 28), bonuses as BUILDS_2 6.5, no dashes', () => {

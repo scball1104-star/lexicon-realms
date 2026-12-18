@@ -1578,7 +1578,12 @@ export function createCombat(C) {
       if (pet.fly || C.boxFree(C.zoneOf(o), nx, ny)) { o.x = nx; o.y = ny; }
     };
     if (!pet.still) {
-      if (t) step(t.x, t.y, Math.max(8, (pet.range || 24) - 6));
+      // `pet.flank` px (wardencall, the Ashsworn; opt-in): stand at the foe's side, left or right by the pet's id, so two
+      // fighters and their owner do not stand on one spot
+      if (t && pet.flank) {
+        const [ux, uy] = unitTo(owner, t, owner.dir), sd = o.id % 2 ? 1 : -1;
+        step(Math.round(t.x - uy * sd * pet.flank * SUB), Math.round(t.y + ux * sd * pet.flank * SUB), 2);
+      } else if (t) step(t.x, t.y, Math.max(8, (pet.range || 24) - 6));
       else step(owner.x, owner.y, 20);
     }
     // Builds 2 Kindred Light: the pet tends its owner every `owner.every` s (a heal only while she is hurt)

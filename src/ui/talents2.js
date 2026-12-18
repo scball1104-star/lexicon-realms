@@ -19,6 +19,7 @@ import { BUILDS2, SKILL_PICKS, RULES, B2_ABILITIES } from '../data/builds2.js';
 import { drawTooltip } from './hud.js';
 import { inRect } from './layout.js';
 import { abilityInfo, abilityTooltip, abilityName, classInfo, liveStats } from './gamedata.js';
+const COUNT = ['', 'one', 'two', 'three', 'four', 'five', 'six'];   // a signature pick with more than three options (the Warden's four, wardencall)
 
 export const b2Class = (cls) => (cls && BUILDS2[cls]) || null;
 /**
@@ -226,7 +227,7 @@ export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strengt
   if (!touch) {
     const P = { x: R.x + pad + 2, y: colTop + colH + 4, w: R.w - 2 * pad - 4, h: 46, vertical: false };
     // each slot's width follows its option count (a signature offers three)
-    const wt = (p) => (p.options.length > 2 ? 2.6 : 2);       // three icons fit in 2.6 units
+    const wt = (p) => (p.options.length > 3 ? 3.8 : p.options.length > 2 ? 2.6 : 2);       // three icons fit in 2.6 units, four (the Warden's, wardencall) in 3.8 (3.2 put the fourth on the next slot's label)
     const units = pickList.reduce((n, p) => n + wt(p), 0);
     const unit = (P.w - 80) / Math.max(1, units);
     let ux = 0;
@@ -365,7 +366,7 @@ export function pickTip(m, slot, id, { touch = false } = {}) {
   const other = p.options.find((x) => x !== id);
   const tip = base ? { ...base } : { title: skillName(id), body: 'This skill comes in a later update.' };
   tip.right = p.signature ? `Lv ${slot.level} signature` : `Lv ${slot.level} pick`;
-  tip.sub = p.signature ? `${p.axis}: one of three. The other two come at 20 and 35.` : `${p.axis || 'Skill pick'}: ${skillName(id)} or ${other ? skillName(other) : ''}`.trim();
+  tip.sub = p.signature ? (p.options.length > 3 ? `${p.axis}: one of ${COUNT[p.options.length] || p.options.length}. Two more come at 20 and 35.` : `${p.axis}: one of three. The other two come at 20 and 35.`) : `${p.axis || 'Skill pick'}: ${skillName(id)} or ${other ? skillName(other) : ''}`.trim();
   let foot, ok = false;
   if (!p.ready) foot = 'Comes in a later update.';
   else if (taken === id) { foot = 'You chose this one.'; ok = true; }
@@ -638,7 +639,7 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
       }
       if (!s.signature && !s.compact) g.text(ctx, 'or', s.orX, s.orY, 'dim', { align: 'center' });
       const nm = (id) => skillName(id);
-      const both = s.signature ? 'Signature: one of three' : `${nm(def.options[0])} or ${nm(def.options[1])}`;
+      const both = s.signature ? `Signature: one of ${def.options.length > 3 ? COUNT[def.options.length] || def.options.length : 'three'}` : `${nm(def.options[0])} or ${nm(def.options[1])}`;
       const line = !def.ready ? both : taken ? nm(taken)
         : open ? (s.signature ? ((build.sigs || []).length ? 'Choose your next signature' : 'Choose a signature') : 'Choose one') : both;
       const lc = !def.ready ? 'dim' : taken ? 'gold' : open ? 'green' : 'gray';

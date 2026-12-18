@@ -93,7 +93,7 @@ export const CAP30_ABILITIES = {
 
 // ------------------------------------------------------------------------------------------------ the suggested pick at 25
 export const PICK_25_OF = {
-  shieldwheel: 'warden_hammerfall', forge_reaver: 'warden_slag_brand', spellbreaker: 'warden_hammerfall',
+  shieldwheel: 'warden_hammerfall', forge_reaver: 'warden_slag_brand', spellbreaker: 'warden_hammerfall', iron_marshal: 'warden_slag_brand',
   tidehammer: 'mender_sanctuary_toll', lamplighter: 'mender_inner_bell', battle_mender: 'mender_inner_bell',
   ellipsis_duelist: 'scribe_run_on_sentence', author_of_beasts: 'scribe_full_caps', wordstorm: 'scribe_run_on_sentence',
   falconer: 'wayfinder_tanglewire', stormcaller: 'wayfinder_broadhead', grapple_skirmisher: 'wayfinder_broadhead',
@@ -110,6 +110,9 @@ export const PAST_20 = {
     ...rep(W('cinder', 'bellows'), 2), W('oathblade', 'finishing_cut')],
   spellbreaker: [...rep(W('oathblade', 'keen_edge'), 2), ...rep(W('oathblade', 'momentum'), 2), W('stride', 'gate_charge'), ...rep(W('oathblade', 'finishing_cut'), 2),
     W('sigilward', 'bash_breaker'), ...rep(W('sigilward', 'runed_plate'), 2)],
+  // wardencall (BACKLOG 170): the Iron Marshal (src/data/builds2_warden.js)
+  iron_marshal: [W('oathblade', 'momentum'), W('bulwark', 'iron_skin'), ...rep(W('oathkeeper', 'commanding_voice'), 2), W('oathkeeper', 'challenge'), ...rep(W('oathkeeper', 'retribution'), 2),
+    W('oathkeeper', 'gatekeeper'), W('oathblade', 'finishing_cut'), W('oathkeeper', 'hold_the_line')],
   // Mender
   tidehammer: [M('bell', 'toll'), M('bell', 'clear_voice'), ...rep(M('hearth', 'gentle_hands'), 3), ...rep(M('hearth', 'quick_words'), 3), ...rep(M('sunfire', 'flare'), 2)],
   lamplighter: [M('dawnbrand', 'searing_name'), M('dawnbrand', 'bright_drain'), M('tide', 'long_vigil'), ...rep(M('dawnbrand', 'searing_name'), 2), ...rep(M('dawnbrand', 'bright_drain'), 2), ...rep(M('tide', 'ebb'), 3)],
