@@ -208,7 +208,7 @@ for (const cls of Object.keys(MARGIN)) {
         assert(bandOk(r) && targetOk(r), `${b.id} at 50 wearing ${MARGIN[cls]}: ${JSON.stringify({ ttk: r.ttk, deaths: r.deaths, wins: r.wins })}`);
       }
     } finally { setHeroHook(null); }
-    eq(t.length, 3, 'three builds');
+    eq(t.length, NAMED_ALL[cls].length, 'every named build of the class (the Warden has four since the Iron Marshal)');
     assert(Math.max(...t) <= 1.25 * Math.min(...t), `spread ${t.map((x) => x.toFixed(2)).join(', ')}`);
   });
 }

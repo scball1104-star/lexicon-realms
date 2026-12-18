@@ -130,17 +130,18 @@ def bench(P, phone):
     P.fits('build')
     P.shot('01_build')
     check('Standard level 50 hero' in P.text(), f'{P.name}: it says whose numbers are in use')
-    seen = []
+    seen, total = [], 0
     for cls in ['mender', 'scribe', 'wayfinder', 'inkblade', 'warden']:
         P.press(f'c:{cls}'); s = P.settled(cls)
         names = P.ev('() => [...document.querySelectorAll(\'#lr-range [data-k^="b:"]\')].map((e) => e.dataset.k).filter((k) => k !== "b:clear")')
+        total += len(names)
         for n in names:
             if not P.ev('(k) => document.querySelector(`#lr-range [data-k="${k}"]`).classList.contains("on")', n):
                 P.press(n)
             s = P.settled(n); seen.append((n, round(s['fair']['after']['dps'], 1)))
             if s['build']['cls'] != cls or s['fair']['after']['dps'] <= 0:
                 check(False, f'{P.name}: {n} {s["build"]["cls"]}')
-    check(len(seen) == 15 and all(d > 50 for _, d in seen), f'{P.name}: all five classes and 15 named builds fight {seen}')
+    check(len(seen) == total and total >= 16 and all(d > 50 for _, d in seen), f'{P.name}: all five classes and every named build ({total}) fight {seen}')
     P.fits('longest build names')
     # a talent: before and after
     P.press('c:mender'); P.settled(); P.press('b:lamplighter'); P.settled(); P.press('k:dawnbrand')
