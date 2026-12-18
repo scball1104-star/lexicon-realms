@@ -105,7 +105,7 @@ export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, 
       if (ev.id !== me) return [];
       const q = ev.questName || (questInfo(ev.quest) || {}).name || ev.quest;
       if (ev.kind === 'accept') return [{ ch: 'system', text: `Quest accepted: ${q}` }];
-      if (ev.kind === 'progress') return [{ ch: 'system', text: `${ev.objectiveText || q}: ${ev.cur}/${ev.need}${ev.by ? ` (${ev.by}'s kill counts for you)` : ''}` }];
+      if (ev.kind === 'progress') return [{ ch: 'system', text: `${ev.objectiveText || q}: ${ev.cur}/${ev.need}${ev.by ? ` (${ev.by}'s ${ev.byWhat === 'use' ? 'help' : 'kill'} counts for you)` : ''}` }];
       if (ev.kind === 'complete') return [{ ch: 'system', text: `${q} (Complete)` }];
       if (ev.kind === 'turnin') return [{ ch: 'system', text: `Quest done: ${q}` }];
       if (ev.kind === 'abandon') return [{ ch: 'system', text: `Quest abandoned: ${q}` }];

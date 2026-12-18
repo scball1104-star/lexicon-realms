@@ -5,7 +5,7 @@
 // Emberpeak's chimneys and furnaces lean a tile past their solid cells. A hero walked into all of them.
 //
 //   const S = await propSolid(root, db)          the measurer (prop_shapes.mjs) and the rules below
-//   S.apply(z, { region, world, extraDecor, extraPoints })   region: a world area's id; world: the wilds; decor: the decor the game
+//   S.apply(z, { region, world, extraDecor, extraPoints, roomPoints })   region: a world area's id; world: the wilds; decor: the decor the game
 //                                               draws when it differs from the map's (index.js); extraDecor: decor the game adds at load (index.js); extraPoints: people and nodes it adds.
 //                                               Makes z.collision solid on every tile a standing prop draws over, and
 //                                               returns { stamped, kept: [{ t, x, y, tile, why }] } (tiles left open)
@@ -49,19 +49,27 @@ export async function propSolid(root, db) {
     for (const h of Object.values(travel.inns || T.INNS || {})) if (h && h.zone === zid && h.x != null) out.push([h.x, h.y]);
     return out;
   }
-  function apply(z, { region = null, world = false, decor = null, extraDecor = [], extraPoints = [] } = {}) {
+  function apply(z, { region = null, world = false, decor = null, extraDecor = [], extraPoints = [], roomPoints = [] } = {}) {
     if (z.dungeon) return { stamped: 0, pieces: 0, kept: [], lost: [], skipped: 'dungeon, cave or raid' };
     const W = z.w, H = z.h, rows = z.collision.map((r) => r.split(''));
     const K = (x, y) => y * W + x, inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
     const walk = (x, y) => inb(x, y) && rows[y][x] === '.';
     const prot = new Set(), pois = [];
-    const ring = (x, y, r = 1, poi = true) => { if (x == null || y == null) return; if (poi) pois.push([x, y]); if (!walk(x, y)) { const n = nearestWalk({ w: W, h: H, collision: rows }, x, y, 4); if (n) ring(n[0], n[1], r, false); } for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (inb(x + dx, y + dy)) prot.add(K(x + dx, y + dy)); };
-    for (const k of ['npcs', 'nodes', 'lanterns', 'hooks', 'signs', 'camps', 'lamps', 'marks']) for (const p of z[k] || []) { const [x, y] = p.at || [p.x, p.y]; ring(x, y); if (p.post) ring(p.post[0], p.post[1]); }
-    for (const s of z.spawns || []) ring(s.x, s.y, 1);
+    const ring = (x, y, r = 1, poi = true) => { if (x == null || y == null) return; if (poi) pois.push([x, y]); if (!walk(x, y)) { const n = nearestWalk({ w: W, h: H, collision: rows }, x, y, 4); if (n) ring(n[0], n[1], r, false); r = Math.max(r, 1); } for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (inb(x + dx, y + dy)) prot.add(K(x + dx, y + dy)); };
+    // fixups (BACKLOG 197): a person, foe, node, lantern, sign or other thing you walk up to keeps its OWN tile and one way
+    // up to it (`approach` below), not the whole ring round it: the 1-tile ring kept a well's ring rows and a stall's end
+    // open wherever a villager, a lantern or a spawn stood beside them (Willowmere's well, its fruit stall). Doors, joins,
+    // spots, landings and secret passages keep their ring: a hero arrives or walks through there.
+    const POINT_R = 0;
+    for (const k of ['npcs', 'nodes', 'lanterns', 'hooks', 'camps', 'lamps', 'marks']) for (const p of z[k] || []) { const [x, y] = p.at || [p.x, p.y]; ring(x, y, POINT_R); if (p.post) ring(p.post[0], p.post[1], POINT_R); }
+    // a sign is read from beside its board: the board's own tile may go solid, the sign keeps a way up to it (approach)
+    for (const p of z.signs || []) { const [x, y] = p.at || [p.x, p.y]; if (x != null && y != null) pois.push([x, y]); }
+    for (const s of z.spawns || []) ring(s.x, s.y, POINT_R);
     for (const j of [...(z.joins || []), ...(z.doors || [])]) for (let y = j.y; y < j.y + (j.h || 1); y++) for (let x = j.x; x < j.x + (j.w || 1); x++) ring(x, y);
     for (const d of Object.values(z.spots || {})) if (d) { if (d.x != null) for (let y = d.y; y < d.y + (d.h || 1); y++) for (let x = d.x; x < d.x + (d.w || 1); x++) ring(x, y); if (Array.isArray(d.out)) ring(d.out[0], d.out[1]); }
     for (const s of z.secrets || []) { for (const [x, y] of s.passage || []) ring(x, y, 1, false); if (s.chest) ring(s.chest.x, s.chest.y); }
-    for (const [x, y] of extraPoints) ring(x, y);
+    for (const [x, y] of extraPoints) ring(x, y, POINT_R);
+    for (const [x, y] of roomPoints) ring(x, y, 1);   // gathering points: room on every side (qa/sim/prof_nodes.test.mjs)
     if (z.arrival) ring(z.arrival[0], z.arrival[1], 0);   // the arrival tile itself (a start realm lands its heroes beside the town well)
     const off = region && L.REGION_AT[region] ? L.REGION_AT[region] : null;
     for (const [x, y] of [...landings(z.id), ...(world ? landings(L.WORLD_ID) : []), ...(off ? landings(L.WORLD_ID).map(([x, y]) => [x - off[0], y - off[1]]) : [])]) ring(x, y);
@@ -69,6 +77,15 @@ export async function propSolid(root, db) {
     for (const d of Object.values(DUNGEONS)) { const dr = d.door; if (!dr) continue; const here = dr.area ? dr.area === region : (dr.zone || 'world') === (world ? L.WORLD_ID : z.id);
       if (!here) continue; for (let y = dr.y; y < dr.y + (dr.h || 1); y++) for (let x = dr.x; x < dr.x + (dr.w || 1); x++) ring(x, y); if (dr.out) ring(dr.out[0], dr.out[1]); }
     for (const d of z.decor || []) { const o = objects[d.t]; if (o && o.doorAt) { ring(d.x + o.doorAt[0], d.y + o.doorAt[1], 1, false); ring(d.x + o.doorAt[0], d.y + o.doorAt[1] + 1, 1, false); } }
+    // (a point on a solid tile, which the game moves to a free tile beside it at load, keeps the ring round it: any of
+    // those tiles may be where it ends up)
+    // a point's last open 4-neighbour stays open, so it can always be walked up to (POINT_R 0 keeps only its own tile)
+    const poiAt = new Set(pois.filter(([x, y]) => inb(x, y)).map(([x, y]) => K(x, y)));
+    const lastWay = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+      const px = x + dx, py = y + dy;
+      if (!inb(px, py) || !poiAt.has(K(px, py))) return false;
+      return ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ex, ey]) => { const qx = px + ex, qy = py + ey; return !(qx === x && qy === y) && walk(qx, qy); });
+    });
     const quad = (x, y) => { for (const [ox, oy] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) if (walk(x + ox, y + oy) && walk(x + ox + 1, y + oy) && walk(x + ox, y + oy + 1) && walk(x + ox + 1, y + oy + 1)) return true; return false; };
     // walkable 4-neighbours of (x, y) stay joined round it inside a 5 x 5 window (x, y itself taken out)
     const joined = (x, y) => {
@@ -95,6 +112,7 @@ export async function propSolid(root, db) {
       for (const [x, y] of open) {
         let why = null;
         if (prot.has(K(x, y))) why = 'protected';
+        else if (lastWay(x, y)) why = 'approach';
         else if (!quad(x, y)) why = 'narrow';
         else if (!joined(x, y)) why = 'splits';
         else {

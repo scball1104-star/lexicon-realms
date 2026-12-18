@@ -87,9 +87,12 @@ No library was added. Everything is browser-native (RTCPeerConnection, WebSocket
   device. So progress is kept even if the host drops (at most 5 s lost), and the host's world stays the host's.
 - **Party**: everyone in the room is one party: `e.party` on each player, set by `addPlayer({ party })` and
   `world.setParty(id, party)` (a logged system action). The party id is the host's hero id. A kill is shared with every
-  party member who is alive, in the same zone and within 40 tiles of the foe (`PARTY_SHARE_PX`): each gets their own
-  kill XP (for their level) and their own loot roll. Quest kill credit reaches further (partyfix): every party member
-  with that quest anywhere in the foe's zone, alive or dead; their chat says whose kill counted. The tagger rule is
+  party member who is alive and anywhere in the foe's zone (BACKLOG 200 and 201; until 2026-12-17 only within 40 tiles,
+  `PARTY_SHARE_PX`): each gets their own kill XP (for their level, cut by the party split 2 = 60%, 3 = 45%, 4 = 35%) and
+  their own loot roll (personal loot: nothing split). A dead member gets neither. Quest kill credit (partyfix): every
+  party member with that quest anywhere in the foe's zone, alive or dead; their chat says whose kill counted. Quest
+  USE goals (partyuse, BACKLOG 187: a quest node, a relit lamp, an inked survey mark) count the same way: every member
+  in the user's zone whose quest still needs it gets the item, with a line naming the user. The tagger rule is
   unchanged.
 - **Dungeons** (being built on main with "own copy per party"): key the copy on `e.party`. Solo heroes have no `party`
   field at all, so solo state, hashes and saves are unchanged; a dungeon can treat a hero without a party as a party

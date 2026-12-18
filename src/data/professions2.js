@@ -353,10 +353,10 @@ export const TRAINERS2 = {
   corwen: { profs: ['inscription'], sells: [] },
 };
 /** Willowmere spots (local tiles): the tanner by Garrick, the tailor by Iris and Mira, the scribe by the square, the
- *  angler at the water's edge. */
+ *  angler at the water's edge. fixups (BACKLOG 197): the scribe stood on the well's ring (22,16); now two tiles west of it. */
 export const PROF_NPC_SPOTS2 = [
   { npc: 'hesper', zone: 'willowmere', x: 30, y: 28, dir: 'down' }, { npc: 'maudie', zone: 'willowmere', x: 34, y: 28, dir: 'down' },
-  { npc: 'corwen', zone: 'willowmere', x: 22, y: 16, dir: 'down' }, { npc: 'old_fen', zone: 'willowmere', x: 42, y: 17, dir: 'right' },
+  { npc: 'corwen', zone: 'willowmere', x: 20, y: 16, dir: 'down' }, { npc: 'old_fen', zone: 'willowmere', x: 42, y: 17, dir: 'right' },
 ];
 
 // ---------------------------------------------------------------- boss Patterns (one per crafting profession a place)

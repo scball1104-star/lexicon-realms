@@ -184,6 +184,8 @@ export function createMarginInk(X) {
     for (const q of notesFor(p, mark.id)) {
       if (X.bagAdd(p, q.item, 1, null, content) > 0) { emit({ type: 'loot', id: p.id, from: c.obj, gold: 0, items: [{ item: q.item, qty: 1 }] }); if (QS) QS.onBag(p); }
     }
+    // partyuse (BACKLOG 187): a party member in the zone whose quest needs this mark's note gets one too (inking stays his own)
+    if (QS && QS.partners) for (const m of QS.partners(p)) for (const q of notesFor(m, mark.id)) QS.shareItem(m, p, q.item, c.obj);
   }
 
   // ---------------------------------------------------------------- the marks' objects (what a hero uses)

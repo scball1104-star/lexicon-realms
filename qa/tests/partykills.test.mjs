@@ -1,5 +1,5 @@
-// BACKLOG 183 (partyfix): a kill counts on the quests of every party member in the foe's zone, alive or dead; XP and loot
-// keep the old rule (alive, within PARTY_SHARE_PX). Solo play is unchanged.
+// BACKLOG 183 (partyfix): a kill counts on the quests of every party member in the foe's zone, alive or dead. XP and loot
+// (BACKLOG 200, 201): every LIVING member anywhere in the zone (was within PARTY_SHARE_PX). Solo play is unchanged.
 import { assert, eq } from './_helpers.mjs';
 import { createWorld } from '../../src/sim/world.js';
 import { buildContent } from '../../src/data/maps/index.js';
@@ -26,15 +26,15 @@ function oneKill(heroes, prep, by = 0) {
 
 export const tests = [
   {
-    name: 'party kills: far apart in the zone (the two snapper shores are 143 tiles apart) both heroes get quest credit, XP stays with the near one',
+    name: 'party kills: far apart in the zone (the two snapper shores are 143 tiles apart) both heroes get quest credit, XP and a loot roll each',
     fn() {
       for (const by of [0, 1]) {
         const r = oneKill([spec('Ann', 300, 1), spec('Bo', 443, 1)], null, by);
         eq(String(r.n), String([1, 1]), `credit, killer ${by}`);
         const line = eventLines(r.ev.find((e) => e.type === 'quest' && e.id === r.H[1 - by].id), { me: r.H[1 - by].id })[0].text;
         assert(line.endsWith(`1/8 (${r.H[by].name}'s kill counts for you)`), line);
-        eq(r.got('xp')[1 - by], 0, 'no XP for the far one');
-        eq(r.got('loot')[1 - by], 0, 'no loot for the far one');
+        assert(r.got('xp')[1 - by] >= 1, 'XP for the far one (BACKLOG 200)');
+        assert(r.got('loot')[1 - by] <= 1, 'at most one loot roll for the far one (BACKLOG 201)');
       }
     },
   },
@@ -52,11 +52,12 @@ export const tests = [
     },
   },
   {
-    name: 'party kills: the near split of XP ignores a far partner, and the last credit makes the quest ready for both',
+    name: 'party kills: a far living partner takes his share of the split (60% each, as side by side), and the last credit makes the quest ready for both',
     fn() {
       const amount = (r) => r.ev.filter((e) => e.type === 'xp' && e.id === r.H[0].id).reduce((s, e) => s + e.amount, 0);
       const alone = oneKill([spec('Ann', 300, 1)]), far = oneKill([spec('Ann', 300, 1), spec('Bo', 443, 1)]);
-      eq(amount(far), amount(alone), 'a far partner does not cut the XP');
+      const near = oneKill([spec('Ann', 300, 1), spec('Bo', 302, 1)]);
+      eq(amount(far), amount(near), 'far splits as near does'); assert(amount(far) < amount(alone), 'a partner cuts the XP (the split table)');
       const last = oneKill([spec('Ann', 300, 1), spec('Bo', 443, 1)], (H) => { for (const h of H) h.quests[Q].counts[0] = 7; });
       eq(last.H.map((h) => h.quests[Q].state).join(), 'ready,ready', 'both ready');
     },

@@ -18,7 +18,7 @@
 // Combat runs when content carries classes + abilities + progression; without them the foundation stub rules apply
 // (cast = GCD check + cast_start/cast_stop 'stub', mobs only wander), so the zone-only content still runs.
 import { createRng } from './rng.js';
-import { SUB, TILE, PLAYER_SPEED, DIAG, GCD_TICKS, INTERACT_RANGE_PX, TARGET_RANGE_PX, PARTY_SHARE_PX } from './constants.js';
+import { SUB, TILE, PLAYER_SPEED, DIAG, GCD_TICKS, INTERACT_RANGE_PX, TARGET_RANGE_PX } from './constants.js';
 import { moveAxis, feetTile, inJoin, spotFree, boxBlocked, standTile } from './collision.js';
 import { mobThink, createAi } from './ai.js';
 import { hashString } from './hash.js';
@@ -133,10 +133,11 @@ function wrap(state, content0, rng, systems) {
   const combatOn = !!(content.classes && content.abilities && content.progression);
 
   /**
-   * Who shares a kill (online co-op, docs/NET.md): the tagger first, then every other player of the tagger's party
-   * (e.party, set by addPlayer spec.party or setParty) who is alive, in the foe's zone and within PARTY_SHARE_PX of it,
-   * in id order. Solo (no party): just the tagger. Each one gets their own kill XP and loot roll.
-   * Quest kill credit reaches further: see questShare.
+   * Who shares a kill's loot (online co-op, docs/NET.md): the tagger first, then every other player of the tagger's party
+   * (e.party, set by addPlayer spec.party or setParty) who is alive and in the foe's zone, in id order (partyloot,
+   * BACKLOG 201: anywhere in the zone; was within PARTY_SHARE_PX). Solo (no party): just the tagger. Each one gets
+   * their own loot roll (personal loot: nothing split, nothing to fight over); a dead member gets none.
+   * XP: xpShare. Quest kill credit: questShare.
    */
   function killShare(mob, who) {
     if (!who || who.kind !== 'player') return [];
@@ -144,9 +145,19 @@ function wrap(state, content0, rng, systems) {
     if (who.party == null) return out;
     for (const p of state.ents) {
       if (p === who || p.kind !== 'player' || p.party !== who.party || p.dead || p.zone !== mob.zone) continue;
-      if (distPx(p, mob) <= PARTY_SHARE_PX) out.push(p);
+      out.push(p);
     }
     return out;
+  }
+  /**
+   * Who shares a kill's XP (partyxp, BACKLOG 200): the tagger first, then every other LIVING member of the tagger's party
+   * anywhere in the foe's zone, in id order. Each at their own level and xpRate, cut by the party split in
+   * progression.js onDeath (2 = 60% each, 3 = 45%, 4 = 35%). A dead member gets no XP.
+   */
+  function xpShare(mob, who) {
+    if (!who || who.kind !== 'player') return [];
+    if (who.party == null) return [who];
+    return [who, ...state.ents.filter((p) => p !== who && p.kind === 'player' && p.party === who.party && !p.dead && p.zone === mob.zone)];
   }
   /**
    * Who a kill counts for on their quests (partyfix, BACKLOG 183): killShare's heroes, then every other member of the
@@ -156,11 +167,20 @@ function wrap(state, content0, rng, systems) {
     if (!who || who.party == null) return share;
     return [...share, ...state.ents.filter((p) => p.kind === 'player' && p.party === who.party && p.zone === mob.zone && !share.includes(p))];
   }
+  /**
+   * Who a quest USE counts for besides its user (partyuse, BACKLOG 187): a node (Stranded's villagers, the drowned bells), a
+   * relit lamp or an inked survey mark. questShare's rule: every other member of the user's party in the user's zone, alive
+   * or dead, in id order. Each still needs the quest (src/sim/quests.js giveNode, shareItem).
+   */
+  function questPartners(p) {
+    if (!p || p.kind !== 'player' || p.party == null) return [];
+    return state.ents.filter((m) => m !== p && m.kind === 'player' && m.party === p.party && m.zone === p.zone);
+  }
   function add(e) { state.ents.push(e); touchEnts(state.ents); index.set(e.id, e); return e; }
   function remove(e) { const i = state.ents.indexOf(e); if (i >= 0) { state.ents.splice(i, 1); touchEnts(state.ents); } index.delete(e.id); }
 
   // ---- combat context (only when combat content is loaded)
-  const C = { state, content, rng, emit, get: (id) => index.get(id) || null, add, remove, zoneOf, INTERACT_RANGE_PX, killShare,
+  const C = { state, content, rng, emit, get: (id) => index.get(id) || null, add, remove, zoneOf, INTERACT_RANGE_PX, killShare, xpShare,
     spotFree, boxFree: (zone, x, y) => !!zone && !boxBlocked(zone, x, y, 0, 0, -99999, -99999, null) };
   if (combatOn) {
     C.P = content.progression;
@@ -186,7 +206,7 @@ function wrap(state, content0, rng, systems) {
     state, content, emit, rng, get: (id) => index.get(id) || null, ents: () => state.ents,
     grantXp: (e, amount, reason, extra) => (combatOn ? C.prog.grantXp(e, amount, reason, extra) : ((e.xp += amount), amount)),
     addEntity: add, removeEntity: (e) => { if (index.has(e.id)) remove(e); }, nextId: () => state.nextId++, spawnMob: (spec) => spawnMob(spec),
-    spotFree, INTERACT_RANGE_PX,
+    spotFree, INTERACT_RANGE_PX, partners: questPartners,
   }) : null;
   // ---- storage (the Lantern Chest, src/sim/storage.js): the hero tab, the Shared tab (state.shared) and glyph trips
   const ST = combatOn && content.items ? createStorage({

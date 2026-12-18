@@ -371,10 +371,10 @@ export function createProgression(C) {
   function onDeath(dst, killer) {
     if (dst.kind === 'mob') {
       const who = C.get(dst.tagger) || (killer && killer.kind === 'player' ? killer : null);
-      // the tagger, and in online co-op every party member alive and near the foe (world.js killShare), each at their own
-      // level. A group splits the XP with a bonus, WoW style (Scott 2026-11-22): 2 = 60% each, 3 = 45%, 4 = 35%. Rest XP
-      // and Night at the Stones add on top per hero (src/sim/worldlife.js).
-      const share = C.killShare ? C.killShare(dst, who) : (who && who.kind === 'player' ? [who] : []);
+      // the tagger, and in online co-op every party member alive anywhere in the foe's zone (world.js xpShare, BACKLOG 200),
+      // each at their own level. A group splits the XP with a bonus, WoW style (Scott 2026-11-22): 2 = 60% each, 3 = 45%,
+      // 4 = 35%. Rest XP and Night at the Stones add on top per hero (src/sim/worldlife.js).
+      const share = C.xpShare ? C.xpShare(dst, who) : C.killShare ? C.killShare(dst, who) : (who && who.kind === 'player' ? [who] : []);
       const SPLIT = [1, 1, 0.6, 0.45, 0.35];
       const cut = SPLIT[Math.min(share.length, SPLIT.length - 1)] || 0.35;
       for (const p of share) {

@@ -46,7 +46,7 @@ const LOAD_ADDS = {
 };
 // every person, foe, node, lantern, sign, hook, gathering point and ride tile the game places (src/data/maps/index.js buildContent, read from the
 // zone modules as they stand: their places do not depend on collision). World points also guard the area under them.
-const RUN_POINTS = {};
+const RUN_POINTS = {}, RUN_ROOM = {};
 {
   const { buildContent } = await import('../../src/data/maps/index.js');
   const RC = buildContent();
@@ -54,20 +54,21 @@ const RUN_POINTS = {};
   for (const sp of [...(RC.spawns || []), ...(RC.nightSpawns || [])]) addP(sp.zone, sp.x, sp.y);
   for (const [zid, z] of Object.entries(RC.zones)) for (const k of ['npcs', 'nodes', 'lanterns', 'signs', 'hooks', 'spawns']) for (const p of z[k] || []) { const [x, y] = p.at || [p.x, p.y]; addP(zid, x, y); }
   // gathering points (professions pools) and every tile a ride's rider passes over (src/sim/travel.js legs)
-  for (const pool of Object.values((RC.professions && RC.professions.pools) || {})) for (const [x, y] of pool.points || []) addP(pool.zone, x, y);
+  // fixups (BACKLOG 197): a gathering point keeps the ring round it open (a node promises room to walk up to it from any side)
+  for (const pool of Object.values((RC.professions && RC.professions.pools) || {})) for (const [x, y] of pool.points || []) { addP(pool.zone, x, y); (RUN_ROOM[pool.zone] ||= []).push([x, y]); }
   for (const r of Object.values((RC.travel && RC.travel.rides) || {})) for (const L of r.legs || []) for (let i = 0; i + 1 < L.pts.length; i++) {
     const [ax, ay] = L.pts[i], [bx, by] = L.pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 4));
     for (let k = 0; k <= n; k++) addP(L.zone, Math.round(ax + (bx - ax) * k / n), Math.round(ay + (by - ay) * k / n));
   }
 }
-const runPoints = (z, opts) => {
-  if (opts.world) return RUN_POINTS.world || [];
+const runPoints = (z, opts, P = RUN_POINTS) => {
+  if (opts.world) return P.world || [];
   const o = opts.region && REGION_AT[opts.region];
-  if (o) return (RUN_POINTS.world || []).map(([x, y]) => [x - o[0], y - o[1]]).filter(([x, y]) => x >= 0 && y >= 0 && x < z.w && y < z.h);
-  return RUN_POINTS[z.id] || [];
+  if (o) return (P.world || []).map(([x, y]) => [x - o[0], y - o[1]]).filter(([x, y]) => x >= 0 && y >= 0 && x < z.w && y < z.h);
+  return P[z.id] || [];
 };
 const solid = (z, opts = {}) => {
-  opts = { ...opts, extraPoints: [...(opts.extraPoints || []), ...runPoints(z, opts)] };
+  opts = { ...opts, extraPoints: [...(opts.extraPoints || []), ...runPoints(z, opts)], roomPoints: runPoints(z, opts, RUN_ROOM) };
   if (z.id === 'drovers_reach') { const v = fairGateDecor(z); opts = { ...opts, decor: v.decor, extraPoints: [...opts.extraPoints, ...v.npcs.slice((z.npcs || []).length).map((n) => [n.x, n.y])] }; }
   const add = LOAD_ADDS[z.id]; if (add) opts = { ...opts, ...add, extraPoints: [...opts.extraPoints, ...(add.extraPoints || [])] };
   const r = SOLID.apply(z, opts); solidLog[z.id] = r; if (r.lost.length) problems.push(`${z.id}: props cut off ${r.lost.length} points`); return z; };

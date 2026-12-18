@@ -18,8 +18,9 @@ export const BODY_DEPTH = 6;
 export const GCD_TICKS = 20;           // 1.0 s global cooldown (DESIGN section 2)
 export const INTERACT_RANGE_PX = 40;   // talk / loot reach
 export const TARGET_RANGE_PX = 640;    // a target further than this (or in another zone) is dropped
-// Online co-op (docs/NET.md): a party member this close to a dying foe (same zone, alive) shares the kill: their own
-// kill XP and their own loot roll (quest kill credit: the whole zone, world.js questShare), as the tagger gets. 40 tiles, about two screens.
+// Online co-op (docs/NET.md): kill XP (world.js xpShare, BACKLOG 200) and the loot roll (killShare, BACKLOG 201) now go to
+// every LIVING party member anywhere in the foe's zone, and quest kill credit (questShare) to every member in the zone,
+// alive or dead. This 40-tile range (about two screens) was the old XP and loot limit; the sim no longer uses it.
 export const PARTY_SHARE_PX = 640;
 
 // Collision chars written by tools/dev/import_lq_maps.mjs (docs/CONTRACTS.md section 6).
