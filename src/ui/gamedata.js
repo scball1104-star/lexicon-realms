@@ -327,6 +327,14 @@ export function autoTooltip(live, cls) {
   return { title: 'Attack', sub: cls === 'wayfinder' ? 'Auto Shot: fires only while you stand still' : 'Auto-attack your target (the nearest foe if none)', lines };
 }
 
+/** Attack or Spell, by the combat rule (src/sim/combat.js attackKind): a physical skill is an attack, any other school a
+ *  spell. A passive says Passive. Peyton 2026-12-18: show it in brackets after a skill's name. */
+export function skillKind(a) {
+  if (!a) return '';
+  if (a.passive && typeof a.passive === 'object') return 'Passive';
+  return (a.school || 'physical') === 'physical' ? 'Attack' : 'Spell';
+}
+
 /** Tooltip lines for an ability at level L. live: liveStats(model) for plain numbers instead of formulas (item 15). */
 export function abilityTooltip(a, L, resourceKind, live = null) {
   if (!a) return null;
@@ -345,7 +353,7 @@ export function abilityTooltip(a, L, resourceKind, live = null) {
   const plain = liveAbilityText(abId, sL);
   const text = plain || String(a.text || '').replace(/([\w.]+(?:[+*][\w.]+)+)/g, (f) => foldFormula(f, L)).replace(/\s*x\s*(weapon|AP|SP)/g, '');
   return {
-    title: a.name,
+    title: (() => { const k = skillKind(ca || a); return k ? `${a.name} (${k})` : a.name; })(),
     right: a.learnLevel > L ? `Learn at ${a.learnLevel}` : '',
     sub: [cost.amount ? `${cost.amount} ${resourceWord(costKind)}` : (cost.gives ? `Gives ${cost.gives} ${resourceWord(costKind)}` : 'No cost'),
       /^\d/.test(cast) ? `${seconds(cast)} sec cast` : cast.startsWith('channel') ? `Channel ${seconds(cast)} sec` : 'Instant',

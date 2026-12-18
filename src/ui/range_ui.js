@@ -8,6 +8,7 @@
 //   This file never writes a save, sends no game command and holds no reference to the live hero.
 import { h, put, btn, whole, num, pct, clock, fromTo, deltaText, changeRows, mathPage, createChart, summonRows, areaRows, buffRows } from './range_parts.js';
 import { createStage } from './range_stage.js';
+import { skillKind } from './gamedata.js';
 import { RANGE_CSS } from './range_css.js';
 import { BAR_MAX, TARGETS, FOES, SPOTS, isPassive, harmless, classSkills, skillTable, targetSpec, firstSpot, engineSpec, namedBuild, standardHero, ownHero, ownBuild, points, stepTalent, stepPassive, stepSkill, talentText, skillText } from './range_build.js';
 
@@ -198,7 +199,7 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
   }
   function skillRow(a) {
     const pas = isPassive(a), on = pas ? b.passives.includes(a.id) : b.bar.includes(a.id);
-    return h('div', { class: `node${on ? ' have' : ''}` }, icon(iconOf(a.id), 36), h('div', { class: 'nt' }, h('b', {}, a.name), pas ? h('i', {}, 'Passive') : harmless(a) ? h('i', {}, 'No damage') : null, h('p', {}, skillText(a))),
+    return h('div', { class: `node${on ? ' have' : ''}` }, icon(iconOf(a.id), 36), h('div', { class: 'nt' }, h('b', {}, a.name), ' ', h('span', { class: 'kind' }, `(${skillKind(a)})`), harmless(a) && !pas ? h('i', {}, 'No damage') : null, h('small', { class: 'lvl' }, `Learned at level ${a.learnLevel || 1}`), h('p', {}, skillText(a))),
       btn(on ? 'Take off' : pas ? 'Turn on' : 'Add', () => change(pas ? stepPassive(content, b, a.id) : stepSkill(content, b, a.id)), on ? 'on' : '', { 'aria-label': `${on ? 'Take off' : pas ? 'Turn on' : 'Add'} ${a.name}`, 'data-k': `s:${a.id}` }));
   }
   function drawBuild() {
