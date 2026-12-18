@@ -7,7 +7,7 @@
 // In:  { t: 'set', n, spec, targets, bar }      spec: { cls, level, gear, ranks, passives }; a fresh fight with that build
 //      { t: 'play', auto, speed, paused }       any of them
 //      { t: 'press', id }  { t: 'reset' }       use a skill; start the fight over
-//      { t: 'hit', n, id }                      the whole chain of one hit (ids come in `state`)
+//      { t: 'hit', n, id }                      the whole chain of one hit (ids come in `state`), and the use of the skill behind it
 //      { t: 'fair', n, spec, targets, bar, base }                      the average-dice fight, and `base`'s when given
 //      { t: 'compare', n, spec, change, targets, bar, base, after }    what one talent does to every skill, then both fights
 // Out: { t: 'ready' }  { t: 'state', ... } about ten a second  { t: 'progress', n, done, of }
@@ -26,8 +26,8 @@ export const SPEEDS = [1, 5, 20];
 const TREND_POINTS = 240;
 
 /**
- * Auto-play: which skill of the bar to press next (range.js fight() takes it as a function). Summons, then what raises
- * damage, then damage over time, then long cooldowns, then the rest from left to right; a skill that spends Ink Marks
+ * Auto-play: which skill of the bar to press next (range.js fight() takes it as a function). Summons, then toggles and
+ * what raises damage, then damage over time, then long cooldowns, then the rest from left to right; a skill that spends Ink Marks
  * waits for three; one that only reaches foes round the hero is skipped when they stand farther off. Simple, not best play.
  */
 export function chooser(R, bar, distance = 0) {
@@ -36,7 +36,7 @@ export function chooser(R, bar, distance = 0) {
     const a = D.ability(R.hero, id) || {}, fx = a.effects || [], s = JSON.stringify(fx), reach = a.area && a.area.radius;
     if ((a.requires || {}).combo || /"scaleCombo":true/.test(s)) marks.add(id);
     if (a.target === 'none' && reach && reach < distance) skip.add(id);
-    rank.set(id, fx.some((f) => f.type === 'summon' && f.object && (f.object.pet || f.object.copy)) ? 0 : /"stat":"(damageDone|damageTaken|crit|autoSpeed)"/.test(s) && !/"type":"damage"/.test(s) ? 1 : fx.some((f) => f.type === 'aura' && f.aura && (f.aura.tick || []).some((x) => x.type === 'damage')) && !a.castTime ? 2 : a.cooldown ? 3 : marks.has(id) ? 4 : 5);
+    rank.set(id, fx.some((f) => f.type === 'summon' && f.object && (f.object.pet || f.object.copy)) ? 0 : a.toggle || (/"stat":"(damageDone|damageTaken|crit|autoSpeed)"/.test(s) && !/"type":"damage"/.test(s)) ? 1 : fx.some((f) => f.type === 'aura' && f.aura && (f.aura.tick || []).some((x) => x.type === 'damage')) && !a.castTime ? 2 : a.cooldown ? 3 : marks.has(id) ? 4 : 5);
   }
   const order = bar.filter((id) => !skip.has(id)).sort((a, b) => rank.get(a) - rank.get(b));
   return () => order.find((id) => R.canUse(id) && (!marks.has(id) || ((R.hero.combo && R.hero.combo.n) || 0) >= 3)) || null;
@@ -134,7 +134,9 @@ export function createRangeHost({ content, post, now = () => Date.now(), later =
     const foe = R.world.get(R.targets[0]);
     return { t: 'state', auto, speed, waiting: waiting && !auto, started: m.seconds > 0,
       seconds: m.seconds, total: m.total, dps: m.dps, crits: m.crits, hits: m.hits, refills: m.refills,
-      skills: m.skills.filter((s) => s.hits).map((s) => ({ id: s.id, name: s.name, total: s.total, dps: s.dps, share: s.share, hits: s.hits, crits: s.crits, last: lastOf[s.id] ?? null })),
+      skills: m.skills.filter((s) => s.hits).map((s) => ({ id: s.id, name: s.name, total: s.total, dps: s.dps, share: s.share, hits: s.hits, crits: s.crits, last: lastOf[s.id] ?? null,
+        area: s.area, casts: s.casts, uses: s.uses, foesPerUse: s.foesPerUse, mostFoes: s.mostFoes, onMain: s.onMain, onOthers: s.onOthers })),
+      buffs: m.buffs, rings: m.rings.slice(-8), place: R.layout(),
       summons: m.summons.map((s) => ({ id: s.id, name: s.name, kind: s.kind, total: s.total, hits: s.hits, out: s.out, mostOut: s.mostOut, uptime: s.uptime, duration: s.duration, remaining: s.remaining, hurt: s.damageTaken })),
       trend: trendOf(m), taken: m.taken, last: list.slice(0, 8).map(hitRow), lastTaken: R.hits({ incoming: true, limit: 4 }).map(hitRow), pops,
       hero: { hp: h.hp, hpMax: h.hpMax, dead: !!h.dead, res: h.res ? { kind: h.res.kind, cur: h.res.cur, max: h.res.max } : null, marks: h.combo ? h.combo.n || 0 : 0, auras: shownAuras(h),
@@ -150,8 +152,11 @@ export function createRangeHost({ content, post, now = () => Date.now(), later =
       ...(l.factor != null ? { factor: l.factor, appliesTo: l.appliesTo } : {}), ...(l.stacks ? { stacks: l.stacks } : {}),
       ...(l.parts ? { parts: l.parts.map((p) => ({ name: p.source ? p.source.name : null, add: p.add ?? null, mul: p.mul ?? null })) } : {}), run: recompute(h.lines.slice(0, i + 1)) }));
     const own = !!h.summon && h.src !== R.hero.id && !(h.dst === R.hero.id);
+    const u = h.use != null ? R.use(h.use) : null, S = R.meter().skills.find((x) => x.id === h.skill);
+    const use = u ? { cast: u.cast, total: u.total, main: u.main, foes: u.foes.length, ring: u.ring ? { shape: u.ring.shape, inShape: u.ring.inShape } : null, onMain: !!h.onMain, extra: !!h.extra,
+      area: R.areaOf(h.skill), foesPerUse: S ? S.foesPerUse : 0, mostFoes: S ? S.mostFoes : 0, skillMain: S ? S.onMain : 0, skillOthers: S ? S.onOthers : 0 } : null;
     return { ok: true, hit: { ...hitRow(h), school: h.school, health: h.health, absorbed: h.absorbed, glancing: h.glancing, critChance: h.critChance,
-      critSources: (h.critSources || []).map((c) => ({ name: c.source ? c.source.name : null, add: c.add })), unattributed: h.unattributed, actsAlone: own, rows } };
+      critSources: (h.critSources || []).map((c) => ({ name: c.source ? c.source.name : null, add: c.add })), unattributed: h.unattributed, actsAlone: own, use, rows } };
   }
 
   // ---------------------------------------------------------------- the slow questions, a slice at a time
