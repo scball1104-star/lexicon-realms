@@ -23,6 +23,7 @@
 // Never traps you: the panel takes no input it does not need, any move key, Esc, being hit or walking off ends it at
 // once (the key still moves you).
 import { questInfo, npcInfo, itemInfo, RARITY_COLOR } from './gamedata.js';
+import { offerGoal } from './quest_goal.js';   // questfix
 import { frame as windowFrame, itemTooltip } from './menus.js';
 import { drawTooltip } from './hud.js';
 import { dialogRectFor } from './dialog.js';
@@ -142,7 +143,7 @@ export function createTalkUI({ g, zones = {}, zoneNames = {}, hooks = {}, option
     const all = g.wrap(text, tw);
     // every objective up to four (the Warden's and the Mender's first quests have four: the fourth, the place to go
     // look at, was cut off); five or more: three and a line that points at the log (rcfirst 2026-12-01)
-    const objAll = offer ? (q.objectives || []).map((o) => `${o.count > 1 ? `${o.count} ` : ''}${o.label}`) : [];
+    const objAll = offer ? (q.objectives || []).map(offerGoal) : [];
     const objs = objAll.length > 4 ? [...objAll.slice(0, 3), `and ${objAll.length - 3} more in your quest log`] : objAll;
     const objH = objs.length ? lineH + objs.length * lineH + 2 : 0;
     const rw0 = q.rewards || {};

@@ -88,7 +88,8 @@ No library was added. Everything is browser-native (RTCPeerConnection, WebSocket
 - **Party**: everyone in the room is one party: `e.party` on each player, set by `addPlayer({ party })` and
   `world.setParty(id, party)` (a logged system action). The party id is the host's hero id. A kill is shared with every
   party member who is alive, in the same zone and within 40 tiles of the foe (`PARTY_SHARE_PX`): each gets their own
-  kill XP (for their level, not split), their own quest kill credit and their own loot roll. The tagger rule is
+  kill XP (for their level) and their own loot roll. Quest kill credit reaches further (partyfix): every party member
+  with that quest anywhere in the foe's zone, alive or dead; their chat says whose kill counted. The tagger rule is
   unchanged.
 - **Dungeons** (being built on main with "own copy per party"): key the copy on `e.party`. Solo heroes have no `party`
   field at all, so solo state, hashes and saves are unchanged; a dungeon can treat a hero without a party as a party

@@ -501,6 +501,10 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
   if (lay.buttons.respec && lay.mode === 'six') btn(lay.buttons.respec, respecLabel, build.freeRespec || confirmRespec ? 'ember' : 'blue', null, doRespec, respecTip);
   if (lay.buttons.auto && lay.mode === 'six') btn(lay.buttons.auto, `Auto: ${build.auto ? 'On' : 'Off'}`, build.auto ? 'forest' : 'slate', null, doAuto, autoTip);
   if (build.freeRespec && !touch) g.text(ctx, 'New talents: your points came back. One respec is free.', lay.buttons.suggest.x, R.y + 28, 'orange');
+  if (touch && act.range && lay.mode === 'six') {   // the training range, where the header has room for a full target (Help has it on every phone)
+    const x = lay.buttons.auto.x + lay.buttons.auto.w + 6, room = lay.pointsRight - Math.max(g.textW(`Points left: ${free}`, true), g.textW(spentS) + (kp ? kp.w + 8 : 0)) - 8 - x;
+    if (room >= Math.max(hit, 44)) btn({ x, y: lay.buttons.auto.y, w: Math.min(room, 92), h: lay.buttons.auto.h }, room >= 92 ? 'Training range' : 'Range', 'ember', null, () => act.range(), { title: 'Training range', body: 'Try any talent and skill on target dummies.' });
+  }
   if (touch) {
     const c = lay.buttons.close;
     g.window(ctx, c.x, c.y, c.w, c.h, 'thin', 'crimson', 0.95);
@@ -650,7 +654,13 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
     g.icon(ctx, 'btn_key_esc', R.x + 12, fy);
     g.text(ctx, 'Close', R.x + 32, fy, 'white');
     regions.push({ rect: { x: R.x + 8, y: fy - 4, w: 56, h: 18 }, kind: 'button', on: () => act.close('talents'), label: 'b2:close' });
-    g.text(ctx, 'Click a lit talent to learn it.  The gold star is your leaning\'s next step.', R.x + R.w / 2 - 30, fy, 'gray', { align: 'center' });
+    if (act.range) {                  // the training range (src/range/range_open.js): try a talent before the point is spent
+      const tw = g.textW('Training range') + 14, b = { x: R.x + 72, y: fy - 4, w: tw, h: 16 };
+      g.window(ctx, b.x, b.y, b.w, b.h, 'thin', 'ember', 0.95);
+      g.text(ctx, 'Training range', b.x + Math.floor(tw / 2), fy - 1, 'cream', { align: 'center' });
+      regions.push({ rect: b, kind: 'button', label: 'b2:range', on: () => act.range(), tip: { title: 'Training range', body: 'Try any talent and skill on target dummies, and see before and after. Your hero is not changed.' } });
+    }
+    g.text(ctx, 'Click a lit talent to learn it.  The gold star is your leaning\'s next step.', R.x + R.w / 2 + (act.range ? 34 : -30), fy, 'gray', { align: 'center' });
     const at = `Auto-spend: ${build.auto ? 'On' : 'Off'}`;
     const aw = g.textW(at);
     g.text(ctx, at, R.x + R.w - 12, fy, build.auto ? 'green' : 'dim', { align: 'right' });

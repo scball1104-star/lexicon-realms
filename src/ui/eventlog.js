@@ -20,7 +20,7 @@ export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, 
   switch (ev.type) {
     case 'zone': return ev.id === me ? [{ ch: 'system', text: `Entered ${zoneNames[ev.to] || ev.to}.` }] : [];
     case 'interact': return ev.src === me ? [{ ch: 'system', text: `You speak with ${nameOf(ev.id)}.` }] : [];
-    case 'interact_fail': return ev.src === me ? [{ ch: 'error', text: ev.reason === 'range' ? 'Too far away.' : ev.reason === 'combat' ? 'Not while in combat.' : ev.reason === 'used' ? 'You have already opened that.' : ev.reason === 'bag_full' ? 'Your bags are full.' : 'You cannot do that.' }] : [];
+    case 'interact_fail': return ev.src === me ? [{ ch: 'error', text: ev.reason === 'range' ? 'Too far away.' : ev.reason === 'combat' ? 'Not while in combat.' : ev.reason === 'used' ? 'You have already opened that.' : ev.reason === 'empty' ? 'Nothing to do here right now. Try again in a moment.' : ev.reason === 'not_needed' ? 'None of your quests needs that now.' : ev.reason === 'bag_full' ? 'Your bags are full.' : 'You cannot do that.' }] : [];
     case 'cast_fail':
       if (ev.src !== me || ev.reason === 'gcd' || ev.reason === 'dead') return [];
       if (ev.reason === 'resource') return [{ ch: 'error', quiet: true, text: `Not enough ${resWord}.` }];
@@ -32,6 +32,7 @@ export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, 
       return [{ ch: 'error', quiet: true, text: ev.reason === 'none' ? 'You have no mount. Wynn sells them in Willowmere.' : ev.reason === 'indoors' ? 'You cannot ride here.' : ev.reason === 'combat' ? 'Not while in combat.' : 'You cannot do that now.' }];
     case 'dismount': return ev.id === me && ev.reason === 'indoors' ? [{ ch: 'system', text: 'You get off at the door.' }] : [];
     case 'cast_stop':
+      if (ev.src === me && ev.ability === 'quest_channel') return ev.reason === 'interrupt' ? [{ ch: 'error', text: 'You were interrupted. Stand still and try again.' }] : [];   // questfix
       if (ev.src === me && ev.reason === 'interrupt') return [{ ch: 'error', text: `${abil(ev.ability) || 'Your spell'} was interrupted.` }];
       return [];
     case 'damage': {
@@ -104,7 +105,7 @@ export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, 
       if (ev.id !== me) return [];
       const q = ev.questName || (questInfo(ev.quest) || {}).name || ev.quest;
       if (ev.kind === 'accept') return [{ ch: 'system', text: `Quest accepted: ${q}` }];
-      if (ev.kind === 'progress') return [{ ch: 'system', text: `${ev.objectiveText || q}: ${ev.cur}/${ev.need}` }];
+      if (ev.kind === 'progress') return [{ ch: 'system', text: `${ev.objectiveText || q}: ${ev.cur}/${ev.need}${ev.by ? ` (${ev.by}'s kill counts for you)` : ''}` }];
       if (ev.kind === 'complete') return [{ ch: 'system', text: `${q} (Complete)` }];
       if (ev.kind === 'turnin') return [{ ch: 'system', text: `Quest done: ${q}` }];
       if (ev.kind === 'abandon') return [{ ch: 'system', text: `Quest abandoned: ${q}` }];

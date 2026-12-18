@@ -18,7 +18,7 @@ export function createMinimapBook(zones, makeCanvas, opts = {}) {
   const cache = new Map();
   const mk = makeCanvas || ((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
   const artOpts = opts.art === false ? null : opts.art || (typeof Worker !== 'undefined' ? { worker: () => new Worker(new URL('./mapart_worker.js', import.meta.url), { type: 'module' }) } : null);
-  const art = artOpts ? createMapArt({ zones, makeCanvas: mk, fields: zoneFields, ...artOpts }) : null;
+  const art = artOpts ? createMapArt({ zones, makeCanvas: mk, fields: zoneFields, maxViews: 16, ...artOpts }) : null;   // mapmove: 9 pieces on screen, the rest ahead of the drag
   function image(zoneId, ppt = 3) {
     const key = `${zoneId}:${ppt}`;
     if (cache.has(key)) return cache.get(key);
@@ -55,7 +55,7 @@ export function createMinimapBook(zones, makeCanvas, opts = {}) {
 export function drawMarkers(g, ctx, markers, view, ppt, sx, sy, t = 0) {
   const toScreen = (m) => [Math.round(view.x + (m.x / 16) * ppt - sx), Math.round(view.y + (m.y / 16) * ppt - sy)];
   const inside = (x, y, pad) => x >= view.x + pad && y >= view.y + pad && x < view.x + view.w - pad && y < view.y + view.h - pad;
-  const order = { npc: 0, foe: 1, party: 2, quest: 3, turnin: 3, me: 4 };
+  const order = { npc: 0, foe: 1, node: 1, party: 2, quest: 3, turnin: 3, me: 4 };
   for (const m of [...markers].sort((a, b) => order[a.kind] - order[b.kind])) {
     const [x, y] = toScreen(m);
     if (!inside(x, y, 2)) continue;
@@ -70,7 +70,7 @@ export function drawMarkers(g, ctx, markers, view, ppt, sx, sy, t = 0) {
       if (m.kind === 'quest') { ctx.fillRect(x - 1, y - 3, 3, 4); ctx.fillRect(x - 1, y + 2, 3, 1); }
       else { ctx.fillRect(x - 1, y - 3, 3, 1); ctx.fillRect(x + 1, y - 2, 1, 2); ctx.fillRect(x, y - 0, 1, 1); ctx.fillRect(x, y + 2, 1, 1); }
     } else {
-      const col = { party: '#6ab3e4', foe: '#e06b39', npc: '#fff7d6' }[m.kind];
+      const col = { node: '#ffd23a', party: '#6ab3e4', foe: '#e06b39', npc: '#fff7d6' }[m.kind];
       const r = m.kind === 'npc' ? 1 : 2;
       ctx.fillStyle = '#14101e'; ctx.fillRect(x - r, y - r, r * 2 + 1, r * 2 + 1);
       ctx.fillStyle = col; ctx.fillRect(x - r + 1, y - r + 1, r * 2 - 1, r * 2 - 1);
@@ -214,7 +214,7 @@ export function createMapArt({ zones, makeCanvas, worker = null, bake = null, fi
       return e.state === 'failed' ? null : touch(e, pri);
     },
     /** The ready canvas of one world map view (tiles [tx0, tx0+tw) x [ty0, ty0+th) at ppt device px), or null. */
-    view(zoneId, ppt, tx0, ty0, tw, th) {
+    view(zoneId, ppt, tx0, ty0, tw, th, pri = 2) {
       const z = zones[zoneId];
       if (!z || !live()) return null;
       const i = zi(zoneId);
@@ -222,10 +222,10 @@ export function createMapArt({ zones, makeCanvas, worker = null, bake = null, fi
       for (const v of views) if (v.zi === i && v.ppt === ppt && v.tx0 === tx0 && v.ty0 === ty0 && v.tw === tw && v.th === th) { e = v; break; }
       if (!e) {
         sendZone(zoneId);
-        e = { kind: 'view', zi: i, ppt, tx0, ty0, tw, th, state: 'queued', canvas: null, want: frameN, used: frameN, pri: 2, id: 0 };
+        e = { kind: 'view', zi: i, ppt, tx0, ty0, tw, th, state: 'queued', canvas: null, want: frameN, used: frameN, pri, id: 0 };
         views.push(e); queue.push(e);
       }
-      return e.state === 'failed' ? null : touch(e, 2);
+      return e.state === 'failed' ? null : touch(e, pri);
     },
     pump,
     stats() {
@@ -349,54 +349,96 @@ export function createMapPass(book, makeCanvas) {
     return c;
   }
 
+  /** mapmove: the zoomed map's ground, from pieces about half the box in size, baked at the zoom stop s.lod (HUD px a
+   *  tile) and kept, so a drag draws ready images. Under a piece still baking: the whole-zone view, else the flat image. */
+  function drawPieces(ctx, s, D, b, ox, oy, bx, by, bw, bh) {
+    const z = book.zone(s.zone);
+    if (!z) return;
+    const P = Math.max(1, Math.round((s.lod || s.ppt) * b)), N = Math.max(16, Math.ceil(Math.max(bw, bh) / P / 2 / 8) * 8);
+    const nx = Math.ceil(z.w / N), ny = Math.ceil(z.h / N);
+    const piece = (cx, cy, pri) => art.view(s.zone, P, cx * N, cy * N, Math.min(N, z.w - cx * N), Math.min(N, z.h - cy * N), pri);
+    const x0 = Math.max(0, Math.floor((bx - ox) / D / N)), x1 = Math.min(nx - 1, Math.floor((bx + bw - ox - 0.01) / D / N));
+    const y0 = Math.max(0, Math.floor((by - oy) / D / N)), y1 = Math.min(ny - 1, Math.floor((by + bh - oy - 0.01) / D / N));
+    let missing = false;
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) if (!piece(cx, cy, 2)) missing = true;
+    const fit = s.fit ? Math.round(s.fit * b * 100) / 100 : 0;
+    const all = fit ? art.view(s.zone, fit, 0, 0, z.w, z.h, -1) : null;   // last in the queue: it is the slow one
+    if (missing) {
+      const img = all || book.image(s.zone, 3);
+      ctx.imageSmoothingEnabled = !!all || D < 3;
+      if (img) ctx.drawImage(img, 0, 0, img.width, img.height, ox, oy, z.w * D, z.h * D);
+    }
+    ctx.imageSmoothingEnabled = true;
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+      const c = piece(cx, cy, 2);
+      if (!c) continue;
+      // edges on whole px, shared with the neighbour, so a scaled piece leaves no seam
+      const px = Math.round(ox + cx * N * D), py = Math.round(oy + cy * N * D);
+      const qx = Math.round(ox + Math.min(z.w, (cx + 1) * N) * D), qy = Math.round(oy + Math.min(z.h, (cy + 1) * N) * D);
+      if (qx - px === c.width && qy - py === c.height) ctx.drawImage(c, px, py); else ctx.drawImage(c, px, py, qx - px, qy - py);
+    }
+    // ahead of the drag: the pieces a quarter piece outside the box
+    const m = (N * D) / 4;
+    const rx0 = Math.max(0, Math.floor((bx - m - ox) / D / N)), rx1 = Math.min(nx - 1, Math.floor((bx + bw + m - ox) / D / N));
+    const ry0 = Math.max(0, Math.floor((by - m - oy) / D / N)), ry1 = Math.min(ny - 1, Math.floor((by + bh + m - oy) / D / N));
+    for (let cy = ry0; cy <= ry1; cy++) for (let cx = rx0; cx <= rx1; cx++) if (cx < x0 || cx > x1 || cy < y0 || cy > y1) piece(cx, cy, 0);
+  }
+
   function drawWorld(ctx, L, s) {
-    const b = L.base, D = Math.round(s.ppt * b * 100) / 100;
-    const bx = L.ox + s.x * b, by = L.oy + s.y * b, bw = Math.round(s.w * b), bh = Math.round(s.h * b);
+    const b = L.base * (s.k || 1), D = Math.round(s.ppt * b * 100) / 100;
+    const bx = L.ox + s.x * L.base, by = L.oy + s.y * L.base, bw = Math.round(s.w * b), bh = Math.round(s.h * b);
     ctx.save();
+    // a window dragged part way off the HUD layer (mapmove): nothing of the map past the layer's edge
+    if (L.hudW && L.hudH) { ctx.beginPath(); ctx.rect(L.ox, L.oy, L.hudW * L.base, L.hudH * L.base); ctx.clip(); }
     ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.clip();
     ctx.fillStyle = '#14101e'; ctx.fillRect(bx, by, bw, bh);
-    // the composed layer: the baked view, then the flight points, doors and lettering (redrawn only when they change)
-    const base = art.view(s.zone, D, s.tx0, s.ty0, s.tw, s.th);
+    // map tile (tx, ty) sits at HUD px (tx * ppt - sx, ty * ppt - sy) from the box corner
+    const ox = bx - s.sx * b, oy = by - s.sy * b;
+    if (s.pieces) drawPieces(ctx, s, D, b, ox, oy, bx, by, bw, bh);
+    // the composed layer: the baked view, then the flight points, doors and lettering (redrawn only when they change).
+    // Zoomed (mapmove) it is the box's own size and holds the lettering only: the ground is the pieces above.
+    const base = s.pieces ? null : art.view(s.zone, D, s.tx0, s.ty0, s.tw, s.th);
     const key = `${s.key}|${b}|${fontVersion}|${base ? 1 : 0}`;
-    const w = Math.round(s.tw * D), h = Math.round(s.th * D);
+    const w = s.pieces ? bw : Math.round(s.tw * D), h = s.pieces ? bh : Math.round(s.th * D);
+    const cx0 = s.pieces ? s.sx * b : s.tx0 * D, cy0 = s.pieces ? s.sy * b : s.ty0 * D;   // the layer's corner, map px
     if (key !== comp.key) {
       if (!comp.canvas) comp.canvas = makeCanvas(w, h);
       if (comp.canvas.width !== w) comp.canvas.width = w;
       if (comp.canvas.height !== h) comp.canvas.height = h;
       const g = comp.canvas.getContext('2d');
-      if (base) g.drawImage(base, 0, 0);
+      if (s.pieces) g.clearRect(0, 0, w, h);
+      else if (base) g.drawImage(base, 0, 0);
       else {
         const img = book.image(s.zone, 3);
         g.fillStyle = '#14101e'; g.fillRect(0, 0, w, h);
         if (img) { g.imageSmoothingEnabled = D < 3; g.drawImage(img, s.tx0 * 3, s.ty0 * 3, s.tw * 3, s.th * 3, 0, 0, w, h); g.imageSmoothingEnabled = true; }
       }
       // fmmap: the Far Margin's drafted ground, papered like the minimap's, under the doors, kites and lettering
-      if (s.margin) drawMarginMarks(g, s.margin, -s.tx0 * D, -s.ty0 * D, D, b, 'vellum');
-      if (g.fillText) letter(g, s, D, b);
+      if (s.margin) drawMarginMarks(g, s.margin, -cx0, -cy0, D, b, 'vellum');
+      if (g.fillText) letter(g, s, D, b, cx0, cy0);
       comp.key = key;
     }
-    // map tile (tx, ty) sits at HUD px (tx * ppt - sx, ty * ppt - sy) from the box corner
-    const ox = bx - s.sx * b, oy = by - s.sy * b;
-    ctx.drawImage(comp.canvas, ox + s.tx0 * D, oy + s.ty0 * D);
+    ctx.drawImage(comp.canvas, ox + cx0, oy + cy0);
     areasAt(ctx, s.areas, s.zone, ox, oy, D, b, 2, s.look, bx, by, bw, bh);
     drawDoorMarks(ctx, s.wdoors, ox, oy, D, b, 'vellum');
     if (s.exit) chevron(ctx, bx + s.exit.x * b, by + s.exit.y * b, s.exit.ang, b * 1.2);
     markersAt(ctx, s.markers, ox, oy, D, b, bx, by, bw, bh, true);
-    ctx.restore();
     ctx.strokeStyle = 'rgba(249,215,122,0.8)'; ctx.lineWidth = Math.max(1, Math.round(b * 0.4));
     ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+    ctx.restore();
   }
 
   /** Lettering into the composed layer (view image px). Label positions are HUD px from the map box's corner. */
-  function letter(g, s, D, b) {
-    const ox = -s.tx0 * D, oy = -s.ty0 * D;
-    const hx = (x) => (x + s.sx) * b - s.tx0 * D, hy = (y) => (y + s.sy) * b - s.ty0 * D;
+  function letter(g, s, D, b, cx0, cy0) {
+    const ox = -cx0, oy = -cy0;
+    const hx = (x) => (x + s.sx) * b - cx0, hy = (y) => (y + s.sy) * b - cy0;
     for (const p of s.doors || []) roundel(g, ox + p.x * D, oy + p.y * D, 5.5 * b, 'door', true);
     for (const p of s.flights || []) roundel(g, ox + p.x * D, oy + p.y * D, 6.5 * b, 'kite', p.known);
     g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
     for (const lb of s.labels || []) {
       const px = Math.max(8, Math.round(lb.size * b));
       g.font = fontFor(lb.style, px);
+      g.globalAlpha = lb.alpha == null ? 1 : lb.alpha;      // mapmove: a name sliding off the box fades out
       const x = hx(lb.x), y = hy(lb.y) + px * 0.78;
       g.strokeStyle = lb.style === 'caps' ? 'rgba(244,234,208,0.72)' : 'rgba(244,234,208,0.9)';
       g.lineWidth = Math.max(2, px * 0.3);
@@ -415,6 +457,7 @@ export function createMapPass(book, makeCanvas) {
         g.restore();
       }
     }
+    g.globalAlpha = 1;
   }
 
   return {
@@ -428,7 +471,8 @@ export function createMapPass(book, makeCanvas) {
     },
     /** The world map: { key, x, y, w, h (the map box, HUD px), zone, ppt, sx, sy, tx0, ty0, tw, th, labels, flights,
      *  doors, markers, areas, look, exit, wdoors (shut word doors, wdoor_marks.js), margin (drafted ground runs,
-     *  margin_marks.js; part of `key`, drawn into the composed layer) }. */
+     *  margin_marks.js; part of `key`, drawn into the composed layer), and zoomed (mapmove): pieces true, lod (the baked
+     *  zoom stop), fit (the whole zone's ppt); k (layer px per design px, the phone's second screen) }. */
     world(spec) { world.on = true; world.spec = spec; },
     get pending() { return mini.on || world.on; },
     get cost() { return { lastMs: cost.last, avgMs: cost.n ? cost.sum / cost.n : 0, maxMs: cost.max, frames: cost.n }; },
@@ -513,7 +557,7 @@ function areasAt(ctx, areas, zone, ox, oy, D, u, minR, look, bx, by, bw, bh) {
   }
 }
 
-const ORDER = ['npc', 'foe', 'party', 'quest', 'me'];
+const ORDER = ['npc', 'foe', 'node', 'party', 'quest', 'me'];
 /** Markers at device px: each kind differs by shape as well as colour. u = device px per HUD px. */
 function markersAt(ctx, markers, ox, oy, D, u, bx, by, bw, bh, noFoes) {
   if (!markers) return;
@@ -553,6 +597,10 @@ function markersAt(ctx, markers, ox, oy, D, u, bx, by, bw, bh, noFoes) {
           ctx.lineCap = 'butt';
           ctx.fillRect(x - 0.55 * u, y + 1.15 * u, 1.1 * u, 1.0 * u);
         }
+      } else if (mk === 'node') {
+        // questfix: something a quest wants here (a stranded villager, a bell): a gilt dot with an ink rim
+        ctx.beginPath(); ctx.arc(x, y, 2.5 * u, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffd23a'; ctx.fill(); ctx.lineWidth = Math.max(1.2, u * 0.8); ctx.strokeStyle = '#1a1208'; ctx.stroke();
       } else if (mk === 'foe') {
         const r = 2.4 * u;
         ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
@@ -591,7 +639,8 @@ function edgeArrowAt(ctx, goal, zone, ox, oy, D, u, bx, by, bw, bh) {
 
 /**
  * The world map's view (pure, tested): the whole zone fitted to the map area, or zoomed on your area at the minimap's
- * 3 HUD px a tile with a "Whole world" button (Scott 2026-11-25, question 2). area: { w, h } HUD px; center in tiles.
+ * 3 HUD px a tile with a "Whole world" button (Scott 2026-11-25, question 2). area: { w, h } HUD px; center in tiles,
+ * with the player's own zoom in center.ppt once they have used it (mapmove.js). An axis the zone does not fill is centred.
  * Returns { ppt, canZoom, whole, sx, sy, w, h, tx0, ty0, tw, th }: tile (tx, ty) sits at HUD px (tx * ppt - sx,
  * ty * ppt - sy) from the area's corner; w x h is the drawn part; the baked view covers [tx0, tx0+tw) x [ty0, ty0+th).
  */
@@ -599,15 +648,17 @@ export function worldView(zone, area, whole, center) {
   const fit = Math.min(area.w / zone.w, area.h / zone.h);
   const NEAR = 3;
   const canZoom = fit < NEAR * 0.75;
-  if (!canZoom || whole) {
+  const own = center && center.ppt > fit * 1.02 ? center.ppt : 0;      // zoomed by the player (mapmove.js)
+  if (whole || !(own || canZoom)) {
     const w = Math.floor(zone.w * fit), h = Math.floor(zone.h * fit);
     return { ppt: fit, canZoom, whole: true, sx: -Math.floor((area.w - w) / 2), sy: -Math.floor((area.h - h) / 2), w, h, tx0: 0, ty0: 0, tw: zone.w, th: zone.h };
   }
-  const ppt = NEAR, vw = area.w / ppt, vh = area.h / ppt;
+  const ppt = own || NEAR, vw = area.w / ppt, vh = area.h / ppt;
   const c = center || { x: zone.w / 2, y: zone.h / 2 };
-  const tx = Math.max(0, Math.min(zone.w - vw, c.x - vw / 2)), ty = Math.max(0, Math.min(zone.h - vh, c.y - vh / 2));
+  const axis = (cc, vis, size) => (vis >= size ? (size - vis) / 2 : Math.max(0, Math.min(size - vis, cc - vis / 2)));
+  const tx = axis(c.x, vw, zone.w), ty = axis(c.y, vh, zone.h);
   const sx = Math.round(tx * ppt), sy = Math.round(ty * ppt);
-  const tx0 = Math.floor(sx / ppt), ty0 = Math.floor(sy / ppt);
+  const tx0 = Math.max(0, Math.floor(sx / ppt)), ty0 = Math.max(0, Math.floor(sy / ppt));
   const tw = Math.min(zone.w - tx0, Math.ceil((sx + area.w) / ppt) - tx0 + 1), th = Math.min(zone.h - ty0, Math.ceil((sy + area.h) / ppt) - ty0 + 1);
   return { ppt, canZoom, whole: false, sx, sy, w: area.w, h: area.h, tx0, ty0, tw, th };
 }

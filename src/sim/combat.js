@@ -102,7 +102,9 @@ export function createCombat(C) {
     const roll = w.min + rng.next() * (w.max - w.min);
     const v = roll + (w.speed * (e.derived.ap || 0)) / 14;
     // Builds 2 Greatblade: a two-hand blade, every weapon swing heavier
-    return e.kind === 'player' ? v * stats.mod(e, 'weaponMul').mul : v;
+    const out = e.kind === 'player' ? v * stats.mod(e, 'weaponMul').mul : v;
+    if (C.trace) C.trace.swing(e, w, roll, out);
+    return out;
   }
   function mobSwing(e) {
     const d = e.mob ? e.mob.damage : [1, 2];
@@ -612,6 +614,7 @@ export function createCombat(C) {
     if (fx.mult != null) v *= fx.mult;
     if (ctx.mult != null && !ctx.aura) v *= ctx.mult;
     if (fx.perHit) v *= ctx.hitCount || 0;
+    if (C.trace) C.trace.raw(src, dst, fx, ctx, v);
     return v;
   }
 
@@ -822,12 +825,21 @@ export function createCombat(C) {
       }
     }
     const ctx = { ability, school, target: dst, attacker: src, periodic: !!info.periodic, opener: !!info.opener };
+    // the training range's ledger (src/sim/range.js sets C.trace; null in a played world). It only reads: each `at` names the
+    // step just done and the running amount.
+    const TR = C.trace || null;
+    if (TR) TR.begin(src, dst, raw, info, ability, school);
     let mul = stats.mod(src, 'damageDone', ctx).mul;
+    if (TR) TR.at('done', raw * mul);
     const gap = Math.max(-PC.levelGapMax, Math.min(PC.levelGapMax, (dst.level || 1) - (src.level || 1)));
     mul *= 1 - PC.levelGapStep * gap;
+    if (TR) TR.at('level', raw * mul, gap);
     if (info.opener) mul *= 1 + openerBonus(src);
+    if (TR) TR.at('opener', raw * mul);
     mul *= S().damageMul(src, dst, info);
+    if (TR) TR.at('script', raw * mul);
     if (roll0) mul *= roll0.pay * (1 - roll0.glance);
+    if (TR) TR.at('table', raw * mul, roll0);
     let critChance = 0;
     if (info.canCrit !== false && src.kind === 'player') critChance = (src.derived.crit || 0) + stats.mod(src, 'crit', ctx).add;
     // foes crit too (B12): on the table only, never an area attack; a glancing blow never crits
@@ -844,6 +856,7 @@ export function createCombat(C) {
     if (roll < blockChance) blocked = true;
     else if (roll < blockChance + critChance || (info.forceCrit && src.kind === 'player')) crit = true;
     let amount = raw * mul * (crit ? PC.critMult : 1);
+    if (TR) TR.at('crit', amount, critChance);
     const armorOf = () => {
       const a = ((dst.stats && dst.stats.armor) || 0) * stats.mod(dst, 'armorMul').mul;       // Builds 2 Etch, Sunder, Erase
       return a > 0 ? Math.min(PC.armor.cap, a / (a + PC.armor.perLevel * (src.level || 1) + PC.armor.flat)) : 0;
@@ -851,43 +864,56 @@ export function createCombat(C) {
     if (school === 'physical' && !info.noArmor) {
       const cut = armorOf();
       if (cut > 0) amount *= 1 - cut;
+      if (TR) TR.at('armor', amount);
       if (dst.mob && dst.mob.physReduce) amount *= 1 - dst.mob.physReduce;
+      if (TR) TR.at('physReduce', amount);
     } else if (school !== 'physical' && dst.kind === 'player') {
       // Builds 2 Runed Plate: armor works on spells at part of its strength
       const k = stats.mod(dst, 'spellArmor').add;
       if (k > 0) amount *= 1 - armorOf() * Math.min(1, k);
+      if (TR) TR.at('spellArmor', amount);
     }
     // resistances (src/data/resist.js): a partial resist of 0, 25, 50 or 75% of a magic school's damage
     let resisted = 0;
     if (school !== 'physical') {
       const frac = resistBand(resistOf(dst, school));
       if (frac > 0) { resisted = amount * frac; amount -= resisted; }
+      if (TR) TR.at('resist', amount);
     }
     // the armored trait's plating (class identity pass): a flat cut off every weapon hit, never off damage over time
     if (school === 'physical' && !info.noArmor && dst.mob && dst.mob.plating && !info.periodic && !stats.findAura(dst, 'b2_redacted')) {
       const owner = src.kind === 'object' ? get(src.owner) : src;
       const seam = owner && owner.kind === 'player' ? Math.min(1, Math.max(0, stats.mod(owner, 'platingIgnore').add)) : 0;     // Find the Seam
       amount = Math.max(1, amount - dst.mob.plating * (1 - seam));
+      if (TR) TR.at('plating', amount);
     }
     // Builds 2 Redacted: a Redacted tough foe loses its damage bonus
     if (src.mob && (src.mob.traits || []).includes('tough') && stats.findAura(src, 'b2_redacted')) amount /= ((P.mobTraits || {}).tough || {}).damage || 1;
+    if (TR) TR.at('redacted', amount);
     amount *= stats.mod(dst, 'damageTaken', { attacker: src, ability, school }).mul;
+    if (TR) TR.at('taken', amount);
     // Scribe Shaken Hand (class identity pass): the summoner's mods reach its summons, so a fast foe also slips past the hounds
     const sumOwner = (e) => (e.owner && e.kind !== 'player' ? get(e.owner) : null);
     const oDst = sumOwner(dst), oSrc = sumOwner(src);
     if (oDst && oDst.kind === 'player') amount *= stats.mod(oDst, 'summonDamageTaken', { attacker: src, ability, school }).mul;
+    if (TR) TR.at('summonTaken', amount);
     if (oSrc && oSrc.kind === 'player') amount *= stats.mod(oSrc, 'summonDamageDone', { target: dst, ability, school }).mul;
+    if (TR) TR.at('summonDone', amount);
     let blockedAmt = 0;
     if (blocked) { blockedAmt = amount * PC.block.reduce; amount -= blockedAmt; }
+    if (TR) TR.at('block', amount);
     amount = Math.max(1, Math.round(amount));
+    if (TR) TR.at('round', amount);
     blockedAmt = Math.round(blockedAmt);
     // Kept Name and similar: part of the hit lands on someone else
     amount = S().redirect(src, dst, amount, info);
+    if (TR) TR.at('redirect', amount);
     // Builds 2 Living Manuscript: part of the hit comes out of mana instead (2 mana per health)
     if (dst.kind === 'player' && dst.res && dst.res.kind === 'mana') {
       const ms = stats.mod(dst, 'manaShield').add;
       if (ms > 0) { const part = Math.min(Math.floor(amount * ms), Math.floor(dst.res.cur / 2)); if (part > 0) { dst.res.cur -= part * 2; amount -= part; } }
     }
+    if (TR) TR.at('manaShield', amount);
     // absorbs
     let absorbed = 0;
     for (const a of [...dst.auras]) {
@@ -903,6 +929,7 @@ export function createCombat(C) {
     const res = { ...base, amount: amount, crit, result: blocked ? 'block' : 'hit', absorbed, blocked: blockedAmt, overkill };
     if (roll0 && roll0.glance) res.glancing = true;
     if (resisted > 0) res.resisted = Math.max(1, Math.round(resisted));
+    if (TR) TR.end(res);
     emit(res);
     afterDamage(src, dst, amount, absorbed, res, info, ctx);
     if (dst.hp <= 0) {
@@ -943,10 +970,12 @@ export function createCombat(C) {
       const range = stats.mod(src, 'cleaveRange', mctx).add || 32;
       const list = unitsNear(dst.x, dst.y, dst.zone, range, (u) => u !== dst && isHostile(src, u))
         .sort((a, b) => distPxXY(a.x, a.y, dst.x, dst.y) - distPxXY(b.x, b.y, dst.x, dst.y) || a.id - b.id).slice(0, n);
+      if (C.trace) C.trace.derive('cleave', src, raw, raw * pct);
       for (const u of list) dealDamage(src, u, raw * pct, { ...info, cleave: true, opener: false, melee: false });
     }
     if (src.cls === 'inkblade') for (const o of state.ents) {
       if (o.kind !== 'object' || !o.obj || o.owner !== src.id || !o.obj.def.copy || o.zone !== dst.zone || dst.dead) continue;
+      if (C.trace) C.trace.derive('copy', src, raw, raw * o.obj.def.copy);
       dealDamage(o, dst, raw * o.obj.def.copy, { ...info, copied: true, opener: false, melee: false, ability: o.obj.def.id });
     }
   }
@@ -1404,7 +1433,7 @@ export function createCombat(C) {
       name: def.name || def.id, level: owner.level, faction: owner.faction, sprite: def.sprite || def.id, template: def.id,
       hp: 1, hpMax: 1, res: null, stats: { str: 0, agi: 0, int: 0, spi: 0, sta: 0, armor: 0 },
       target: null, cast: null, auras: [], cd: {}, gcdUntil: 0, dead: false, owner: owner.id,
-      obj: { def, armAt: now() + T(def.armTime || 0), until: def.duration == null ? null : now() + T(def.duration),
+      obj: { def, armAt: now() + T(def.armTime || 0), until: def.stays || def.duration == null ? null : now() + T(def.duration),
         nextPulse: def.period ? now() + T(def.period) : null, abId: ctx.abId || null, target: ctx.target ? ctx.target.id : null },
     };
     // Builds 2 pets and doubles: a share of the owner's health (or a number of hits), and they may pull the foes' eyes
@@ -1428,6 +1457,37 @@ export function createCombat(C) {
       if (distPx(m, o) > 160) continue;
       if (mg && meleeOwner(owner, m, mg)) continue;
       taunt(owner, m, Math.min(4, o.obj.until != null ? (o.obj.until - now()) / TICK_HZ : 4), o.id);
+    }
+  }
+
+  // ---- summons that stay (`object.stays: true`, 2026-12-17; the Sand Kestrel first): no end time. Such a pet leaves only when it
+  // is killed, replaced or sent away, or when its owner no longer knows the skill or is gone from the world.
+  const STAY_LEASH = 320;       // px: farther than this from its owner (a flight, a lantern wake, a recall) it is back at their side
+  const stayDef = (ab, id) => { const f = ab && (ab.effects || []).find((x) => x && x.type === 'summon' && x.object && x.object.stays && x.object.id === id); return f ? f.object : null; };
+  /** Each tick for a pet that stays: the skill as its owner has it now (gear, talents, level), and its owner's place. False = it left. */
+  function keepPet(o, owner) {
+    const ob = o.obj;
+    if (ob.abId && owner.kind === 'player') {
+      if (!(owner.known || []).includes(ob.abId)) { despawnObject(o, 'unlearned'); return false; }
+      ob.def = stayDef(data.ability(owner, ob.abId), ob.def.id) || ob.def;
+    }
+    o.level = owner.level;
+    if (o.zone !== owner.zone || distPx(o, owner) > STAY_LEASH) { o.zone = owner.zone; o.x = owner.x; o.y = owner.y; o.target = null; }
+    return true;
+  }
+  /** The skills whose pet is out and stays (world.saveFields puts them in the save's build). */
+  function stayingPets(e) {
+    const out = [];
+    for (const o of state.ents) if (o.kind === 'object' && o.owner === e.id && o.obj && o.obj.def.stays && o.obj.def.pet && o.obj.abId) out.push(o.obj.abId);
+    return out;
+  }
+  /** A loaded hero's pets come back (addPlayer): only skills the hero knows that still have a pet that stays. */
+  function restorePets(e, ids) {
+    if (!Array.isArray(ids)) return;
+    for (const id of new Set(ids)) {
+      if (typeof id !== 'string' || !(e.known || []).includes(id)) continue;
+      const ab = data.ability(e, id);
+      for (const f of (ab && ab.effects) || []) if (f && f.type === 'summon' && f.object && f.object.stays && f.object.pet) summon(e, f.object, { abId: id });
     }
   }
 
@@ -1483,6 +1543,7 @@ export function createCombat(C) {
       if (fx.type === 'damage') {
         let raw = rawAmount(owner, t, fx, {});
         if (def.meleeGuard && def.meleeGuard.hit != null && meleeOwner(owner, t, def.meleeGuard)) raw *= def.meleeGuard.hit;   // Kindred Light: weaker on a foe its owner fights in melee
+        if (C.trace) C.trace.derive('pet', owner, null, raw);
         dealDamage(o, t, raw, { ability: def.id, school: fx.school || 'physical', canCrit: false, melee: (pet.range || 24) <= 40, threatMult: 1 });
       } else {
         runEffects(owner, [fx], { caster: owner, target: t, abId: def.id });
@@ -1529,6 +1590,10 @@ export function createCombat(C) {
       const ob = o.obj;
       const owner = get(o.owner);
       const expired = ob.until != null && now() >= ob.until;
+      if (owner && ob.def.pet && ob.def.stays) {
+        if (keepPet(o, owner) && !owner.dead && now() >= ob.armAt) petTick(o, owner);   // a fallen owner's pet waits, and wakes with them
+        continue;
+      }
       if (!owner || (ob.def.pet && owner.dead) || (ob.def.pet && owner.zone !== o.zone)) { despawnObject(o, 'expire'); continue; }
       const def = ob.def;
       if (expired) {
@@ -1620,6 +1685,7 @@ export function createCombat(C) {
       raw += stats.mod(e, 'autoSp').add * ((e.derived && e.derived.sp) || 0) * (p.mult || 1);     // Builds 2 Bell and Rod
       raw *= stats.mod(e, 'autoWeaponMul').mul;                                                 // Builds 2 Heavy Knife
     }
+    if (C.trace) C.trace.auto(e, p, raw);
     const res = dealDamage(e, t, raw, { ability: 'auto', school: 'physical', canCrit: true, melee: cls.auto.range <= 40, threatMult: 1, opener: p.opener, avoidable: true });
     // a swing that missed gives no Resolve; a landed one carries the equal-level pay (src/data/hittable.js), so the Warden's
     // Resolve over a fight holds
@@ -1778,7 +1844,7 @@ export function createCombat(C) {
 
   return {
     cast, castAbility, cancelCast, completeCast, tickUnit, tickWorld, dealDamage, heal, applyAura, removeAura, addThreat, taunt, kill,
-    isHostile, isFriendly, cannotAct, cannotMove, mobAttack, interrupt, runEffects, summon, despawnObject, breakStealth, startAuto,
+    isHostile, isFriendly, cannotAct, cannotMove, mobAttack, interrupt, runEffects, summon, stayingPets, restorePets, despawnObject, breakStealth, startAuto,
     comboFor, castTimeOf, costOf, cdReady, chargeState, abRange, fire, launch, procs, unitsNear, nearest, facingVec, face, losOk,
     isElite, setForced, gainRes, resolveAbilityId, rawAmount, dropThreat, holdThreat, areaUnits, recipients,
   };

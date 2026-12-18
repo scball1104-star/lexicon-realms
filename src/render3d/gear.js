@@ -13,6 +13,7 @@ import { LOOKS, HAIRS, HEIGHTS, DYES, appFor, lookWithApp } from '../data/appear
 import { TUBE, wearQuiver } from './quiver_fit.js';   // propfix: the quiver laid on the wearer's own back, with its strap
 import { legendsWorn, dressLegend, LEGEND_ITEMS } from './legend_kit.js';   // the five skill legendaries' looks (2026-11-27)
 import { outfitFor, liftTo, LUM_FLOOR } from './outfit/catalog.js';   // our own garments (outfitforge, 2026-11-28): what is worn shows
+import { holdInHand, onForearm } from './grip_fit.js';   // gearfit: a held weapon sits in the wearer's own closed hand
 
 // ?outfit=0: today's pack outfits (Peasant / Ranger) instead of our own, for an A/B look
 export const OUTFITS_ON = !(typeof location !== 'undefined' && /[?&]outfit=0/.test(location.search || ''));
@@ -225,11 +226,12 @@ async function propMesh(L, name, { dye = null, scale = 1 } = {}) {
   return o;
 }
 
-export function wield(ch, obj, hand = 'R', { pos = null, rot = null } = {}) {
+export function wield(ch, obj, hand = 'R', { pos = null, rot = null, grip = {} } = {}) {
   const p = pos || (hand === 'R' ? [0.03, 0.09, 0.03] : [-0.03, 0.09, 0.03]);
   const r = rot || [Math.PI / 2, 0, 0];
   const s = ch.socket(hand === 'R' ? 'hand_r' : 'hand_l', { pos: p, rot: r });
   s.add(obj);
+  holdInHand(ch, s, obj, hand === 'R' ? 'r' : 'l', grip);   // gearfit: the hand closes round it, the handle in the fist
   return s;
 }
 
@@ -423,6 +425,8 @@ export function upright(ch, sock, tilt = 0) {
     sock.parent.getWorldQuaternion(pq); ch.o.getWorldQuaternion(yaw);
     sock.quaternion.copy(pq.invert().multiply(yaw.multiply(tq)));
   });
+  const g = sock.userData.grip;   // gearfit: the turned handle back onto the fist, after the turn
+  if (g && g.place) ch.post.push(() => { g.place(); sock.updateMatrixWorld(true); });
 }
 
 // ---------- outfit6: the off-hand stowed in the chair sit ----------
@@ -482,7 +486,7 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
       out.lights.push({ obj: st.userData.lantern, color: gc || '#ffc46b', k: gc ? 3 : 2.5, lantern: true });
       const t = emberTrail(st.userData.lantern, layer, { n: 24, color: '#ffe0a0', size: 0.045, rise: 0.25, spread: 0.12, life: 1.6, span: [-0.05, 0.05] }); ch.fx.push(t.step);
     } else if (mn.kind === 'quill') {
-      const q = quillPen({ glow: gc || '#8fdcff' }); wield(ch, q, 'L', { pos: [-0.02, 0.08, 0.02], rot: [Math.PI / 2, 0, 0] });
+      const q = quillPen({ glow: gc || '#8fdcff' }); wield(ch, q, 'L', { pos: [-0.02, 0.08, 0.02], rot: [Math.PI / 2, 0, 0], grip: { curl: false, seat: false } });
       const ring = glyphRing({ col: gc || '#8fdcff' }); const rs = ch.socket('hand_l', { pos: [0, 0.14, 0.05] }); rs.add(ring);
       ch.fx.push((dt, c, t) => { ring.rotation.y = t * 0.9; });
       out.glyphs = ring;
@@ -499,12 +503,12 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
     if (off.kind === 'shield') {
       const sh = await propMesh(L, 'Shield_Wooden', off.rank === 0 ? {} : off.rank === 1 ? { dye: { hue: 0.03, sat: 0.45, val: 0.7 } } : { dye: { hue: 0.0, sat: 0.85, val: 0.72, ...edge(gc, 0.22) } });
       sh.scale.setScalar(off.rank === 0 ? 1.0 : 1.18);
-      os = ch.socket('lowerarm_l', { pos: [0.0, 0.16, 0.0] }); os.add(sh);
+      os = ch.socket('lowerarm_l', { pos: [0.0, 0.16, 0.0] }); os.add(sh); onForearm(ch, os, sh, 'l');   // gearfit: off the arm
     } else if (off.kind === 'dagger') {
       os = wield(ch, dagger({ glow: gc }), 'L');
     } else if (off.kind === 'book') {
       const bk = await propMesh(L, 'Book_7', { dye: { hue: 0.0, sat: 0.6, val: 0.7, ...edge(gc, 0.25) } }); bk.scale.setScalar(1.25);
-      os = wield(ch, bk, 'R', { pos: [0.02, 0.1, -0.06], rot: [0, 0, Math.PI / 2] });
+      os = wield(ch, bk, 'R', { pos: [0.02, 0.1, -0.06], rot: [0, 0, Math.PI / 2], grip: { curl: false, seat: false } });
     } else if (off.kind === 'bell') {
       os = wield(ch, handBell({ glow: gc }), 'R', { pos: [0.03, 0.08, 0.03], rot: [0, 0, 0] });
     }

@@ -26,6 +26,8 @@ import { createRenderer } from './render/renderer.js';
 import { createInput } from './input/input.js';
 import { createTouch, isTouchDevice } from './input/touch.js';
 import { attachHorizonInput } from './input/horizon_input.js';   // wave 5b: the optional horizon camera
+import { createZoomCtl, LEVELS as ZOOMS } from './input/zoom_ctl.js';   // BACKLOG 194: wheel, pinch and +/- zoom, eased
+import { attachPinchZoom } from './input/pinch_zoom.js';   // BACKLOG 194: two-finger zoom of the default camera
 import { createHorizonCam } from './render3d/horizon_cam.js';
 import { dayFraction } from './render/daycycle.js';   // wave 8 photo: the live clock under the Time slider
 import { isPlaceZone } from './render/dungeon_plan.js';
@@ -44,7 +46,6 @@ import { createRiddleRules } from './sim/riddle.js';   // wave 9 riddles: the li
 
 import { easternDay } from './core/eastern_week.js';   // wave 10 dflow: the one shared Eastern calendar
 
-const ZOOMS = [1, 1.5, 2];
 const TILE = 16;
 
 async function boot() {
@@ -101,6 +102,19 @@ async function boot() {
   const bus = createBus();
   const font = new BitmapFont(assets.json('font'), assets.img('font'), { id: 'main' });
   const view = { zoom: ZOOMS.includes(Number(q.get('zoom'))) ? Number(q.get('zoom')) : 1, fx: 'high' };
+  // BACKLOG 194: view.zoom is the SHOWN zoom, eased each frame toward zoomCtl.target (render below). The + and - keys, the
+  // wheel over the world and a pinch move the target; Options and the drivers' setZoom jump (zoomTo). Not saved: only the
+  // Options choice is, as before. The special cameras keep their own say: no wheel or pinch zoom while the talk camera or
+  // the boss intro push-in is on (both read today's distance as their base), nor with the Horizon camera (its own zoom)
+  const zoomCtl = createZoomCtl({ zoom: view.zoom });
+  let zoomMs = null;
+  const zoomTo = (z) => { zoomCtl.set(z); view.zoom = zoomCtl.zoom; };
+  const zoomFree = () => !view.cam && !view.talk && !(view.bossCam && view.bossCam.k > 0) && !view.photo;
+  function wheelZoom(ev) {
+    if (!zoomFree()) return false;
+    zoomCtl.wheel(ev, performance.now() / 1000, { steps: !renderer.is3d });
+    return true;
+  }
   // view overrides from the URL (CONTRACTS 9: view.tod / view.weather / view.fx)
   if (q.has('tod')) { const v = Number(q.get('tod')); if (Number.isFinite(v)) view.tod = ((v % 1) + 1) % 1; }
   if (q.has('weather')) view.weather = q.get('weather');
@@ -147,7 +161,9 @@ async function boot() {
       input,
       getLayout: () => renderer.layout,
       command: (cmd) => uiCommands.push(cmd),
-      setZoom: (z) => { if (ZOOMS.includes(z)) view.zoom = z; },
+      setZoom: (z) => { if (ZOOMS.includes(z)) zoomTo(z); },
+      // BACKLOG 194: the wheel over the world (ui.js onWheel calls this only when nothing under the pointer took it)
+      wheelZoom: (ev) => wheelZoom(ev),
       // Settings > Graphics: save, then reload into the other renderer (a ?r= in the link would override it, so drop it)
       setGraphics: () => { ui.saveProgress(); const u = new URL(window.location.href); u.searchParams.delete('r'); window.location.replace(u.toString()); },
       optionsChanged: (o) => { view.fx = fxOverride || o.fx; view.shake = o.shake !== false; view.quality3d = o.quality3d || 'auto'; view.showFps = !!o.fps; audio.setVolumes({ master: 1, music: o.music, sfx: o.sfx }); setCam(o.cam); audio.setSynth(synthQ === '0' ? false : o.synth !== false); },
@@ -178,6 +194,7 @@ async function boot() {
       },
       sound: (kind) => audio.ui(kind),   // menu sounds (src/audio/ui_sounds.js observes the UI state)
       worldMarks: () => worldMarks(),
+      anchorOf: (id) => renderer.anchorOf(id),   // questfix: the name over a quest node
       unitRects: () => unitRects(),
       // the gold quest arrow (ui.js drawGoalPointer): world px -> HUD px, and where the hero was drawn this frame
       toHud: (wx, wy) => renderer.worldToHud(wx, wy),
@@ -225,6 +242,7 @@ async function boot() {
   // phones: the world at 1.5x unless the player picked a zoom (CRITIQUE_1 item 8); the canvas fills the screen
   view.touch = touch;
   if (touch && !ui.options.zoomSet && !q.get('zoom')) view.zoom = 1.5;
+  zoomCtl.set(view.zoom);
   view.fx = fxOverride || ui.options.fx;
   view.shake = ui.options.shake !== false;   // the 3D effects' camera kick (Options)
   view.quality3d = ui.options.quality3d || 'auto';   // speed lane: 3D Quality (Auto steps to the GPU) and the fps readout
@@ -232,6 +250,9 @@ async function boot() {
   view.dloot = () => ({ drops: ui.dloot.S.drops, now: ui.dloot.now });   // wave 10 dloot: the 3D light columns (src/render3d/dloot3d.js)
   audio.setVolumes({ master: 1, music: ui.options.music, sfx: ui.options.sfx });
   const touchCtl = touch ? createTouch({ canvas, input, ui }) : null;
+  // BACKLOG 194: two fingers on the world zoom the default camera (pinch_zoom.js); the Horizon camera keeps its own pinch
+  if (touchCtl) attachPinchZoom({ canvas, ui, touchCtl, active: () => ui.mode === 'game' && zoomFree(),
+    onPinch: (r) => zoomCtl.pinch(r, { steps: !renderer.is3d }), onEnd: () => zoomCtl.endPinch() });
   // the horizon camera (wave 5b, 3D only, an option): ?cam=horizon|fixed in the link wins, else Options: Camera.
   // Off (the default) leaves view.cam null and every horizon listener idle, so today's camera and controls are unchanged
   const hcam = renderer.is3d ? createHorizonCam({ touch }) : null;
@@ -572,6 +593,10 @@ async function boot() {
     view.stage = ui.stage;             // wave 6: the creation screen's or the mirror's turntable (renderer3d draws only it)
     view.inset = ui.mode === 'game' ? insets : null;   // title screens: the art covers the notch strips too
     view.talk = ui.talkView(snap);                     // wave 6 quest scenes: the talk camera (null: today's)
+    // BACKLOG 194: ease the shown zoom toward its target (2D: the target always rests on one of the three steps)
+    if (!renderer.is3d) zoomCtl.snap();
+    view.zoom = renderer.is3d ? zoomCtl.frame(zoomMs == null ? 0 : (nowMs - zoomMs) / 1000) : zoomCtl.jump();   // 2D is frozen: it lands on its three steps at once, no easing
+    zoomMs = nowMs;
     photoView();                                       // wave 8 photo: this client's own time, weather and camera step
     // secret caches this hero has opened draw open, without their glint (on a copy: a guest's snapshot entities are its
     // frame state, and a flag written there made the co-op desync check fail at every chest, src/net/frames.js)
@@ -601,8 +626,9 @@ async function boot() {
   }
   window.addEventListener('keydown', (ev) => {
     if (ui.mode !== 'game') return;    // zoom keys only in play (the name field takes '-')
-    if (ev.code === 'Equal' || ev.code === 'NumpadAdd') view.zoom = ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS.indexOf(view.zoom) + 1)];
-    if (ev.code === 'Minus' || ev.code === 'NumpadSubtract') view.zoom = ZOOMS[Math.max(0, ZOOMS.indexOf(view.zoom) - 1)];
+    // the same three steps as always, now eased (zoom_ctl.js); from a wheel zoom between steps, the next step on
+    if (ev.code === 'Equal' || ev.code === 'NumpadAdd') zoomCtl.step(1);
+    if (ev.code === 'Minus' || ev.code === 'NumpadSubtract') zoomCtl.step(-1);
   });
   // keep the hero on this PC: every 5 s, on hide (phones rarely fire beforeunload) and on unload
   setInterval(() => ui.saveProgress(), 5000);
@@ -636,6 +662,16 @@ async function boot() {
     heroId: () => playerId, snapshot: () => snap, coop, replay: () => replay, q })).catch((e) => { console.warn('chronicle', e); return null; });
   if (chron) ui.act.chronicle = () => chron.openList();   // wave 9 chronicle: Options: Chronicle
   ui.act.watchFight = async (bossId) => { if (!replay) return false; try { await replay.refresh(); } catch { return false; } const i = replay.list.rows.findIndex((r) => r.bossId === bossId); if (i < 0) return false; replay.watch(i); return true; };   // wave 10 dflow: the run summary's Watch
+  // training range (backlog 167, src/range/range_open.js, loaded on the first press): a sealed sandbox over the running
+  // game. It gets a copy of the hero's save and two yes or no questions; no store, command or world object goes in
+  ui.act.range = ({ cls = null } = {}) => {
+    const own = playerId != null, mode = ui.mode, last = own ? null : ui.act.store.list()[0] || null;
+    const save = own ? (coop.guestSave(playerId) ?? saveState(playerId)) : last && last.state ? { ...last.state, name: last.name, cls: last.cls, look: last.look } : null;
+    for (const id of ['talents', 'help']) if (ui.isOpen(id)) ui.act.close(id);
+    for (const c of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) input.release(c);
+    return import('./range/range_open.js').then((m) => m.openRange({ content, font, save, cls: cls || (last && last.cls), own, toast: (t, s = 4) => ui.notify(t, s), gone: () => ui.mode !== mode,
+      fighting: () => { const h = own ? heroEnt() : null; return !!(h && h.inCombat && !h.dead); } })).catch((e) => { console.warn('training range', e); ui.notify('The training range could not load. Try again.', 4); return false; });
+  };
   const loop = createLoop({ hz: TICK_HZ, tick, render });
   coop.setPump({ loop, tick });
   if (q.get('paused') !== '1') loop.start();
@@ -650,7 +686,9 @@ async function boot() {
     step(n = 1) { for (let i = 0; i < n; i++) tick(); render(0, performance.now()); return snap.tick; },
     /** Redraw without stepping (drivers: after a UI change in paused mode). */
     redraw(tSec) { render(0, tSec != null ? tSec * 1000 : performance.now()); },
-    setZoom(z) { if (ZOOMS.includes(z)) view.zoom = z; },
+    setZoom(z) { if (ZOOMS.includes(z)) zoomTo(z); },
+    /** BACKLOG 194: where the eased zoom is heading (view.zoom is what is on screen now). */
+    zoomTarget: () => zoomCtl.target,
     pause() { loop.stop(); }, resume() { loop.start(); },
     /** Frame timing: { fps, p95ms } over the last ~4 s of animation frames. */
     fps() { const d = [...frames.dts].sort((a, b) => a - b); if (!d.length) return null; const avg = d.reduce((s, v) => s + v, 0) / d.length; return { fps: Math.round(10000 / avg) / 10, p95ms: Math.round(d[Math.floor(d.length * 0.95)] * 10) / 10, n: d.length }; },

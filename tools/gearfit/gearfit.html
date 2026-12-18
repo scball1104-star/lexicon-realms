@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gear fit</title>
+<style>html, body { margin: 0; height: 100%; background: #2a2634; overflow: hidden; } canvas { display: block; }</style>
+</head>
+<body>
+<script type="module">
+// Gear fit (gearfit, 2026-12-17): builds a hero or townsperson the way the game does (assemble, dress, finishApp,
+// height scale), poses it through clips, and measures how the gear sits on it. Driven by tools/gearfit/audit.py.
+//   __build({ cls, look, tier, build, height, legend: [ids], npc })   -> { calls, tris, sockets }
+//   __pose(clip, t)                                                     one frame of a clip, post hooks applied
+//   __measure({ clips, samples })                                       grip, shield and cape numbers per clip
+//   __view({ yaw, camy, dist, camh, tx })                               render one still
+import * as THREE from '../../src/vendor/three/three.module.min.js';
+import { RoomEnvironment } from '../../src/vendor/three/addons/environments/RoomEnvironment.js';
+import { createLoader } from '../../src/render3d/loader.js';
+import { assemble } from '../../src/render3d/hero.js';
+import { heroSpec, npcSpec, dress } from '../../src/render3d/gear.js';
+import { finishApp } from '../../src/render3d/custom_kit.js';
+import { buildContent } from '../../src/data/maps/index.js';
+import { fromLook } from '../../src/data/appearance.js';
+import { LEGEND_ITEMS } from '../../src/render3d/legend_kit.js';
+import { equipFor } from '../outfitforge/looks.js';
+
+const items = buildContent().items;
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#2a2634');
+const pm = new THREE.PMREMGenerator(renderer);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.3;
+scene.add(new THREE.HemisphereLight('#dfe8ff', '#4a3a2a', 1.2));
+const sun = new THREE.DirectionalLight('#fff1dc', 2.4); sun.position.set(2.5, 4, 3); scene.add(sun);
+const back = new THREE.DirectionalLight('#9ab4ff', 1.0); back.position.set(-3, 2.5, -3); scene.add(back);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(1.6, 48), new THREE.MeshStandardMaterial({ color: '#4a4452', roughness: 0.9 }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 50);
+const L = createLoader('../../assets3d/');
+const holder = new THREE.Group(); scene.add(holder);
+let cur = null;
+
+const FING = ['index', 'middle', 'ring', 'pinky'];
+const v = () => new THREE.Vector3();
+function bonePos(ch, n, out = v()) { return ch.bones[n] ? ch.bones[n].getWorldPosition(out) : null; }
+/** the centre of the closed hand: the middle of the ring the four curled fingers make (knuckle to tip) */
+function fist(ch, s) {
+  const c = v(); let k = 0; const t = v();
+  for (const f of FING) for (const j of ['01', '02', '03', '04_leaf']) { if (bonePos(ch, `${f}_${j}_${s}`, t)) { c.add(t); k++; } }
+  return k ? c.multiplyScalar(1 / k) : bonePos(ch, `hand_${s}`);
+}
+/** what the socket holds, as world triangles */
+function tris(obj) {
+  const out = [];
+  obj.updateWorldMatrix(true, true);
+  obj.traverse((m) => {
+    if (!m.isMesh || !m.visible) return;
+    const g = m.geometry, P = g.attributes.position, I = g.index, n = I ? I.count : P.count;
+    const a = v(), b = v(), c = v();
+    for (let i = 0; i < n; i += 3) {
+      const ia = I ? I.getX(i) : i, ib = I ? I.getX(i + 1) : i + 1, ic = I ? I.getX(i + 2) : i + 2;
+      a.fromBufferAttribute(P, ia).applyMatrix4(m.matrixWorld); b.fromBufferAttribute(P, ib).applyMatrix4(m.matrixWorld); c.fromBufferAttribute(P, ic).applyMatrix4(m.matrixWorld);
+      out.push(new THREE.Triangle(a.clone(), b.clone(), c.clone()));
+    }
+  });
+  return out;
+}
+function nearest(p, T) { let bd = Infinity; const q = v(); for (const t of T) { t.closestPointToPoint(p, q); const d = q.distanceTo(p); if (d < bd) bd = d; } return bd; }
+/** the held thing's long axis in world space (its own bounding box, longest side) */
+function longAxis(obj) {
+  const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert(), bb = new THREE.Box3(), t = v();
+  obj.traverse((m) => { if (!m.isMesh) return; const P = m.geometry.attributes.position; const M = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < P.count; i++) bb.expandByPoint(t.fromBufferAttribute(P, i).applyMatrix4(M)); });
+  const s = bb.getSize(v()), ax = s.x >= s.y && s.x >= s.z ? v().set(1, 0, 0) : s.y >= s.z ? v().set(0, 1, 0) : v().set(0, 0, 1);
+  return { dir: ax.transformDirection(obj.matrixWorld), len: Math.max(s.x, s.y, s.z) };
+}
+function sockets(ch) {
+  const out = [];
+  for (const [bn, s] of [['hand_r', 'r'], ['hand_l', 'l'], ['lowerarm_l', 'l'], ['lowerarm_r', 'r']]) {
+    const b = ch.bones[bn]; if (!b) continue;
+    for (const k of b.children) {
+      if (k.isBone || !k.isGroup) continue;
+      let has = false; k.traverse((m) => { if (m.isMesh) has = true; });
+      if (has) out.push({ bone: bn, side: s, obj: k, name: (k.children[0] && (k.children[0].name || k.children[0].type)) || 'prop' });
+    }
+  }
+  return out;
+}
+
+window.__build = async ({ cls = 'warden', look = 0, tier = 'band3', build = 1, height = 2, legend = [], npc = null, cape = true } = {}) => {
+  if (cur) { holder.remove(cur.ch.o); scene.remove(cur.local); cur.ch.mixer.stopAllAction(); }
+  let spec;
+  if (npc) spec = npcSpec(npc, npc);
+  else {
+    const equip = equipFor(cls, tier, items);
+    for (const id of legend) { const sl = LEGEND_ITEMS[id].slot; equip[sl === 'two' ? 'main' : sl] = { item: id, inst: { rarity: 'legendary' } }; }
+    const app = { ...fromLook(cls, look), build, height };
+    spec = heroSpec(cls, look, equip, items, app);
+    if (!cape) spec.cape = null;
+  }
+  const ch = await assemble(L, spec);
+  const local = new THREE.Group();
+  await dress(L, ch, spec, local, {});
+  await finishApp(L, ch, spec);
+  ch.o.scale.multiplyScalar(spec.scale || 1);
+  holder.add(ch.o); scene.add(local);
+  cur = { ch, local, spec };
+  let calls = 0, tri = 0;
+  scene.traverse((m) => { if ((m.isMesh || m.isPoints) && m.visible) { calls++; const g = m.geometry; tri += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+  return { calls, tris: Math.round(tri), sockets: sockets(ch).map((s) => `${s.bone}:${s.name}`), main: spec.main, off: spec.off, legend: spec.legend || [], scale: spec.scale, cape: !!spec.cape };
+};
+let act = null;
+window.__pose = (clip, t) => {
+  const ch = cur.ch, c = ch.clip(clip) || ch.clip('Idle_Loop');
+  if (!act || act.getClip() !== c) { ch.mixer.stopAllAction(); act = ch.mixer.clipAction(c); act.reset(); act.play(); }
+  if (ch.cape) ch.cape.state.flare = /Walk|Jog|Run/.test(clip) ? 0.55 : 0.15;   // as actors.js sets it while moving
+  ch.mixer.setTime(t * c.duration);
+  ch.o.updateMatrixWorld(true);
+  ch.applyPost();
+  ch.o.updateMatrixWorld(true);
+  for (const f of ch.fx) f(0.016, ch, 1);
+  return c.duration;
+};
+/** body vertices (posed) behind the cape: how many poke through it by more than 8 mm */
+function capeHoles(ch) {
+  let cape = null; cur.local.traverse((m) => { if (m.isMesh && m.geometry.type === 'PlaneGeometry') cape = m; });
+  if (!cape) return null;
+  const P = cape.geometry.attributes.position, idx = cape.geometry.index;
+  const T = [];
+  const a = v(), b = v(), c = v();
+  for (let i = 0; i < idx.count; i += 3) { a.fromBufferAttribute(P, idx.getX(i)).applyMatrix4(cape.matrixWorld); b.fromBufferAttribute(P, idx.getX(i + 1)).applyMatrix4(cape.matrixWorld); c.fromBufferAttribute(P, idx.getX(i + 2)).applyMatrix4(cape.matrixWorld); T.push(new THREE.Triangle(a.clone(), b.clone(), c.clone())); }
+  // the back direction of the hero, and every skinned vertex of the body and its clothes that lies behind the spine
+  const fwd = v().set(0, 0, 1).transformDirection(ch.o.matrixWorld), sp = bonePos(ch, 'spine_02');
+  let poke = 0, n = 0, worst = 0;
+  const t = v(), hit = v();
+  const ray = new THREE.Ray();
+  ch.o.traverse((m) => {
+    if (!m.isSkinnedMesh || !m.visible) return;
+    const G = m.geometry.attributes.position, SI = m.geometry.attributes.skinIndex, SW = m.geometry.attributes.skinWeight;
+    for (let i = 0; i < G.count; i += 3) {
+      // only what the cape covers: the trunk, the hips and the thighs (an arm swung behind the back is not a hole)
+      let bi = 0, bw = -1; for (let q = 0; q < 4; q++) { const w = SW.getComponent(i, q); if (w > bw) { bw = w; bi = SI.getComponent(i, q); } }
+      if (!/^(spine|pelvis|thigh)/.test(m.skeleton.bones[bi].name)) continue;
+      m.getVertexPosition(i, t); t.applyMatrix4(m.matrixWorld);
+      if (t.y < 0.35 * ch.o.scale.y || t.y > sp.y + 0.25) continue;
+      if (v().subVectors(t, sp).dot(fwd) > -0.02) continue;   // front half
+      n++;
+      // outside the cape: a ray from the vertex toward the chest meets the cape (the cloth is between it and the body)
+      ray.set(t, fwd);
+      let hitD = -1;
+      for (const tr of T) { if (ray.intersectTriangle(tr.a, tr.b, tr.c, false, hit)) { const dd = hit.distanceTo(t); if (hitD < 0 || dd < hitD) hitD = dd; } }
+      if (hitD > 0.008) { poke++; worst = Math.max(worst, hitD); }
+    }
+  });
+  return { checked: n, poke, worstMm: +(worst * 1000).toFixed(1) };
+}
+window.__measure = ({ clips = ['Idle_Loop'], samples = 5, cape = false } = {}) => {
+  const ch = cur.ch, S = sockets(ch), rows = [];
+  for (const clip of clips) {
+    if (!ch.clip(clip)) { rows.push({ clip, missing: true }); continue; }
+    const row = { clip, grip: {}, capePoke: 0, capeWorst: 0, capeChecked: 0 };
+    for (let k = 0; k < samples; k++) {
+      window.__pose(clip, (k + 0.5) / samples);
+      for (const s of S) {
+        const key = `${s.bone}:${s.name}`;
+        const T = tris(s.obj);
+        let gap;
+        if (s.bone.startsWith('lowerarm')) {
+          // a shield: its inner face against the forearm (the forearm's middle, about 4 cm of flesh)
+          const a = bonePos(ch, s.bone), b = bonePos(ch, `hand_${s.side}`); gap = nearest(a.add(b).multiplyScalar(0.5), T) - 0.04;
+        } else gap = nearest(fist(ch, s.side), T);
+        const ax = longAxis(s.obj), kn = v().subVectors(bonePos(ch, `pinky_01_${s.side}`), bonePos(ch, `index_01_${s.side}`)).normalize();
+        const ang = Math.acos(Math.min(1, Math.abs(ax.dir.dot(kn)))) * 180 / Math.PI;
+        const r = row.grip[key] || (row.grip[key] = { gapMm: 0, gapMax: 0, angMax: 0 });
+        r.gapMm += gap * 1000 / samples; r.gapMax = Math.max(r.gapMax, gap * 1000); r.angMax = Math.max(r.angMax, ang);
+      }
+      if (cape) { const c = capeHoles(ch); if (c) { row.capePoke = Math.max(row.capePoke, c.poke); row.capeWorst = Math.max(row.capeWorst, c.worstMm); row.capeChecked = c.checked; } }
+    }
+    for (const r of Object.values(row.grip)) { r.gapMm = +r.gapMm.toFixed(1); r.gapMax = +r.gapMax.toFixed(1); r.angMax = +r.angMax.toFixed(0); }
+    rows.push(row);
+  }
+  return rows;
+};
+window.__view = ({ yaw = 0, camy = 1.0, dist = 4.4, camh = null, tx = 0, fov = 30 } = {}) => {
+  cur.ch.o.rotation.y = yaw; cur.ch.o.updateMatrixWorld(true); cur.ch.applyPost();
+  for (const f of cur.ch.fx) f(0, cur.ch, 1);
+  cam.fov = fov; cam.updateProjectionMatrix();
+  cam.position.set(tx, camh != null ? camh : camy + 0.15, dist); cam.lookAt(tx, camy, 0);
+  renderer.render(scene, cam);
+  return true;
+};
+window.__bone = (n) => { cur.ch.o.updateMatrixWorld(true); const p = bonePos(cur.ch, n); return p ? [p.x, p.y, p.z] : null; };
+window.__look = ({ at = [0, 1, 0], from = [0, 1, 3], fov = 30 } = {}) => {
+  cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(...from); cam.lookAt(...at); renderer.render(scene, cam); return true;
+};
+window.__cur = () => cur;
+window.__grips = () => { const o = []; for (const n of ["hand_r", "hand_l", "lowerarm_l"]) for (const k of cur.ch.bones[n].children) if (k.userData.grip || k.userData.forearm) { const g = k.userData.grip || {}; const g2 = k.userData.grip; o.push({ n, seated: g.seated, width: g.width, moved: g.moved }); if (k.userData.forearm) o.push({ n, ...k.userData.forearm }); } return o; };
+window.__ready = true;
+</script>
+</body>
+</html>

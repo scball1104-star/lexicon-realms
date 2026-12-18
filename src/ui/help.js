@@ -44,6 +44,7 @@ export function helpSections(binds) {
     ] },
     { title: 'Where to go', rows: [
       ['Map', `${k(b, 'map')}: bright circles for the quest you picked`, 'Map button: same'],
+      ['Move the map', 'Drag it. Wheel to zoom', 'Drag it. Pinch to zoom'],
       ['Pick a quest', 'Click its tracker line, or Show on map', 'Tap its tracker line'],
       ['Gold arrow', 'At your feet: points the way', 'Same'],
       ['Camera', 'Options: Camera (Horizon: right-drag)', 'Options: Camera (Horizon: two fingers)'],   // rcfirst: the 3D camera option was in no help row
@@ -52,7 +53,9 @@ export function helpSections(binds) {
       ['Windows', `${menus}`, 'Buttons along the top'],
       ['Help', k(b, 'help') || 'H', '? button'],
       ['Options, close', 'Esc', 'Gear button'],
+      ['Hide chat', `${k(b, 'chat')}, or its button (bottom left)`, 'Its button (left edge)'],
       ['Zoom', '+ and -', 'Options'],
+      ['Smooth zoom', 'Wheel over the world', 'Pinch the world'],   // BACKLOG 194
     ] },
     { title: 'Your bars', rows: [
       ['Green', 'Health. Rest or a healer refills it', ''],
@@ -80,12 +83,24 @@ export function hintsSwitch(ctx, env, r, regions, act, options) {
   return bh + 6;
 }
 
+/** The training range's way in from Help (src/range/range_open.js): beside the hints switch, a full touch target on a phone. */
+function rangeButton(ctx, env, r, regions, act) {
+  const { g } = env;
+  if (!act || !act.range) return 0;
+  const label = 'Training range', bh = Math.max(16, env.L.touch ? env.L.minHit || 0 : 0), bw = g.textW(label) + 18;
+  const b = { x: r.x + 10, y: r.y + r.h - bh - 6, w: bw, h: bh };
+  g.window(ctx, b.x, b.y, b.w, b.h, 'thin', 'ember', 0.95);
+  g.text(ctx, label, b.x + Math.floor(b.w / 2), b.y + Math.floor((b.h - g.lh) / 2) + 1, 'cream', { align: 'center' });
+  regions.push({ rect: b, kind: 'button', label: 'help:range', on: () => act.range(), tip: { title: label, sub: 'Try any class, skill and talent on target dummies. Your hero is not changed.' } });
+  return bh + 6;
+}
+
 export function drawHelp(ctx, env, st, regions, act, binds, options = null) {
   const { g } = env;
   const touch = !!env.L.touch;
   const r = { x: 24, y: 12, w: 592, h: 336 };
   frame(ctx, env, r, 'Help: controls', regions, act, 'help');
-  const foot = hintsSwitch(ctx, env, r, regions, act, options);   // wave 7: the hints switch
+  const foot = Math.max(hintsSwitch(ctx, env, r, regions, act, options), rangeButton(ctx, env, r, regions, act));   // wave 7: the hints switch; the training range
   g.text(ctx, touch ? 'Phone controls' : 'Keyboard and mouse (your own key bindings)', r.x + r.w - 30, r.y + 8, 'dim', { align: 'right' });
   const secs = helpSections(binds);
   if (g.big) {

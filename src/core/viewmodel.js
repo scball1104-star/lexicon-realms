@@ -23,7 +23,9 @@ export function buildViewModel(snap, playerId, { zoneNames = {}, log = [], tickH
     target: target ? unit(target, snap.tick, tickHz) : null,
     // online co-op (docs/NET.md): the other heroes of my party, up to 3, in id order (solo: none, no party id)
     party: me && me.party != null ? snap.entities.filter((e) => e.kind === 'player' && e.id !== me.id && e.party === me.party).slice(0, 3)
-      .map((e) => ({ ...unit(e, snap.tick, tickHz), look: e.look || 0, zone: e.zone })) : [],
+      .map((e) => ({ ...unit(e, snap.tick, tickHz), look: e.look || 0, zone: e.zone,
+        // partyfix: seconds left, and whose, for the debuffs beside a party frame (src/ui/debuffs.js)
+        auras: e.auras.map((a) => ({ ...a, left: a.until == null ? null : Math.max(0, a.until - snap.tick) / tickHz, mine: a.src === me.id })) })) : [],
     // one world: `place` (src/data/maps/compose.js placeAt) names the area you stand in; area is its id
     zone: me ? { id: me.zone, name: (place && place.name) || zoneNames[me.zone] || me.zone, area: place ? place.id : null } : null,
     cooldowns: me ? Object.fromEntries(Object.entries(me.cd).map(([k, until]) => [k, Math.max(0, until - snap.tick) / tickHz])) : {},

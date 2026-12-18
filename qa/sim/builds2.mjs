@@ -342,6 +342,10 @@ export const BOTS2 = {
     const bleedTo = b.id === 'venom_knife' ? 0.4 : 0.7;
     if (n >= max && v.knows('inkblade_bleed_line') && !auraOn(t, 'inkblade_bleed_line', p.id) && t.hp > t.hpMax * bleedTo && v.can('inkblade_bleed_line', t)) return { ab: 'inkblade_bleed_line', target: t };
     if ((n >= max || (n >= 1 && t.hp < t.hpMax * 0.15)) && v.can('inkblade_spill', t)) return { ab: 'inkblade_spill', target: t };
+    // inkbladespill: full marks and short of Focus for Spill (Inkflood makes it 35, not 25): wait for it. The ask fails 'resource'
+    // each tick and costs nothing; a null here hands the questing bot its old rotation, which spent the marks on a Bleed Line
+    // late in the fight (no heal, no splash, most of its ticks lost: D:/LQOnline/roadmap/done/inkbladespill.md)
+    if (n >= max && v.ready('inkblade_spill') && p.res.cur < v.cost('inkblade_spill') && d <= 38) return { ab: 'inkblade_spill', target: t };
     if (n < max && v.can('inkblade_nick', t)) return { ab: 'inkblade_nick', target: t };
     if (v.can('inkblade_throwing_knife', t) && n < max) return { ab: 'inkblade_throwing_knife', target: t };
     return null;
@@ -351,7 +355,7 @@ export const BOTS2 = {
 /** What a hero does before the pull (out of combat, the foe not yet hurt): pets, toggles, stealth. */
 function prepare(world, pid, p, cls) {
   const cast = (ab) => { world.enqueue(pid, { t: 'cast', ability: ab }); for (let i = 0; i < 70 && (world.tick < p.gcdUntil || p.cast); i++) world.step(); world.step(); };
-  if (cls === 'wayfinder' && p.known.includes('wayfinder_sand_kestrel')) cast('wayfinder_sand_kestrel');
+  if (cls === 'wayfinder' && p.known.includes('wayfinder_sand_kestrel') && !objs(world, p, 'wayfinder_kestrel').length) cast('wayfinder_sand_kestrel');   // it stays now: a second press would send it away
   if (cls === 'scribe' && p.known.includes('scribe_living_words')) { cast('scribe_living_words'); cast('scribe_living_words'); }
   if (cls === 'inkblade' && p.known.includes('inkblade_fade')) cast('inkblade_fade');
   // the Wayfinder lays her briar on the pull (in the fight), as qa/sim/pack.mjs's bot does: the class identity pass tuned to that

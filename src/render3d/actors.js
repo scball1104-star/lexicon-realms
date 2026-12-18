@@ -16,6 +16,7 @@ import { createCreature } from './creatures.js';
 import { radial } from './textures.js';
 import { gatherLook, animateGather, gatherPick, workClip } from './gather3d.js';
 import { createRider, createYard } from './mount3d.js';
+import { gaitFor, reportFeet } from '../core/footfall.js';   // partyfix: the step sounds follow the drawn feet
 import { createAnimKit } from './anim_kit.js';   // heroes' combat moments over the clips (approved 2026-11-23)
 // animforge (2026-11-28): our own clips (tools/animforge) over the library: bow, shield, daggers, casts, hits, emotes
 import { createClipLayer, LR_COMBAT_IDLE, LR_SIT, LR_RIDE, attackClipFor, castClipFor, releaseClipFor, hitClipFor } from './anim_clips.js';
@@ -65,6 +66,8 @@ function makeAnimator(ch) {
     play,
     busy(now) { return oneName && now < oneUntil; },
     get name() { return curName; },
+    get time() { return cur ? cur.time : 0; },
+    get weight() { return cur ? cur.getEffectiveWeight() : 0; },
     get one() { return oneName; },
     endOne() { oneUntil = -1; oneName = null; },
   };
@@ -130,7 +133,8 @@ function objectLook(e, low = false) {
   if (/chicken/.test(sp)) { g.add(chicken()); g.userData.h = 0.7; g.userData.chicken = true; return g; }
   if (e.node && e.node.gather) return gatherLook(e);      // professions: an ore seam or a herb (gather3d.js)
   if (e.node) {
-    if (/^mr_ledger/.test(sp)) { /* the Millrace's washed ledgers: mill3d.js draws the ledger, the node is its glow */ }
+    if (/^vw_bell_/.test(e.template || '')) { /* Valewyn's drowned bells: realm3d.js draws the bell in its frame, the node is its glow */ }
+    else if (/^mr_ledger/.test(sp)) { /* the Millrace's washed ledgers: mill3d.js draws the ledger, the node is its glow */ }
     else if (/^lf_lamp$/.test(sp)) { /* Lampfall (cap 45): a dark lamp cairn you can relight; lampfall3d.js draws the cairn, the node is its glint */ }
     else if (/^fm_mark$/.test(sp)) { /* the Far Margin (cap 50): a survey mark you can ink; margin3d.js draws the pillar, the node is its glint */ }
     else if (/^lf_scraped_lamp/.test(sp)) {
@@ -185,6 +189,10 @@ function objectLook(e, low = false) {
   g.userData.h = 0.4; g.userData.ground = true;
   return g;
 }
+
+/** questfix: Valewyn's stranded villagers are quest nodes drawn as townsfolk (six different ones, npcSpec's stable pick)
+ *  who wave for help; they were wooden crates. Drawing only: the snapshot entity stays a node, so using one is unchanged. */
+export const strandedLook = (e) => (e.kind === 'object' && /^vw_stranded_/.test(e.template || '') ? { ...e, kind: 'npc', stranded: true } : e);
 
 export function createActors(scene, L, { items = null, quality = {}, compile = null } = {}) {
   const layer = new THREE.Group(); layer.name = 'actors'; scene.add(layer);
@@ -379,9 +387,8 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     if (rider.riding(a)) { an.endOne(); if (!(kit && an.play(LR_RIDE, { now, fade: 0.25 }))) an.play('Sitting_Idle_Loop', { now, fade: 0.25 }); return; }   // mounts: in the saddle (animforge seat, else the chair sit)
     if (st.moving) {
       an.endOne();
-      if (stealth) an.play('Crouch_Fwd_Loop', { ts: Math.max(0.7, st.speed / 2.2) });
-      else if (st.speed > 2.4) an.play('Jog_Fwd_Loop', { ts: Math.max(0.7, Math.min(1.4, st.speed / 4.2)) });
-      else an.play('Walk_Loop', { ts: Math.max(0.6, Math.min(1.5, st.speed / 1.5)) });
+      const g = gaitFor(st.speed, stealth);
+      an.play(g.clip, { ts: g.ts });
       return;
     }
     // one-shots: an attack, a finished cast, a shot, a hit
@@ -418,7 +425,8 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     fxNow = fx;   // animforge: which foe swung (the side a hit comes from)
     const prevById = new Map((prevSnap ? prevSnap.entities : []).map((e) => [e.id, e]));
     const seen = new Set();
-    for (const e of snap.entities) {
+    for (const e0 of snap.entities) {
+      const e = strandedLook(e0);
       if (e.kind === 'mob') {
         if (!e.dead) corpses.delete(e.id);
         else if (!corpses.has(e.id)) { const h = fx.hints(e.id); corpses.set(e.id, h && h.deathT0 != null && now - h.deathT0 < 1 ? h.deathT0 : -1); }
@@ -426,6 +434,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       if (e.zone !== zoneId) continue;
       if (e.dead && e.kind === 'mob') { const d = corpses.get(e.id); if (d == null || d < 0 || now - d >= CORPSE_SECS) continue; }
       if (e.dead && e.kind === 'npc') continue;
+      if (e.dead && e.kind === 'object' && e.node && !e.node.gather && !e.node.secret) continue;   // questfix: a used or tide-closed quest node is gone (it stood there glowing)
       // only bodies near the camera exist (a little hysteresis so walking at the edge does not rebuild them)
       let a = actors.get(e.id);
       if (focus) { const d = Math.hypot(e.x / PX - focus.x, e.y / PX - focus.z); if (d > (a ? reach + 8 : reach)) continue; }
@@ -472,6 +481,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         const em = emotes.clip(a, e, b, now, snap, alpha, focus);   // wave 7 anim: jump, dance, sit-down; a job NPC is held
         if (!em) heroAnim(a, e, st);
         if (em !== 'held') b.ch.mixer.update(fdt);
+        if (e.kind === 'player') reportFeet(e.id, em ? null : b.anim.name, b.anim.time, b.anim.weight);   // src/core/footfall.js
         if (b.ch.anim) kitOverlay(a, e, st, snap, alpha, fdt, moving);
         // the library's sit is a chair sit: on open ground the body drops to sit on the grass
         const sy = b.anim.name === 'Sitting_Idle_Loop' ? -0.42 * (b.spec.scale || 1) : 0;

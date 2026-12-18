@@ -135,7 +135,8 @@ function wrap(state, content0, rng, systems) {
   /**
    * Who shares a kill (online co-op, docs/NET.md): the tagger first, then every other player of the tagger's party
    * (e.party, set by addPlayer spec.party or setParty) who is alive, in the foe's zone and within PARTY_SHARE_PX of it,
-   * in id order. Solo (no party): just the tagger. Each one gets their own kill XP, quest credit and loot roll.
+   * in id order. Solo (no party): just the tagger. Each one gets their own kill XP and loot roll.
+   * Quest kill credit reaches further: see questShare.
    */
   function killShare(mob, who) {
     if (!who || who.kind !== 'player') return [];
@@ -146,6 +147,14 @@ function wrap(state, content0, rng, systems) {
       if (distPx(p, mob) <= PARTY_SHARE_PX) out.push(p);
     }
     return out;
+  }
+  /**
+   * Who a kill counts for on their quests (partyfix, BACKLOG 183): killShare's heroes, then every other member of the
+   * tagger's party anywhere in the foe's zone, alive or dead. XP and loot stay with killShare.
+   */
+  function questShare(mob, who, share) {
+    if (!who || who.party == null) return share;
+    return [...share, ...state.ents.filter((p) => p.kind === 'player' && p.party === who.party && p.zone === mob.zone && !share.includes(p))];
   }
   function add(e) { state.ents.push(e); touchEnts(state.ents); index.set(e.id, e); return e; }
   function remove(e) { const i = state.ents.indexOf(e); if (i >= 0) { state.ents.splice(i, 1); touchEnts(state.ents); } index.delete(e.id); }
@@ -254,10 +263,19 @@ function wrap(state, content0, rng, systems) {
   function creditKill(mob, killer) {
     const p = index.get(mob.tagger) || (killer && killer.kind === 'player' ? killer : null);
     if (!p || p.kind !== 'player') return;
-    for (const m of killShare(mob, p)) killCreditFor(mob, m);
+    const share = killShare(mob, p);
+    for (const m of questShare(mob, p, share)) {
+      if (QS) questKillFor(mob, m, p);
+      if (share.includes(m)) killCreditFor(mob, m);
+    }
+  }
+  /** One hero's quests hear of the kill. A partner's kill marks the progress line `by` with who did it (the chat line). */
+  function questKillFor(mob, m, killer) {
+    const n = events.length;
+    QS.onKill(m, mob);
+    if (m !== killer) for (const ev of events.slice(n)) if (ev.type === 'quest' && ev.id === m.id && ev.kind === 'progress') ev.by = killer.name;
   }
   function killCreditFor(mob, p) {
-    if (QS) QS.onKill(p, mob);
     if (!content.items) return;
     const drop = rollKill({ content, rng, questNeeds: QS ? QS.needsItem : () => false }, mob, p);
     if (DG) DG.onKill(mob, p, drop);                 // a boss's named piece, set piece, rare, legendary roll; the daily chest
@@ -469,6 +487,7 @@ function wrap(state, content0, rng, systems) {
       }
       add(e);
       emit({ type: 'join', id: e.id, name: e.name });
+      if (combatOn && e.build && e.build.pets) { const pets = e.build.pets; delete e.build.pets; C.combat.restorePets(e, pets); }   // a summon that stays was out at the save
       if (DG && combatOn && DG.isPlace(e.zone)) DG.enter(e, e.zone);   // wave 10 dflow: a friend back in the party's copy (lantern, sync, seat)
       if (QS && combatOn) QS.ensureEscorts(e);            // an escort in the save restarts fresh (PLAYTEST_BOT bug 1)
       return e.id;
@@ -500,6 +519,7 @@ function wrap(state, content0, rng, systems) {
         .map((a) => ({ id: a.id, left: a.until == null ? null : a.until - state.tick, stacks: a.stacks || 1, def: clone(a.def) }));
       out.escorts = Object.entries(e.quests || {}).filter(([, q]) => q.escort != null).map(([k]) => k);
       out.build = C.b2.saveOf(e);                // Builds 2 (save v2: state.build)
+      { const pets = C.combat.stayingPets(e); if (pets.length) out.build.pets = pets; }   // summons that stay and are out (optional; missing = none, SAVE_VERSION unchanged)
       if (e.chest) out.chest = clone(e.chest);   // the hero's Lantern Chest tab (the Shared tab is NOT here: w.shared())
       if (e.gbag && e.gbag.length) out.gbag = clone(e.gbag);   // the glyph pouch
       if (WD) WD.saveLent(e, out);               // word doors: a glyph lent to a door is saved as in the pouch

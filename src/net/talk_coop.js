@@ -132,7 +132,7 @@ export function createTalk({ ui, nui, compact = () => false, st, storage = devic
       const c = chat();
       if (!c) return;
       c.setActions({ say: (t) => send(t), type: () => openChat(), whisper: (n) => openChat(`/w ${n} `), mute, unmute,
-        isMuted: (n) => mutes.has(n), kick, emotes: () => ui.openEmotes && ui.openEmotes() });
+        typing: () => !!nui.chatOpen, isMuted: (n) => mutes.has(n), kick, emotes: () => ui.openEmotes && ui.openEmotes() });
       c.setActive(true, { host: !!isHost, live: () => !!st.role });
     },
     /** A guest's own hero name (its own party lines come back from the host in green). */

@@ -328,6 +328,7 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
     const R = deskRects();
     classButtonsDesk(ctx, env, regions, R.C);
     stageArea(ctx, env, regions, R.S, 'create', s, false);
+    if (act.range) button(ctx, env, regions, { x: R.S.x + 24, y: R.S.y + 4, w: R.S.w - 48, h: 18 }, 'Try it in the training range', () => act.range({ cls: st.cls }), { scheme: 'ember' });
     presetsBar(ctx, env, regions, R.presets, s, false);
     startRow(ctx, env, regions, R.start, st.cls);
     const D = R.D;
@@ -388,6 +389,7 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
     stageArea(ctx, env, regions, P.S, 'create', s, true);
     g.scrim(ctx, P.S.x + 2, P.S.y + 2, g.textW(ci.name, true) + 12, 18, 150);
     g.text(ctx, ci.name, P.S.x + 8, P.S.y + 3, 'gold', { large: true });
+    if (act.range) button(ctx, env, regions, { x: P.S.x + 4, y: P.S.y + 24, w: Math.min(124, P.S.w - 8), h: Math.max(24, env.L.minHit || 24) }, 'Training range', () => act.range({ cls: st.cls }), { scheme: 'ember' });
     const D = P.D;
     g.window(ctx, D.x, D.y, D.w, D.h, 'std', 'blue', 0.94);
     if (!st.lookTab) st.lookTab = 'class';     // a phone opens on the class: what it plays, where it starts (Start in)

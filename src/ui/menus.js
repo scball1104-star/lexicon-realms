@@ -5,7 +5,8 @@ import { FLIGHT } from '../data/travel.js';   // big world: flight points on the
 import { AFFIXES } from '../data/items.js';   // loot fixes 2026-11-26: the Embers line says what it really does
 import { menuRect, bagGrid } from './layout.js';
 import { itemInfo, itemSetId, setInfo, wornSetCount, RARITY_COLOR, RARITY_NAME, statsAt, classInfo, abilityInfo, abilityTooltip, resourceLabel, liveStats } from './gamedata.js';
-import { drawMarkers, worldView, serifWidth } from './minimap.js';
+import { drawMarkers, serifWidth } from './minimap.js';
+import { mapViewNow, drawMapControls, ZOOMS } from './mapmove.js';   // drag, zoom and Find me on the world map
 import { drawAreas, drawTooltip, drawGoalArrow } from './hud.js';
 import { whereLabel } from './questnav.js';
 import { drawDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door on the world map
@@ -13,6 +14,7 @@ import { marginRuns, drawMarginMarks } from './margin_marks.js';   // fmmap: the
 import { ACTIONS, effectiveBinds, keyLabel } from './keymap.js';
 import { BIND_TEXT } from './group_ui.js';
 import { scrollLines } from './textscroll.js';   // Large text: long quest text scrolls (wave 6 uiskin)
+import { statRegion, statCard } from './stat_tips.js';   // backlog 178: what each stat does for this hero
 import { drawTitleRow, standingText, recallLabel } from './titles_ui.js';   // cap 50: titles, Standing, Lantern Recall
 
 const FLIGHT_POINTS = Object.values(FLIGHT.points);
@@ -175,15 +177,15 @@ export function drawCharacter(ctx, env, m, st, regions, act) {
   const s = m.stats || statsAt(p.cls, p.level) || {};
   const sx = r.x + 74, sw = r.w - 84;
   let y = r.y + 60;
-  const row = (label, v, col = 'white') => { g.text(ctx, label, sx, y, 'gray'); g.text(ctx, String(v), sx + sw, y, col, { align: 'right' }); y += g.lh; };
+  const row = (label, v, col = 'white', key = null) => { if (key) statRegion(ctx, env, m, st, regions, key, { x: sx - 2, y: y - 1, w: sw + 4, h: g.lh }); g.text(ctx, label, sx, y, 'gray'); g.text(ctx, String(v), sx + sw, y, col, { align: 'right' }); y += g.lh; };
   g.text(ctx, 'Attributes', sx, y, 'gold'); y += g.ls(12);
-  row('Stamina', s.sta ?? '-'); row('Strength', s.str ?? '-'); row('Agility', s.agi ?? '-'); row('Intellect', s.int ?? '-'); row('Spirit', s.spi ?? '-');
-  if (s.armor != null) row('Armor', s.armor);
+  for (const [k, label] of [['sta', 'Stamina'], ['str', 'Strength'], ['agi', 'Agility'], ['int', 'Intellect'], ['spi', 'Spirit']]) row(label, s[k] ?? '-', 'white', k);
+  if (s.armor != null) row('Armor', s.armor, 'white', 'armor');
   y += 4; g.text(ctx, 'Vitals', sx, y, 'gold'); y += g.ls(12);
-  row('Health', `${p.hp}/${p.hpMax}`, 'hp');
-  if (p.res) row(p.res.kind[0].toUpperCase() + p.res.kind.slice(1), `${Math.floor(p.res.cur)}/${p.res.max}`, 'mp');
+  row('Health', `${p.hp}/${p.hpMax}`, 'hp', 'health');
+  if (p.res) row(p.res.kind[0].toUpperCase() + p.res.kind.slice(1), `${Math.floor(p.res.cur)}/${p.res.max}`, 'mp', 'res');
   const d = (m.stats && m.stats.derived) || p.derived;
-  if (d) { if (d.ap != null) row('Attack power', d.ap); if (d.sp != null) row('Spell power', d.sp); if (d.crit != null) row('Crit', `${(d.crit * 100).toFixed(1)}%`); }
+  if (d) { if (d.ap != null) row('Attack power', d.ap, 'white', 'ap'); if (d.sp != null) row('Spell power', d.sp, 'white', 'sp'); if (d.crit != null) row('Crit', `${(d.crit * 100).toFixed(1)}%`, 'white', 'crit'); }
   y += 4;
   const goldS = `${Number(m.gold).toLocaleString('en-US')} gold`;
   const gx = big ? r.x + r.w - 10 - g.textW(goldS) - 15 : sx, gyy = big ? r.y + 25 + g.ls(12) : y;
@@ -226,6 +228,7 @@ export function drawCharacter(ctx, env, m, st, regions, act) {
   if (rn && rn.standing && y + g.ls(12) <= bottom) { g.text(ctx, g.clip(standingText(rn.standing), sw), sx, y, 'gold'); y += g.ls(12); }
   if (!m.stats) g.text(ctx, g.clip('Base stats from the class table. Gear is not counted yet.', r.w - 18), r.x + 9, r.y + r.h - g.ls(18), 'dim');
   if (spare) spareSkills(ctx, env, m, st, regions, act, r, spare, pitch, sz, big ? y + 2 : null);
+  statCard(ctx, env, m, st, regions, itemCard, r.x + r.w + 6, r.y);
 }
 
 // Spare skills (Scott 2026-11-20: "Add the ability to rearrange skills on the bar"): the skills the hero knows that are
@@ -523,6 +526,7 @@ export function drawMap(ctx, env, m, st, regions, act) {
   const { g, mapBook } = env;
   const r = menuRect('map');
   frame(ctx, env, r, 'World Map', regions, act, 'map');
+  const panAt = regions.length;
   const zones = env.zoneList || [];
   const nav = m.nav || null;
   const here = m.minimap && m.minimap.zone;
@@ -544,16 +548,16 @@ export function drawMap(ctx, env, m, st, regions, act) {
     const nameW = Math.max(60, right - px - 2 * bw - 12);
     g.window(ctx, px, r.y + 4, bw, bh, 'thin', 'slate', 0.95);
     g.text(ctx, '<', px + bw / 2, r.y + 4 + Math.floor((bh - g.lh) / 2), 'cream', { align: 'center' });
-    regions.push({ rect: { x: px, y: r.y + 4, w: bw, h: th }, kind: 'button', label: 'map_zone:prev', tip: { title: 'Previous map' }, on: step(-1) });
+    regions.push({ rect: { x: px, y: r.y + 4, w: bw, h: th }, kind: 'button', label: 'map_zone:prev', mapBtn: true, tip: { title: 'Previous map' }, on: step(-1) });
     px += bw + 4;
     const nm = (tabZones[ci] || {}).name || cur;
     g.window(ctx, px, r.y + 4, nameW, bh, 'thin', 'ember', 0.95);
     g.text(ctx, g.clip(`${nm}  (${ci + 1} of ${tabZones.length})`, nameW - 10), px + nameW / 2, r.y + 4 + Math.floor((bh - g.lh) / 2), 'cream', { align: 'center' });
-    regions.push({ rect: { x: px, y: r.y + 4, w: nameW, h: th }, kind: 'button', label: 'map_zone:next_name', tip: { title: 'Next map' }, on: step(1) });
+    regions.push({ rect: { x: px, y: r.y + 4, w: nameW, h: th }, kind: 'button', label: 'map_zone:next_name', mapBtn: true, tip: { title: 'Next map' }, on: step(1) });
     px += nameW + 4;
     g.window(ctx, px, r.y + 4, bw, bh, 'thin', 'slate', 0.95);
     g.text(ctx, '>', px + bw / 2, r.y + 4 + Math.floor((bh - g.lh) / 2), 'cream', { align: 'center' });
-    regions.push({ rect: { x: px, y: r.y + 4, w: bw, h: th }, kind: 'button', label: 'map_zone:next', tip: { title: 'Next map' }, on: step(1) });
+    regions.push({ rect: { x: px, y: r.y + 4, w: bw, h: th }, kind: 'button', label: 'map_zone:next', mapBtn: true, tip: { title: 'Next map' }, on: step(1) });
   }
   // your quests (a tap selects one; the map moves to its zone)
   const sel = m.selectedQuest ? (m.quests || []).find((q) => q.id === m.selectedQuest) : null;
@@ -592,20 +596,30 @@ export function drawMap(ctx, env, m, st, regions, act) {
   const inked = env.me && Array.isArray(env.me.margin) ? env.me.margin : null;
   const margin = inked && zone.marks ? marginRuns(zone, inked) : [];
   const marginKey = margin.length ? zone.marks.filter((k) => !inked.includes(k.id)).map((k) => k.id).join(',') : '';
+  const meM = m.minimap && m.minimap.zone === cur ? m.minimap : null;
+  const goalHere = nav && nav.goal && nav.goal.zone === cur ? nav.goal : null;
+  regions.splice(panAt, 0, { rect: { x: area.x, y: area.y, w: area.w, h: area.h }, kind: 'map_pan' });   // drag and wheel (mapmove.js); every pin and button goes over it
   // map art (BRIEF.md look A): the Lantern skin's vellum map, zoomed on your area with a Whole world button
-  if (env.mapPass && env.mapPass.enabled && g.skin) { drawMapVellum(ctx, env, m, st, regions, { r, area, zone, cur, here, nav, sel, zones, pulse, goalZone, margin, marginKey }); return; }
+  if (env.mapPass && env.mapPass.enabled && g.skin) { drawMapVellum(ctx, env, m, st, regions, { r, area, zone, cur, here, nav, sel, zones, pulse, goalZone, margin, marginKey, meM, goalHere }); return; }
   // a zone bigger than the window (the big realms) is drawn scaled down, so ppt can be below 1
   // the map fills the window: ppt can be fractional (scaled up or down from the nearest whole-pixel image)
-  const ppt = Math.min(area.w / zone.w, area.h / zone.h);
-  const src = mapBook.image(cur, Math.max(1, Math.ceil(ppt)));
+  // it opens on the whole zone as it always has; + or the wheel zooms in, then it drags (mapmove.js)
+  const v = mapViewNow(st, { zone, cur, area, meM, goalHere, opensWhole: true });
+  const ppt = v.ppt, zoomed = !v.whole;
+  const src = mapBook.image(cur, zoomed ? 3 : Math.max(1, Math.ceil(ppt)));
   const img = { width: Math.floor(zone.w * ppt), height: Math.floor(zone.h * ppt) };
-  const mx = area.x + Math.floor((area.w - img.width) / 2), my = area.y + Math.floor((area.h - img.height) / 2);
-  g.rect(ctx, mx - 2, my - 2, img.width + 4, img.height + 4, '#14101e');
+  const mx = area.x - v.sx, my = area.y - v.sy;      // the zone's corner; view: the part of the window the map shows in
+  const view = zoomed ? { x: area.x, y: area.y, w: area.w, h: area.h } : { x: mx, y: my, w: img.width, h: img.height };
+  const inView = (x, y, pad = 0) => x >= view.x + pad && y >= view.y + pad && x < view.x + view.w - pad && y < view.y + view.h - pad;
+  const clipped = (fn) => { if (!zoomed) { fn(); return; } ctx.save(); ctx.beginPath(); ctx.rect(view.x, view.y, view.w, view.h); ctx.clip(); try { fn(); } finally { ctx.restore(); } };
+  g.rect(ctx, view.x - 2, view.y - 2, view.w + 4, view.h + 4, '#14101e');
   const smooth = ctx.imageSmoothingEnabled;
-  ctx.imageSmoothingEnabled = ppt < 1;
-  ctx.drawImage(src, mx, my, img.width, img.height);
-  ctx.imageSmoothingEnabled = smooth;
-  if (margin.length) drawMarginMarks(ctx, margin, mx, my, ppt, 1, 'flat');   // fmmap: drafted ground, under every label
+  clipped(() => {
+    ctx.imageSmoothingEnabled = ppt < (zoomed ? 3 : 1);
+    ctx.drawImage(src, mx, my, img.width, img.height);
+    ctx.imageSmoothingEnabled = smooth;
+    if (margin.length) drawMarginMarks(ctx, margin, mx, my, ppt, 1, 'flat');   // fmmap: drafted ground, under every label
+  });
   const placed = [];   // every label's box: a label that would overlap one already drawn is left out
   const hits = (box) => placed.some((q) => q.x < box.x + box.w && box.x < q.x + q.w && q.y < box.y + box.h && box.y < q.y + q.h);
   const exitHere = nav && nav.exit && cur === here ? nav.exit : null;
@@ -615,9 +629,10 @@ export function drawMap(ctx, env, m, st, regions, act) {
     if (!z2) continue;                      // an edge with nothing behind it yet: no label (it only cluttered)
     const label = `To ${z2.name}`;
     const jx = mx + (j.x + j.w / 2) * ppt, jy = my + (j.y + j.h / 2) * ppt;
+    if (zoomed && !inView(jx, jy, -2)) continue;
     const lw = g.textW(label);
-    const lx = Math.max(mx + 2, Math.min(mx + img.width - lw - 2, jx - lw / 2));
-    const lyy = Math.max(my + 2, Math.min(my + img.height - g.ls(13), jy - g.mid(5)));
+    const lx = Math.max(view.x + 2, Math.min(view.x + view.w - lw - 2, jx - lw / 2));
+    const lyy = Math.max(view.y + 2, Math.min(view.y + view.h - g.ls(13), jy - g.mid(5)));
     const isExit = exitHere && j.to === exitHere.to;
     const jb = { x: lx - 2, y: lyy - 1, w: lw + 4, h: g.ls(12) };
     if (!isExit && hits(jb)) continue;
@@ -626,7 +641,6 @@ export function drawMap(ctx, env, m, st, regions, act) {
     g.text(ctx, label, lx, lyy - 1, isExit ? 'cream' : z2 ? 'gold' : 'dim');
   }
   // place names (the Fork, the North Landing...): quest text names them, so the map does too (CRITIQUE_1 item 9)
-  const view = { x: mx, y: my, w: img.width, h: img.height };
   // the big areas first (one world: the High Moor, the Downs, Willowmere, the valley), in gold, so they win any overlap
   const big = (ar) => /^region_/.test(ar.id);
   for (const ar of [...(zone.areas || []).filter(big), ...(zone.areas || []).filter((a) => !big(a))]) {
@@ -634,7 +648,7 @@ export function drawMap(ctx, env, m, st, regions, act) {
     const lw = g.textW(ar.name);
     const lx = Math.round(mx + (ar.x + ar.w / 2) * ppt - lw / 2), lyy = Math.round(my + (ar.y + ar.h / 2) * ppt - g.mid(5));
     const box = { x: lx - 2, y: lyy - 1, w: lw + 4, h: g.ls(12) };
-    if (box.x < mx || box.y < my || box.x + box.w > mx + img.width || box.y + box.h > my + img.height) continue;
+    if (box.x < view.x || box.y < view.y || box.x + box.w > view.x + view.w || box.y + box.h > view.y + view.h) continue;
     if (hits(box)) continue;
     placed.push(box);
     g.scrim(ctx, box.x, box.y, box.w, box.h, big(ar) ? 200 : 110);
@@ -644,17 +658,19 @@ export function drawMap(ctx, env, m, st, regions, act) {
   for (const p of FLIGHT_POINTS.filter((q) => q.zone === cur)) {
     const known = (env.flights || []).includes(p.id);
     const px = mx + (p.x + 0.5) * ppt, py = my + (p.y + 0.5) * ppt;
+    if (zoomed && !inView(px, py, 8)) continue;
     g.rect(ctx, Math.round(px - 8), Math.round(py - 8), 16, 16, known ? 'rgba(60,40,10,0.85)' : 'rgba(20,16,30,0.7)');
     g.iconIn(ctx, 'icon_feather', Math.round(px - 7), Math.round(py - 7), 14, 14, known ? 1 : 0.4);
     regions.push({ rect: { x: Math.round(px - 7), y: Math.round(py - 7), w: 14, h: 14 }, kind: 'map_flight', tip: { title: p.name, sub: known ? 'Flight point: you can fly here from any kitemaster.' : 'Flight point: talk to the kitemaster here to unlock it.' } });
   }
   // objective areas of your quests in this zone: the selected quest's pulse, the others are dimmed
   const areas = ((m.minimap && m.minimap.areas) || []).filter((a) => a.zone === cur);
-  drawAreas(ctx, areas, view, ppt, 0, 0, cur, 2, { sel: sel ? sel.id : null, pulse });
+  drawAreas(ctx, areas, view, ppt, view.x - mx, view.y - my, cur, 2, { sel: sel ? sel.id : null, pulse });
   const named = new Set();
   const labelAt = (w, label, color, alpha, force = false) => {
     const lw = g.textW(label);
-    const lx = Math.max(mx + 2, Math.min(mx + img.width - lw - 2, mx + w.x * ppt - lw / 2)), lyy = Math.max(my + 2, Math.min(my + img.height - g.ls(12), my + (w.y + (w.r || 2)) * ppt + 3));
+    if (zoomed && !inView(mx + w.x * ppt, my + w.y * ppt, -8)) return;
+    const lx = Math.max(view.x + 2, Math.min(view.x + view.w - lw - 2, mx + w.x * ppt - lw / 2)), lyy = Math.max(view.y + 2, Math.min(view.y + view.h - g.ls(12), my + (w.y + (w.r || 2)) * ppt + 3));
     const qb = { x: lx - 2, y: lyy - 1, w: lw + 4, h: g.ls(12) };
     if (!force && hits(qb)) return;
     placed.push(qb);
@@ -707,13 +723,14 @@ export function drawMap(ctx, env, m, st, regions, act) {
     const ex = mx + exitHere.x * ppt, ey = my + exitHere.y * ppt;
     const ang = SIDE_ANGLE[exitHere.side] || 0;
     const back = 12 + Math.round(pulse * 4);
-    const ax = Math.round(Math.max(mx + 8, Math.min(mx + img.width - 8, ex - Math.cos(ang) * back)));
-    const ay = Math.round(Math.max(my + 8, Math.min(my + img.height - 8, ey - Math.sin(ang) * back)));
+    const ax = Math.round(Math.max(view.x + 8, Math.min(view.x + view.w - 8, ex - Math.cos(ang) * back)));
+    const ay = Math.round(Math.max(view.y + 8, Math.min(view.y + view.h - 8, ey - Math.sin(ang) * back)));
     drawGoalArrow(ctx, ax, ay, ang, 1.3);
   }
-  if (m.minimap && m.minimap.zone === cur && m.minimap.wdoors) drawDoorMarks(ctx, m.minimap.wdoors, mx, my, ppt, 1, 'flat');   // wdoorux
+  if (m.minimap && m.minimap.zone === cur && m.minimap.wdoors) clipped(() => drawDoorMarks(ctx, m.minimap.wdoors, mx, my, ppt, 1, 'flat'));   // wdoorux
   const markers = m.minimap && m.minimap.zone === cur ? m.minimap.markers.filter((k) => k.kind !== 'foe') : [];
-  drawMarkers(g, ctx, markers, view, ppt, 0, 0);
+  drawMarkers(g, ctx, markers, view, ppt, view.x - mx, view.y - my);
+  drawMapControls(ctx, env, st, regions, { area, v, zone, cur, here, meM });
   const meHere = markers.find((k) => k.kind === 'me');
   if (!routeText) g.text(ctx, g.clip(meHere ? 'White arrow: you.  Gold !: a quest.  Gold ?: hand it in.  Bright circle: the quest you picked.' : 'You are not in this zone.  Bright circle: the quest you picked.', r.x + r.w - 8 - area.x), area.x + area.w / 2, r.y + r.h - g.ls(18), 'gray', { align: 'center' });
 }
@@ -727,24 +744,8 @@ const measureCanvas = (w, h) => { const c = document.createElement('canvas'); c.
  *  your area at the minimap's scale (Scott 2026-11-25); "Whole world" shows all of it. Foes stay hidden. */
 function drawMapVellum(ctx, env, m, st, regions, o) {
   const { g } = env;
-  const { r, area, zone, cur, here, nav, sel, zones, pulse, goalZone, margin, marginKey } = o;
-  const meM = m.minimap && m.minimap.zone === cur ? m.minimap : null;
-  const goalHere = nav && nav.goal && nav.goal.zone === cur ? nav.goal : null;
-  // centred on you (and following you), or on the selected quest's goal after "Show on map" (st.mapCenter 'goal')
-  if (!st.mapCenter || st.mapCenter === 'goal' || st.mapCenter.zone !== cur) {
-    const onGoal = goalHere && (st.mapCenter === 'goal' || !meM);
-    st.mapCenter = onGoal ? { zone: cur, x: goalHere.x, y: goalHere.y, me: false } : meM ? { zone: cur, x: meM.x / 16, y: meM.y / 16, me: true } : { zone: cur, x: zone.w / 2, y: zone.h / 2, me: false };
-  }
-  let v = worldView(zone, area, !!st.mapWhole, st.mapCenter);
-  if (!v.whole && meM && st.mapCenter.me) {
-    // you walked toward the edge with the map open: centre on you again
-    const hx = (meM.x / 16) * v.ppt - v.sx, hy = (meM.y / 16) * v.ppt - v.sy;
-    if (hx < area.w * 0.12 || hx > area.w * 0.88 || hy < area.h * 0.12 || hy > area.h * 0.88) {
-      st.mapCenter = { zone: cur, x: meM.x / 16, y: meM.y / 16, me: true };
-      v = worldView(zone, area, false, st.mapCenter);
-    }
-  }
-  st.mapView = { whole: v.whole, canZoom: v.canZoom, ppt: v.ppt };   // drivers and tests
+  const { r, area, zone, cur, here, nav, sel, zones, pulse, goalZone, margin, marginKey, meM, goalHere } = o;
+  const v = mapViewNow(st, { zone, cur, area, meM, goalHere });
   const ppt = v.ppt;
   // the map box: the whole area when zoomed, the fitted map when whole
   const box = v.whole ? { x: area.x - v.sx, y: area.y - v.sy, w: v.w, h: v.h } : { x: area.x, y: area.y, w: area.w, h: area.h };
@@ -763,6 +764,7 @@ function drawMapVellum(ctx, env, m, st, regions, o) {
   if (sel) for (const w of (sel.wheres || []).filter((q) => q.zone === cur)) {
     const lw = g.textW(g.clip(whereLabel(w, sel), 160));
     const [wx, wy] = at(w.x, w.y + (w.r || 2));
+    if (!inBox(wx, wy - (w.r || 2) * ppt, -8)) continue;
     reserved.push({ x: Math.max(box.x + 2, Math.min(box.x + box.w - lw - 2, wx - lw / 2)) - 2, y: Math.max(box.y + 2, Math.min(box.y + box.h - g.ls(12), wy + 3)) - 1, w: lw + 4, h: g.ls(12) });
   }
   const clash = (b) => reserved.some((q) => q.x < b.x + b.w && b.x < q.x + q.w && q.y < b.y + b.h && b.y < q.y + q.h);
@@ -771,17 +773,17 @@ function drawMapVellum(ctx, env, m, st, regions, o) {
   for (const p of FLIGHT_POINTS.filter((q) => q.zone === cur)) {
     const known = (env.flights || []).includes(p.id);
     const [px, py] = at(p.x + 0.5, p.y + 0.5);
+    placed.push({ x: px - 7, y: py - 7, w: 14, h: 14 });   // off the box too: names must not swap as the map moves
     if (!inBox(px, py, 4)) continue;
     flights.push({ x: p.x + 0.5, y: p.y + 0.5, known });
-    placed.push({ x: px - 7, y: py - 7, w: 14, h: 14 });
     regions.push({ rect: { x: Math.round(px - 7), y: Math.round(py - 7), w: 14, h: 14 }, kind: 'map_flight', tip: { title: p.name, sub: known ? 'Flight point: you can fly here from any kitemaster.' : 'Flight point: talk to the kitemaster here to unlock it.' } });
   }
   const doors = [];
   for (const d of zone.doors || []) {
     const [px, py] = at(d.x + d.w / 2, d.y + d.h / 2);
+    placed.push({ x: px - 6, y: py - 6, w: 12, h: 12 });
     if (!inBox(px, py, 4)) continue;
     doors.push({ x: d.x + d.w / 2, y: d.y + d.h / 2 });
-    placed.push({ x: px - 6, y: py - 6, w: 12, h: 12 });
     if (d.name) regions.push({ rect: { x: Math.round(px - 6), y: Math.round(py - 6), w: 12, h: 12 }, kind: 'map_door', tip: { title: d.name, ...(d.label ? { sub: d.label } : {}) } });
   }
 
@@ -790,13 +792,17 @@ function drawMapVellum(ctx, env, m, st, regions, o) {
   for (const ar of [...(zone.areas || []).filter(big), ...(zone.areas || []).filter((a) => !big(a))]) {
     if (!ar.name || ar.w * ar.h < 30) continue;
     const isReg = big(ar), text = isReg ? ar.name.toUpperCase() : ar.name, size = isReg ? sReg : sPlace, style = isReg ? 'caps' : 'italic';
-    if (!isReg && v.whole && ar.w * ar.h < 200) continue;          // the whole world: only the larger places
+    if (!isReg && (v.whole || ppt < 1.5) && ar.w * ar.h < 200) continue;          // the whole world: only the larger places
     const lw = serifWidth(text, size, style, measureCanvas);
     const [cx, cy] = at(ar.x + ar.w / 2, ar.y + ar.h / 2);
     const b = { x: Math.round(cx - lw / 2) - 2, y: Math.round(cy - size / 2) - 1, w: Math.ceil(lw) + 4, h: Math.ceil(size) + 3 };
-    if (!inBox(b.x, b.y) || !inBox(b.x + b.w, b.y + b.h, -1) || hits(b) || clash(b)) continue;
+    if (v.whole && (!inBox(b.x, b.y) || !inBox(b.x + b.w, b.y + b.h, -1))) continue;
+    if (hits(b) || clash(b)) continue;
     placed.push(b);
-    labels.push({ text, size, style, color: isReg ? '#7a2a1e' : '#3a2618', x: b.x + 2 - box.x, y: b.y + 1 - box.y });
+    // zoomed, a name crossing the box's edge fades over 12 px instead of popping as the map moves
+    const alpha = v.whole ? 1 : 1 - Math.max(0, box.x - b.x, box.y - b.y, b.x + b.w - box.x - box.w - 1, b.y + b.h - box.y - box.h - 1) / 12;
+    if (alpha <= 0) continue;
+    labels.push({ text, size, style, color: isReg ? '#7a2a1e' : '#3a2618', x: b.x + 2 - box.x, y: b.y + 1 - box.y, alpha });
   }
   const exitHere = nav && nav.exit && cur === here ? nav.exit : null;
   for (const j of zone.joins || []) {
@@ -871,10 +877,11 @@ function drawMapVellum(ctx, env, m, st, regions, o) {
   const areas = ((m.minimap && m.minimap.areas) || []).filter((a) => a.zone === cur);
   // the box on the HUD layer (drawMap runs inside centred(): add its translation)
   const tf = ctx.getTransform ? ctx.getTransform() : null;
-  const ox = tf ? tf.e : 0, oy = tf ? tf.f : 0;
+  const ox = tf ? tf.e : 0, oy = tf ? tf.f : 0, k = (tf && tf.a) || 1;   // k: the phone's second screen shrinks the window
   env.mapPass.world({
     key: `${cur}|${ppt}|${sx}|${sy}|${box.w}x${box.h}|${flights.filter((f) => f.known).length}|${labels.length}|${marginKey || ''}`,
-    x: box.x + ox, y: box.y + oy, w: box.w, h: box.h, zone: cur, ppt, sx: sx + 0, sy: sy + 0, tx0: v.tx0, ty0: v.ty0, tw: v.tw, th: v.th,
+    pieces: !v.whole, lod: ZOOMS.find((z) => z >= ppt * 0.98) || ppt, fit: Math.min(area.w / zone.w, area.h / zone.h), k,
+    x: box.x * k + ox, y: box.y * k + oy, w: box.w, h: box.h, zone: cur, ppt, sx: sx + 0, sy: sy + 0, tx0: v.tx0, ty0: v.ty0, tw: v.tw, th: v.th,
     labels, flights, doors, markers, areas, look: { sel: sel ? sel.id : null, pulse }, exit,
     wdoors: meM ? meM.wdoors || null : null,   // wdoorux: shut word doors (the door state is known for your own copy only)
     margin: margin && margin.length ? margin : null,   // fmmap: the Far Margin's drafted ground (margin_marks.js runs)
@@ -887,8 +894,9 @@ function drawMapVellum(ctx, env, m, st, regions, o) {
     g.window(ctx, bx, by, bw, Math.min(bh, g.ls(18)), 'thin', 'slate', 0.95);
     g.text(ctx, label, bx + bw / 2, by + Math.floor((Math.min(bh, g.ls(18)) - g.lh) / 2), 'cream', { align: 'center' });
     regions.push({ rect: { x: bx, y: by, w: bw, h: bh }, kind: 'button', label: 'map_zoom', tip: { title: label, sub: v.whole ? 'Zoom in on where you are.' : 'Show the whole map.' },
-      on: () => { st.mapWhole = !v.whole; st.mapCenter = null; } });
+      mapBtn: true, on: () => { st.mapWhole = !v.whole; st.mapCenter = null; } });
   }
+  drawMapControls(ctx, env, st, regions, { area, v, zone, cur, here, meM });
   if (routeText) {
     const t = g.clip(routeText, area.w - 12);
     const tw = g.textW(t);

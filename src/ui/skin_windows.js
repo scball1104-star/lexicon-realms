@@ -3,6 +3,7 @@
 // layer and the bags beside the sheet still fit; with Large text (gfx.js g.big) both grow to use the 640x360 design. Same
 // hit regions (kinds, labels, actions) as menus.js, so the controller and the qa drivers work unchanged.
 import { menuRect } from './layout.js';
+import { statRegion, statCard } from './stat_tips.js';   // backlog 178
 import { itemInfo, RARITY_COLOR, RARITY_NAME, statsAt, classInfo, abilityInfo, abilityTooltip, liveStats, npcInfo, questInfo, allQuests } from './gamedata.js';
 import { itemTooltip, itemCard, renownWaitText } from './menus.js';
 import { scrollLines } from './textscroll.js';
@@ -389,7 +390,8 @@ export function drawCharacterSkin(ctx, env, m, st, regions, act, sk) {
   const ix = sx + 8, iw = sw - 16;
   let y = sy + 6;
   const head = (t) => { sk.ink(ctx, t, ix, y, C.rubric, { big }); y += lh + 1; };
-  const row = (label, v, col = C.inkText) => {
+  const row = (label, v, col = C.inkText, key = null) => {
+    if (key) statRegion(ctx, env, m, st, regions, key, { x: ix, y: y - (big ? 0 : 1), w: iw + 2, h: lh });   // backlog 178
     const lw2 = sk.ink(ctx, label, ix + 4, y, C.inkText, { big });
     const vs = String(v), vw = g.textW(vs, big);
     for (let x = ix + 4 + lw2 + 3; x < ix + iw - vw - 3; x += 3) g.rect(ctx, x, y + (big ? 12 : 7), 1, 1, 'rgba(122,86,52,0.6)');
@@ -397,15 +399,15 @@ export function drawCharacterSkin(ctx, env, m, st, regions, act, sk) {
     y += lh;
   };
   head('Attributes');
-  row('Stamina', s.sta ?? '-'); row('Strength', s.str ?? '-'); row('Agility', s.agi ?? '-'); row('Intellect', s.int ?? '-'); row('Spirit', s.spi ?? '-');
-  if (s.armor != null) row('Armor', s.armor);
+  for (const [k, label] of [['sta', 'Stamina'], ['str', 'Strength'], ['agi', 'Agility'], ['int', 'Intellect'], ['spi', 'Spirit']]) row(label, s[k] ?? '-', C.inkText, k);
+  if (s.armor != null) row('Armor', s.armor, C.inkText, 'armor');
   y += 3; head('Vitals');
-  row('Health', `${p.hp}/${p.hpMax}`, '#2f6b2a');
-  if (p.res) row(p.res.kind[0].toUpperCase() + p.res.kind.slice(1), `${Math.floor(p.res.cur)}/${p.res.max}`, '#2a4f8a');
+  row('Health', `${p.hp}/${p.hpMax}`, '#2f6b2a', 'health');
+  if (p.res) row(p.res.kind[0].toUpperCase() + p.res.kind.slice(1), `${Math.floor(p.res.cur)}/${p.res.max}`, '#2a4f8a', 'res');
   const d = (m.stats && m.stats.derived) || p.derived;
   if (d && (d.ap != null || d.sp != null || d.crit != null)) {
     y += 3; head('Combat');
-    if (d.ap != null) row('Attack power', d.ap); if (d.sp != null) row('Spell power', d.sp); if (d.crit != null) row('Crit', `${(d.crit * 100).toFixed(1)}%`);
+    if (d.ap != null) row('Attack power', d.ap, C.inkText, 'ap'); if (d.sp != null) row('Spell power', d.sp, C.inkText, 'sp'); if (d.crit != null) row('Crit', `${(d.crit * 100).toFixed(1)}%`, C.inkText, 'crit');
   }
   const rn = p.renown;
   if (rn) {
@@ -432,6 +434,8 @@ export function drawCharacterSkin(ctx, env, m, st, regions, act, sk) {
     else if (rc && y + lh <= sy + sh - 2) { sk.ink(ctx, rc.text, ix + 4, y, C.sepia, { big }); y += lh + 2; }
   }
   if (!m.stats) sk.ink(ctx, g.clip('Base stats from the class table.', iw, big), ix, sy + sh - lh - 4, C.sepia, { big });
+
+  statCard(ctx, env, m, st, regions, itemCard, r.x + r.w + 6, r.y);   // backlog 178: the phone's card
 
   // ---- spare skills under the doll (as menus.js spareSkills: PC drags one to the bar, a phone tap pins its card with
   // Put on bar, a second tap on the same skill does it)
