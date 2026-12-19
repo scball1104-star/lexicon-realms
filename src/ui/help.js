@@ -89,6 +89,13 @@ function rangeButton(ctx, env, r, regions, act) {
   if (!act || !act.range) return 0;
   const label = 'Training range', bh = Math.max(16, env.L.touch ? env.L.minHit || 0 : 0), bw = g.textW(label) + 18;
   const b = { x: r.x + 10, y: r.y + r.h - bh - 6, w: bw, h: bh };
+  // wintome: on a desktop in Normal text the left column runs to the foot ("Smooth zoom" sat under the button); the
+  // right column ends higher, so the button goes there, beside the hints switch
+  if (!env.L.touch && !g.big) {
+    const hints = regions.find((o) => o.label === 'help:hints');
+    if (hints) b.x = hints.rect.x - 8 - bw;
+    else b.x = r.x + r.w - 10 - bw;
+  }
   g.window(ctx, b.x, b.y, b.w, b.h, 'thin', 'ember', 0.95);
   g.text(ctx, label, b.x + Math.floor(b.w / 2), b.y + Math.floor((b.h - g.lh) / 2) + 1, 'cream', { align: 'center' });
   regions.push({ rect: b, kind: 'button', label: 'help:range', on: () => act.range(), tip: { title: label, sub: 'Try any class, skill and talent on target dummies. Your hero is not changed.' } });

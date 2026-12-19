@@ -30,6 +30,7 @@ export function renownWaitText(rn) {
 
 export function frame(ctx, env, r, title, regions, act, id) {
   const { g } = env;
+  if (g.tome && typeof g.tome.is === 'function' && g.tome.is(ctx)) return g.tome.frame(ctx, env, r, title, regions, act, id);   // wintome: the Grand tome frame
   g.window(ctx, r.x, r.y, r.w, r.h, 'std', 'blue', 0.97);
   regions.push({ rect: r, kind: 'window', id });
   g.text(ctx, title, r.x + 9, r.y + 5, 'gold', { large: true });
@@ -119,6 +120,7 @@ export function itemTooltip(it, extra, worn) {
 
 function itemSlot(ctx, env, r, it, emptyIcon) {
   const { g } = env;
+  if (g.tome && typeof g.tome.is === 'function' && g.tome.is(ctx)) return g.tome.itemSlot(ctx, env, r, it, emptyIcon, itemInfo);   // wintome: the gilt well
   if (g.skin) return g.skin.itemSlot(ctx, env, r, it, emptyIcon, itemInfo);   // Lantern and Vellum: quality by colour and shape (skin.js)
   const i = it ? itemInfo(it) : null;
   g.window(ctx, r.x, r.y, r.w, r.h, 'thin', i ? 'blue' : 'slate', i ? 0.95 : 0.7);
