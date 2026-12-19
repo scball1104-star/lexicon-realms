@@ -220,21 +220,19 @@ export const tests = [
     },
   },
   {
-    name: 'wintome ui.js wiring: windows on the tome layer, cleared out of the HUD layer, composited by drawMapPass',
+    name: 'wintome ui.js wiring: windows on the tome layer, cleared out of the HUD layer, composited after the HUD frames (drawTomeUnder)',
     fn() {
       const src = fs.readFileSync(path.join(ROOT, 'src/ui/ui.js'), 'utf8');
       assert(/const tome = createTome\(g\)/.test(src), 'createTome');
       assert(/tome\.begin\(devL, canvas \? canvas\.width : 0/.test(src), 'begin per frame with the game canvas size');
-      assert(/hudStyleFrom\(options, skinQ\) === 'tome'/.test(src), 'reads options.hudStyle');
+      assert(/tome\.begin\([^\n]*tomeStyle\(\)/.test(src), 'one style switch with the HUD (options.hudStyle, ?hud=)');
       for (const id of ['character', 'bags', 'quests', 'map', 'talents', 'menu', 'help', 'prof', 'glyphs']) assert(src.includes(`${id}: () => tome.as('${id}'`), `window ${id} through tome.as`);
       assert(/punchWindows\(ctx, regions, winN0, winN1, L\)/.test(src), 'window rects cleared out of the HUD layer');
-      assert(/drawMapPass\(ctx, layout\) \{ if \(mapPass && ctx\) mapPass\.draw\(ctx, layout\); if \(ctx\) tome\.composite\(ctx\); \}/.test(src), 'the layer goes down after the map art, before the HUD layer');
+      assert(/drawTomeUnder\(ctx, layout\) \{ hud\.tome\.paintUnder\(ctx, layout\); if \(ctx\) tome\.composite\(ctx\); \}/.test(src), 'the windows layer goes over the HUD frames, before the HUD pixel layer');
       for (const id of ['wdoor', 'group', 'riddle', 'notes', 'delve', 'rift', 'depth', 'dloot', 'story']) assert(src.includes(`onTome('${id}'`), `card ${id} on the tome layer`);
       const menus = fs.readFileSync(path.join(ROOT, 'src/ui/menus.js'), 'utf8');
       assert(menus.includes('g.tome.is(ctx)) return g.tome.frame'), 'frame() hook');
       assert(menus.includes('g.tome.is(ctx)) return g.tome.itemSlot'), 'itemSlot() hook');
-      // the HUD files hudgrand owns are not touched by this lane's hooks
-      for (const f of ['hud.js', 'layout.js', 'minimap.js', 'chat_ui.js', 'boss_hud.js', 'debuffs.js']) assert(!fs.readFileSync(path.join(ROOT, 'src/ui', f), 'utf8').includes('tome'), `${f} has no tome hook`);
     },
   },
 ];
