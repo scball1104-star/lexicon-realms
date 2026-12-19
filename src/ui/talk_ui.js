@@ -281,7 +281,7 @@ export function createTalkUI({ g, zones = {}, zoneNames = {}, hooks = {}, option
     const want = talk ? 1 : 0;
     lb = want ? Math.min(1, lb + dt / LETTERBOX_SECS) : Math.max(0, lb - dt / LETTERBOX_SECS);
     const h = Math.round(L.H * (L.touch ? 0.045 : 0.06) * smooth(lb));
-    if (h <= 0) return;
+    if (h <= 0 || L.tome) return;   // hudgrand: the Grand tome HUD is painted under this layer; the bars would cover it
     ctx.fillStyle = 'rgba(8,6,14,0.82)';
     ctx.fillRect(0, 0, L.W, h);
     ctx.fillRect(0, L.H - h, L.W, h);

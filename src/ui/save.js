@@ -289,6 +289,7 @@ export const DEFAULT_OPTIONS = Object.freeze({
   synth: true,               // synth music for places with no track of their own and live synth sounds (wave 5b, 2026-11-24)
   questScenes: true,         // quest scenes (wave 6, 3D): talk camera, paced text, murmur, flourishes; false = today's npc window
   r3d: false,                // the 3D preview renderer (Scott 2026-11-19: a switch in Settings instead of the ?r=3d link)
+  hudStyle: 'tome',          // hudgrand: the in-game HUD, 'tome' (Grand tome, smooth and full resolution, the default) or 'classic' (the pixel HUD)
   skin: 'lantern',           // window style (wave 6 uiskin): 'lantern' (Lantern and Vellum, the default) or 'classic' (one wave)
   text: 'auto',              // text size: 'auto' (Large on a phone, Normal on PC), 'normal' or 'large' once picked in Settings
   binds: {},                 // action -> KeyboardEvent.code overrides (see keymap.js ACTIONS for defaults)

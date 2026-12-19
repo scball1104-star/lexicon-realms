@@ -1012,7 +1012,7 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
     : [{ x: ox, w: ow, y: y + (big ? 2 : 0), bottom: by - 3 }, { x: kx, w: kw, y: keysEnd, bottom: r.y + r.h - 4 }];
   const ch = touch ? rowH : big ? 18 : 11, gap = touch ? 2 : big ? 3 : 5;
   const rows = [];
-  const choice = (label, key, vals, names, inline = false, cur = options[key]) => { rows.push({ label, key, vals, names, cur }); };   // eslint-disable-line no-unused-vars
+  const choice = (label, key, vals, names, inline = false, cur = options[key], keys = null) => { rows.push({ label, key, vals, names, cur, keys }); };   // eslint-disable-line no-unused-vars
   // a dim line of words in the flow (no buttons), wrapped to its column
   const note = (text) => { rows.push({ note: text }); };
   // lay the rows out once they are all known: each column's labels get the width of its longest one
@@ -1027,14 +1027,15 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
       const mine = rows.filter((o) => o.col === ci && !o.note);
       for (const o of rows.filter((n) => n.col === ci && n.note)) g.wrap(o.note, c.w).forEach((ln, i) => g.text(ctx, ln, c.x, o.y + i * g.lh, 'dim'));
       const lw = Math.min(Math.floor(c.w * 0.45), Math.max(40, ...mine.map((o) => g.textW(o.label) + 8)));
-      for (const { label, key, vals, names, cur, y: ry } of mine) {
+      for (const { label, key, vals, names, cur, keys, y: ry } of mine) {
         g.text(ctx, g.clip(label, lw - 4), c.x, ry + Math.floor(ch / 2) - g.mid(6), 'white');
         const bw = Math.floor((c.w - lw - (vals.length - 1) * 4) / vals.length);
         vals.forEach((v, i) => {
           const x = c.x + lw + i * (bw + 4), on = cur === v;
           g.window(ctx, x, ry, bw, ch, 'thin', on ? 'ember' : 'slate', 0.95);
           g.text(ctx, g.clip(names[i], bw - 2), x + bw / 2, ry + Math.floor(ch / 2) - g.mid(6), on ? 'cream' : 'gray', { align: 'center' });
-          regions.push({ rect: { x, y: ry, w: bw, h: ch }, kind: 'button', label: `opt:${key}:${v}`, on: () => act.setOption(key, v) });
+          const k = keys ? keys[i] : key;   // hudgrand: one row may set more than one option (Interface style)
+          regions.push({ rect: { x, y: ry, w: bw, h: ch }, kind: 'button', label: `opt:${k}:${v}`, on: () => act.setOption(k, v) });
         });
       }
     });
@@ -1042,7 +1043,11 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   choice('Zoom', 'zoom', [1, 1.5, 2], ['1x', '1.5x', '2x']);
   choice('Effects', 'fx', ['low', 'high'], ['Low', 'High']);
   choice(short ? 'Shake, hit stop' : 'Screen shake and hit stop', 'shake', [true, false], ['On', 'Off']);   // wave 6 combat feel: Off turns both off
-  choice('Window style', 'skin', ['lantern', 'classic'], ['Lantern', 'Classic']);                  // wave 6 uiskin (Classic for one wave)
+  // hudgrand: Interface style, three looks in the one row the Window style had (no row to spare on a phone): Grand tome
+  // (hudStyle 'tome', the default), Lantern (the Lantern windows over the pixel HUD) and Classic (both pixel). ui.js
+  // setOption keeps the pair in step; wintome reads options.hudStyle too
+  choice(short ? 'Style' : 'Interface style', 'hudStyle', ['tome', 'lantern', 'classic'], ['Tome', 'Lantern', 'Classic'], false,
+    options.hudStyle !== 'classic' ? 'tome' : options.skin === 'classic' ? 'classic' : 'lantern', ['hudStyle', 'skin', 'skin']);
   choice('Text size', 'text', ['normal', 'large'], ['Normal', 'Large'], false, g.textSize);       // wave 6 uiskin (Large by default on a phone)
   choice(short ? 'Graphics' : 'Graphics (reloads)', 'r3d', [false, true], ['2D', short ? '3D' : '3D preview'], touch);
   // title2d lane (2026-11-28): the 2D view is frozen (no new features). Desktop: the line sits under the switch; a phone's

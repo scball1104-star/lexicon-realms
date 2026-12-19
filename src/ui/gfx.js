@@ -119,6 +119,8 @@ export function createGfx(art) {
       }
     },
     frame(name) { const r = findIcon(name); return r ? r.f : null; },
+    /** hudgrand: the atlas image and frame of an icon ({ img, f } or null), for the Grand tome painter's device-px draw. */
+    iconSrc(name, small = false) { const r = findIcon(name, small); return r ? { img: r.img, f: r.f } : null; },
     iconSize(name) { const r = findIcon(name); return r ? [r.f[2], r.f[3]] : [0, 0]; },
     /** A ui.png frame at (x, y) minus its origin. */
     icon(ctx, name, x, y, alpha = 1) {

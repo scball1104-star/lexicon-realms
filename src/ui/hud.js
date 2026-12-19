@@ -10,6 +10,7 @@ import { abilityInfo, abilityTooltip, autoTooltip, classInfo, resourceWord, live
 import { targetCast, threatTag, buffRow, partyExtras } from './group_ui.js';
 import { debuffStrip, debuffList, STRIP_H } from './debuffs.js';   // partyfix: debuffs under the target and boss frame
 import { bossFrameRect, drawBossFrame } from './boss_hud.js';   // wave 10 dbosses: the boss frame
+import { createTomeHud } from './tome/hud_tome.js';   // hudgrand: the Grand tome HUD (smooth, device resolution)
 
 const MENU_ICON = { character: 'icon_helm', bags: 'icon_bag', quests: 'icon_quest', talents: 'icon_star', map: 'icon_scroll', help: 'emote_question_0', menu: 'icon_gear' };
 /** Quest marks drawn in code (CRITIQUE_1 item 1): a gold ! (quest to take) or ? (ready to turn in), grey when trivial or
@@ -133,6 +134,10 @@ export function trackerFit(rows, maxLines, ls = (n) => n) {
 
 export function createHud(env) {
   const { g, charArt, mapBook } = env;
+  // hudgrand: the Grand tome style (Settings "Interface style"). Its layout carries `tome` (src/ui/tome/layout.js); the
+  // frames, orbs, book, minimap rim, tracker and chat are painted at device resolution by tome/hud_tome.js, and this
+  // pixel layer draws only the few shared pieces that stay pixel art for now (the threat tag, a friend's buttons)
+  const tome = createTomeHud({ g, mapBook, mapPass: env.mapPass });
 
   function playerFrame(ctx, L, p) {
     const r = L.player;
@@ -228,18 +233,18 @@ export function createHud(env) {
 
   /** Under the target frame (group_ui.js): a foe's cast with its interrupt mark and the threat warning; for a party
    *  friend, Trade and Ready check (and Rez when they are down). */
-  function groupTarget(ctx, L, m, regions, act) {
+  function groupTarget(ctx, L, m, regions, act, tomeStyle = false) {
     const t = m.target;
     if (!L.targetCast) return;
     // wave 10 dbosses: the boss frame is taller and wider, so the foe's cast and the threat warning step aside
     const bf = t.bossFight && !L.groupStack ? bossFrameRect(L) : null;   // hudfix2: a portrait phone's stack is already under it
     const tc = bf ? { ...L.targetCast, x: L.touch ? bf.x + bf.w + 4 : L.targetCast.x, y: L.touch ? L.targetCast.y : bf.y + bf.h + 2 } : L.targetCast;
     const th = bf ? { x: bf.x + bf.w + 4, y: L.threat.y } : L.threat;
-    if (m.targetCast) targetCast(g, ctx, tc, m.targetCast);
+    if (m.targetCast && !tomeStyle) targetCast(g, ctx, tc, m.targetCast);
     if (t.faction === 'hostile' && t.threat && m.player.inCombat) threatTag(g, ctx, th.x, th.y, t.threat, { tank: m.player.cls === 'warden' });
     const friend = act && m.group && t.kind === 'player' && (m.party || []).some((u) => u.id === t.id);
     if (!friend) return;
-    const r = L.targetCast, bh = Math.max(16, L.touch ? L.minHit || 0 : 0);
+    const r = tomeStyle ? { ...L.targetCast, w: Math.max(L.targetCast.w, 120) } : L.targetCast, bh = Math.max(16, L.touch ? L.minHit || 0 : 0);
     const btns = [['Trade', 'blue', () => act.send({ t: 'trade_open', id: t.id }), 'Trade items and gold with this friend (stand close).'],
       ['Ready?', 'slate', () => act.send({ t: 'ready_start' }), 'Ready check: ask the party if everyone is ready.']];
     if (t.dead && (m.group.canRez || m.group.ash > 0)) btns.push(['Rez', 'forest', () => act.send({ t: 'rez', id: t.id, item: !m.group.canRez }), 'Wake them where they fell at 35% health (10 sec, out of combat).']);
@@ -551,6 +556,12 @@ export function createHud(env) {
     draw(ctx, m, L, st, opts = {}) {
       const regions = [];
       if (!m.player) return regions;
+      if (L.tome) {
+        // hudgrand: the Grand tome. Its regions come from the same layout its painter draws (tome/layout.js)
+        regions.push(...tome.frame(m, L, st, opts));
+        if (m.target) groupTarget(ctx, L, m, regions, opts.act || null, true);
+        return regions;
+      }
       // Text size (wave 6 uiskin): the tracker and chat take it on desktop; a phone's play layer is already drawn at the
       // big legible scale (>= 1.5 css px per HUD px, ui.test), so Large there would cover the play area
       const sized = (fn) => (L.touch ? fn() : g.textScope(fn));
@@ -587,7 +598,9 @@ export function createHud(env) {
       return regions;
     },
     /** Touch: the top menu bar, drawn last so it stays reachable over open windows. */
-    menuBar(ctx, L, st, regions) { if (L.touch && L.menuBar) menuBar(ctx, L, st, regions); },
+    menuBar(ctx, L, st, regions) { if (L.tome) { tome.menuRegions(L, st, regions); return; } if (L.touch && L.menuBar) menuBar(ctx, L, st, regions); },
+    /** hudgrand: the Grand tome painter (main.js runs it on the game canvas: under the pixel layer, then over it). */
+    tome,
     tooltipFor(region, m) {
       if (!region) return null;
       if (region.kind === 'slot' && region.ability) {

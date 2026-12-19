@@ -622,7 +622,11 @@ async function boot() {
     // map art: the vellum minimap and world map at device pixels on the game canvas, inside drawHud so it lands under
     // the HUD layer (both renderers composite that layer right after this callback): what the HUD draws over the map
     // box (tooltips, windows, cards) stays on top (src/ui/minimap.js createMapPass)
-    renderer.drawHud((ctx, l) => { ui.draw(ctx, vm, snap, nowMs / 1000); ui.drawMapPass(canvas.getContext('2d'), l || renderer.layout); });
+    // hudgrand: the Grand tome HUD is painted at device resolution on the game canvas: its frames after the map pass (so
+    // under the pixel layer and every window on it), its tooltip and the phone's menu tray after the layer is laid over
+    const c2d = canvas.getContext('2d');
+    renderer.drawHud((ctx, l) => { ui.draw(ctx, vm, snap, nowMs / 1000); ui.drawMapPass(c2d, l || renderer.layout); ui.drawTomeUnder(c2d, l || renderer.layout); });
+    ui.drawTomeOver(c2d, renderer.layout);
   }
   window.addEventListener('keydown', (ev) => {
     if (ui.mode !== 'game') return;    // zoom keys only in play (the name field takes '-')

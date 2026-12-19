@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>hudgrand: Grand tome HUD states (QA only)</title>
+<style>html, body { margin: 0; background: #2a3a2a; overflow: hidden; } canvas { display: block; }</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+// QA only (qa/ui/hudgrand_states.py): the Grand tome painter on a plain canvas with a made-up model that has every
+// rare state at once: a boss target with phase gates and clocks, its cast, debuffs on it, your buffs and debuffs, a
+// fallen friend with the Rez button, a far friend, cast glow, cooldowns with charges, an item with none left, the
+// player's own cast, rested XP, new loot. ?phone=1 for the phone layout; ?w=&h= css size; ?dead=1 for your own death.
+import { tomeLayout } from '../../src/ui/tome/layout.js';
+import { createTomeHud } from '../../src/ui/tome/hud_tome.js';
+const q = new URLSearchParams(location.search);
+const phone = q.get('phone') === '1', dpr = window.devicePixelRatio || 1;
+const cw = innerWidth, ch = innerHeight;
+const c = document.getElementById('c');
+c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr); c.style.width = cw + 'px'; c.style.height = ch + 'px';
+const ctx = c.getContext('2d');
+const base = phone ? Math.max(1, Math.round(dpr * 1.75)) : Math.max(1, Math.floor(Math.min(c.width / 640, c.height / 360)));
+const W = Math.floor(c.width / base), H = Math.floor(c.height / base);
+const rl = { base, ox: Math.floor((c.width - W * base) / 2), oy: Math.floor((c.height - H * base) / 2) };
+const g = { frame: () => null, iconSrc: () => null };
+const tome = createTomeHud({ g });
+const prof = q.get('prof') === '1' ? tome.profile(true) : null;
+const L = tomeLayout({ touch: phone, W, H, cssPerHud: base / dpr, minHit: Math.ceil(44 / (base / dpr)) });
+const dead = q.get('dead') === '1';
+const bar = Array.from({ length: 8 }, (_, i) => ({ slot: i + 1, ability: ['warden_strike', 'warden_shield_bash', 'warden_taunt', 'warden_second_wind', 'scribe_inkbolt', 'mender_mend', null, null][i],
+  icon: 'x', cdLeft: [0, 3.4, 0, 12, 0.6, 0, 0, 0][i], cdTotal: [0, 6, 0, 30, 8, 0, 0, 0][i], usable: i !== 5, inRange: i !== 4, gcdLeft: i === 0 ? 0.5 : 0, gcdTotal: 1,
+  charges: i === 2 ? 1 : undefined, chargesMax: i === 2 ? 3 : undefined }));
+bar[6] = { slot: 7, item: 'minor_potion', icon: 'x', count: 0, usable: true, inRange: true, cdLeft: 0 };
+const m = {
+  player: { id: 1, name: 'Wilhelmina Ashgrove', level: 45, cls: 'warden', clsName: 'Warden', hp: dead ? 0 : 18870, hpMax: 21600, dead, respawnIn: dead ? 12 : null,
+    res: { kind: 'resolve', cur: 28, max: 100, frac: 0.28 }, xp: 61204, xpToLevel: 98000, rest: { banked: 12000, resting: false }, inCombat: true, mounts: ['horse'], mount: null },
+  target: { id: 9, name: 'Ancient Hollow-Eyed Inkwyrm', level: 50, faction: 'hostile', kind: 'mob', hp: 869460, hpMax: 1284000, hpFrac: 0.677, hpPct: 68, elite: true, boss: true,
+    bossFight: { phase: 2, of: 3, gates: [0.66, 0.33], phaseName: 'The Blotting', frenzyIn: 94, hardIn: 25 },
+    auras: [{ id: 'burn', name: 'Burning Rubric', kind: 'debuff', left: 5.5, mine: true }, { id: 'gall', name: 'Gall Ink', kind: 'debuff', left: 6.8, stacks: 2, mine: true },
+      { id: 'foot', name: 'Umbral Footnote', kind: 'debuff', left: 14, mine: false }] },
+  targetCast: { name: 'Blotting Breath', frac: 0.45, interruptible: true },
+  party: [{ id: 2, name: 'Corwin Vale', cls: 'mender', clsName: 'Mender', level: 45, hp: 0, hpMax: 10, hpFrac: 0, dead: true, auras: [] },
+    { id: 3, name: 'Isolde Fenwright', cls: 'scribe', clsName: 'Scribe', level: 44, hp: 5, hpMax: 10, hpFrac: 0.58, res: { kind: 'mana', frac: 0.41 }, auras: [{ id: 'bleed', name: 'Bleed', kind: 'debuff', left: 3 }] }],
+  group: { canRez: true, ash: 0, party: [{ id: 2, released: false }, { id: 3, far: true }] },
+  myAuras: [{ id: 'ward', name: 'Inkbound Ward', kind: 'buff', left: 4.5, dur: 10 }, { id: 'read', name: 'Well Read', kind: 'buff', left: 3480 },
+    { id: 'hand', name: 'Steady Hand', kind: 'buff', left: 15, stacks: 2 }, { id: 'lamp', name: 'Lantern Blessing', kind: 'buff', left: 1260 }, { id: 'chill', name: 'Chill', kind: 'debuff', left: 2 }],
+  bar, castBar: { ability: 'warden_taunt', name: 'Oath of Iron', frac: 0.62, left: 0.7 },
+  tracked: [{ id: 'q1', name: "The Archivist's Forgotten Marginalia", objectives: [{ text: 'Recover torn folios from the Weeping Stacks', cur: 3, need: 5 }, { text: 'Read the glosses at the Hollow Lectern', cur: 1, need: 1 }, { text: 'Defeat the Ancient Hollow-Eyed Inkwyrm', cur: 0, need: 1 }] },
+    { id: 'q2', name: 'A Lamp for Lampfall', done: true, objectives: [] }],
+  quests: [], selectedQuest: 'q1', zone: { name: "Keeper's Terrace" }, minimap: { zone: 'none', x: 1184, y: 1344, markers: [] },
+  bag: { items: [{ item: 'minor_potion', qty: 1 }] },
+};
+const log = [{ ch: 'system', text: '[General] Thessaly Rook: Anyone for the Weeping Stacks? Need one more.' }, { ch: 'party', text: '[Party] Isolde Fenwright: Step out of the pool.' },
+  { ch: 'loot', text: 'You receive loot: Gilt-Edged Concordance.' }, { ch: 'damage_out', text: 'Your Burning Rubric hits Ancient Hollow-Eyed Inkwyrm for 1,078.' }];
+const st = { now: 0, open: new Set(), pressed: null, tomeLoot: null };
+let t0 = performance.now(), frames = 0, costs = [];
+function frame() {
+  const t = (performance.now() - t0) / 1000;
+  st.now = t;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const gr = ctx.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, '#5a6a4a'); gr.addColorStop(1, '#2a3a2a'); ctx.fillStyle = gr; ctx.fillRect(0, 0, c.width, c.height);
+  // a later frame: loot arrives (the new loot box), slot 2 was just used (cast glow)
+  if (frames === 2) m.bag = { items: [{ item: 'minor_potion', qty: 1 }, { item: 'willow_cloak', qty: 1 }] };
+  if (frames === 3) bar[1] = { ...bar[1], cdLeft: 5.9 };
+  const regions = tome.frame(m, L, st, { act: { send() {} }, log, keyLabels: ['1', '2', '3', '4', '5', '6', '7', '8'], chatShown: true, chatToggle() {}, itemTip: () => ({ title: 'Item' }) });
+  tome.chatToggle(regions.length ? { x: L.tome.d.chatToggle ? L.tome.d.chatToggle.x * L.tome.k : 0, y: L.tome.d.chatToggle ? L.tome.d.chatToggle.y * L.tome.k : 0, w: L.tome.d.chatToggle ? L.tome.d.chatToggle.w * L.tome.k : 0, h: L.tome.d.chatToggle ? L.tome.d.chatToggle.h * L.tome.k : 0 } : null, 'Hide chat (V)', 0);
+  tome.menuRegions(L, { trayOpen: q.get('tray') === '1', openMenu: null }, []);
+  const a = performance.now();
+  tome.paintUnder(ctx, rl);
+  costs.push(performance.now() - a);
+  if (q.get('tip') === '1') { const s = (L.bar[1] || L.cluster[1]); tome.tooltip({ title: 'Shield Bash (Attack)', sub: 'Gives 15 Resolve  Instant  6 sec cooldown  Melee range', lines: ['Damage: 41'], body: 'Bash for 41 damage, interrupt and stun 1 s.', foot: 'Ready in 4 sec.', footColor: 'red' }, s.x + s.w / 2, s.y, L); }
+  tome.paintOver(ctx, rl);
+  frames++;
+  window.__states = { frames, regions: regions.length, avgMs: costs.slice(5).reduce((x, y) => x + y, 0) / Math.max(1, costs.length - 5), maxMs: Math.max(...costs.slice(5), 0), prof };
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>

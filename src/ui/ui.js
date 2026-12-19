@@ -18,6 +18,7 @@ import { createMinimapBook, createMapPass } from './minimap.js';
 import { createHud, drawTooltip, drawQuestMark, drawGoalArrow } from './hud.js';
 import { arrowMode } from './questnav.js';
 import { hudLayout, hitPx, inRect, menuRect, designOrigin, cascadePlace, W, H, BAR } from './layout.js';
+import { tomeLayout } from './tome/layout.js';   // hudgrand: the Grand tome HUD's boxes (Settings: Interface style)
 import { buildHudModel } from './uivm.js';
 import { createMapMove } from './mapmove.js';   // drag and zoom the world map
 import { drawCharacter, drawBags, drawQuestLog, drawMap, drawOptions, itemCard, itemTooltip } from './menus.js';
@@ -84,6 +85,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   const hud = createHud({ g, charArt, mapBook, mapPass });
   const store = createCharStore(storage);
   let options = loadOptions(storage);
+  const hudQ = skinQ && ['classic', 'tome'].includes(skinQ.get('hud')) ? skinQ.get('hud') : null;   // hudgrand: ?hud=classic|tome (QA, the shots)
   applySkin(g, art, skinFromOptions(options, skinQ));
   let bossCardDraw = null;     // wave 6: the boss intro card (main.js sets ui.bossCard)
   const scratchC = document.createElement('canvas');
@@ -140,7 +142,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   const riftUi = createRiftUI({ g, send, toast });   // wave 10 drift
 
   const depthUi = createDepthUI({ g, send, toast });   // wave 10 dtiers (after delveUi: its rows go on dflow's door card)
-  const chatUi = createChatUI({ g, st, log, options: () => options, setShown: (v) => act.setOption('chat', v), keyName: () => keyLabel(effectiveBinds(options.binds).chat) });   // wave 8 talk (coop.js turns it on and feeds it)
+  const chatUi = createChatUI({ g, st, log, options: () => options, setShown: (v) => act.setOption('chat', v), keyName: () => keyLabel(effectiveBinds(options.binds).chat),
+    tomeLabel: (r, label, n) => hud.tome.chatToggle(r, label, n) });   // hudgrand: the Grand tome letters the toggle   // wave 8 talk (coop.js turns it on and feeds it)
   const notesUi = createNotesUI({ g, st });   // wave 9 notes (main.js wires it: src/ui/notes_wire.js)
 
   const secondUi = createSecondUI({ g, st, log });   // wave 9 second (src/net/second_coop.js drives it)
@@ -368,6 +371,10 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     },
     setOption(key, v) {
       options = { ...options, [key]: v };
+      // hudgrand: Interface style is one row of three looks: Grand tome (its windows are the Lantern ones), or a window
+      // skin with the pixel HUD
+      if (key === 'skin') options.hudStyle = 'classic';
+      if (key === 'hudStyle' && v === 'tome' && options.skin === 'classic') { options.skin = 'lantern'; applySkin(g, art, skinFromOptions(options, skinQ)); }
       saveOptions(storage, options);
       if (key === 'zoom') { options.zoomSet = true; saveOptions(storage, options); if (hooks.setZoom) hooks.setZoom(v); }
       if (hooks.optionsChanged) hooks.optionsChanged(options);
@@ -455,8 +462,13 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   }
   function layoutNow() {
     const l = hooks.getLayout ? hooks.getLayout() : null;
-    return hudLayout({ touch: st.metrics.touch, minHit: st.metrics.touch ? hitPx(st.metrics.cssPerHud) : 15, W: (l && l.hudW) || W, H: (l && l.hudH) || H });
+    const o = { touch: st.metrics.touch, minHit: st.metrics.touch ? hitPx(st.metrics.cssPerHud) : 15, W: (l && l.hudW) || W, H: (l && l.hudH) || H };
+    // hudgrand: the Grand tome (the default) in play; the title screens and Classic keep today's layout
+    if (st.mode === 'game' && tomeStyle()) return tomeLayout({ ...o, cssPerHud: st.metrics.cssPerHud });
+    return hudLayout(o);
   }
+  /** hudgrand: Settings "Interface style": 'tome' (Grand tome, the default) or 'classic'; ?hud=classic|tome in the link wins. */
+  function tomeStyle() { return (hudQ || options.hudStyle) !== 'classic'; }
   /** Phone: menu windows and the title screens are 640x360 designs; they open on the larger layer ('win'), play and
    *  the npc window use the big legible one ('big'). Desktop has one layer: 640x360, or in 3D the whole window at the
    *  same scale (camera.js `fill`), with the windows centred on it. */
@@ -603,7 +615,10 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (m.player && hooks.worldMarks) drawWorldMarks(ctx, hooks.worldMarks().filter((k) => k.id !== talkUi.hiddenMark(st)), t, regions, L);
       if (m.player && hooks.toHud) dlootUi.drawUnder(ctx, env, hooks.toHud, t, !!(hooks.scenes && hooks.scenes()), snap.entities.find((e) => e.id === playerId), regions, L);   // wave 10 dloot
       const fade = m.player && hooks.unitRects ? hooks.unitRects() : [];
-      regions.push(...hud.draw(ctx, m, L, st, { log: chatUi.active || !chatUi.shown ? [] : log, fade, act, keyLabels: Array.from({ length: BAR.n }, (_, i) => keyLabel(effectiveBinds(options.binds)[`slot${i + 1}`])) }));
+      regions.push(...hud.draw(ctx, m, L, st, { log: chatUi.active || !chatUi.shown ? [] : log, fade, act, keyLabels: Array.from({ length: BAR.n }, (_, i) => keyLabel(effectiveBinds(options.binds)[`slot${i + 1}`])),
+        // hudgrand (Grand tome only): chat shown or not, its button, item cards for new loot, the menu keys
+        chatShown: !chatUi.active && chatUi.shown, chatToggle: () => chatUi.toggle(), itemTip: (it) => itemTooltip(it, null),
+        menuKeys: L.tome ? Object.fromEntries(['character', 'bags', 'quests', 'talents', 'map'].map((k) => [k, keyLabel(effectiveBinds(options.binds)[k])]).concat([['menu', 'Esc']])) : null }));
       st.bossUp = !!(m.player && bossCardDraw && bossCardDraw(ctx, g, L, t));   // wave 6: the boss intro card (boss_card.js, set by main.js); toasts wait under it
       if (m.player) prof.drawHud(ctx, env, m, L, regions);     // professions: the gather / craft bar, the node card, tracking
       if (m.player) glyphs.drawHud(ctx, env, m, L, regions);   // Inscriptions: the Margins button
@@ -704,7 +719,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (!tip && r && r.kind === 'slot' && r.item && lastModel && st.mode === 'game') tip = barItemTip(r.slot, r.item);
       if (!tip && r && r.tipAbility) tip = abilityTooltip(abilityInfo(r.tipAbility), 1, (classInfo(st.cls) || {}).resource);
       if (!tip && r && lastModel && st.mode === 'game') tip = hud.tooltipFor(r, lastModel);
-      if (tip && !(r.kind === 'talent')) sizeScope(() => drawTooltip(g, ctx, tip, tipAt.x + 12, tipAt.y - 8, { W: L.W, H: L.H }));
+      // hudgrand: in the Grand tome every tooltip here is a parchment card at device resolution (painted over the layer)
+      if (tip && !(r.kind === 'talent')) { if (L.tome) hud.tome.tooltip(tip, tipAt.x, tipAt.y, L); else sizeScope(() => drawTooltip(g, ctx, tip, tipAt.x + 12, tipAt.y - 8, { W: L.W, H: L.H })); }
     }
     if (st.itemDrag && st.itemDrag.active) g.iconIn(ctx, st.itemDrag.icon || 'icon_book', Math.round(st.itemDrag.x) - 11, Math.round(st.itemDrag.y) - 11, 22, 22);
     if (st.hint && t - st.hint.t0 > 30) st.hint = null;
@@ -1454,6 +1470,12 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     draw,
     /** Map art: the screen-resolution map pass, on the game canvas, before the HUD layer goes over it (main.js). */
     drawMapPass(ctx, layout) { if (mapPass && ctx) mapPass.draw(ctx, layout); },
+    /** hudgrand: the Grand tome at device resolution: under the pixel layer (after the map pass), then over it. */
+    drawTomeUnder(ctx, layout) { hud.tome.paintUnder(ctx, layout); },
+    drawTomeOver(ctx, layout) { hud.tome.paintOver(ctx, layout); },
+    get hudStyle() { return tomeStyle() ? 'tome' : 'classic'; },
+    get tomeCost() { return hud.tome.cost; },
+    get tome() { return hud.tome; },   // hudgrand: QA (profile, skip)
     mapPass,
     setMetrics({ cssPerHud, touch: t }) { st.metrics.cssPerHud = cssPerHud; if (t != null) st.metrics.touch = t; },
     layout: layoutNow,

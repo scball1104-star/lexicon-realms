@@ -32,7 +32,7 @@ const SHEET_ROW = ['Type', 'Emotes', 'Chat log', 'Close'];                      
 const NOTICE = new Set(['system', 'say', 'error', 'party']);      // shown for a moment while the chat is hidden
 export const NOTICE_SECS = 6, PEEK_SECS = 8;
 
-export function createChatUI({ g, st, log, options = () => null, setShown = () => {}, keyName = () => '' }) {
+export function createChatUI({ g, st, log, options = () => null, setShown = () => {}, keyName = () => '', tomeLabel = null }) {
   const S = { active: false, live: null, host: false, tab: 'all', sheet: false, full: false, card: null, seenW: 0, pressed: null };
   let A = {};
   const bubbles = new Map();          // hero id -> { text, t0 }
@@ -53,6 +53,7 @@ export function createChatUI({ g, st, log, options = () => null, setShown = () =
   }
   /** Where the button sits: under the panel on a PC, above its three lines on a phone (clear of the skill buttons). */
   function toggleRect(L, w) {
+    if (L.tome && L.tome.d.chatToggle) { const r = L.tome.d.chatToggle, k = L.tome.k; return { x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k }; }   // hudgrand: the panel's top right
     if (!L.touch) return { x: L.chat.x, y: L.chat.bottom + 2, w, h: 16 };
     const m = L.minHit || 24;
     const r = { x: L.chat.x, y: L.chat.bottom - 3 * g.lh - 8 - m, w: Math.max(m, w), h: m };
@@ -64,16 +65,23 @@ export function createChatUI({ g, st, log, options = () => null, setShown = () =
     const on = shown(), n = on ? 0 : unreadTalk();
     const key = L.touch ? '' : keyName();
     const label = (on ? 'Hide chat' : 'Show chat') + (key ? ` (${key})` : '');      // no tooltip: it would cover the skill bar
+    if (L.tome && L.tome.phone) return;   // hudgrand: the Grand tome phone has its own chat button (src/ui/tome/hud_tome.js)
     const r = toggleRect(L, g.textW(label) + 10 + (n ? g.textW(String(n)) + 10 : 0));
+    if (L.tome) {
+      // hudgrand: the Grand tome letters it at device resolution; the region is the same
+      if (tomeLabel) tomeLabel(r, n ? `${label}  ${n}` : label, n);
+      regions.push({ rect: r, kind: 'button', id: 'chat-toggle', label: 'chat_toggle', on: () => api.toggle() });
+      if (on || !H.notes.length) return;
+    }
     const vh = Math.min(r.h, 16), vy = r.y + Math.floor((r.h - vh) / 2);
-    g.window(ctx, r.x, vy, r.w, vh, 'thin', n ? 'violet' : 'slate', on ? 0.7 : 0.9);
-    g.text(ctx, label, r.x + 5, vy + Math.floor(vh / 2) - g.mid(6), on ? 'gray' : 'cream');
-    if (n) {
+    if (!L.tome) g.window(ctx, r.x, vy, r.w, vh, 'thin', n ? 'violet' : 'slate', on ? 0.7 : 0.9);
+    if (!L.tome) g.text(ctx, label, r.x + 5, vy + Math.floor(vh / 2) - g.mid(6), on ? 'gray' : 'cream');
+    if (n && !L.tome) {
       const bx = r.x + r.w - g.textW(String(n)) - 9;
       g.rect(ctx, bx, vy + 3, g.textW(String(n)) + 6, vh - 6, '#ffd75a');
       g.text(ctx, String(n), bx + 3, vy + Math.floor(vh / 2) - g.mid(6), '#2a1c14', { shadow: false });
     }
-    regions.push({ rect: r, kind: 'button', id: 'chat-toggle', label: 'chat_toggle', on: () => api.toggle() });
+    if (!L.tome) regions.push({ rect: r, kind: 'button', id: 'chat-toggle', label: 'chat_toggle', on: () => api.toggle() });
     if (on || !H.notes.length) return;
     // the notices: faint, over nothing you can press, newest at the bottom, where the panel was
     const draw = () => {

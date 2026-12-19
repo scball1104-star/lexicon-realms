@@ -301,8 +301,9 @@ export function createMapPass(book, makeCanvas) {
     const sx = Math.max(0, Math.min(zw - bw, Math.round((r.px / 16) * D - bw / 2)));
     const sy = Math.max(0, Math.min(zh - bh, Math.round((r.py / 16) * D - bh / 2)));
     ctx.save();
-    ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.clip();
-    ctx.fillStyle = '#14101e'; ctx.fillRect(bx, by, bw, bh);
+    // hudgrand: the Grand tome minimap is round (its brass rim is drawn over it by src/ui/tome/hud_tome.js)
+    ctx.beginPath(); if (r.round) ctx.arc(bx + bw / 2, by + bh / 2, Math.min(bw, bh) / 2, 0, Math.PI * 2); else ctx.rect(bx, by, bw, bh); ctx.clip();
+    ctx.fillStyle = r.round ? '#cdbf94' : '#14101e'; ctx.fillRect(bx, by, bw, bh);
     const cx0 = Math.floor(sx / D / CHUNK), cx1 = Math.floor((Math.min(zw, sx + bw) - 1) / D / CHUNK);
     const cy0 = Math.floor(sy / D / CHUNK), cy1 = Math.floor((Math.min(zh, sy + bh) - 1) / D / CHUNK);
     let missing = false;
@@ -332,7 +333,8 @@ export function createMapPass(book, makeCanvas) {
     markersAt(ctx, r.markers, ox, oy, D, b, bx, by, bw, bh, false);
     edgeArrowAt(ctx, r.goal, r.zone, ox, oy, D, b, bx, by, bw, bh);
     ctx.restore();
-    // the inner shadow and the gilt hairline (cached per box size)
+    // the inner shadow and the gilt hairline (cached per box size); the round one gets its own from its rim
+    if (r.round) return;
     const sk = bw * 100000 + bh * 10 + b;
     if (sk !== shadeKey) { shade = makeShade(bw, bh, b); shadeKey = sk; }
     if (shade) ctx.drawImage(shade, bx, by);
@@ -465,8 +467,8 @@ export function createMapPass(book, makeCanvas) {
     get enabled() { return !!(art && art.available); },
     begin() { mini.on = false; world.on = false; },
     /** The minimap: inner box (HUD px) and its model { zone, x, y (px), markers, areas, goal, wdoors }. */
-    mini(box, m) {
-      mini.on = true; mini.x = box.x; mini.y = box.y; mini.w = box.w; mini.h = box.h;
+    mini(box, m, opts = {}) {
+      mini.on = true; mini.round = !!opts.round; mini.x = box.x; mini.y = box.y; mini.w = box.w; mini.h = box.h;
       mini.zone = m.zone; mini.px = m.x; mini.py = m.y; mini.markers = m.markers; mini.areas = m.areas; mini.goal = m.goal; mini.wdoors = m.wdoors || null; mini.margin = m.margin || null;
     },
     /** The world map: { key, x, y, w, h (the map box, HUD px), zone, ppt, sx, sy, tx0, ty0, tw, th, labels, flights,

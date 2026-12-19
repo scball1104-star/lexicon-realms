@@ -203,7 +203,7 @@ export function createDelveUI({ g, st, send, toast, act, storage = globalThis.lo
   }
 
   function comeBar(ctx, L, c) {
-    const w = 160, x = Math.round((L.W - w) / 2), y = L.touch ? Math.round(L.H * 0.62) : L.H - 96;
+    const w = 160, x = Math.round((L.W - w) / 2), y = L.touch && L.promptY != null ? Math.round(L.promptY - g.lh - 12) : L.touch ? Math.round(L.H * 0.62) : L.H - 96;   // hudgrand: clear of the Grand tome controls
     g.window(ctx, x, y, w, g.lh + 12, 'thin', 'slate', 0.95);
     g.rect(ctx, x + 3, y + g.lh + 6, Math.round((w - 6) * c.frac), 3, '#c09ae8');
     g.text(ctx, g.clip(W.coming(c.place), w - 8), x + w / 2, y + 3, 'cream', { align: 'center' });

@@ -54,7 +54,7 @@ export function createRiftUI({ g, send, toast, loc = globalThis.location, nav = 
 
   function stoneButton(ctx, L, regions) {
     const h = bh(L), w = Math.max(110, g.textW(W.button) + 24);
-    const x = Math.round((L.W - w) / 2), y = L.touch ? Math.round(L.H * 0.6) : L.H - 120;
+    const x = Math.round((L.W - w) / 2), y = L.promptY != null ? Math.round(L.promptY - h) : L.touch ? Math.round(L.H * 0.6) : L.H - 120;   // hudgrand: clear of the Grand tome's orbs and buttons
     btn(ctx, regions, x, y, w, h, W.button, 'violet', () => { S.open = true; });
   }
 
