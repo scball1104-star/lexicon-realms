@@ -30,6 +30,11 @@ const samePick = (pk, kind, key, it) => pk && pk.kind === kind && pk.key === key
 /** The skinned window frame: panel, a header band with the title, a count on the right, the close button. */
 function skinFrame(ctx, env, r, title, regions, act, id, sk, right = null) {
   const { g } = env;
+  if (sk.tome === true) {   // wintome: the Grand tome frame (tome/tome.js), the count on the right of the header
+    sk.frame(ctx, env, r, title, regions, act, id);
+    if (right) g.text(ctx, right, r.x + r.w - 26, r.y + 8, 'gray', { align: 'right' });
+    return;
+  }
   g.window(ctx, r.x, r.y, r.w, r.h, 'std', 'blue', 0.97);
   regions.push({ rect: r, kind: 'window', id });
   // header band: a darker strip under the bronze, ruled in gilt
@@ -78,6 +83,7 @@ function wrapAround(g, text, narrow, wide, nNarrow, big) {
 // a 2x drop cap from the title font, drawn through a small canvas so it stays whole pixels
 let capCanvas = null;
 function dropCap(ctx, g, sk, ch, x, y, box) {
+  if (sk.tome === true) { sk.initial(ctx, ch, x, y, box, 'blue'); return 0; }   // wintome: an illuminated initial
   g.window(ctx, x, y, box, box, 'thin', 'violet', 1);
   g.rect(ctx, x + 2, y + 2, box - 4, 1, 'rgba(249,215,122,0.6)');
   if (!capCanvas) { capCanvas = document.createElement('canvas'); capCanvas.width = 24; capCanvas.height = 20; }
@@ -329,7 +335,25 @@ export function drawCharacterSkin(ctx, env, m, st, regions, act, sk) {
       }
     }
   };
-  niche(ctx);
+  // wintome: on the Grand tome sheet the hero stands in a smooth arched alcove painted on the left page
+  const tomeNiche = (c, full) => {
+    if (full) g.window(c, dx, dy, dw, dh, 'thin', 'blue', 0.95);
+    c.save();
+    if (!full) { const pg = c.createLinearGradient(0, ntop, 0, nbot); pg.addColorStop(0, '#f2e4c2'); pg.addColorStop(1, '#e1cda0'); c.fillStyle = pg; c.fillRect(nx - 2, ntop - 2, nw + 4, nbot - ntop + 4); }   // the page round the arch
+    c.beginPath(); c.moveTo(nx, nbot); c.lineTo(nx, ntop + rad); c.arc(midX, ntop + rad, rad, Math.PI, 0); c.lineTo(nx + nw, nbot); c.closePath();
+    const gr = c.createLinearGradient(0, ntop, 0, nbot); gr.addColorStop(0, '#120c16'); gr.addColorStop(0.7, '#2a1c1a'); gr.addColorStop(1, '#4a2e1c');
+    c.fillStyle = gr; c.fill();
+    const pool = c.createRadialGradient(midX, footY + 2, 1, midX, footY + 2, 36);
+    pool.addColorStop(0, 'rgba(255,196,110,0.45)'); pool.addColorStop(1, 'rgba(255,196,110,0)');
+    c.save(); c.clip(); c.fillStyle = pool; c.fillRect(nx, footY - 30, nw, 40); c.restore();
+    if (full) {
+      const gl = c.createLinearGradient(nx, ntop, nx + nw, nbot); gl.addColorStop(0, '#fff1b8'); gl.addColorStop(0.35, '#d9ad4e'); gl.addColorStop(0.6, '#7a5418'); gl.addColorStop(1, '#f0cf7a');
+      c.lineWidth = 1.6; c.strokeStyle = gl; c.stroke();
+      c.lineWidth = 0.5; c.strokeStyle = '#3a2406'; c.stroke();
+    }
+    c.restore();
+  };
+  if (sk.tome === true) tomeNiche(ctx, true); else niche(ctx);
   // 3D graphics: the real hero (the creation screen's turntable, src/render3d/turntable.js) stands in the niche, wearing
   // what you wear; 2D: today's sprite at 2x. Scott 2026-11-25: "Character image not in the better quality".
   const me = env.me && env.has3d && env.has3d() && typeof document !== 'undefined' ? env.me : null;
@@ -337,16 +361,28 @@ export function drawCharacterSkin(ctx, env, m, st, regions, act, sk) {
     const tr = ctx.getTransform ? ctx.getTransform() : { e: 0, f: 0 };
     const LW = L.W || 640, LH = L.H || 360, ox = Math.round(tr.e), oy = Math.round(tr.f);
     // the backdrop the turntable draws behind the hero: the same panel and niche, at layer size (cached per place)
-    const key = `${LW}x${LH}:${ox},${oy},${dx},${dy},${dh}:${g.skin ? g.skin.id : ''}`;
+    const key = `${LW}x${LH}:${ox},${oy},${dx},${dy},${dh}:${sk.tome === true ? 'tome' : g.skin ? g.skin.id : ''}`;
     if (!DOLL_BG.c || DOLL_BG.key !== key) {
       const c = document.createElement('canvas'); c.width = LW; c.height = LH;
-      const b = c.getContext('2d'); b.imageSmoothingEnabled = false; b.translate(ox, oy); niche(b);
+      const b = c.getContext('2d'); b.imageSmoothingEnabled = false; b.translate(ox, oy); if (sk.tome === true) tomeNiche(b, false); else niche(b);
       DOLL_BG.c = c; DOLL_BG.key = key;
     }
     const rh = nbot - ntop + 1;
     env.doll({ mode: 'doll', inset: true, rect: { x: nx + ox, y: ntop + oy, w: nw, h: rh }, cls: p.cls, look: me.look || p.look || 0,
       app: me.app || null, equip: me.equip || {}, yaw: 0.45, bg: DOLL_BG.c, phone: !!L.touch });
     ctx.clearRect(nx, ntop, nw, rh);
+    if (sk.tome === true) {
+      // wintome: the turntable's backdrop is layer-sized (blocky when blown up); paint the page back over the hole's
+      // corners outside the arch and draw the arch's gilt rim smooth on top, so only the alcove shows the 3D hero
+      ctx.save();
+      ctx.beginPath(); ctx.rect(nx - 0.5, ntop - 0.5, nw + 1, rh + 1);
+      ctx.moveTo(nx, nbot); ctx.lineTo(nx, ntop + rad); ctx.arc(midX, ntop + rad, rad, Math.PI, 0); ctx.lineTo(nx + nw, nbot); ctx.closePath();
+      const pg = ctx.createLinearGradient(0, dy, 0, dy + dh); pg.addColorStop(0, '#f6eacb'); pg.addColorStop(0.7, '#e1cda0'); pg.addColorStop(1, '#cdb27e');   // the page's own (tome/theme.js PAGE)
+      ctx.fillStyle = pg; ctx.fill('evenodd');
+      ctx.beginPath(); ctx.moveTo(nx, nbot); ctx.lineTo(nx, ntop + rad); ctx.arc(midX, ntop + rad, rad, Math.PI, 0); ctx.lineTo(nx + nw, nbot);
+      ctx.lineWidth = 1.6; ctx.strokeStyle = '#c99a3e'; ctx.stroke(); ctx.lineWidth = 0.5; ctx.strokeStyle = '#3a2406'; ctx.stroke();
+      ctx.restore();
+    }
   } else {
     // the hero at 2x, whole pixels
     try {

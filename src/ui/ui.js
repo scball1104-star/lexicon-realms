@@ -45,6 +45,7 @@ import { placeAt } from '../data/maps/compose.js';
 import { START_REALMS } from '../data/rootbound.js';   // big world: the welcome line of a hero who starts in a realm
 import { createUiSounds } from '../audio/ui_sounds.js';   // menu sounds (pure observer; hooks.sound plays them)
 import { applySkin, skinFromOptions, textSizeFrom } from './skin.js';   // wave 6 uiskin: Lantern and Vellum, text size
+import { createTome, hudStyleFrom } from './tome/tome.js';   // wintome: the Grand tome windows on a hi-res layer (options.hudStyle)
 import { createTalkUI } from './talk_ui.js';   // wave 6 quest scenes: the talk panel and flourishes (view.talk)
 import { createOnboard } from './onboard.js';   // wave 7 onboarding: by-doing hints for a new hero (Help turns them off)
 import { createEmoteUI } from './emote_ui.js';   // wave 7 anim: Space jumps, the G emote ring, the portrait long press
@@ -85,6 +86,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   const store = createCharStore(storage);
   let options = loadOptions(storage);
   applySkin(g, art, skinFromOptions(options, skinQ));
+  const tome = createTome(g);   // wintome: dispatchers on g; the HUD layer and Classic draw exactly as before
   let bossCardDraw = null;     // wave 6: the boss intro card (main.js sets ui.bossCard)
   const scratchC = document.createElement('canvas');
   const scratch = (w, h) => { if (scratchC.width < w || scratchC.height < h) { scratchC.width = w; scratchC.height = h; } return scratchC; };
@@ -530,6 +532,19 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       st.winBox[id] = boxOf(regions, n0);
     }
   }
+  /** wintome: clear the windows' rects (regions[a..b), layer px) out of the HUD layer, so the hi-res layer under it shows.
+   *  A region the size of the whole layer (a click blocker) is skipped. */
+  function punchWindows(ctx, regions, a, b, L) {
+    if (!tome.on || a < 0) return;
+    for (let i = a; i < b; i++) {
+      const r = regions[i] && regions[i].rect;
+      if (!r || (r.w >= L.W - 1 && r.h >= L.H - 1)) continue;
+      ctx.clearRect(r.x, r.y, r.w, r.h);
+    }
+  }
+  function punchRects(ctx, rects, L) {
+    for (const r of rects) if (!(r.w >= L.W - 1 && r.h >= L.H - 1)) ctx.clearRect(Math.floor(r.x), Math.floor(r.y), Math.ceil(r.w + 1), Math.ceil(r.h + 1));
+  }
   /** The bounding box of regions[n0..]. */
   function boxOf(regions, n0) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -553,6 +568,18 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     lastSnap = snap;
     const L = layoutNow();
     st.layer = { W: L.W, H: L.H };
+    // wintome (src/ui/tome/): in play, with Grand tome on, the windows draw on the hi-res layer `wc` (screen pixels, the
+    // same HUD px); each drawn window's rect is then cleared out of this HUD layer so it shows through (tome/hires.js)
+    const devL = hooks.getLayout ? hooks.getLayout() : null;
+    const wc = tome.begin(devL, canvas ? canvas.width : 0, canvas ? canvas.height : 0, st.mode === 'game' && !secondUi.on && hudStyleFrom(options, skinQ) === 'tome', L.minHit) || ctx;
+    let winN0 = -1, winN1 = -1, winS0 = 0;
+    /** wintome: draw a card or panel on the hi-res layer (its own frame kind `id`), then clear what it drew out of the
+     *  HUD layer, so it keeps its place in the drawing order. Off (Classic, title screens): fn(ctx) as before. */
+    const onTome = (id, fn) => {
+      if (!tome.on) return fn(ctx);
+      const n0 = regions.length, s0 = tome.mark();
+      try { return tome.as(id, () => fn(wc)); } finally { punchWindows(ctx, regions, n0, regions.length, L); punchRects(ctx, tome.rectsSince(s0), L); }
+    };
     g.setTextSize(textSizeFrom(options, st.metrics.touch, skinQ));   // Large by default on a phone, Normal on PC
     // big world: the hero's known flight points (the world map lights them, menus.js drawMap)
     const meS = snap && playerId != null ? snap.entities.find((e) => e.id === playerId) : null;
@@ -612,7 +639,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (m.player) chatUi.draw(ctx, L, regions, m);           // wave 8 talk: the chat window (in co-op), Say sheet, card
       if (m.player) secondUi.pcChip(ctx, L, regions);           // wave 9 second: a phone is paired (click twice: unpair)
 
-      if (m.player) dlootUi.draw(ctx, env, m, L, regions);   // wave 10 dloot
+      if (m.player) onTome('dloot', (c) => dlootUi.draw(c, env, m, L, regions));   // wave 10 dloot
       if (m.player && st.dialog) {
         // walk away (or change zone, or die) and the npc window closes
         const me = snap.entities.find((e) => e.id === playerId), n = snap.entities.find((e) => e.id === st.dialog.ent);
@@ -625,74 +652,77 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         if (st.levelUp) { if (talkUi.turnInUp && talkUi.turnInUp(st)) st.levelUp.t0 = t; else drawLevelUp(ctx, L, t); }
         // the npc window is a 640x360 design on desktop (centred on a wide layer), the phone's own on a phone
         // Text size: the desktop npc window; a phone's npc window is on the big legible play layer already
-        if (st.dialog && talkUi.panel(st)) talkUi.drawPanel(ctx, env, m, st, regions, act);   // quest scenes: the talk panel
-        else if (st.dialog) { if (L.touch) drawDialog(ctx, env, m, st, regions, act); else centred(ctx, L, regions, () => g.textScope(() => drawDialog(ctx, env, m, st, regions, act)), env); }
+        winN0 = regions.length; winS0 = tome.mark();   // wintome: the windows' regions and surfaces, cleared out of the HUD layer below
+        if (st.dialog && talkUi.panel(st)) tome.as('talk', () => talkUi.drawPanel(wc, env, m, st, regions, act));   // quest scenes: the talk panel
+        else if (st.dialog) tome.as('dialog', () => { if (L.touch) drawDialog(wc, env, m, st, regions, act); else centred(wc, L, regions, () => g.textScope(() => drawDialog(wc, env, m, st, regions, act)), env); });
         // the menu windows (uiwin): a phone shows one at a time in a fixed order; on desktop they draw in the order they
         // were opened (the newest on top) and each new one cascades clear of the ones already open (layout.js cascadeSpot)
         const b2 = isBuilds2(m);
         const win = {
-          character: () => g.textScope(() => ((g.skin && g.skin.drawCharacter) || drawCharacter)(ctx, env, m, st, regions, act)),
-          bags: () => g.textScope(() => {
-            drawBags(ctx, env, m, st, regions, act);
+          character: () => tome.as('character', () => g.textScope(() => ((tome.on && tome.drawCharacter) || (g.skin && g.skin.drawCharacter) || drawCharacter)(wc, env, m, st, regions, act))),
+          bags: () => tome.as('bags', () => g.textScope(() => {
+            drawBags(wc, env, m, st, regions, act);
             // the glyph pouch strip over the bags (and over the quest strip when there is one)
             // on a phone a pinned chest card covers the strip: hide the strip while the card is up (it overlapped, 2026-11-21)
             if (!(L.touch && st.chest && st.chest.cardFn && m.storage)) {
               const tops = regions.filter((o) => o.kind === 'window' && (o.id === 'bags' || o.id === 'bags_extra'));
               const b = tops.find((o) => o.id === 'bags');
-              if (b) drawPouch(ctx, env, m, st, regions, act, b.rect.x, Math.min(...tops.map((o) => o.rect.y)) - 2, b.rect.w);
+              if (b) drawPouch(wc, env, m, st, regions, act, b.rect.x, Math.min(...tops.map((o) => o.rect.y)) - 2, b.rect.w);
             }
-          }),
-          quests: () => g.textScope(() => {
-            ((g.skin && g.skin.drawQuestLog) || drawQuestLog)(ctx, env, m, st, regions, act);
-            riddleUI.questButton(ctx, env, regions);   // wave 9 riddles: the Riddles button
-          }),
-          map: () => g.textScope(() => drawMap(ctx, env, m, st, regions, act)),
+          })),
+          quests: () => tome.as('quests', () => g.textScope(() => {
+            ((tome.on && tome.drawQuestLog) || (g.skin && g.skin.drawQuestLog) || drawQuestLog)(wc, env, m, st, regions, act);
+            riddleUI.questButton(wc, env, regions);   // wave 9 riddles: the Riddles button
+          })),
+          map: () => tome.as('map', () => g.textScope(() => drawMap(wc, env, m, st, regions, act))),
           // Builds 2 (talents2.js): the 640x360 window on desktop, outside the text scope as before
-          talents: () => (b2 ? drawTalents2(ctx, env, m, st, regions, act) : g.textScope(() => g.smallScope(() => drawTalents(ctx, env, m, st, regions, act)))),   // the old tree is a fixed small-text grid
-          menu: () => g.textScope(() => drawOptions(ctx, env, m, st, regions, act, options)),
-          help: () => g.textScope(() => drawHelp(ctx, env, st, regions, act, options.binds, options)),   // options: the hints switch (wave 7)
-          prof: () => g.textScope(() => prof.drawWindow(ctx, env, m, regions)),   // professions (prof_ui.js)
-          glyphs: () => g.textScope(() => glyphs.drawWindow(ctx, env, m, regions)),   // Inscriptions (glyph_ui.js)
+          talents: () => tome.as('talents', () => (b2 ? drawTalents2(wc, env, m, st, regions, act) : g.textScope(() => g.smallScope(() => drawTalents(wc, env, m, st, regions, act))))),   // the old tree is a fixed small-text grid
+          menu: () => tome.as('menu', () => g.textScope(() => drawOptions(wc, env, m, st, regions, act, options))),
+          help: () => tome.as('help', () => g.textScope(() => drawHelp(wc, env, st, regions, act, options.binds, options))),   // options: the hints switch (wave 7)
+          prof: () => tome.as('prof', () => g.textScope(() => prof.drawWindow(wc, env, m, regions))),   // professions (prof_ui.js)
+          glyphs: () => tome.as('glyphs', () => g.textScope(() => glyphs.drawWindow(wc, env, m, regions))),   // Inscriptions (glyph_ui.js)
         };
         if (L.touch) {
-          centred(ctx, L, regions, () => {
-            if (st.chest && m.storage) g.textScope(() => drawChest(ctx, env, m, st, regions, act));
+          centred(wc, L, regions, () => {
+            if (st.chest && m.storage) tome.as('chest', () => g.textScope(() => drawChest(wc, env, m, st, regions, act)));
             for (const id of SIDE) if (st.open.has(id)) win[id]();
             if (st.chest && st.chest.cardFn && m.storage) g.textScope(() => st.chest.cardFn(regions));
             for (const id of PHONE_ORDER) if (st.open.has(id) && !(id === 'talents' && b2)) win[id]();
           }, env);
           // Builds 2 on a phone: the whole layer (six columns)
-          if (st.open.has('talents') && b2) drawTalents2(ctx, env, m, st, regions, act);
+          if (st.open.has('talents') && b2) tome.as('talents', () => drawTalents2(wc, env, m, st, regions, act));
         } else {
           for (const k of Object.keys(st.winOff)) if (!st.open.has(k)) { delete st.winOff[k]; delete st.winBox[k]; }
-          centred(ctx, L, regions, () => {
-            if (st.chest && m.storage) g.textScope(() => drawChest(ctx, env, m, st, regions, act));
+          centred(wc, L, regions, () => {
+            if (st.chest && m.storage) tome.as('chest', () => g.textScope(() => drawChest(wc, env, m, st, regions, act)));
             if (st.chest && st.chest.cardFn && m.storage) g.textScope(() => st.chest.cardFn(regions));
-            placedWindows(ctx, env, L, regions, [...st.open].filter((id) => win[id]), win);
+            placedWindows(wc, env, L, regions, [...st.open].filter((id) => win[id]), win);
           }, env);
         }
-        if (st.wdoor) wdoor.draw(ctx, env, m, L, regions);   // word doors: the word panel (worddoor_ui.js)
-        if (m.group) sizeScope(() => drawGroup(ctx, env, m, L, regions));       // group play: trade, ready check, a shared quest, death (group_ui.js)
+        winN1 = regions.length;
+        punchWindows(ctx, regions, winN0, winN1, L); punchRects(ctx, tome.rectsSince(winS0), L);
+        if (st.wdoor) onTome('wdoor', (c) => wdoor.draw(c, env, m, L, regions));   // word doors: the word panel (worddoor_ui.js)
+        if (m.group) onTome('group', (c) => sizeScope(() => drawGroup(c, env, m, L, regions)));       // group play: trade, ready check, a shared quest, death (group_ui.js)
         if (!(L.touch && (delveUi.covers() || depthUi.covers()))) hud.menuBar(ctx, L, st, regions);   // wave 10 dflow: a phone card hides the top bar; wave 10 dtiers: the board and coffer too
-        riddleUI.draw(ctx, env, m, L, regions);   // wave 9 riddles: the book, the maker, a stone, a link card (riddle_ui.js), over the phone's menu buttons
-        if (st.barPick) sizeScope(() => drawBarPick(ctx, L, regions));
-        if (st.slotCard) sizeScope(() => drawSlotCard(ctx, env, m, L, regions));
+        onTome('riddle', (c) => riddleUI.draw(c, env, m, L, regions));   // wave 9 riddles: the book, the maker, a stone, a link card (riddle_ui.js), over the phone's menu buttons
+        if (st.barPick) onTome('prompt', (c) => sizeScope(() => drawBarPick(c, L, regions)));
+        if (st.slotCard) onTome('prompt', (c) => sizeScope(() => drawSlotCard(c, env, m, L, regions)));
         if (isBuilds2(m) && !(L.touch && (delveUi.covers() || depthUi.covers()))) builds2Prompts(ctx, L, m);   // wave 10 dflow: its badge sits on the top bar
         if (st.hint) drawHint(ctx, L, regions);
         // wave 7 onboarding: one by-doing hint, never over a window, the npc window, the boss card or a banner
         onb.frame(st, m, snap, playerId, t, L, !!(st.open.size || st.trayOpen || st.dialog || st.bossUp || st.levelUp || st.chest || st.mirror || st.barPick || st.emoteRing || st.slotCard || st.hint || st.story || m.player.dead || (m.group && (m.group.trade || m.group.ready))));
         sizeScope(() => onb.draw(ctx, L, regions, t));
         if (st.emoteRing) sizeScope(() => emoteUi.draw(ctx, L, regions, m));   // wave 7 anim: the emote ring
-        if (!st.mirror && !st.emoteRing) notesUi.draw(ctx, L, regions);   // wave 9 notes: over the phone top bar
+        if (!st.mirror && !st.emoteRing) onTome('notes', (c) => notesUi.draw(c, L, regions));   // wave 9 notes: over the phone top bar
         if (st.mirror) looks.drawMirror(ctx, env, regions, t, centred, L);   // the free mirror covers the HUD
         // wave 10 dflow (delve_ui.js): drawn last so nothing on the bar or a badge sits over its cards
-        if (m.player && !st.mirror) sizeScope(() => { st.delveUp = delveUi.draw(ctx, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), delveItems,
+        if (m.player && !st.mirror) onTome('delve', (c) => sizeScope(() => { st.delveUp = delveUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), delveItems,
           !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing),
           // wave 10 integrate: the summary waits for dloot's banner and drop card; the chip steps aside for a target or boss frame and the card
-          { summary: !!(dlootUi.S.card || (dlootUi.S.banner && t - dlootUi.S.banner.t0 < 5)), chip: !(m.target || dlootUi.S.card) }); });
+          { summary: !!(dlootUi.S.card || (dlootUi.S.banner && t - dlootUi.S.banner.t0 < 5)), chip: !(m.target || dlootUi.S.card) }); }));
 
-        if (m.player && !st.mirror && !st.delveUp) sizeScope(() => { st.riftUp = riftUi.draw(ctx, L, regions, snap.hud && snap.hud[playerId], !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); });   // wave 10 drift
-        if (m.player && !st.mirror) sizeScope(() => { st.depthUp = depthUi.draw(ctx, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); });   // wave 10 dtiers: drawn over the door card (the board opens from its row)
+        if (m.player && !st.mirror && !st.delveUp) onTome('rift', (c) => sizeScope(() => { st.riftUp = riftUi.draw(c, L, regions, snap.hud && snap.hud[playerId], !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // wave 10 drift
+        if (m.player && !st.mirror) onTome('depth', (c) => sizeScope(() => { st.depthUp = depthUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // wave 10 dtiers: drawn over the door card (the board opens from its row)
       }
     }
     st.regions = regions;
@@ -704,12 +734,17 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (!tip && r && r.kind === 'slot' && r.item && lastModel && st.mode === 'game') tip = barItemTip(r.slot, r.item);
       if (!tip && r && r.tipAbility) tip = abilityTooltip(abilityInfo(r.tipAbility), 1, (classInfo(st.cls) || {}).resource);
       if (!tip && r && lastModel && st.mode === 'game') tip = hud.tooltipFor(r, lastModel);
-      if (tip && !(r.kind === 'talent')) sizeScope(() => drawTooltip(g, ctx, tip, tipAt.x + 12, tipAt.y - 8, { W: L.W, H: L.H }));
+      if (tip && !(r.kind === 'talent')) {
+        // wintome: a window's tooltip is a vellum card on the hi-res layer, over everything (cleared out of the HUD layer)
+        const ri = tome.on ? regions.indexOf(r) : -1;
+        if (ri >= winN0 && ri < winN1 && winN0 >= 0) { const tr = tome.as('tip', () => sizeScope(() => drawTooltip(g, wc, tip, tipAt.x + 12, tipAt.y - 8, { W: L.W, H: L.H }))); if (tr) ctx.clearRect(tr.x, tr.y, tr.w, tr.h); }
+        else sizeScope(() => drawTooltip(g, ctx, tip, tipAt.x + 12, tipAt.y - 8, { W: L.W, H: L.H }));
+      }
     }
     if (st.itemDrag && st.itemDrag.active) g.iconIn(ctx, st.itemDrag.icon || 'icon_book', Math.round(st.itemDrag.x) - 11, Math.round(st.itemDrag.y) - 11, 22, 22);
     if (st.hint && t - st.hint.t0 > 30) st.hint = null;
     if (st.levelUp && t - st.levelUp.t0 > 6) st.levelUp = null;
-    if (st.story && st.mode === 'game') sizeScope(() => drawStoryCard(ctx, g, L, st, regions));   // the end of a story chain (worldlife_ui.js)
+    if (st.story && st.mode === 'game') onTome('story', (c) => sizeScope(() => drawStoryCard(c, g, L, st, regions)));   // the end of a story chain (worldlife_ui.js)
     if (st.banner && st.banner.until > t && st.mode === 'game') {
       const bw = Math.min(L.W - 8, Math.max(g.textW(st.banner.title), g.textW(st.banner.sub || '')) + 28), bh = st.banner.sub ? 32 : 20;
       const bx = Math.floor((L.W - bw) / 2), by = L.touch ? Math.floor(L.H * 0.3) : dOrg(L).y + 70;
@@ -1453,7 +1488,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     store, act, local, log,
     draw,
     /** Map art: the screen-resolution map pass, on the game canvas, before the HUD layer goes over it (main.js). */
-    drawMapPass(ctx, layout) { if (mapPass && ctx) mapPass.draw(ctx, layout); },
+    drawMapPass(ctx, layout) { if (mapPass && ctx) mapPass.draw(ctx, layout); if (ctx) tome.composite(ctx); },   // wintome: the windows go over the map art, under the HUD layer
     mapPass,
     setMetrics({ cssPerHud, touch: t }) { st.metrics.cssPerHud = cssPerHud; if (t != null) st.metrics.touch = t; },
     layout: layoutNow,

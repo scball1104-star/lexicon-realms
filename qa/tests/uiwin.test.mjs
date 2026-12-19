@@ -92,7 +92,8 @@ export const tests = [
     name: 'uiwin cascade: ui.js draws desktop windows in the order opened through placedWindows, a press brings one forward',
     fn() {
       const src = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'ui.js'), 'utf8');
-      assert(src.includes('placedWindows(ctx, env, L, regions, [...st.open].filter((id) => win[id]), win);'), 'open order, placed');
+      // wintome: the windows draw on `wc`, the Grand tome hi-res layer (the HUD layer's ctx in Classic)
+      assert(/placedWindows\((ctx|wc), env, L, regions, \[\.\.\.st\.open\]\.filter\(\(id\) => win\[id\]\), win\);/.test(src), 'open order, placed');
       assert(src.includes('cascadePlace(box, olders, bounds, hudSoft)'), 'placed with cascadePlace, clear of the HUD where cheap');
       assert(src.includes('st.open.delete(r.win); st.open.add(r.win);'), 'a press raises the window');
       assert(/if \(!st\.open\.has\(k\)\) \{ delete st\.winOff\[k\]; delete st\.winBox\[k\]; \}/.test(src), 'a closed window forgets its spot');
