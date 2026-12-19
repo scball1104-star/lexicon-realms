@@ -273,6 +273,8 @@ export function createTome(g, opts = {}) {
     /** Record a surface drawn by hand (light: vellum). */
     surface(ctx, x, y, w, h, light) { if (isT(ctx)) surface(ctx, x, y, w, h, light); },
     composite(dev) { if (on) hi.composite(dev); },
+    /** The windows' holes this frame, device px (ui.drawTomeUnder keeps the HUD frames out of them). */
+    get holes() { return on ? hi.holes : []; },
     vellumTone: VELLUM,
   };
   g.tome = api;   // window code asks g.tome.is(ctx) before drawing a tome piece

@@ -19,7 +19,7 @@
 //                                    translation (menus.js drawMap, the Character doll) works unchanged
 export function createHiRes(makeCanvas = null) {
   const make = makeCanvas || ((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
-  let canvas = null, ctx = null, used = false, lay = null, onHole = null;
+  let canvas = null, ctx = null, used = false, lay = null, onHole = null, holes = [];
   let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;   // this frame's drawn box, device px
   const proto = typeof CanvasRenderingContext2D !== 'undefined' ? CanvasRenderingContext2D.prototype : null;
 
@@ -32,7 +32,11 @@ export function createHiRes(makeCanvas = null) {
       ctx.__realTf = real;
       // a hole cut in a window (the world map's art, the Character doll) is a dark surface: text over it keeps its colour
       const clear0 = ctx.clearRect.bind(ctx);
-      ctx.clearRect = (x, y, w, h) => { clear0(x, y, w, h); if (onHole) onHole(x, y, w, h); };
+      ctx.clearRect = (x, y, w, h) => {
+        clear0(x, y, w, h); if (onHole) onHole(x, y, w, h);
+        // the hole in device px: the HUD frames painted under this layer must skip it (ui.drawTomeUnder clips them)
+        const m = real(); if (m.a > 0 && m.d > 0 && w > 0 && h > 0 && !(x === 0 && y === 0 && w === canvas.width && h === canvas.height)) holes.push({ x: m.a * x + m.e, y: m.d * y + m.f, w: m.a * w, h: m.d * h });
+      };
       ctx.getTransform = () => {
         const m = real(), b = (lay && lay.base) || 1, ox = (lay && lay.ox) || 0, oy = (lay && lay.oy) || 0;
         const v = [m.a / b, m.b / b, m.c / b, m.d / b, (m.e - ox) / b, (m.f - oy) / b];
@@ -55,7 +59,7 @@ export function createHiRes(makeCanvas = null) {
       ctx.setTransform(layout.base, 0, 0, layout.base, layout.ox, layout.oy);
       ctx.imageSmoothingEnabled = false;
       ctx.globalAlpha = 1;
-      used = false; bx0 = by0 = Infinity; bx1 = by1 = -Infinity;
+      used = false; holes = []; bx0 = by0 = Infinity; bx1 = by1 = -Infinity;
       return ctx;
     },
     /** fn(x, y, w, h) on every clearRect the windows make (HUD px, under the current transform). */
@@ -63,6 +67,8 @@ export function createHiRes(makeCanvas = null) {
     /** Something was drawn this frame (composite() skips an empty layer); with a box (device px), only that much is laid down. */
     mark(x0, y0, x1, y1) { used = true; if (x0 != null) { bx0 = Math.min(bx0, x0); by0 = Math.min(by0, y0); bx1 = Math.max(bx1, x1); by1 = Math.max(by1, y1); } },
     get used() { return used; },
+    /** This frame's holes (the world map's art, the Character doll), device px: the map art or 3D shows there. */
+    get holes() { return used ? holes : []; },
     /** Lay this frame's windows on the game canvas (before the HUD layer goes over it). */
     composite(dev) {
       if (!used || !canvas || !dev) return;

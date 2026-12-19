@@ -228,7 +228,7 @@ export const tests = [
       assert(/tome\.begin\([^\n]*tomeStyle\(\)/.test(src), 'one style switch with the HUD (options.hudStyle, ?hud=)');
       for (const id of ['character', 'bags', 'quests', 'map', 'talents', 'menu', 'help', 'prof', 'glyphs']) assert(src.includes(`${id}: () => tome.as('${id}'`), `window ${id} through tome.as`);
       assert(/punchWindows\(ctx, regions, winN0, winN1, L\)/.test(src), 'window rects cleared out of the HUD layer');
-      assert(/drawTomeUnder\(ctx, layout\) \{ hud\.tome\.paintUnder\(ctx, layout\); if \(ctx\) tome\.composite\(ctx\); \}/.test(src), 'the windows layer goes over the HUD frames, before the HUD pixel layer');
+      assert(/drawTomeUnder\(ctx, layout\) \{[\s\S]{0,700}?ctx\.clip\('evenodd'\)[\s\S]{0,200}?hud\.tome\.paintUnder\(ctx, layout\)[\s\S]{0,120}?if \(ctx\) tome\.composite\(ctx\);/.test(src), 'the windows layer goes over the HUD frames, which skip the windows\' holes');
       for (const id of ['wdoor', 'group', 'riddle', 'notes', 'delve', 'rift', 'depth', 'dloot', 'story']) assert(src.includes(`onTome('${id}'`), `card ${id} on the tome layer`);
       const menus = fs.readFileSync(path.join(ROOT, 'src/ui/menus.js'), 'utf8');
       assert(menus.includes('g.tome.is(ctx)) return g.tome.frame'), 'frame() hook');

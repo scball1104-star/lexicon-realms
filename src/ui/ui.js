@@ -1508,7 +1508,18 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     drawMapPass(ctx, layout) { if (mapPass && ctx) mapPass.draw(ctx, layout); },
     /** hudgrand: the Grand tome at device resolution: under the pixel layer (after the map pass), then over it.
      *  wintome: the windows' hi-res layer goes over the HUD's frames, under the HUD pixel layer. */
-    drawTomeUnder(ctx, layout) { hud.tome.paintUnder(ctx, layout); if (ctx) tome.composite(ctx); },
+    drawTomeUnder(ctx, layout) {
+      const holes = ctx ? tome.holes : [];
+      if (!holes.length) hud.tome.paintUnder(ctx, layout);
+      else {
+        // a window hole (world map art, the Character doll) shows what is under the windows: keep the HUD frames out of it
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.beginPath(); ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        for (const h of holes) ctx.rect(h.x, h.y, h.w, h.h);
+        ctx.clip('evenodd');
+        try { hud.tome.paintUnder(ctx, layout); } finally { ctx.restore(); }
+      }
+      if (ctx) tome.composite(ctx);
+    },
     drawTomeOver(ctx, layout) { hud.tome.paintOver(ctx, layout); },
     get hudStyle() { return tomeStyle() ? 'tome' : 'classic'; },
     get tomeCost() { return hud.tome.cost; },
