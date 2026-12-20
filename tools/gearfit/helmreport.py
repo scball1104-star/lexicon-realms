@@ -24,7 +24,7 @@ def rows(path):
         eyes = [e['ahead'] for e in idle['eyes']]
         brim = idle['eyes'][0]['brimMm'] if idle['eyes'] else None
         out[r['label']] = {'poke': pk, 'clip': clip, 'crown': crown, 'temple': idle['gap'].get('temple', {}).get('mean'), 'brow': idle['gap'].get('brow', {}).get('mean'),
-                           'brim': brim, 'eyes': eyes, 'misfit': max(pk, crown), 'cls': r['spec']['cls'], 'style': r['spec']['helm'], 'base': r['spec'].get('base')}
+                           'brim': brim, 'eyes': eyes, 'misfit': max(pk, crown), 'cls': r['spec'].get('cls', 'npc'), 'style': r['spec'].get('helm', 'npc'), 'base': r['spec'].get('base')}
     return out
 
 
@@ -36,14 +36,14 @@ def main():
         x, y = b[k], a.get(k, {})
         print(f"{k:42s} | {x['poke']:5.1f} {x['crown']:5.1f} {str(x['brim']):>5} {'/'.join(x['eyes']):11s} | {y.get('poke', 0):5.1f} {y.get('crown', 0):5.1f} {str(y.get('brim')):>5} {'/'.join(y.get('eyes', []))}")
     print('\nBy style and body (mean over classes and builds): before -> after')
-    for st in ['nasal', 'great', 'sallet', 'crested', 'horned']:
-        for base in ['male', 'female']:
+    for st in ['nasal', 'great', 'sallet', 'crested', 'horned', 'npc']:
+        for base in ['male', 'female', None]:
             ks = [k for k in b if b[k]['style'] == st and b[k]['base'] == base]
             if not ks:
                 continue
             m = lambda d, f: sum(d[k][f] or 0 for k in ks) / len(ks)
             mx = lambda d, f: max(d[k][f] or 0 for k in ks)
-            print(f"{st:8s} {base:6s} n={len(ks):2d}  crown {m(b, 'crown'):5.1f} -> {m(a, 'crown'):5.1f}  temple {m(b, 'temple'):5.1f} -> {m(a, 'temple'):5.1f}  brow {m(b, 'brow'):5.1f} -> {m(a, 'brow'):5.1f}"
+            print(f"{st:8s} {str(base):6s} n={len(ks):2d}  crown {m(b, 'crown'):5.1f} -> {m(a, 'crown'):5.1f}  temple {m(b, 'temple'):5.1f} -> {m(a, 'temple'):5.1f}  brow {m(b, 'brow'):5.1f} -> {m(a, 'brow'):5.1f}"
                   f"  brim {m(b, 'brim'):5.1f} -> {m(a, 'brim'):5.1f}  worst poke {mx(b, 'poke'):5.1f} -> {mx(a, 'poke'):5.1f}")
     bw, aw = max(v['misfit'] for v in b.values()), max(v['misfit'] for v in a.values())
     wb = max(v['misfit'] for v in b.values() if v['cls'] in WORN)

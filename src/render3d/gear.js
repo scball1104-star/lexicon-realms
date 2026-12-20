@@ -264,8 +264,9 @@ export function helm(style = 'nasal', { color = '#a9b1bb', trim = '#c9a24c', glo
   const pts = [];
   for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI / 2; pts.push(new THREE.Vector2(Math.cos(a) * 0.128 + 0.001, Math.sin(a) * 0.15)); }
   const dome = new THREE.Mesh(new THREE.LatheGeometry(pts, 18), steel); dome.scale.set(1, 1, 1.14); g.add(dome);
-  // helmfit: the band stands just out of the face plate (both were 0.134 round: they flickered where they met)
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.137, 0.137, 0.032, 18, 1, true), gold); band.scale.set(1, 1, 1.14); band.position.y = 0.012; g.add(band);
+  // helmfit: the band stands just out of the face plate and visor, and rounder (it was 0.134 round in 18 sides: its flat
+  // sides dipped under the visor's and the plate's, which showed through it in teeth)
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.141, 0.141, 0.032, 36, 1, true), gold); band.scale.set(1, 1, 1.14); band.position.y = 0.012; g.add(band);
   const ridge = new THREE.Mesh(new THREE.TorusGeometry(0.131, 0.009, 6, 18, Math.PI), gold); ridge.rotation.y = Math.PI / 2; ridge.scale.set(1, 1.12, 1.14); g.add(ridge);
   if (style === 'nasal') {
     const nose = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.11, 0.014), steel); nose.position.set(0, -0.045, 0.152); nose.rotation.x = -0.12; g.add(nose);

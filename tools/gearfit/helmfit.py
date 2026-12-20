@@ -22,6 +22,7 @@ BODIES = [(1, 2), (0, 0), (2, 4), (3, 4)]   # Fit Middling, Slim Short, Strong T
 BNAME = {0: 'Slim', 1: 'Fit', 2: 'Strong', 3: 'Stout'}
 HNAME = {0: 'Short', 2: 'Middling', 4: 'Tall'}
 GPU = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']
+NPCS = ['holt', 'warden_ashsworn']
 REG = ['crown', 'brow', 'temple', 'back', 'cheek', 'face', 'nape']
 
 
@@ -32,6 +33,8 @@ def jobs(quick):
             for (b, h) in (BODIES[:1] if quick or cls not in ('warden', 'wayfinder') else BODIES):
                 for st in STYLES:
                     out.append({'cls': cls, 'look': look, 'tier': 'band3', 'build': b, 'height': h, 'helm': st})
+    if not quick:
+        out += [{'npc': n} for n in NPCS]   # the townsfolk who wear a helm (gear.js npcSpec: CC0 body parts, bare head)
     return out
 
 
@@ -58,6 +61,8 @@ def summarise(frames):
 
 
 def label(spec, base=None):
+    if spec.get('npc'):
+        return f"npc {spec['npc']}"
     b = base or spec.get('base') or ('male?' if spec['look'] == 0 else 'female?')
     return f"{spec['cls']}/{b}/{BNAME[spec['build']]} {HNAME.get(spec['height'], spec['height'])}/{spec['helm']}"
 
@@ -86,7 +91,8 @@ def shots(page, out_dir, tag, specs, size=320):
         d.text((6, 4), f'{tag}  {label(spec)}', fill='#e8e2d4')
         for i, (lab, im) in enumerate(tiles):
             sheet.paste(im.convert('RGB'), (i * W, 22)); d.text((i * W + 6, 26), lab, fill='#e8e2d4')
-        p = os.path.join(out_dir, f"{spec['cls']}_{info.get('base')}_{BNAME[spec['build']].lower()}_{spec['helm']}_{tag}.png")
+        name = f"npc_{spec['npc']}" if spec.get('npc') else f"{spec['cls']}_{info.get('base')}_{BNAME[spec['build']].lower()}_{spec['helm']}"
+        p = os.path.join(out_dir, f"{name}_{tag}.png")
         sheet.save(p); paths.append(p)
         print('SHOT', p, flush=True)
     return paths
@@ -121,7 +127,7 @@ def main():
             for spec in (json.loads(a.only) if a.only else jobs(a.quick)):
                 try:
                     info = page.evaluate('(s) => window.__build(s)', spec)
-                    clips = ['Idle_Loop', 'Jog_Fwd_Loop', SWING[spec['cls']], CAST[spec['cls']]]
+                    clips = ['Idle_Loop', 'Walk_Loop', 'Sword_Attack'] if spec.get('npc') else ['Idle_Loop', 'Jog_Fwd_Loop', SWING[spec['cls']], CAST[spec['cls']]]
                     res = page.evaluate('(o) => window.__helm(o)', {'clips': clips, 'samples': a.samples})
                     per = {r['clip']: summarise(r['frames']) for r in res if not r.get('missing')}
                     spec['base'] = info.get('base')

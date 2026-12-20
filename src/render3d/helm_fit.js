@@ -106,7 +106,7 @@ export function fitFromPoints(hp, style = 'nasal') {
     if (!best || cost < best.cost) best = { k, h, cost };
   }
   A *= best.k; Bf *= best.k; Bb *= best.k;
-  const H = best.h;
+  let H = best.h;
   // ---- the ring below the brim: its top (t 0) and its foot (t = the style's span) each as wide and deep as needed
   let chin = Infinity;
   const C = hp.chin.length ? hp.chin : hp.skin;
@@ -155,6 +155,12 @@ export function fitFromPoints(hp, style = 'nasal') {
     }
     if (hi === -Infinity) break;
     foot = Math.min(y0 - 0.3 * span * F, hi + 0.006);
+  }
+  // guards wider than the dome at the brim (a bare head's ears) would pinch in under it: the dome's base widens to
+  // them (the band covers 4%), and its height is found again for that width
+  if (top.x > A * 1.04) {
+    A = top.x; H = 0.06;
+    for (let i = 0; i < up.length; i += 3) { const q = sq(up[i] / A, up[i + 2] / (up[i + 2] >= 0 ? Bf : Bb)); H = Math.max(H, up[i + 1] / Math.sqrt(Math.max(0.05, 1 - q * q))); }
   }
   // the authored guards' length (SPAN of AUTH.low) is drawn down to the foot
   return { style, y0, cz, A, Bf, Bb, H, F, top, bot, span, ly: (y0 - foot) / (AUTH.low * span), foot: foot - y0, eye: ey - y0, chin: chin - y0 };
@@ -213,8 +219,10 @@ export function shapeHelm(g, f) {
       const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
       const q = y > 0.004 ? Math.sqrt((x / R) ** 2 + (z / RZ) ** 2 + (y / AUTH.h) ** 2) : 0;
       let s;
-      if (q > 1.02 && !slit) {
-        // outside the dome (band, ridge, crest, horns): ride the fitted dome, keep the old shape and stand-off
+      if (q > 1.02 && !slit && y > 0.03) {
+        // outside the dome and above the band (ridge, crest, horns): ride the fitted dome, keep the old shape and
+        // stand-off. The band, visor and face plate tops below stay on the smooth fit together, so they keep their
+        // order (a rigid band sat inside a scaled visor and showed through it in teeth)
         s = smooth(x / q, y / q, z / q, a);
         P.setXYZ(i, a[0] + (x - x / q) * AUTH.rigid, a[1] + (y - y / q) * AUTH.rigid, a[2] + (z - z / q) * AUTH.rigid);
         continue;
