@@ -279,7 +279,10 @@ function shellPiece(A, d) {
     const ids = { l: [A.bone('upperarm_l'), A.bone('clavicle_l')], r: [A.bone('upperarm_r'), A.bone('clavicle_r')] };
     for (let i = 0; i < data.P.length / 3; i++) {
       const x = data.P[i * 3], [ua, cl] = ids[x >= 0 ? 'l' : 'r'];
-      const k = 0.15 + 0.5 * sm(L.shoulderX - 0.02, L.shoulderX + 0.12, Math.abs(x));
+      // helmfit: a little more of the upper arm (its share now runs 0.2 to 0.7 from the collar out, was 0.15 to 0.65):
+      // over nine clips on five outfits the shoulder sinks into the shell 22% less and no clip is worse; more than that
+      // and the bow's aiming pose (Pistol_Aim_Neutral, the wayfinder's combat idle) sinks instead (done/helmfit.md)
+      const k = 0.2 + 0.5 * sm(L.shoulderX - 0.02, L.shoulderX + 0.12, Math.abs(x));
       data.J.splice(i * 4, 4, ua, cl, 0, 0); data.W.splice(i * 4, 4, k, 1 - k, 0, 0);
     }
   }
