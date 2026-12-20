@@ -62,6 +62,14 @@ export function helmStyle(h, spec) {
   return h.style !== 'great' ? h.style : ht === 'raid' ? 'horned' : ht === 'set' ? 'crested' : ht === 'dungeon' ? 'sallet' : 'great';
 }
 export const CLOSED_HELMS = new Set(['great', 'crested', 'horned']);   // a face plate down to the chin
+/** helmfit: under a face plate the beard is gone (it is under the steel, not through it). Taken off the body at
+ *  dress time, so the spec, its signature and old saves stay exactly as they were. Returns true when it did. */
+export function underHelm(ch, style) {
+  if (!CLOSED_HELMS.has(style) || !ch.meshes || !(ch.meshes.beard || []).length) return false;
+  for (const p of ch.meshes.beard) p.removeFromParent();
+  ch.meshes.beard = [];
+  return true;
+}
 
 /** The look of a hero from class, look index and equipped items. */
 export function heroSpec(cls, look, equip = {}, items = null, app = null) {
@@ -132,8 +140,6 @@ export function heroSpec(cls, look, equip = {}, items = null, app = null) {
     if (brim && spec.outfit.fx) spec.outfit = { ...spec.outfit, fx: null };
     spec.sig = JSON.stringify([spec.sig, spec.outfit.key]);
   }
-  // helmfit: a face plate (great, crested, horned) covers the chin: the beard is under it, not through it
-  if (spec.helm && CLOSED_HELMS.has(helmStyle(spec.helm, spec))) spec.beard = null;
   if (a) {     // the kit's finish (custom_kit.js) tones the skin, so no tint; height is the body's scale
     Object.assign(spec, { skinTint: null, app: a, codeHair: spec.hair ? HAIRS[a.hair].code || null : null, scale: HEIGHTS[a.height] });
     spec.sig = JSON.stringify([spec.sig, a]);
@@ -542,7 +548,8 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
     const hm = helm(style, style !== 'nasal' ? { color: oc ? oc.color : '#3d3846', trim: oc ? oc.trim : '#c08a3a', glow: gc } : oc ? oc : h.rank === 1 ? { color: '#c0c6ce' } : {});
     // helmfit: shaped for this head (helm_fit.js: measured once per body and head piece); the old fixed seat only if
     // the head cannot be measured
-    const fit = helmFit(ch, helmFitKey(spec), style);
+    const bare = underHelm(ch, style);
+    const fit = helmFit(ch, helmFitKey(spec) + (bare ? '|no beard' : ''), style);
     if (fit) { shapeHelm(hm, fit); ch.socket('Head', { pos: [0, fit.y0, fit.cz] }).add(hm); }
     else ch.socket('Head', { pos: [0, 0.165, 0.01], scale: 0.9 }).add(hm);
   }

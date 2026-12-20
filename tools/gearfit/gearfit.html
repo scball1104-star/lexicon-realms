@@ -108,7 +108,6 @@ window.__build = async ({ cls = 'warden', look = 0, tier = 'band3', build = 1, h
       // hood worn close as a coif); the style is given as drawn (gear.js dress maps 'great' by tier)
       spec.helm = { style: helm, rank: 2, rarity: 'rare' }; spec.hair = null; spec.codeHair = null;
       if (spec.outfit) spec.outfit = outfitFor({ cls, base: spec.base, equip, items, lk: {}, helmed: true });
-      if (GEAR.CLOSED_HELMS && GEAR.CLOSED_HELMS.has(helm)) spec.beard = null;   // as heroSpec does (helmfit), when the tree has it
     }
   }
   const ch = await assemble(L, spec);

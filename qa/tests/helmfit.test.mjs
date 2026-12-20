@@ -88,19 +88,14 @@ export const tests = [
     },
   },
   {
-    name: 'helmfit: a face plate hides the beard; an open helm keeps it',
+    name: 'helmfit: a face plate takes the beard off (dress time, the spec unchanged); an open helm keeps it',
     async fn() {
-      const { heroSpec, CLOSED_HELMS, helmStyle } = await import('../../src/render3d/gear.js');
-      const { buildContent } = await import('../../src/data/maps/index.js');
-      const { equipFor } = await import('../../tools/outfitforge/looks.js');
-      const items = buildContent().items;
-      for (const tier of ['band3', 'raid']) {
-        const s = heroSpec('warden', 0, equipFor('warden', tier, items), items);
-        if (!s.helm) continue;
-        const closed = CLOSED_HELMS.has(helmStyle(s.helm, s));
-        if (closed) eq(s.beard, null, `${tier}: no beard under ${helmStyle(s.helm, s)}`);
-      }
-      assert(CLOSED_HELMS.has('great') && !CLOSED_HELMS.has('nasal') && !CLOSED_HELMS.has('sallet'), 'closed: the face plates only');
+      const { underHelm, CLOSED_HELMS } = await import('../../src/render3d/gear.js');
+      assert(CLOSED_HELMS.has('great') && CLOSED_HELMS.has('crested') && CLOSED_HELMS.has('horned') && !CLOSED_HELMS.has('nasal') && !CLOSED_HELMS.has('sallet'), 'closed: the face plates only');
+      const toy = () => { const o = new THREE.Group(), b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), new THREE.MeshBasicMaterial()); o.add(b); return { o, meshes: { beard: [b] } }; };
+      const a = toy(); eq(underHelm(a, 'nasal'), false, 'nasal: kept'); eq(a.meshes.beard.length, 1, 'still worn'); assert(a.meshes.beard[0].parent === a.o, 'on the body');
+      const c = toy(), beard = c.meshes.beard[0]; eq(underHelm(c, 'horned'), true, 'horned: taken off'); eq(c.meshes.beard.length, 0, 'none listed'); eq(beard.parent, null, 'off the body');
+      // the spec itself keeps its beard: old saves and the signature are unchanged (custom_kit.test.mjs's golden)
     },
   },
 ];
