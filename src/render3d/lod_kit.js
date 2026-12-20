@@ -241,6 +241,13 @@ function crownCut(proto, part) {
   return base + 0.12 * (hi - lo);
 }
 
+// ---------------------------------------------------------------- the matrix walk (perf60, 2026-12-15)
+// three.js walks every bone of a hidden body each frame to place it. A body sync() hid (out of view) places only
+// its root; the frame it shows again the root's own step makes the walk go through the whole body
+const fullWalk = THREE.Object3D.prototype.updateMatrixWorld;
+/** A body root's updateMatrixWorld (actors.js create). */
+export function bodyWalk(force) { if (this.visible) fullWalk.call(this, force); else this.updateWorldMatrix(false, false); }
+
 // ---------------------------------------------------------------- depth prepass
 /** Can this mesh draw into the prepass? Opaque, patched with the see-through dither (zone3d.js marks the material
  *  userData.lrSee), no alpha cut-outs (leaves: their cards would fill whole quads), no shader that moves vertices. */
@@ -330,6 +337,10 @@ export function createPrepass(renderer, scene, camera, { precompile = null } = {
       swapped.length = 0; skipped.length = 0; list.length = 0;
       let cold = null;
       s.traverseVisible((m) => {
+        // perf60: the lights draw in this pass too. Without them three.js sees "no lights" here and "all lights" in the
+        // real pass, so its light state changed twice a frame and every lit material looked its program up again every
+        // frame (about 13% of the title's main thread); nothing here is lit, so the picture is the same
+        if (m.isLight) { m.layers.enable(PRE_LAYER); return; }
         if (!m.isMesh || !m.layers.isEnabled(PRE_LAYER) || !m.material.userData.lrPre) return;
         if (pre.reach && pre.plan && nearXZ(m, pre.plan) > pre.reach) { skipped.push(m); return; }   // far pieces: drawn as today
         list.push(m);
@@ -355,15 +366,17 @@ export function createPrepass(renderer, scene, camera, { precompile = null } = {
   renderer.render = (s, c) => {
     if (!pre.active || inside || s !== scene || c !== camera) return orig(s, c);
     inside = true;
-    const ac = renderer.autoClear, acd = renderer.autoClearDepth;
+    const ac = renderer.autoClear, acd = renderer.autoClearDepth, mwa = s.matrixWorldAutoUpdate;
     try {
       if (ac) renderer.clear();
       renderer.autoClear = false;
       if (!pre.depth(s, c)) { renderer.autoClear = ac; return orig(s, c); }
       // a colour background clears the target at the start of every render (three.js forces it): keep the depth
       renderer.autoClearDepth = false;
+      s.matrixWorldAutoUpdate = false;   // perf60: the depth pass has just worked out every world matrix; nothing moved since
       orig(s, c);
     } finally {
+      s.matrixWorldAutoUpdate = mwa;
       for (let i = 0; i < swapped.length; i += 2) swapped[i].material = swapped[i + 1];
       renderer.autoClear = ac; renderer.autoClearDepth = acd;
       inside = false;

@@ -77,6 +77,7 @@ export function tickLampfall3d(group, snap, now = 0, zoneId = null, followId = n
 /** Every frame for the shown zone (renderer3d.js): the Far Margin's inked and drafted ground for the followed hero (margin3d.js). */
 export function tickMargin3d(group, snap, now = 0, zoneId = null, followId = null) { if (marginM) marginM.tickMargin3d(group, snap, now, zoneId, followId); }
 
+const STILL = () => {};   // a built cell's updateMatrixWorld: nothing in it moves
 const CH = 48;   // chunk size (m): the town is one chunk, the big fields a few
 // Instanced models (trees, rocks, grass and the like) in a big zone (the one world, 296 x 196 m) go in 16 m chunks
 // instead: a chunk is drawn whole once any of it is in view (or in the sun's shadow box), and at 48 m the grass and the
@@ -468,6 +469,7 @@ function makeBatcher(group, { shadows, chInst = CH }) {
         c.g.updateMatrixWorld(true);
         c.g.traverse((o) => { o.matrixAutoUpdate = false; });
         c.g.matrixWorldAutoUpdate = false;
+        c.g.updateMatrixWorld = STILL;   // perf60: the flag alone does not stop three.js r170's walk going into the children
       }
       return { calls, cells: [...cells.values()] };
     },

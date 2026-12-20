@@ -149,6 +149,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   const aq = createAutoQuality({ setting: ['auto', 'high', 'medium', 'low'].includes(q.get('aq')) ? q.get('aq') : 'auto', floor: low ? LEVELS.length - 1 : LEVELS.length - 2 });
   const aqUrl = q.has('aq');   // ?aq=<setting>: drivers pin the setting over Options
   let aqLast = null, aqShadow = null;
+  let shadowTick = null, shadowHeld = false;   // perf60: the welcome screen's held shadow frame (draw)
   quality.water = waterTier({ q3d: q.get('q3d'), water: q.get('water'), touchLow: touchDev && q.get('q3d') !== 'high' });   // wave 7 water kit
 
   // ---- canvases: WebGL under, the game canvas (2D: numbers, nameplates, HUD) over it
@@ -948,7 +949,10 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     const under = isPlace(view.zone);
     CUT.uCutOn.value = under ? 1 : 0;
     CUT.uCutZ.value = (me ? me.root.position.z : focus.z) + 0.35;
-    renderer.shadowMap.autoUpdate = !under && !(zone && zone.cavern) && aqShadow !== false;   // (speed lane: off at the shadowless Quality steps)
+    // perf60: the welcome screen's camera box and sun stand still and nobody near it runs, so a frame that also carries a sim
+    // tick (20 a second) keeps the shadow map of the frame before: the two costs no longer land in one frame
+    shadowHeld = !!view.sceneAt && snap.tick !== shadowTick && !shadowHeld && !trans; shadowTick = snap.tick;
+    renderer.shadowMap.autoUpdate = !under && !(zone && zone.cavern) && aqShadow !== false && !shadowHeld;   // (speed lane: off at the shadowless Quality steps)
     const tgA = view.targetId != null && view.targetId !== view.followId ? actors.get(view.targetId) : null;
     SEE.uCam.value.copy(camera.position);
     SEE.uNearR.value = hpose ? hpose.nearR : 0;   // horizon camera: lamp posts, trunks and roof corners at the lens fade out
