@@ -24,6 +24,7 @@ import { groundY } from './ground_plan.js';   // wave 5 ground kit: the visible 
 import { wordDoorLook, letterStoneLook } from './worddoor3d.js';   // wave 8 glyphdoor: word doors
 import { riddleStoneLook } from './riddle3d.js';   // wave 9 riddles
 import { createEmoteKit } from './emote_kit.js';   // wave 7 anim: jump, emotes, NPC work loops (approved 2026-11-24)
+import { bodyWalk } from './lod_kit.js';   // perf60: hidden bodies stay out of the matrix walk
 import { tollingHammersLook, wearsLegend } from './legend_kit.js';   // the skill legendaries (2026-11-27): Tolling Hammers
 
 const PX = 16;
@@ -259,6 +260,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     const a = { id: e.id, kind: e.kind, root: new THREE.Group(), body: null, ph: null, yaw: DIR_YAW[e.dir] || 0, height: 1.7, mats: [], building: null, sig: null, e };
     a.ph = e.kind === 'object' ? null : placeholder(e.kind === 'mob' ? 0.9 : 1.7);
     if (a.ph) a.root.add(a.ph);
+    a.root.updateMatrixWorld = bodyWalk;
     layer.add(a.root);
     actors.set(e.id, a);
     if (now) rebuild(a, e); else waiting.add(a);
