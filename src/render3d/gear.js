@@ -14,6 +14,7 @@ import { TUBE, wearQuiver } from './quiver_fit.js';   // propfix: the quiver lai
 import { legendsWorn, dressLegend, LEGEND_ITEMS } from './legend_kit.js';   // the five skill legendaries' looks (2026-11-27)
 import { outfitFor, liftTo, LUM_FLOOR } from './outfit/catalog.js';   // our own garments (outfitforge, 2026-11-28): what is worn shows
 import { holdInHand, onForearm } from './grip_fit.js';   // gearfit: a held weapon sits in the wearer's own closed hand
+import { helmFit, helmFitKey, shapeHelm } from './helm_fit.js';   // helmfit: a helm shaped for the head it sits on
 
 // ?outfit=0: today's pack outfits (Peasant / Ranger) instead of our own, for an A/B look
 export const OUTFITS_ON = !(typeof location !== 'undefined' && /[?&]outfit=0/.test(location.search || ''));
@@ -53,6 +54,14 @@ function slotDye(base, it) {
   if (it.rank >= 2) { d.val = (d.val || 1) * 0.6; d.metalGlow = [RAR_GLOW[it.rarity] || RAR_GLOW.rare, 1.0]; d.rim = [RAR_GLOW[it.rarity] || RAR_GLOW.rare, 0.22, 3.0]; }
   return d;
 }
+
+/** The helm as drawn: a great helm's silhouette follows the head piece's tier (outfit): sallet for dungeon pieces, a
+ *  crested helm for the sets, the horned great helm only for the raid. */
+export function helmStyle(h, spec) {
+  const ht = spec.outfit && spec.outfit.tiers ? spec.outfit.tiers.head : null;
+  return h.style !== 'great' ? h.style : ht === 'raid' ? 'horned' : ht === 'set' ? 'crested' : ht === 'dungeon' ? 'sallet' : 'great';
+}
+export const CLOSED_HELMS = new Set(['great', 'crested', 'horned']);   // a face plate down to the chin
 
 /** The look of a hero from class, look index and equipped items. */
 export function heroSpec(cls, look, equip = {}, items = null, app = null) {
@@ -123,6 +132,8 @@ export function heroSpec(cls, look, equip = {}, items = null, app = null) {
     if (brim && spec.outfit.fx) spec.outfit = { ...spec.outfit, fx: null };
     spec.sig = JSON.stringify([spec.sig, spec.outfit.key]);
   }
+  // helmfit: a face plate (great, crested, horned) covers the chin: the beard is under it, not through it
+  if (spec.helm && CLOSED_HELMS.has(helmStyle(spec.helm, spec))) spec.beard = null;
   if (a) {     // the kit's finish (custom_kit.js) tones the skin, so no tint; height is the body's scale
     Object.assign(spec, { skinTint: null, app: a, codeHair: spec.hair ? HAIRS[a.hair].code || null : null, scale: HEIGHTS[a.height] });
     spec.sig = JSON.stringify([spec.sig, a]);
@@ -240,12 +251,15 @@ export function wield(ch, obj, hand = 'R', { pos = null, rot = null, grip = {} }
 
 export function helm(style = 'nasal', { color = '#a9b1bb', trim = '#c9a24c', glow = null } = {}) {
   const g = new THREE.Group();
-  const steel = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.85 });
+  // helmfit: the steel is open shells (dome, guards, visor, face plate) seen from inside through the face opening, so
+  // both sides draw; the dome used to face inward (its points ran top to bottom), so from outside it was see-through
+  const steel = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.85, side: THREE.DoubleSide });
   const gold = new THREE.MeshStandardMaterial({ color: trim, roughness: 0.3, metalness: 0.9 });
   const pts = [];
   for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI / 2; pts.push(new THREE.Vector2(Math.cos(a) * 0.128 + 0.001, Math.sin(a) * 0.15)); }
-  const dome = new THREE.Mesh(new THREE.LatheGeometry(pts.reverse(), 18), steel); dome.scale.set(1, 1, 1.14); g.add(dome);
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.134, 0.134, 0.032, 18, 1, true), gold); band.scale.set(1, 1, 1.14); band.position.y = 0.012; g.add(band);
+  const dome = new THREE.Mesh(new THREE.LatheGeometry(pts, 18), steel); dome.scale.set(1, 1, 1.14); g.add(dome);
+  // helmfit: the band stands just out of the face plate (both were 0.134 round: they flickered where they met)
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.137, 0.137, 0.032, 18, 1, true), gold); band.scale.set(1, 1, 1.14); band.position.y = 0.012; g.add(band);
   const ridge = new THREE.Mesh(new THREE.TorusGeometry(0.131, 0.009, 6, 18, Math.PI), gold); ridge.rotation.y = Math.PI / 2; ridge.scale.set(1, 1.12, 1.14); g.add(ridge);
   if (style === 'nasal') {
     const nose = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.11, 0.014), steel); nose.position.set(0, -0.045, 0.152); nose.rotation.x = -0.12; g.add(nose);
@@ -523,11 +537,14 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
     // sets, the horned great helm only for the raid; its steel and trim are the outfit's own; the visor only glows for
     // epic and up
     const gc = ['epic', 'legendary', 'set'].includes(h.rarity) ? RAR_GLOW[h.rarity] : null;
-    const ht = spec.outfit && spec.outfit.tiers ? spec.outfit.tiers.head : null;
-    const style = h.style !== 'great' ? h.style : ht === 'raid' ? 'horned' : ht === 'set' ? 'crested' : ht === 'dungeon' ? 'sallet' : 'great';
+    const style = helmStyle(h, spec);
     const oc = spec.outfit ? { color: spec.outfit.metal, trim: (spec.outfit.dyes.head || spec.outfit.dyes.chest || {}).trim || '#c9a24c' } : null;
     const hm = helm(style, style !== 'nasal' ? { color: oc ? oc.color : '#3d3846', trim: oc ? oc.trim : '#c08a3a', glow: gc } : oc ? oc : h.rank === 1 ? { color: '#c0c6ce' } : {});
-    const hs = ch.socket('Head', { pos: [0, 0.165, 0.01], scale: 0.9 }); hs.add(hm);
+    // helmfit: shaped for this head (helm_fit.js: measured once per body and head piece); the old fixed seat only if
+    // the head cannot be measured
+    const fit = helmFit(ch, helmFitKey(spec), style);
+    if (fit) { shapeHelm(hm, fit); ch.socket('Head', { pos: [0, fit.y0, fit.cz] }).add(hm); }
+    else ch.socket('Head', { pos: [0, 0.165, 0.01], scale: 0.9 }).add(hm);
   }
   if (spec.cape) {
     const c = spec.cape;

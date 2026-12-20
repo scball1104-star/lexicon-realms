@@ -17,12 +17,15 @@ import * as THREE from '../../src/vendor/three/three.module.min.js';
 import { RoomEnvironment } from '../../src/vendor/three/addons/environments/RoomEnvironment.js';
 import { createLoader } from '../../src/render3d/loader.js';
 import { assemble } from '../../src/render3d/hero.js';
-import { heroSpec, npcSpec, dress } from '../../src/render3d/gear.js';
+import * as GEAR from '../../src/render3d/gear.js';
+const { heroSpec, npcSpec, dress } = GEAR;
 import { finishApp } from '../../src/render3d/custom_kit.js';
 import { buildContent } from '../../src/data/maps/index.js';
 import { fromLook } from '../../src/data/appearance.js';
 import { LEGEND_ITEMS } from '../../src/render3d/legend_kit.js';
 import { equipFor } from '../outfitforge/looks.js';
+import { outfitFor } from '../../src/render3d/outfit/catalog.js';
+import { measureHelm, gather } from './helm_measure.js';
 
 const items = buildContent().items;
 const W = innerWidth, H = innerHeight;
@@ -90,7 +93,7 @@ function sockets(ch) {
   return out;
 }
 
-window.__build = async ({ cls = 'warden', look = 0, tier = 'band3', build = 1, height = 2, legend = [], npc = null, cape = true } = {}) => {
+window.__build = async ({ cls = 'warden', look = 0, tier = 'band3', build = 1, height = 2, legend = [], npc = null, cape = true, helm = null } = {}) => {
   if (cur) { holder.remove(cur.ch.o); scene.remove(cur.local); cur.ch.mixer.stopAllAction(); }
   let spec;
   if (npc) spec = npcSpec(npc, npc);
@@ -100,6 +103,13 @@ window.__build = async ({ cls = 'warden', look = 0, tier = 'band3', build = 1, h
     const app = { ...fromLook(cls, look), build, height };
     spec = heroSpec(cls, look, equip, items, app);
     if (!cape) spec.cape = null;
+    if (helm) {
+      // helmfit: any helm style on any class, as heroSpec does for a plate or mail head piece (no hair, the outfit's
+      // hood worn close as a coif); the style is given as drawn (gear.js dress maps 'great' by tier)
+      spec.helm = { style: helm, rank: 2, rarity: 'rare' }; spec.hair = null; spec.codeHair = null;
+      if (spec.outfit) spec.outfit = outfitFor({ cls, base: spec.base, equip, items, lk: {}, helmed: true });
+      if (GEAR.CLOSED_HELMS && GEAR.CLOSED_HELMS.has(helm)) spec.beard = null;   // as heroSpec does (helmfit), when the tree has it
+    }
   }
   const ch = await assemble(L, spec);
   const local = new THREE.Group();
@@ -110,7 +120,7 @@ window.__build = async ({ cls = 'warden', look = 0, tier = 'band3', build = 1, h
   cur = { ch, local, spec };
   let calls = 0, tri = 0;
   scene.traverse((m) => { if ((m.isMesh || m.isPoints) && m.visible) { calls++; const g = m.geometry; tri += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
-  return { calls, tris: Math.round(tri), sockets: sockets(ch).map((s) => `${s.bone}:${s.name}`), main: spec.main, off: spec.off, legend: spec.legend || [], scale: spec.scale, cape: !!spec.cape };
+  return { base: spec.base, calls, tris: Math.round(tri), sockets: sockets(ch).map((s) => `${s.bone}:${s.name}`), main: spec.main, off: spec.off, legend: spec.legend || [], scale: spec.scale, cape: !!spec.cape };
 };
 let act = null;
 window.__pose = (clip, t) => {
@@ -197,6 +207,39 @@ window.__look = ({ at = [0, 1, 0], from = [0, 1, 3], fov = 30 } = {}) => {
   cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(...from); cam.lookAt(...at); renderer.render(scene, cam); return true;
 };
 window.__cur = () => cur;
+// helmfit: the helm on the head, per clip at `samples` frames (tools/gearfit/helm_measure.js)
+// helmfit: the head's outline in the Head bone's frame (mm), per source, at height bands (for the fit's design and checks)
+window.__headDims = () => {
+  const g = gather(cur.ch), out = {};
+  for (const [src, P] of Object.entries(g.pts)) {
+    if (!P.length) continue;
+    let y0 = 9, y1 = -9, x1 = -9, z0 = 9, z1 = -9;
+    const bands = {};
+    for (let i = 0; i < P.length; i += 3) {
+      const x = P[i], y = P[i + 1], z = P[i + 2];
+      y0 = Math.min(y0, y); y1 = Math.max(y1, y); x1 = Math.max(x1, Math.abs(x)); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+      const b = Math.round(y * 50) / 50; const r = bands[b] || (bands[b] = { x: 0, zf: -9, zb: 9 });
+      r.x = Math.max(r.x, Math.abs(x)); r.zf = Math.max(r.zf, z); r.zb = Math.min(r.zb, z);
+    }
+    const mm = (q) => Math.round(q * 1000);
+    out[src] = { y0: mm(y0), y1: mm(y1), x: mm(x1), z0: mm(z0), z1: mm(z1), bands: Object.fromEntries(Object.entries(bands).sort((a, b) => b[0] - a[0]).map(([k, r]) => [mm(+k), [mm(r.x), mm(r.zf), mm(r.zb)]])) };
+  }
+  const h = g.helmT; let hy0 = 9, hy1 = -9, hx = 0, hz0 = 9, hz1 = -9;
+  for (let i = 0; i < h.length; i += 3) { hy0 = Math.min(hy0, h[i + 1]); hy1 = Math.max(hy1, h[i + 1]); hx = Math.max(hx, Math.abs(h[i])); hz0 = Math.min(hz0, h[i + 2]); hz1 = Math.max(hz1, h[i + 2]); }
+  out.helm = h.length ? { y0: Math.round(hy0 * 1000), y1: Math.round(hy1 * 1000), x: Math.round(hx * 1000), z0: Math.round(hz0 * 1000), z1: Math.round(hz1 * 1000) } : null;
+  out.scale = g.scale;
+  return out;
+};
+window.__helm = ({ clips = ['Idle_Loop'], samples = 3 } = {}) => {
+  const out = [];
+  for (const clip of clips) {
+    if (!cur.ch.clip(clip)) { out.push({ clip, missing: true }); continue; }
+    const fr = [];
+    for (let k = 0; k < samples; k++) { window.__pose(clip, (k + 0.5) / samples); fr.push(measureHelm(cur.ch)); }
+    out.push({ clip, frames: fr });
+  }
+  return out;
+};
 window.__grips = () => { const o = []; for (const n of ["hand_r", "hand_l", "lowerarm_l"]) for (const k of cur.ch.bones[n].children) if (k.userData.grip || k.userData.forearm) { const g = k.userData.grip || {}; const g2 = k.userData.grip; o.push({ n, seated: g.seated, width: g.width, moved: g.moved }); if (k.userData.forearm) o.push({ n, ...k.userData.forearm }); } return o; };
 window.__ready = true;
 </script>
