@@ -30,7 +30,7 @@ export function joyKeys(dx, dy) {
 
 export function createTouch({ canvas, input, ui, now = () => performance.now() }) {
   const touches = new Map();           // identifier -> { kind: 'joy'|'ui'|'world', x0, y0, x, y, t0, timer, long, region }
-  let joyHeld = [];
+  let joyHeld = [], editId = null;     // editId: the finger moving a HUD piece (hudmove)
 
   const setJoyKeys = (keys) => {
     for (const k of joyHeld) if (!keys.includes(k)) input.release(k);
@@ -46,6 +46,7 @@ export function createTouch({ canvas, input, ui, now = () => performance.now() }
     ev.preventDefault();               // no synthetic mouse events, no page scroll or zoom
     for (const t of ev.changedTouches) {
       const p = ui.hudPoint(t.clientX, t.clientY);
+      if (ui.hudEdit && ui.hudEdit.on) { if (editId == null) { editId = t.identifier; ui.hudEdit.down(p); } continue; }   // hudmove: one finger moves a piece
       const rec = { x0: p.x, y0: p.y, x: p.x, y: p.y, t0: now(), long: false };
       if (ui.owns(p.x, p.y)) {
         rec.kind = 'ui';
@@ -68,6 +69,7 @@ export function createTouch({ canvas, input, ui, now = () => performance.now() }
   function move(ev) {
     ev.preventDefault();
     for (const t of ev.changedTouches) {
+      if (t.identifier === editId) { ui.hudEdit.move(ui.hudPoint(t.clientX, t.clientY)); continue; }
       const rec = touches.get(t.identifier);
       if (!rec) continue;
       const p = ui.hudPoint(t.clientX, t.clientY);
@@ -92,6 +94,7 @@ export function createTouch({ canvas, input, ui, now = () => performance.now() }
   function end(ev) {
     ev.preventDefault();
     for (const t of ev.changedTouches) {
+      if (t.identifier === editId) { editId = null; ui.hudEdit.up(); continue; }
       const rec = touches.get(t.identifier);
       if (!rec) continue;
       touches.delete(t.identifier);

@@ -140,8 +140,12 @@ export function createGlyphUI({ st, act, send, toast, say, hero }) {
   /** The stone button beside the profession book by the minimap. */
   function drawHud(ctx, env, m, L, regions) {
     const { g } = env;
+    if (!L.minimap || !m.minimap || !m.player || m.player.dead) return;
+    if (env.piece) { env.piece(L.touch && L.mapBtns ? 'mapbtns' : 'minimap', ctx, regions, (c, L0) => stoneButton(c, g, L0, regions)); return; }   // hudmove: it goes with the map
+    stoneButton(ctx, g, L, regions);
+  }
+  function stoneButton(ctx, g, L, regions) {
     const mm = L.minimap;
-    if (!mm || !m.minimap || !m.player || m.player.dead) return;
     const s = L.touch ? Math.max(18, Math.min(28, L.minHit || 18)) : 14;
     const mb = L.touch && L.mapBtns && L.mapBtns[1];
     const x = mb ? mb.x : L.touch ? mm.x - 3 * (s + 3) : mm.x - s - 3, y = mb ? mb.y : L.touch ? mm.y : mm.y + mm.h - 3 * s - 6;

@@ -159,7 +159,7 @@ export function createSecondUI({ g, st, log }) {
       const armed = (st.now || 0) - S.chipArmed < 4;
       const label = armed ? WORDS.unpair : WORDS.chip, w = g.textW(label) + 22, h = Math.max(16, g.lh + 4);
       const mm = L.minimap || { x: L.W - 100, y: 18 };
-      const x = Math.max(4, mm.x - w - 26), y = mm.y + 2;
+      const x = L.custom && mm.x - w - 26 < 4 ? mm.x + mm.w + 8 : Math.max(4, mm.x - w - 26), y = mm.y + 2;
       g.window(ctx, x, y, w, h, 'thin', armed ? 'violet' : 'forest', 0.95);
       g.rect(ctx, x + 6, y + Math.floor(h / 2) - 2, 4, 4, '#8fd39a');
       g.text(ctx, label, x + 14, y + Math.floor(h / 2) - g.mid(6), 'cream');

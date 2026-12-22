@@ -156,7 +156,7 @@ export function createTalkUI({ g, zones = {}, zoneNames = {}, hooks = {}, option
     if (desk) {
       maxLines = Math.min(5, Math.max(1, all.length));
       const h = M.head + maxLines * lineH + M.gap + objH + rewH + M.pad + bh + M.pad;
-      const barTop = L.bar && L.bar.length ? L.bar[0].y : L.H - 46;
+      const barTop = L.barTop != null ? L.barTop : L.bar && L.bar.length ? L.bar[0].y : L.H - 46;
       r = { x: Math.floor((L.W - W0) / 2), y: Math.max(4, barTop - 8 - h), w: W0, h };
     } else {
       r = dialogRectFor(L);

@@ -244,7 +244,8 @@ export function createOnboard({ g, store, options, hooks = {} }) {
       if (L.touch) {
         const mb = L.menuTray || (L.menuBar && L.menuBar[0]);   // uiwin: the tray button is the top edge's one button
         const top = (mb ? mb.y + mb.h : 26) + 3 + (S.toastUp ? 24 : 0);
-        const left = (L.player ? L.player.x + L.player.w : 154) + 4, right = (L.minimap ? L.minimap.x : L.W - 70) - 4;
+        let left = (L.player ? L.player.x + L.player.w : 154) + 4, right = (L.minimap ? L.minimap.x : L.W - 70) - 4;
+        if (L.custom && right - left < 140) { left = 4; right = L.W - 4; }   // hudmove: the frames are somewhere else
         const ww = Math.min(w, right - left);
         return { x: Math.round(left + (right - left - ww) / 2), y: top, w: ww, h };
       }

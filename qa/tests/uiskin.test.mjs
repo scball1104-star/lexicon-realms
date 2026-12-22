@@ -49,6 +49,7 @@ const LAYERS = [
   { name: 'desktop 640x360', touch: false, W: 640, H: 360 },
   { name: 'phone 844x390 window layer (780x360)', touch: true, W: 780, H: 360, css: 844 / 780 },
   { name: 'phone 667x375 window layer (640x360)', touch: true, W: 640, H: 360, css: 667 / 640 },
+  { name: 'phone 844x390 window layer at 1 css px (844x390)', touch: true, W: 844, H: 390, css: 1 },   // hudmove: what a phone at 3x really gets
 ];
 const envFor = (ly, g) => ({ g, L: hudLayout({ touch: ly.touch, minHit: ly.touch ? hitPx(ly.css) : 15, W: ly.W, H: ly.H }), hover: null, charArt: { portrait: noop, draw: noop } });
 
@@ -101,11 +102,11 @@ export const tests = [
         g.setTextSize(size);
         const env = envFor(ly, g);
         const regions = [];
-        g.textScope(() => drawOptions(ctx, env, {}, {}, regions, { setOption: noop, close: noop, logout: noop }, opts));
+        g.textScope(() => drawOptions(ctx, env, {}, {}, regions, { setOption: noop, close: noop, logout: noop, editHud: noop }, opts));
         const tag = `${ly.name} ${size}`;
         const R = regions.find((r) => r.kind === 'window' && r.id === 'menu').rect;
         const labels = regions.map((r) => r.label).filter(Boolean);
-        for (const l of ['opt:skin:lantern', 'opt:skin:classic', 'opt:text:normal', 'opt:text:large', 'opt:synth:true', 'opt:cam:horizon', 'opt:r3d:true', 'Character select', 'Resume'])
+        for (const l of ['opt:skin:lantern', 'opt:skin:classic', 'opt:text:normal', 'opt:text:large', 'opt:hudLayout:edit', 'opt:synth:true', 'opt:cam:horizon', 'opt:r3d:true', 'Character select', 'Resume'])
           assert(labels.includes(l), `${tag}: ${l} drawn (${labels.join(' ')})`);
         const btn = regions.filter((r) => r.kind === 'button' || r.kind === 'slider');
         const bottom = regions.filter((r) => r.label === 'Resume' || r.label === 'Character select').map((r) => r.rect);

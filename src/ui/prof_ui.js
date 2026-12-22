@@ -442,14 +442,17 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
     const v = view();
     if (!v || v.me.dead) return;
     const w = v.prof.work;
+    const at = env.piece || ((id, c, rg, fn) => fn(c, L));   // hudmove: a piece the player moved (src/ui/hud_layer.js)
     // the gather / craft bar in the cast bar's place
     if (w && L.cast && !m.castBar) {
-      const { x, y, w: bw } = L.cast;
-      g.scrim(ctx, x - 2, y - 12, bw + 4, 22, 150);
-      const label = w.kind === 'craft' && w.of > 1 ? `${w.label} (${w.of - w.count + 1}/${w.of})` : w.label;
-      g.text(ctx, g.clip(label, bw - 40), x + 1, y - 12, 'cream');
-      g.text(ctx, `${w.left.toFixed(1)}s`, x + bw - 1, y - 12, 'gray', { align: 'right' });
-      g.gauge(ctx, x, y, bw, w.frac, 'atb');
+      at('cast', ctx, regions, (ctx, L) => {
+        const { x, y, w: bw } = L.cast;
+        g.scrim(ctx, x - 2, y - 12, bw + 4, 22, 150);
+        const label = w.kind === 'craft' && w.of > 1 ? `${w.label} (${w.of - w.count + 1}/${w.of})` : w.label;
+        g.text(ctx, g.clip(label, bw - 40), x + 1, y - 12, 'cream');
+        g.text(ctx, `${w.left.toFixed(1)}s`, x + bw - 1, y - 12, 'gray', { align: 'right' });
+        g.gauge(ctx, x, y, bw, w.frac, 'atb');
+      });
     }
     // the node card in the target frame's place: the node being gathered, else the nearest one in reach
     if (!m.target && L.target) {
@@ -465,13 +468,14 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
           if (d < best) { best = d; node = corpse ? corpseNode(e) : e; }
         }
       }
-      if (node) nodeCard(ctx, env, v, node, L.target, regions);
+      if (node) at('target', ctx, regions, (ctx, L) => nodeCard(ctx, env, v, node, L.target, regions));
     }
     // tracking: gold diamonds on the minimap, and the buttons beside it
     const mm = L.minimap;
     if (!mm || !m.minimap) return;
     const kind = trackKind(v);
-    if (kind) {
+    const marks = (ctx, L) => {
+      const mm = L.minimap;
       const inner = { x: mm.x + 3, y: mm.y + 3, w: mm.w - 6, h: mm.h - 6 };
       const ppt = 3, img = env.mapBook && env.mapBook.image(m.minimap.zone, ppt);
       if (img) {
@@ -486,7 +490,13 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
           diamond(ctx, px, py);
         }
       }
-    }
+    };
+    if (kind) { if (env.mapByPass) marks(ctx, L); else at('minimap', ctx, regions, marks); }
+    at(L.touch && L.mapBtns ? 'mapbtns' : 'minimap', ctx, regions, (ctx, L) => mapButtons(ctx, L, g, v, kind, regions));
+  }
+  /** The tracking and profession buttons beside the minimap. */
+  function mapButtons(ctx, L, g, v, kind, regions) {
+    const mm = L.minimap;
     const s = L.touch ? Math.max(18, Math.min(28, L.minHit || 18)) : 14;
     const bx = mm.x - s - 3;
     const spots = L.touch && L.mapBtns ? [[L.mapBtns[0].x, L.mapBtns[0].y], [L.mapBtns[2].x, L.mapBtns[2].y]]

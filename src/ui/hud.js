@@ -10,6 +10,7 @@ import { abilityInfo, abilityTooltip, autoTooltip, classInfo, resourceWord, live
 import { targetCast, threatTag, buffRow, partyExtras } from './group_ui.js';
 import { debuffStrip, debuffList, STRIP_H } from './debuffs.js';   // partyfix: debuffs under the target and boss frame
 import { bossFrameRect, drawBossFrame } from './boss_hud.js';   // wave 10 dbosses: the boss frame
+import { xfRect } from './hud_move.js';   // hudmove: pieces the player moved
 import { createTomeHud } from './tome/hud_tome.js';   // hudgrand: the Grand tome HUD (smooth, device resolution)
 
 const MENU_ICON = { character: 'icon_helm', bags: 'icon_bag', quests: 'icon_quest', talents: 'icon_star', map: 'icon_scroll', help: 'emote_question_0', menu: 'icon_gear' };
@@ -257,18 +258,20 @@ export function createHud(env) {
     });
   }
 
-  function minimap(ctx, L, m, zoneName, regions) {
+  /** The vellum map comes from the map pass (drawn on the screen itself), not from the flat image on this layer. */
+  const byPass = (m) => !!(env.mapPass && env.mapPass.enabled && g.skin && m && mapBook.zone(m.zone));
+  function minimap(ctx, L, m, zoneName, regions, X = null) {
     const r = L.minimap;
     g.window(ctx, r.x, r.y, r.w, r.h, 'thin');
     const inner = { x: r.x + 3, y: r.y + 3, w: r.w - 6, h: r.h - 6 };
     const ppt = 3;
     // map art (BRIEF.md look A): under the Lantern skin the box is left clear and the vellum map is drawn there at
     // screen resolution by the map pass (minimap.js createMapPass, run by main.js under this layer). Classic: today's.
-    const pass = env.mapPass && env.mapPass.enabled && g.skin && m && mapBook.zone(m.zone) ? env.mapPass : null;
+    const pass = byPass(m) ? env.mapPass : null;
     const img = !pass && m && mapBook.image(m.zone, ppt);
     if (pass) {
       ctx.clearRect(inner.x, inner.y, inner.w, inner.h);
-      pass.mini(inner, m);
+      pass.mini(xfRect(X, inner), m);   // hudmove: a bigger map shows more ground at the same scale
       compassMark(ctx, r.x + r.w - 6, r.y - 2);
     } else if (img) {
       const sx = Math.max(0, Math.min(img.width - inner.w, Math.round((m.x / 16) * ppt - inner.w / 2)));
@@ -461,9 +464,9 @@ export function createHud(env) {
 
   function menuBar(ctx, L, st, regions) {
     // uiwin: the tray button (three bars) on the top edge; the seven menu buttons show only while the tray is open
-    const t = L.menuTray;
+    const t = L.menuTray, cap = 26 * ((L.xf && L.xf.menu && L.xf.menu.s) || 1);
     if (t) {
-      const d = Math.min(t.w - 4, 26), x = t.x + (t.w - d) / 2, y = t.y + (t.h - d) / 2;
+      const d = Math.min(t.w - 4, cap), x = t.x + (t.w - d) / 2, y = t.y + (t.h - d) / 2;
       g.window(ctx, x, y, d, d, 'thin', st.trayOpen ? 'ember' : 'blue', 0.9);
       const lw = Math.max(8, Math.round(d * 0.5)), lx = Math.round(x + (d - lw) / 2), gap = Math.max(3, Math.round(d / 6));
       for (let k = -1; k <= 1; k++) g.rect(ctx, lx, Math.round(y + d / 2 + k * gap) - 1, lw, 2, '#f1e6c8');
@@ -472,7 +475,7 @@ export function createHud(env) {
     }
     for (const b of L.menuBar) {
       const on = st.openMenu === b.id;
-      const d = Math.min(b.w - 4, 26);
+      const d = Math.min(b.w - 4, cap);
       g.window(ctx, b.x + (b.w - d) / 2, b.y + (b.h - d) / 2, d, d, 'thin', on ? 'ember' : 'blue', 0.9);
       g.iconIn(ctx, MENU_ICON[b.id], b.x, b.y, b.w, b.h);
       regions.push({ rect: b, kind: 'menu_button', id: b.id });
@@ -518,6 +521,8 @@ export function createHud(env) {
       horseshoe(ctx, r.x + r.w / 2, r.y + r.h / 2, Math.max(3, Math.floor(d / 6)), m.player.mount ? '#ffe08a' : '#d8d4cc');
       regions.push({ rect: mb, kind: 'mount', tip: { title: m.player.mount ? 'Get off' : 'Ride', body: 'Summon your mount, or get off.' } });
     }
+  }
+  function joystick(ctx, st) {
     const j = st.joystick;
     if (j) {
       const R = 26;
@@ -556,51 +561,64 @@ export function createHud(env) {
     draw(ctx, m, L, st, opts = {}) {
       const regions = [];
       if (!m.player) return regions;
+      // hudmove: at(id, fn) draws a piece where the player put it: fn(ctx, L) with the plain layout (src/ui/hud_layer.js)
+      const LAY = opts.layer || null;
+      const at = (id, fn) => (LAY ? LAY.piece(id, ctx, regions, fn) : fn(ctx, L));
+      const fadeAt = (id) => (LAY ? LAY.local(id, opts.fade) : opts.fade);
       if (L.tome) {
         // hudgrand: the Grand tome. Its regions come from the same layout its painter draws (tome/layout.js)
         regions.push(...tome.frame(m, L, st, opts));
-        if (m.target) groupTarget(ctx, L, m, regions, opts.act || null, true);
+        if (m.target) at('target', (c, L0) => groupTarget(c, L0, m, regions, opts.act || null, true));
         return regions;
       }
       // Text size (wave 6 uiskin): the tracker and chat take it on desktop; a phone's play layer is already drawn at the
       // big legible scale (>= 1.5 css px per HUD px, ui.test), so Large there would cover the play area
       const sized = (fn) => (L.touch ? fn() : g.textScope(fn));
-      if (L.touch) chat(ctx, L, opts.log || [], st, regions, opts.fade);
+      if (L.touch) at('chat', (c, L0) => chat(c, L0, opts.log || [], st, regions, fadeAt('chat')));
       const party = m.party || [];
       const act = opts.act || null;
       // a party frame: a click targets that friend (heals, Trade, Rez); a dead one shows Dead and the Rez button
       // wave 10 integrate: on a phone the boss frame (dbosses) is taller than the target frame: the party frames step below it
+      // (hudmove: worked out on the plain layout; a frame the player moved away does not step)
+      const XF = L.xf || {}, true0 = L;
+      L = L.base || L;
       const bf = L.touch && m.target && m.target.bossFight ? bossFrameRect(L) : null;
       // partyfix: the target's debuffs hang under its frame; what sits there steps down (the cast bar; on a phone the party frames too)
       const deb = debuffSpot(L, m.target);
       if (deb) L = deb.L;
-      const pdy = Math.max(0, bf ? bf.y + bf.h + 2 - L.party(0).y : 0, deb && L.touch ? deb.y + STRIP_H + 1 - L.party(0).y : 0);
-      party.slice(0, 3).forEach((u, i) => {
+      const stay = (id) => !!((XF[id] && XF[id].moved) || (XF.target && XF.target.moved));
+      if (deb && stay('buffs')) L = { ...L, buffs: (true0.base || true0).buffs };
+      if (deb && stay('party')) L = { ...L, party: (true0.base || true0).party };
+      const pdy = stay('party') ? 0 : Math.max(0, bf ? bf.y + bf.h + 2 - L.party(0).y : 0, deb && L.touch ? deb.y + STRIP_H + 1 - L.party(0).y : 0);
+      at('party', (ctx) => party.slice(0, 3).forEach((u, i) => {
         const r0 = L.party(i), r = pdy ? { ...r0, y: r0.y + pdy } : r0; partyFrame(ctx, r, u, L.touch);
         regions.push({ rect: r, kind: 'party', id: u.id, ...(act ? { on: () => act.send({ t: 'target', id: u.id }) } : {}) });
         partyExtras(g, ctx, r, u, m.group, regions, act, L.touch);
         if (!u.dead) debuffStrip(g, ctx, r.x + r.w + 2, r.y + Math.floor((r.h - 18) / 2), L.touch ? 38 : 56, u.auras, regions, { time: false });
-      });
-      playerFrame(ctx, L, { ...m.player, groupDeath: !!(m.group && m.group.death) }); regions.push({ rect: L.player, kind: 'player' });
-      if (L.buffs) buffRow(g, ctx, L.buffs.x, L.buffs.y, m.myAuras, regions);
-      if (m.target) { targetFrame(ctx, L, m.target); regions.push({ rect: L.target, kind: 'target' }); if (deb) debuffStrip(g, ctx, deb.x, deb.y, deb.w, m.target.auras, regions); groupTarget(ctx, L, m, regions, act); }
-      minimap(ctx, L, m.minimap, m.zone && m.zone.name, regions);
-      sized(() => tracker(ctx, L, m, st, regions, opts.fade));
+      }));
+      at('player', (ctx) => { playerFrame(ctx, L, { ...m.player, groupDeath: !!(m.group && m.group.death) }); regions.push({ rect: L.player, kind: 'player' }); });
+      if (L.buffs) at('buffs', (ctx) => buffRow(g, ctx, L.buffs.x, L.buffs.y, m.myAuras, regions));
+      if (m.target) at('target', (ctx) => { targetFrame(ctx, L, m.target); regions.push({ rect: L.target, kind: 'target' }); if (deb) debuffStrip(g, ctx, deb.x, deb.y, deb.w, m.target.auras, regions); groupTarget(ctx, L, m, regions, act); });
+      at('minimap', (ctx) => minimap(ctx, L, m.minimap, m.zone && m.zone.name, regions, XF.minimap));
+      at('quest', (ctx) => sized(() => tracker(ctx, L, m, st, regions, fadeAt('quest'))));
       if (!L.touch) {
-        L.bar.forEach((r, i) => slot(ctx, r, m.bar[i], opts.keyLabels ? opts.keyLabels[i] : String(i + 1), regions, { drop: !!(st.barPick || st.itemDrag) }));
-        if (st.barPick || st.itemDrag) for (const r of L.bar) g.outline(ctx, r.x - 1, r.y - 1, r.x + r.w, r.y + r.h, '#ffd34d');
-        sized(() => chat(ctx, L, opts.log || [], st, regions, opts.fade));
+        at('bar', (ctx) => {
+          L.bar.forEach((r, i) => slot(ctx, r, m.bar[i], opts.keyLabels ? opts.keyLabels[i] : String(i + 1), regions, { drop: !!(st.barPick || st.itemDrag) }));
+          if (st.barPick || st.itemDrag) for (const r of L.bar) g.outline(ctx, r.x - 1, r.y - 1, r.x + r.w, r.y + r.h, '#ffd34d');
+        });
+        at('chat', (ctx) => sized(() => chat(ctx, L, opts.log || [], st, regions, fadeAt('chat'))));
       }
-      if (m.castBar) castBar(ctx, L, m.castBar);
-      xpBar(ctx, L, m.player);
-      regions.push({ rect: { x: 0, y: L.xp.y - 3, w: L.W || W, h: 13 }, kind: 'xp' });
-      if (L.touch) touchControls(ctx, L, m, st, regions);
+      if (m.castBar) at('cast', (ctx) => castBar(ctx, L, m.castBar));
+      at('xp', (ctx) => { xpBar(ctx, L, m.player); regions.push({ rect: { x: 0, y: L.xp.y - 3, w: L.W || W, h: 13 }, kind: 'xp' }); });
+      if (L.touch) { at('bar', (ctx) => touchControls(ctx, L, m, st, regions)); joystick(ctx, st); }
       return regions;
     },
     /** Touch: the top menu bar, drawn last so it stays reachable over open windows. */
     menuBar(ctx, L, st, regions) { if (L.tome) { tome.menuRegions(L, st, regions); return; } if (L.touch && L.menuBar) menuBar(ctx, L, st, regions); },
     /** hudgrand: the Grand tome painter (main.js runs it on the game canvas: under the pixel layer, then over it). */
     tome,
+    /** hudmove: the minimap's ground is the map pass's (prof_ui.js puts its marks on it at the same scale). */
+    mapByPass: (L, m) => (L.tome ? !!(env.mapPass && env.mapPass.enabled) : byPass(m)),
     tooltipFor(region, m) {
       if (!region) return null;
       if (region.kind === 'slot' && region.ability) {

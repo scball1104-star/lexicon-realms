@@ -27,13 +27,13 @@ function bookSlots(bx, by) {
   return out;
 }
 
-export function tomeLayout({ touch = false, W = 640, H = 360, cssPerHud = 1, minHit = 15, chatLines = 9 } = {}) {
+export function tomeLayout({ touch = false, W = 640, H = 360, cssPerHud = 1, minHit = 15, chatLines = 9, scale = 1 } = {}) {
   const cph = Math.max(0.1, cssPerHud || 1);
   const cssW = W * cph, cssH = H * cph;
-  const s = touch ? 1 : pcScale(cssW, cssH);
+  const s = (touch ? 1 : pcScale(cssW, cssH)) * scale;   // scale: Whole HUD size (hud_move.js), laid out again so the pieces make room
   const k = s / cph;
   const DW = W / k, DH = H / k;
-  const d = touch ? phoneBoxes(DW, DH) : pcBoxes(DW, DH, chatLines);
+  const d = touch ? phoneBoxes(DW, DH, scale > 1) : pcBoxes(DW, DH, chatLines);
   const R = (r) => (r ? { x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k } : null);
   const bar = d.slots.map((r, i) => ({ slot: i + 1, ...R(r) }));
   const party = (i) => R(d.party(i));
@@ -128,7 +128,7 @@ function pcBoxes(DW, DH, chatLines) {
 }
 
 /** The phone boxes (design px = css px): portrait and landscape. */
-function phoneBoxes(DW, DH) {
+function phoneBoxes(DW, DH, grown = false) {
   const port = DH > DW;
   const d = { portrait: port };
   d.player = { x: 10, y: 8, w: 236, h: 58 };
@@ -146,6 +146,7 @@ function phoneBoxes(DW, DH) {
   // the target banner: centred at the top on a landscape phone, under the party frames upright
   // (on its side it sits between your frame and the map buttons; a narrow phone narrows both frames to fit)
   if (!port && DW < 760) { d.player.w = 206; d.pbody.w = 206 - 46; }
+  if (port && grown) { d.player.w = Math.max(150, Math.min(236, DW - 10 - 128 - 6 - 10)); d.pbody.w = d.player.w - 46; }   // Whole HUD over 100%: your frame narrows beside the map
   const gapL = d.player.x + d.player.w + 8 + 10, gapR = mmx - 6 - 2 * 44 - 4 - 8;
   const tw = port ? Math.min(366, DW - 24) : Math.max(200, Math.min(300, gapR - gapL));
   const tx = port ? (DW - tw) / 2 + 7 : Math.max(gapL, Math.min((DW - tw) / 2 + 7, gapR - tw)), ty = port ? 117 + 3 * 39 + 4 : 8;   // upright: under three party frames
