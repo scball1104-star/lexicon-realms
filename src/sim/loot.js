@@ -43,6 +43,17 @@ export function bagCount(e, item) {
   for (const s of e.gbag || []) if (s.item === item) n += s.qty;
   return n;
 }
+export const STARTER_BAG = 'starter_satchel';
+export const MAX_BAGS = 4;
+/** Slots one worn bag adds (0 for an empty place). */
+export const bagSlotsOf = (content, id) => ((content.items || {})[id] || {}).bagSlots || 0;
+/** How many slots short the bags would be with worn bag `k` taken off (it needs a slot itself), or with a bag of `slots`
+ *  put on over it (it takes the new one's slot): 0 when everything fits. A bigger bag over a smaller always fits. */
+export function bagShort(e, content, k, slots = null) {
+  const was = bagSlotsOf(content, (e.bags || [])[k]), n = (e.bag || []).length;
+  if (slots == null) return Math.max(0, n + 1 - (bagCapacity(e, content) - was));
+  return slots >= was ? 0 : Math.max(0, n - (bagCapacity(e, content) - was + slots));
+}
 export function bagFree(e, content) { return bagCapacity(e, content) - (e.bag || []).length; }
 /** A fresh slot uid for this player (never reused within the character; saved with the bag). */
 export function nextUid(e) {

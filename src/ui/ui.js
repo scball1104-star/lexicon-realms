@@ -360,6 +360,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         // a dagger for a two-dagger class: ask which hand (the bags window shows Main hand / Off hand)
         if (!hand && act.twoHandPick(it)) { st.handPick = i; return; }
         st.handPick = null;
+        // greatbag: all four bag places taken: the card asks which worn bag this one replaces
+        if (it.kind === 'bag' && (lastModel.bag.bags || []).length >= (lastModel.bag.maxBags || 4)) { st.itemPick = { kind: 'bagswap', key: i, id: it.uid != null ? it.uid : it.item }; return; }
         if (it.slot || it.kind === 'bag') send({ t: 'equip', ...ref, ...(hand ? { slot: hand } : {}) });
         else if (it.use) send({ t: 'use_item', ...ref });
         else toast(`${it.name} cannot be used.`);
@@ -381,6 +383,12 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     twoHandPick(it) {
       const p = lastModel && lastModel.player;
       return !!(it && p && (it.weaponType === 'dagger' || it.weaponType === 'daggers') && p.cls === 'inkblade');
+    },
+    /** greatbag: worn bag `k` off, or the bag in slot `i` on over it (sim: refused when what you carry would not fit). */
+    bagOff(k) { const id = lastModel && (lastModel.bag.bags || [])[k]; if (id) send({ t: 'unequip', slot: 'bag', index: k, item: id }); },
+    bagSwap(i, k) {
+      const it = lastModel && lastModel.bag.items[i], worn = (lastModel && lastModel.bag.bags) || [];
+      if (it) send({ t: 'equip', bag: i, item: it.item, ...(it.uid != null ? { uid: it.uid } : {}), ...(worn[k] ? { over: k, overItem: worn[k] } : {}) });
     },
     unequip(slot) {
       if (lastModel && lastModel.live) { if (lastModel.equip[slot]) send({ t: 'unequip', slot }); return; }
@@ -1148,6 +1156,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     mapMove.down(p, r0);
     st.itemDrag = r0 && r0.kind === 'bag' && r0.barItem
       ? { entry: `item:${r0.barItem}`, icon: (itemInfo(r0.barItem) || {}).icon || r0.barItem, x0: p.x, y0: p.y, x: p.x, y: p.y, active: false } : null;
+    if (r0 && r0.kind === 'bag' && r0.isBag) st.itemDrag = { bagOver: r0.i, icon: r0.icon, x0: p.x, y0: p.y, x: p.x, y: p.y, active: false };   // greatbag: onto a worn bag
     // at the Lantern Chest: a bag item drags into the chest, a chest item drags onto the bags
     const chestUp = !!(st.chest && lastModel && lastModel.storage);
     if (chestUp && r0 && r0.kind === 'bag') st.itemDrag = { ...(st.itemDrag || { x0: p.x, y0: p.y, x: p.x, y: p.y, active: false }), icon: r0.icon || (st.itemDrag && st.itemDrag.icon), bagFrom: r0.i };
@@ -1176,6 +1185,11 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     if (!d || !ev) return;
     if (!d.active) { if (d.from) press(d.x0, d.y0, 0); return; }   // a bar slot clicked, not dragged: cast it
     const p = toHud(ev.clientX, ev.clientY);
+    if (d.bagOver != null) {
+      const w = [...st.regions].reverse().find((o) => o.kind === 'wornbag' && inRect(o.rect, p.x, p.y));
+      if (w) { act.bagSwap(d.bagOver, w.k); return; }
+      if (d.bagFrom == null) return;
+    }
     // the Lantern Chest: dropped on the bags takes it, dropped on the chest stores it
     if (d.chestFrom || d.bagFrom != null) {
       const under = [...st.regions].reverse().filter((o) => inRect(o.rect, p.x, p.y));
@@ -1323,7 +1337,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   const FAIL_TEXT = { gold: 'Not enough gold.', bag_full: 'Your bags are full.', range: 'Too far away.', level: 'You are not high enough level.',
     class: 'Your class cannot use that.', weapon: 'You cannot use that weapon.', armor: 'You cannot wear that armor.', combat: 'Not while in combat.',
     no_value: 'The vendor will not buy that.', chest_full: 'The chest is full. Buy a row or take something out.', max: 'That tab is as big as it gets.',
-    quest: 'Quest items stay in the quest bag.', dead: 'Not while dead.', bags_full: 'You can wear 4 bags.', cooldown: 'Not ready yet.', full: 'You are already at full health.',
+    quest: 'Quest items stay in the quest bag.', dead: 'Not while dead.', bags_full: 'You can wear 4 bags.', satchel: 'Your satchel stays on. It grows as you level.',
+    two_hands: 'Greatblade puts your sword in both hands, so you cannot use a shield. Reset that talent to use one.', cooldown: 'Not ready yet.', full: 'You are already at full health.',
     known: 'You already know that.', points: 'No talent points left.', tier: 'That tier is not open yet.', dependency: 'A deeper talent needs that one.', empty: 'Nothing to reset.' };
   const QUEST_FAIL_TEXT = { bag_full: 'Your bags are full. Sell or drop an item, then try again.', range: 'Too far away. Walk closer and talk again.',
     not_ready: 'That quest is not finished yet.', not_active: 'You do not have that quest.' };
@@ -1387,6 +1402,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       case 'train_fail': case 'inventory_fail': case 'talent_fail':
         if (ev.id !== me) return;
         if (ev.type === 'inventory_fail' && ev.cmd === 'use_item' && ev.reason === 'no_item') { const t = `No ${(itemInfo(ev.item) || { name: ev.item }).name} left.`; toast(t); say('error', t); return; }
+        if (ev.reason === 'bag_short') { const t = `Your things would not fit. Clear ${ev.short} more bag slot${ev.short === 1 ? '' : 's'} first.`; toast(t); say('error', t); return; }   // greatbag
         if (FAIL_TEXT[ev.reason]) { toast(FAIL_TEXT[ev.reason]); say('error', FAIL_TEXT[ev.reason]); }
         return;
       case 'inventory':
@@ -1394,6 +1410,12 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         if (ev.kind === 'buy') say('loot', `You buy ${(itemInfo(ev.item) || { name: ev.item }).name}${ev.qty > 1 ? ` x${ev.qty}` : ''} for ${ev.cost} gold.`);
         else if (ev.kind === 'sell') say('loot', `You sell ${(itemInfo(ev.item) || { name: ev.item }).name}${ev.qty > 1 ? ` x${ev.qty}` : ''} for ${ev.gold} gold.`);
         else if (ev.kind === 'buyback') say('loot', `You buy back ${(itemInfo(ev.item) || { name: ev.item }).name}.`);
+        else if (ev.why === 'two_hands') {   // greatbag: Greatblade taken or given up
+          const nm = (itemInfo(ev.item) || { name: ev.item }).name;
+          const t = ev.kind === 'equip' ? `Your hand is free: ${nm} is back on.` : ev.waiting ? `Greatblade needs both hands. Your bags are full, so ${nm} waits in the bags window (Take).` : `Greatblade needs both hands: ${nm} is in your bags.`;
+          toast(t, 3); say('system', t);
+        } else if (ev.kind === 'unequip' && ev.slot === 'bag') say('system', `You take off ${(itemInfo(ev.item) || { name: ev.item }).name}. It is in your bags.`);
+        else if (ev.kind === 'equip' && ev.off) say('system', `${(itemInfo(ev.item) || { name: ev.item }).name} replaces ${(itemInfo(ev.off) || { name: ev.off }).name}.`);
         else if (ev.kind === 'equip') say('system', `Equipped ${(itemInfo(ev.item) || { name: ev.item }).name}.`);
         return;
       case 'level': {

@@ -13,6 +13,7 @@ import { createGfx } from '../ui/gfx.js';
 import { createCharArt } from '../ui/charsprite.js';
 import { createRangeShell, createRangeUI } from '../ui/range_ui.js';
 import { openEngine } from './range_client.js';
+import { heldEquip } from '../sim/hands.js';   // greatbag
 
 const WATCH_MS = 200;
 export const WORDS = { combat: 'Not in combat.', attacked: 'You are under attack. The training range closed.' };
@@ -42,7 +43,7 @@ export function openRange({ content, font, save = null, cls = null, own = false,
       if (me.shell.closed) { engine.close(); return false; }
       me.engine = engine;
       const stage3d = deep ? (o) => deep.createStage3D({ ...o, kit }) : null;
-      me.ui = createRangeUI({ shell: me.shell, content, g: createGfx(art), charArt: createCharArt(art), engine, save: copy, cls, own, stage3d });
+      me.ui = createRangeUI({ shell: me.shell, content, g: createGfx(art), charArt: createCharArt(art), engine, save: copy, cls, own, stage3d, inHands: heldEquip });
       return true;
     } catch (e) {
       console.warn('training range', e);

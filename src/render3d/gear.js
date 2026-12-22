@@ -13,6 +13,7 @@ import { LOOKS, HAIRS, HEIGHTS, DYES, NPC_BODY, appFor, lookWithApp } from '../d
 import { TUBE, wearQuiver } from './quiver_fit.js';   // propfix: the quiver laid on the wearer's own back, with its strap
 import { legendsWorn, dressLegend, LEGEND_ITEMS } from './legend_kit.js';   // the five skill legendaries' looks (2026-11-27)
 import { outfitFor, liftTo, LUM_FLOOR } from './outfit/catalog.js';   // our own garments (outfitforge, 2026-11-28): what is worn shows
+import { greatsword, twoHandGrip } from './twohand.js';   // greatbag: Greatblade's sword in both hands
 import { holdInHand, onForearm, wristTo, turnWrist, shieldArm } from './grip_fit.js';   // gearfit: a held weapon sits in the wearer's own closed hand
 import { guardProps } from './body_guard.js';   // bodyfit: what is held does not pass through the hero
 import { helmFit, helmFitKey, shapeHelm } from './helm_fit.js';   // helmfit: a helm shaped for the head it sits on
@@ -84,6 +85,7 @@ export function heroSpec(cls, look, equip = {}, items = null, app = null) {
   const it = {};
   for (const s of ['main', 'off', 'two', 'head', 'chest', 'legs', 'feet', 'hands', 'trinket']) it[s] = itemOf(equip && equip[s], items, C, s);
   const main = it.two || it.main;
+  const two = !!(main && equip.main && equip.main.twoHand && main.weapon === 'sword');   // greatbag: src/sim/hands.js marks it
   const chest = it.chest;
   const ranger = (a) => a === 'plate' || a === 'mail' || a === 'leather';
   const outfit = (a) => (ranger(a) ? 'Ranger' : 'Peasant');
@@ -129,8 +131,8 @@ export function heroSpec(cls, look, equip = {}, items = null, app = null) {
   const spec = {
     kind: 'hero', cls: C, base: lk.base, hair: helm || hood || brim ? null : lk.hair, beard: lk.beard || null, hairColor: lk.hairColor,
     skinTint: SKIN[lk.skin], parts, dye, map, helm,
-    cape, main: main ? { kind: main.weapon || weapons[0], rank: main.rank, rarity: main.rarity } : null,
-    off: it.off ? { kind: it.off.weapon || weapons[1], rank: it.off.rank, rarity: it.off.rarity } : null,
+    cape, main: main ? { kind: main.weapon || weapons[0], rank: main.rank, rarity: main.rarity, ...(two ? { two } : {}) } : null,
+    off: it.off && !two ? { kind: it.off.weapon || weapons[1], rank: it.off.rank, rarity: it.off.rarity } : null,
     trinket: it.trinket && it.trinket.rank >= 2 ? RAR_GLOW[it.trinket.rarity] || RAR_GLOW.rare : null,
     topRank, scale: 1,
   };
@@ -535,15 +537,17 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
       out.glyphs = ring;
     }
   }
+  let both = null;   // greatbag: the grip of a sword held in both hands
   if (mn && !legendHand) {
     const gc = glowOf(mn);
     if (mn.kind === 'sword') {
       const sw = await propMesh(L, 'Sword_Bronze', mn.rank === 0 ? {} : mn.rank === 1 ? { dye: { hue: 0.55, sat: 0.1, val: 1.3 } } : { dye: { hue: 0.58, sat: 0.22, val: 1.05, ...edge(gc) } });
-      if (mn.rank >= 2) sw.scale.setScalar(1.15);
+      if (mn.two) greatsword(sw); else if (mn.rank >= 2) sw.scale.setScalar(1.15);
       const ws = wield(ch, sw, 'R'); out.blade = sw;
       // bodyfit: on the turntable (ch.bladeOut, radians) the blade leans out past the shoulder, clear of the face
       const gr = ws.userData.grip, bl = new THREE.Vector3(), bq = new THREE.Quaternion();
       if (gr && gr.rig && gr.rig.frame) ch.post.push(() => { if (ch.bladeOut) turnWrist(gr.rig, gr.hand, bq.setFromAxisAngle(bl.set(0, 0, 1).applyQuaternion(ch.o.getWorldQuaternion(bq)), ch.bladeOut)); });
+      if (mn.two) both = twoHandGrip(ch, ws);
       if (gc) { const t = emberTrail(sw, layer, { n: 18, span: [0.3, 1.0], color: gc, size: 0.035, rise: 0.25 }); ch.fx.push(t.step); out.lights.push({ obj: sw, color: gc, k: 1.2, y: 0.7 }); }
     } else if (mn.kind === 'dagger') {
       const d = dagger({ glow: gc }); wield(ch, d, 'R'); out.blade = d;
@@ -612,6 +616,7 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
     addCape(ch, layer, { map: woolTex(capeCol, gc || '#c9a24c', c.rank >= 1 ? gc || '#c9a24c' : null), len: c.rank >= 2 ? 1.15 : 1.08, bottom: c.rank >= 2 ? 0.7 : 0.62, emissive: gc });
   }
   guardProps(ch, spec.base);   // bodyfit: last of the hand hooks (the grip, the upright staff), so it has the final say
+  if (both) both.left();         // greatbag: then the left hand closes on the grip
   // after the cape, so the quiver hangs outside it: any bow, the Far Tether included (propfix: one mount, not two copies)
   if ((mn && !legendHand && mn.kind === 'bow') || (spec.legend || []).includes('far_tether_bow')) wearQuiver(ch, quiver());
   if (spec.outfit && spec.outfit.fx && !low) {

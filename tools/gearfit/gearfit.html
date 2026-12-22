@@ -94,13 +94,14 @@ function sockets(ch) {
 }
 
 let act = null;
-window.__build = async ({ cls = 'warden', look = 0, tier = 'band3', build = 1, height = 2, legend = [], npc = null, cape = true, helm = null } = {}) => {
+window.__build = async ({ cls = 'warden', look = 0, tier = 'band3', build = 1, height = 2, legend = [], npc = null, cape = true, helm = null, two = false } = {}) => {
   if (cur) { holder.remove(cur.ch.o); scene.remove(cur.local); cur.ch.mixer.stopAllAction(); }
   let spec;
   if (npc) spec = npcSpec(npc, npc);
   else {
     const equip = equipFor(cls, tier, items);
     for (const id of legend) { const sl = LEGEND_ITEMS[id].slot; equip[sl === 'two' ? 'main' : sl] = { item: id, inst: { rarity: 'legendary' } }; }
+    if (two && equip.main) equip.main = { ...equip.main, twoHand: true };   // greatbag: Greatblade (src/sim/hands.js)
     const app = { ...fromLook(cls, look), build, height };
     spec = heroSpec(cls, look, equip, items, app);
     if (!cape) spec.cape = null;

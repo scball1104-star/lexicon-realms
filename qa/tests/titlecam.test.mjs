@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from '../../src/vendor/three/three.module.min.js';
 import { assert } from './_helpers.mjs';
+import { heldEquip } from '../../src/sim/hands.js';   // greatbag: main.js imports it for the stand-in's gear
 import { horizonPose } from '../../src/render3d/horizon_cam.js';
 import { buildContent } from '../../src/data/maps/index.js';
 import WILLOWMERE from '../../src/data/maps/willowmere.js';
@@ -33,12 +34,12 @@ function titleSection() {
   const a = m.indexOf('  const TITLE_TILE'), b = m.indexOf('  function endTitleView');
   assert(a > 0 && b > a, 'the title section is in src/main.js');
   const body = m.slice(a, b);
-  const make = new Function('content', 'view', 'ui', 'TILE', 'canvas', `let titleKeep = null, snap = null, prev = null; function endTitleView() { titleKeep = null; }
+  const make = new Function('content', 'view', 'ui', 'TILE', 'canvas', 'heldEquip', `let titleKeep = null, snap = null, prev = null; function endTitleView() { titleKeep = null; }
 ${body}
 return { run(s, p, nowMs) { snap = s; prev = p; return titleView(nowMs); }, TITLE_CAM };`);
   const view = {}, ui = { want: null, titleScene() { return this.want; } };
   const canvas = { width: 844, height: 390 };   // a desktop or a phone held sideways (the tall phone pose is checked by its stills)
-  const sec = make(content, view, ui, TILE, canvas);
+  const sec = make(content, view, ui, TILE, canvas, heldEquip);
   return {
     TITLE_CAM: sec.TITLE_CAM,
     frame(want, touch, nowMs, entities) {

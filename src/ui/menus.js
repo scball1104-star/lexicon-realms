@@ -92,6 +92,7 @@ export function itemTooltip(it, extra, worn) {
   if (i.text) body.push(i.text);
   if (i.q != null) body.push(`Quality ${Math.round(i.q * 100)} of 100${i.illum ? '. Illuminated: every line at its best, and one more' : ''}`);   // wave 10 dloot (only pieces dropped since the build carry q)
   if (i.kind === 'quest') body.push('Quest item.');
+  if (i.twoHands) body.push(i.twoHands === 'main' ? 'Held in both hands (Greatblade): no shield' : 'You cannot use this now: Greatblade puts your sword in both hands. Reset that talent to use it');
   // class set progress (Watchtower 2/3, Endmarket 2/4/5): worn count and each threshold, live or grey
   const sid = itemSetId(i);
   const set = sid ? setInfo(sid) : null;
@@ -115,8 +116,11 @@ export function itemTooltip(it, extra, worn) {
   }
   return { title: i.name, titleColor: RARITY_COLOR[i.rarity] || RARITY_COLOR.common, right: i.level ? `Lv ${i.level}` : '', sub,
     body: body.join('. ') + (body.length ? '.' : ''), foot: [i.value ? `Sells for ${i.value} gold` : null, extra].filter(Boolean).join('  '), footColor: 'gray',
-    delta: worn !== undefined ? compareLines(i, worn) : null, setLines };
+    delta: worn !== undefined && i.twoHands !== 'off' ? compareLines(i, worn) : null, setLines };
 }
+
+/** greatbag: why a gear slot is empty when it cannot be filled (Greatblade: the sword is in both hands). */
+export const emptyWhy = (m, slot) => (slot === 'off' && m.equip.main && m.equip.main.twoHands ? 'Your sword is in both hands (Greatblade). Reset that talent to use a shield.' : '');
 
 function itemSlot(ctx, env, r, it, emptyIcon) {
   const { g } = env;
@@ -172,7 +176,7 @@ export function drawCharacter(ctx, env, m, st, regions, act) {
     const it = m.equip[slot];
     itemSlot(ctx, env, sr, it, SLOT_ICON[slot]);
     regions.push({ rect: { x: sr.x, y: sr.y, w: Math.max(sz, env.L.minHit || 0), h: pitch }, kind: 'equip', slot,
-      tip: it ? itemTooltip(it, env.L.touch ? null : 'Right-click to take off') : { title: SLOT_NAME[slot], sub: 'Empty' },
+      tip: it ? itemTooltip(it, env.L.touch ? null : 'Right-click to take off') : { title: SLOT_NAME[slot], sub: 'Empty', body: emptyWhy(m, slot) },
       on: (btn) => {
         if (!env.L.touch) { if (it && btn === 2) act.unequip(slot); return; }
         if (!it) { st.itemPick = null; return; }
@@ -319,6 +323,44 @@ const samePick = (pk, kind, key, it) => pk && pk.kind === kind && pk.key === key
 
 // ---------------------------------------------------------------- bags
 
+/** greatbag: the bags worn, as slots in the bags window's foot, each with its size. Right-click takes one off; a click or
+ *  tap opens its card (Take off, or swap it for the biggest bag you carry). Using a bag with all four places taken
+ *  (ui.js useItem) opens the other card: which worn bag it replaces, the smallest first. */
+const carded = (st) => !!st.itemPick && (st.itemPick.kind === 'wornbag' || st.itemPick.kind === 'bagswap');   // its card is up: no hover tips over it
+function wornBags(ctx, env, m, st, regions, act, { x, y, d, cardX, cardY }) {
+  const { g } = env, worn = m.bag.bags || [], places = m.bag.maxBags || 4;
+  if (!worn.length) return;
+  const slotsOf = (id) => (itemInfo(id) || {}).bagSlots || 0, nameOf = (id) => (itemInfo(id) || {}).name || id;
+  // the satchel is whatever the other bags do not add: its slots grow as the hero levels
+  const size = (k) => (k ? slotsOf(worn[k]) : m.bag.size - worn.slice(1).reduce((s, id) => s + slotsOf(id), 0));
+  const pick = st.itemPick;
+  for (let k = 0; k < places; k++) {
+    const id = worn[k] || null, r = { x: x + k * d, y, w: d - 2, h: d - 2 }, stays = !!id && !k;
+    itemSlot(ctx, env, r, id ? { item: id, qty: size(k) } : null, 'icon_bag');
+    const tip = id ? { title: nameOf(id), sub: `Worn bag, ${size(k)} slots`, body: stays ? 'It stays on, and grows as you level.' : env.L.touch ? '' : 'Right-click to take it off. Click for more, or drop a bigger bag on it.' }
+      : { title: 'Empty bag place', sub: `You can wear ${places} bags.`, body: 'Use a bag you carry to put it on here.' };
+    regions.push({ rect: r, kind: 'wornbag', k, label: `wornbag:${k}`, tip: (env.L.touch && id) || carded(st) ? undefined : tip, on: (btn) => {
+      if (!id || (btn === 2 && !stays)) { st.itemPick = null; if (id) act.bagOff(k); return; }
+      st.itemPick = pick && pick.kind === 'wornbag' && pick.key === k ? null : { kind: 'wornbag', key: k, id };
+    } });
+    if (id && pick && pick.kind === 'wornbag' && pick.key === k) {
+      g.outline(ctx, r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, '#ffd34d');
+      if (pick.id !== id) { st.itemPick = null; continue; }
+      let best = -1;
+      if (!stays) m.bag.items.forEach((it, i) => { if (it && it.kind === 'bag' && slotsOf(it.item) > slotsOf(id) && (best < 0 || slotsOf(it.item) > slotsOf(m.bag.items[best].item))) best = i; });
+      const more = best < 0 ? [] : [[`Swap for ${nameOf(m.bag.items[best].item)} (${slotsOf(m.bag.items[best].item)})`, 'violet', () => { st.itemPick = null; act.bagSwap(best, k); }]];
+      itemCard(ctx, env, st, regions, { ...tip, body: stays ? tip.body : '' }, cardX, cardY, stays ? null : 'Take off', () => { st.itemPick = null; act.bagOff(k); }, { more });
+    }
+  }
+  if (pick && pick.kind === 'bagswap') {
+    const it = m.bag.items[pick.key];
+    if (!samePick(pick, 'bagswap', pick.key, it) || it.kind !== 'bag') { st.itemPick = null; return; }
+    const rows = worn.map((id, k) => ({ id, k })).filter((o) => o.k > 0 && worn.indexOf(o.id) === o.k).sort((a, b) => slotsOf(a.id) - slotsOf(b.id));
+    itemCard(ctx, env, st, regions, { title: nameOf(it.item), sub: `${slotsOf(it.item)} slots`, body: `You wear ${places} bags. Which one does it replace? The smallest is first.` }, cardX, cardY, null, null,
+      { more: rows.map((o, i) => [`Replace ${nameOf(o.id)} (${slotsOf(o.id)})`, i ? 'violet' : 'forest', () => { st.itemPick = null; act.bagSwap(pick.key, o.k); }]) });
+  }
+}
+
 export function drawBags(ctx, env, m, st, regions, act) {
   const { g } = env;
   const bag = m.bag;
@@ -327,12 +369,20 @@ export function drawBags(ctx, env, m, st, regions, act) {
   // peyfix: every slot reachable on a phone (layout.js bagShape): wider when nothing sits beside the bags, then pages
   const strips = ((m.pendingLoot || []).length ? 1 : 0) + ((m.questBag || []).length ? 1 : 0);
   const alone = !!env.L.touch && !(st.chest && m.storage) && !st.dialog && !(st.open && st.open.has('character'));
-  const sh = bagShape(n, { minHit: env.L.minHit || 0, foot: g.ls(26), wide: alone, w: base.w, extra: strips ? 14 + strips * Math.max(g.ls(20), env.L.minHit || 0) : 0 });
+  const wb = Math.max(20, env.L.minHit || 0), foot = Math.max(g.ls(26), wb + 6);   // greatbag: the worn bags sit in the foot
+  const sh = bagShape(n, { minHit: env.L.minHit || 0, foot, wide: alone, w: base.w, extra: strips ? 14 + strips * Math.max(g.ls(20), env.L.minHit || 0) : 0 });
   const page = st.bagPage = Math.max(0, Math.min(sh.pages - 1, st.bagPage || 0));
   const r = { x: base.x + base.w - sh.w, y: Math.max(20, 340 - sh.h), w: sh.w, h: sh.h };
   frame(ctx, env, r, 'Bags', regions, act, 'bags');
   const used = bag.items.filter(Boolean).length;
-  g.text(ctx, `${used}/${n}`, r.x + r.w - 24, r.y + 8, used >= n ? 'red' : 'gray', { align: 'right' });
+  // greatbag: the gold stands beside the worn bags; where finger-sized places leave it no room (a phone's narrow window) it is by the title
+  const gold = Number(m.gold).toLocaleString('en-US'), bx0 = r.x + r.w - 8 - (m.bag.maxBags || 4) * wb, goldUp = g.textW(`${gold} gold`) > bx0 - r.x - 29;
+  const count = used >= n && !goldUp ? `Bags full ${used}/${n}` : `${used}/${n}`;
+  if (goldUp) {
+    const gx = r.x + r.w - 24 - g.textW(count) - 10;
+    g.text(ctx, gold, gx, r.y + 8, 'gold', { align: 'right' }); g.icon(ctx, 'icon_gold', gx - g.textW(gold) - 15, r.y + 9);
+  }
+  g.text(ctx, count, r.x + r.w - 24, r.y + 8, used >= n ? 'red' : 'gray', { align: 'right' });
   const cells = bagGrid(r, Math.min(sh.per, n - page * sh.per), { minHit: env.L.minHit || 15 }).map((c) => ({ ...c, i: c.i + page * sh.per }));
   cells.forEach((c) => {
     const it = bag.items[c.i] || null;
@@ -340,8 +390,8 @@ export function drawBags(ctx, env, m, st, regions, act) {
     const touchHint = env.L.touch ? 'Tap to' : 'Right-click to';
     // at an open Lantern Chest a right-click (or the card's Store) stores the item instead (Shift: straight to Shared)
     const chestOpen = !!(st.chest && m.storage);
-    if (it) regions.push({ rect: c, kind: 'bag', i: c.i, item: it.item, icon: itemInfo(it).icon, barItem: itemInfo(it).use && it.kind !== 'quest' ? it.item : null,
-      tip: itemTooltip(it, chestOpen ? (env.L.touch ? null : 'Right-click or drag to store it. Shift + right-click: to Shared.') : itemInfo(it).slot ? `${touchHint} equip` : itemInfo(it).use ? (env.L.touch ? `${touchHint} use` : 'Right-click to use. Drag it to the bar') : null, itemInfo(it).slot ? (m.equip[itemInfo(it).slot] || null) : undefined),
+    if (it) regions.push({ rect: c, kind: 'bag', i: c.i, item: it.item, isBag: it.kind === 'bag', icon: itemInfo(it).icon, barItem: itemInfo(it).use && it.kind !== 'quest' ? it.item : null,
+      tip: carded(st) ? undefined : itemTooltip(it, chestOpen ? (env.L.touch ? null : 'Right-click or drag to store it. Shift + right-click: to Shared.') : it.twoHands ? null : itemInfo(it).slot || it.kind === 'bag' ? `${touchHint} equip` : itemInfo(it).use ? (env.L.touch ? `${touchHint} use` : 'Right-click to use. Drag it to the bar') : null, itemInfo(it).slot ? (m.equip[itemInfo(it).slot] || null) : undefined),
       on: (btn) => {
         if (!env.L.touch) { if (btn === 2) act.useItem(c.i); return; }
         if (samePick(st.itemPick, 'bag', c.i, it)) { st.itemPick = null; act.useItem(c.i); return; }
@@ -364,7 +414,7 @@ export function drawBags(ctx, env, m, st, regions, act) {
       const info = itemInfo(it) || {};
       const vendor = st.dialog && st.dialog.page === 'vendor';
       const chest = !!(st.chest && m.storage);
-      const label = chest ? 'Store' : vendor ? (info.value && info.kind !== 'quest' ? `Sell (${info.value}g)` : null) : info.slot || it.kind === 'bag' ? 'Equip' : info.use ? 'Use' : null;
+      const label = chest ? 'Store' : vendor ? (info.value && info.kind !== 'quest' ? `Sell (${info.value}g)` : null) : it.twoHands ? null : info.slot || it.kind === 'bag' ? 'Equip' : info.use ? 'Use' : null;
       const tip = itemTooltip(it, null, info.slot ? (m.equip[info.slot] || null) : undefined);
       // a usable item (potion, ether, food, antidote) can go on the skill bar: the card asks which slot next
       const more = chest ? (st.chest.tab !== 'shared' ? [['Store in Shared', 'violet', () => { st.itemPick = null; act.chestStore(i, 'shared'); }]] : [])
@@ -372,9 +422,10 @@ export function drawBags(ctx, env, m, st, regions, act) {
       if (tip) itemCard(ctx, env, st, regions, tip, Math.max(4, r.x - 220), r.y, label, () => { st.itemPick = null; act.useItem(i); }, { more });
     }
   }
-  g.icon(ctx, 'icon_gold', r.x + 10, r.y + r.h - g.ls(18) + (g.big ? 3 : 0));
-  g.text(ctx, `${Number(m.gold).toLocaleString('en-US')} gold`, r.x + 25, r.y + r.h - g.ls(19), 'gold');
-  if (used >= n) g.text(ctx, 'Bags full', r.x + r.w - 10, r.y + r.h - g.ls(19), 'red', { align: 'right' });
+  const fy = r.y + r.h - wb - 5;
+  if (!goldUp) g.icon(ctx, 'icon_gold', r.x + 10, r.y + r.h - g.ls(18) + (g.big ? 3 : 0));
+  if (!goldUp) g.text(ctx, `${gold} gold`, r.x + 25, r.y + r.h - g.ls(19), 'gold');
+  wornBags(ctx, env, m, st, regions, act, { x: bx0, y: fy, d: wb, cardX: Math.max(4, r.x - 220), cardY: r.y });
   // which hand (a dagger for the Inkblade): two buttons under the grid
   if (st.handPick != null && bag.items[st.handPick]) {
     const bh = Math.max(g.ls(16), env.L.minHit || 0), bw = 90, by = r.y + r.h + 2;

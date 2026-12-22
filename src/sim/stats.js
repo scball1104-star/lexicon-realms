@@ -11,6 +11,7 @@ import { glyphPowers } from './glyphs.js';
 import { TICK_HZ } from './constants.js';
 import { distPx } from './geom.js';
 import { resolveItem } from './loot.js';
+import { twoHanded } from './hands.js';
 import { gearEffects, minorsOf } from './affixes.js';
 import { powerAt } from './dloot_q.js';   // wave 10 dloot
 
@@ -200,7 +201,7 @@ export function createStats(C) {
       st[cls.mainStat] += g; st.sta += g;
       const kit = P.gear.kitArmor[cls.armor];
       armor = kit[0] + kit[1] * gearLevel;
-      if (cls.weapons.includes('shield')) armor += P.gear.shieldArmor[0] + P.gear.shieldArmor[1] * gearLevel;
+      if (cls.weapons.includes('shield') && !twoHanded(C.content, e)) armor += P.gear.shieldArmor[0] + P.gear.shieldArmor[1] * gearLevel;
       main = weaponFor(cls.weapons[0], gearLevel);
       if (cls.auto.offHand) off = weaponFor(cls.weapons[1], gearLevel);
     } else {
