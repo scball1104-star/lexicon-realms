@@ -19,6 +19,12 @@ export function xpRate(P, level) {
   return 1;
 }
 
+/** The kill XP share by the hero's own level (PROGRESSION.killXp.byLevel, lane peyfix): 1 above every row. */
+export function killBand(P, level) {
+  for (const [upTo, mult] of (P && P.killXp && P.killXp.byLevel) || []) if (level <= upTo) return mult;
+  return 1;
+}
+
 export function createProgression(C) {
   const { state, emit, data, stats } = C;
   const P = C.P;
@@ -30,7 +36,8 @@ export function createProgression(C) {
 
   function killXp(p, m) {
     const t = C.content.mobs[m.template] || {};
-    const gap = m.level - (p.sync ? p.sync.from : p.level);   // wave 10 dflow: a synced hero's kill XP is by its own level
+    const own = p.sync ? p.sync.from : p.level;
+    const gap = m.level - own;   // wave 10 dflow: a synced hero's kill XP is by its own level
     if (gap < -4) return 0;
     const gm = P.killGap[String(Math.min(4, gap))];
     let base = t.xp != null ? t.xp : P.killXp.base + P.killXp.perLevel * m.level;
@@ -39,7 +46,7 @@ export function createProgression(C) {
     const pk = m.spawn && m.spawn.pack && P.packs ? P.packs[m.spawn.pack] : null;
     if (pk && pk.xp != null) kind *= pk.xp;           // a pack member is a lighter foe (combat role pass)
     for (const tr of (m.mob && m.mob.traits) || []) { const d = (P.mobTraits || {})[tr]; if (d && d.xp != null) kind *= d.xp; }   // a tough foe (class identity pass)
-    return Math.round(base * gm * kind * (P.killXp.mul ?? 1));   // killXp.mul: foes only, quests untouched (namexp, BACKLOG 191)
+    return Math.round(base * gm * kind * (P.killXp.mul ?? 1) * killBand(P, own));   // killXp.mul: foes only, quests untouched (namexp, BACKLOG 191)
   }
 
   function grantXp(e, amount, reason = 'quest', extra = {}) {

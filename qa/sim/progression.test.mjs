@@ -63,10 +63,10 @@ export const tests = [
     w.setLevel(pid, 15);
     eq(p.stats.str, Math.floor(12 + 1.5 * 14) + Math.floor(0.7 * 15), 'strength at 15');
   } },
-  { name: 'xp: kill XP = (20 + 4 x mob level) x the level-gap table x killXp.mul; grey at 5 under; elite x2.5, weak x0.6; credit to the tagger', fn() {
+  { name: 'xp: kill XP = (20 + 4 x mob level) x the level-gap table x killXp.mul x the hero-level band (killXp.byLevel, 1 to 19); grey at 5 under; elite x2.5, weak x0.6; credit to the tagger', fn() {
     const { world: w, pid, p, C } = duelWorld({ cls: 'warden', level: 5 });
     const xp = (mob) => C.prog.killXp(p, addMob(w, mob, 30, 3));
-    const K = PROGRESSION.killXp.mul ?? 1;   // namexp (BACKLOG 191): every foe's kill XP x mul
+    const K = (PROGRESSION.killXp.mul ?? 1) * PROGRESSION.killXp.byLevel[0][1];   // peyfix: this hero is under 20; namexp (BACKLOG 191): every foe's kill XP x mul
     eq(xp('dummy_5'), Math.round(40 * K), 'equal'); eq(xp('dummy_9'), Math.round(56 * 1.4 * K), '+4'); eq(xp('dummy_6'), Math.round(44 * 1.1 * K), '+1');
     eq(xp('dummy_3'), Math.round(32 * 0.75 * K), '-2'); eq(xp('dummy_1'), Math.round(24 * 0.35 * K), '-4');
     p.level = 6; eq(xp('dummy_1'), 0, 'grey'); p.level = 14;

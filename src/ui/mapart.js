@@ -16,6 +16,8 @@ const PAL = {
   x1_peat: '#8d7559', dirt: '#e1cb98', plaza: '#d6caa9', sand: '#ddcd9c', cliff_stairs_top: '#cdb88e', cliff_stairs_mid: '#c4ae84',
   cliff_stairs_bot: '#cdb88e', water: '#6f9db3', shallow: '#93bac4', x1_tarn: '#628fab', cliff_top: '#9db06a', cliff_face: '#a08866',
   x1_crag_top: '#bcb592', x1_crag_face: '#9c8b70', ink: '#3b2f55',
+  // molten rock (mapName below): the rivers glow, the crossings are their dark crust
+  lava: '#ea5a1c', lava_crust: '#8a4a30',
   // linear features: the land under them; the line is drawn on top
   fence_wood: '#8fa85d', wall_low: '#8fa85d', x1_drystone: '#b0aa77', ledge_s_a: '#8fa85d', ledge_s_m: '#8fa85d', ledge_s_b: '#8fa85d',
 };
@@ -38,6 +40,14 @@ function vnoise(x, y, s) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
+/** peyfix (player note 2026-12-21, "on the map lava is blue like water"): what a tile is called on the maps. The game draws
+ *  the 'ink' ground of a forge zone (zone.style 'forge', Emberpeak) as lava (render3d/zone3d.js waterMaterial), and the
+ *  crossing cells (ground char zone.lava.ch, authored as crag) as crust that glows. Ink and water elsewhere are untouched. */
+export function mapName(zone, ch, t) {
+  if (zone.lava && ch === zone.lava.ch) return 'lava_crust';
+  return t === 'ink' && (zone.style === 'forge' || zone.lava) ? 'lava' : t;
+}
+
 /** A game zone ({ w, h, legend, ground, collision, under, regions, decor, overlays }) as plain transferable data. */
 export function zoneFields(z) {
   const W = z.w, H = z.h, names = [], idx = new Map(), terr = new Uint16Array(W * H), coll = new Uint8Array(W * H);
@@ -47,7 +57,7 @@ export function zoneFields(z) {
     for (let x = 0; x < W; x++) {
       let t = z.legend[row[x]];
       if (!t) { for (const r of regs) if (x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h && r.under) { t = r.under; break; } }
-      t = t || z.under || 'grass';
+      t = mapName(z, row[x], t || z.under || 'grass');
       let i = idx.get(t);
       if (i == null) { i = names.length; names.push(t); idx.set(t, i); }
       terr[y * W + x] = i;
@@ -93,8 +103,8 @@ export function prepare(F) {
   const { w: W, h: H } = F, N = W * H;
   const nm = F.names.map((t) => ({
     t, c: PALRGB[t] || PALRGB.grass, water: /water|shallow|tarn/.test(t), road: /dirt|plaza|stairs/.test(t),
-    top: /cliff_top|crag_top|stairs_top/.test(t), face: /face|stairs_mid/.test(t), ink: t === 'ink',
-    hardSolid: /cliff|crag|water|shallow|tarn|fence|wall|drystone|ink/.test(t),
+    top: /cliff_top|crag_top|stairs_top/.test(t), face: /face|stairs_mid/.test(t), ink: t === 'ink', lava: t === 'lava',
+    hardSolid: /cliff|crag|water|shallow|tarn|fence|wall|drystone|ink|lava/.test(t),
     fence: /fence|wall_low|drystone/.test(t), ledge: /ledge_s/.test(t),
     grassy: /tallgrass|bracken|heath|peat/.test(t),
     tuft: /heath/.test(t) ? [128, 98, 116] : /bracken/.test(t) ? [140, 102, 52] : /peat/.test(t) ? [98, 78, 58] : [96, 120, 62],
@@ -112,6 +122,9 @@ export function prepare(F) {
   const LR = R.slice(), LG = G.slice(), LB = B.slice(), RR = R.slice(), RG = G.slice(), RB = B.slice(), WR = R.slice(), WG = G.slice(), WB = B.slice();
   const isLand = new Uint8Array(N); for (let i = 0; i < N; i++) isLand[i] = !water[i] && !road[i] ? 1 : 0;
   spread(LR, LG, LB, isLand, W, H); spread(RR, RG, RB, road, W, H); spread(WR, WG, WB, water, W, H);
+  // lava (forge zones only): null everywhere else, so every other zone bakes to the bytes it always did
+  let lavaS = null;
+  if (nm.some((n) => n.lava)) { lavaS = new Float32Array(N); for (let i = 0; i < N; i++) lavaS[i] = at(i).lava ? 1 : 0; lavaS = blur3(lavaS, W, H); }
   const waterS = blur3(water, W, H), roadS = blur3(road, W, H), topS = blur3(top, W, H), faceS = blur3(face, W, H), inkS = blur3(inkF, W, H);
   // distance into water (tiles): the depth tint, the inner waterline and where ripples may go
   const wdist = new Float32Array(N).fill(99), q = new Int32Array(N * 4);
@@ -167,7 +180,7 @@ export function prepare(F) {
     if (n.ledge) ledges.push([x, y + 0.85, x + 1, y + 0.85]);
   }
   const trees = F.decor.filter((d) => TREE.test(d.t)).sort((a, b) => a.y - b.y || a.x - b.x);
-  return { W, H, nm, terr: F.terr, LR, LG, LB, RR, RG, RB, WR, WG, WB, water: waterS, road: roadS, top: topS, face: faceS, inkF: inkS, hgt, wdist, roof, roofId, houses, fences, ledges, trees, bridges: F.bridges };
+  return { W, H, nm, terr: F.terr, LR, LG, LB, RR, RG, RB, WR, WG, WB, water: waterS, road: roadS, top: topS, face: faceS, inkF: inkS, lava: lavaS, hgt, wdist, roof, roofId, houses, fences, ledges, trees, bridges: F.bridges };
 }
 
 // bilinear sample of a tile field at continuous tile coords (tile centres at x + 0.5)
@@ -186,6 +199,7 @@ export function bakeVellum(P, ppt, tx0, ty0, tw, th) {
   const w = Math.max(1, Math.round(tw * ppt)), h = Math.max(1, Math.round(th * ppt)), n = w * h;
   const r = new Float32Array(n), gg = new Float32Array(n), b = new Float32Array(n);
   const fw = new Float32Array(n), fr = new Float32Array(n), ft = new Float32Array(n), ff = new Float32Array(n), fi = new Float32Array(n), fro = new Float32Array(n), fd = new Float32Array(n);
+  const fl = P.lava ? new Float32Array(n) : null;       // lava: a hot core and a charred edge
   const lw = Math.max(0.8, ppt / 11);                   // ink line width in px
   // pass 1: fields and base colour
   for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
@@ -214,6 +228,11 @@ export function bakeVellum(P, ppt, tx0, ty0, tw, th) {
       sh = 1;
       fd[i] = d;
     }
+    if (fl) {
+      fl[i] = bil(P.lava, W, H, ux, uy);
+      const hot = sstep(0.55, 1, fl[i]) * (0.35 + 0.65 * vnoise(wx * 0.9, wy * 0.9, 61));
+      cr += (255 - cr) * hot; cg += (176 - cg) * hot; cb += (58 - cb) * hot;
+    }
     // building shadow to the south east
     if (ro < 0.5 && bil(P.roof, W, H, wx - 0.28, wy - 0.34) > 0.5) sh *= 0.8;
     r[i] = cr * sh; gg[i] = cg * sh; b[i] = cb * sh;
@@ -241,7 +260,7 @@ export function bakeVellum(P, ppt, tx0, ty0, tw, th) {
     if (a <= 0) return;
     r[i] += (col[0] - r[i]) * a; gg[i] += (col[1] - gg[i]) * a; b[i] += (col[2] - b[i]) * a;
   };
-  const SHORE = [214, 230, 230], INKPOOL = [249, 215, 122];
+  const SHORE = [214, 230, 230], INKPOOL = [249, 215, 122], CHAR = [70, 22, 12];
   for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
     const i = py * w + px;
     // cliff faces: ink hachures running down the slope
@@ -259,6 +278,7 @@ export function bakeVellum(P, ppt, tx0, ty0, tw, th) {
     line(fw, i, px, py, 0.4, lw * 1.3, INK, 0.9);
     if (fw[i] > 0.4) line(fd, i, px, py, 1.5, lw * 0.8, SHORE, 0.5);
     line(fi, i, px, py, 0.4, lw * 1.2, INKPOOL, 0.7);
+    if (fl) line(fl, i, px, py, 0.4, lw * 1.4, CHAR, 0.9);
     line(fro, i, px, py, 0.5, lw * 1.2, INK, 0.95);
   }
   // pass 3: stamps (ripples, bridges, fences, ledges, ridges, tufts, trees), anti-aliased shapes

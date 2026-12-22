@@ -528,6 +528,7 @@ function wrap(state, content0, rng, systems) {
       const out = { qbag: clone(e.qbag || []), pendingLoot: clone(e.pendingLoot || []), ...(e.bounties ? { bounties: clone(e.bounties) } : {}),
         ...(e.dungeons ? { dungeons: clone(e.dungeons) } : {}), ...(e.raid ? { raid: clone(e.raid) } : {}), ...(e.depths ? { depths: clone(e.depths) } : {}) };   // wave 10 dtiers: depths   // wave 10 draid: raid = the week's lockout     // dungeons: the daily first clears and the legendary bad-luck count
       if (e.app) out.app = { ...e.app };          // wave 6: the hero's own look (missing = today's look)
+      if (e.noHelm) out.noHelm = true;            // peyfix: the helmet is worn but not drawn (missing = drawn; SAVE_VERSION unchanged)
       { const gs = seenMask(content, e); if (gs) out.glyphSeen = gs; }   // wave 9 music: letters ever found (missing = what the hero holds)
       if (!combatOn) return out;
       out.hp = e.dead ? e.hpMax : e.hp;
@@ -830,6 +831,7 @@ function wrap(state, content0, rng, systems) {
       case 'set_home': case 'fly': case 'ride': if (TV) TV.command(e, cmd); return;     // travel: an innkeeper's home, a flight master's route
       case 'mount': if (MT) MT.command(e, cmd); return;                  // mounts: Z / the horseshoe (summon, or get off)
       case 'renown_pick': if (C.renown) C.renown.command(e, cmd); return; // Renown reward on the character panel
+      case 'helm_show': AP.setHelm(e, cmd); return;                     // peyfix: draw the helmet or not (looks only, stats stay)
       case 'set_app': AP.set(e, cmd); return;                           // wave 6: a new look, at the mirror the hero opened
       case 'interact': {
         const t = index.get(cmd.id);
@@ -1236,6 +1238,7 @@ function wrap(state, content0, rng, systems) {
     if (e.kind === 'player') {
       o.cls = e.cls; o.look = e.look; o.xp = e.xp; o.party = e.party ?? null;
       if (e.app) o.app = { ...e.app };          // wave 6: the hero's own look; every co-op friend draws it from this
+      if (e.noHelm) o.noHelm = true;            // peyfix: the helmet is hidden (the head entry below is marked, gear.js reads it)
       Object.assign(o, EM.publicOf(e));          // wave 7 anim: emote ({ id, tick } | null), friends see the hop and the wave
       if (combatOn) {
         Object.assign(o, { bar: [...e.bar], known: [...e.known], talents: { ...e.talents }, gold: e.gold, combo: e.combo ? { ...e.combo } : null,
@@ -1245,6 +1248,7 @@ function wrap(state, content0, rng, systems) {
           qbag: JSON.parse(JSON.stringify(e.qbag || [])), pendingLoot: JSON.parse(JSON.stringify(e.pendingLoot || [])), bags: e.bags ? [...e.bags] : ['starter_satchel'],
           quests: JSON.parse(JSON.stringify(e.quests || {})), questsDone: [...(e.questsDone || [])],
           b2: !!e.b2, build: e.build ? JSON.parse(JSON.stringify(e.build)) : null });
+        if (e.noHelm && o.equip.head) o.equip.head = { ...(typeof o.equip.head === 'string' ? { item: o.equip.head } : o.equip.head), hidden: true };
         if (PF && e.work) o.work = PF.workView(e);      // professions: a hero mining or crafting (the 3D pickaxe)
         if (TV) Object.assign(o, TV.publicOf(e));                            // travel: home, flights, hearth, flight
         if (MT) Object.assign(o, MT.publicOf(e));                            // mounts: mount (kind ridden | null), mounts (owned)

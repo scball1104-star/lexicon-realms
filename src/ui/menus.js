@@ -3,7 +3,7 @@
 // `act` is the controller's action surface (commands to the sim, local state, close, toast).
 import { FLIGHT } from '../data/travel.js';   // big world: flight points on the world map
 import { AFFIXES } from '../data/items.js';   // loot fixes 2026-11-26: the Embers line says what it really does
-import { menuRect, bagGrid } from './layout.js';
+import { menuRect, bagGrid, bagShape } from './layout.js';
 import { itemInfo, itemSetId, setInfo, wornSetCount, RARITY_COLOR, RARITY_NAME, statsAt, classInfo, abilityInfo, abilityTooltip, resourceLabel, liveStats } from './gamedata.js';
 import { drawMarkers, serifWidth } from './minimap.js';
 import { mapViewNow, drawMapControls, ZOOMS } from './mapmove.js';   // drag, zoom and Find me on the world map
@@ -135,6 +135,20 @@ function itemSlot(ctx, env, r, it, emptyIcon) {
 
 // ---------------------------------------------------------------- character sheet
 
+/** peyfix (player note 2026-12-21, "being able to unbind your helmet"): the helmet's own card buttons on a phone. */
+export function helmCardRows(m, act, slot) {
+  return slot === 'head' && act.send ? [[m.noHelm ? 'Show helmet' : 'Hide helmet', 'violet', () => act.send({ t: 'helm_show', on: !!m.noHelm })]] : [];
+}
+/** The Show helmet toggle on the character sheet (PC): only with a helmet worn. Looks only, the stats stay. */
+export function helmToggle(ctx, env, m, regions, act, r, label) {
+  if (env.L.touch || !m.equip.head || !act.send) return;
+  const { g } = env, hid = !!m.noHelm;
+  g.window(ctx, r.x, r.y, r.w, r.h, 'thin', hid ? 'slate' : 'forest', 0.95);
+  g.text(ctx, label, r.x + r.w / 2, r.y + Math.floor(r.h / 2) - 6, 'cream', { align: 'center', small: true });
+  regions.push({ rect: r, kind: 'button', label: 'helm:toggle', on: () => act.send({ t: 'helm_show', on: hid }),
+    tip: { title: `Show helmet: ${hid ? 'off' : 'on'}`, sub: hid ? 'Click to show it on your hero again.' : 'Click to hide it on your hero.', body: 'Looks only. You keep its armor and stats, and friends see what you see.' } });
+}
+
 export function drawCharacter(ctx, env, m, st, regions, act) {
   const { g, charArt } = env;
   const p = m.player;
@@ -171,10 +185,11 @@ export function drawCharacter(ctx, env, m, st, regions, act) {
   if (env.L.touch && st.itemPick && st.itemPick.kind === 'equip') {
     const it = m.equip[st.itemPick.key];
     if (!samePick(st.itemPick, 'equip', st.itemPick.key, it)) st.itemPick = null;
-    else { const slot = st.itemPick.key; itemCard(ctx, env, st, regions, itemTooltip(it, null), r.x + r.w + 6, r.y, 'Take off', () => { st.itemPick = null; act.unequip(slot); }); }
+    else { const slot = st.itemPick.key; itemCard(ctx, env, st, regions, itemTooltip(it, null), r.x + r.w + 6, r.y, 'Take off', () => { st.itemPick = null; act.unequip(slot); }, { more: helmCardRows(m, act, slot) }); }
   }
   gear(GEAR_LEFT, r.x + 9);
   gear(GEAR_RIGHT, r.x + 9 + sz + 6);
+  helmToggle(ctx, env, m, regions, act, { x: r.x + 9, y: gy + 4 * pitch + 3, w: 2 * sz + 6, h: 15 }, m.noHelm ? 'Show helm' : 'Hide helm');
   // stats
   const s = m.stats || statsAt(p.cls, p.level) || {};
   const sx = r.x + 74, sw = r.w - 84;
@@ -308,16 +323,17 @@ export function drawBags(ctx, env, m, st, regions, act) {
   const { g } = env;
   const bag = m.bag;
   const n = bag.size || 16;
-  const pitch = Math.max(22, env.L.minHit || 0);
-  const cols = Math.min(8, Math.floor((216 - 16) / pitch));
-  const rows = Math.ceil(n / cols);
   const base = menuRect('bags');
-  const h = Math.min(330, 28 + rows * pitch + g.ls(26));
-  const r = { x: base.x, y: Math.max(20, 340 - h), w: base.w, h };
+  // peyfix: every slot reachable on a phone (layout.js bagShape): wider when nothing sits beside the bags, then pages
+  const strips = ((m.pendingLoot || []).length ? 1 : 0) + ((m.questBag || []).length ? 1 : 0);
+  const alone = !!env.L.touch && !(st.chest && m.storage) && !st.dialog && !(st.open && st.open.has('character'));
+  const sh = bagShape(n, { minHit: env.L.minHit || 0, foot: g.ls(26), wide: alone, w: base.w, extra: strips ? 14 + strips * Math.max(g.ls(20), env.L.minHit || 0) : 0 });
+  const page = st.bagPage = Math.max(0, Math.min(sh.pages - 1, st.bagPage || 0));
+  const r = { x: base.x + base.w - sh.w, y: Math.max(20, 340 - sh.h), w: sh.w, h: sh.h };
   frame(ctx, env, r, 'Bags', regions, act, 'bags');
   const used = bag.items.filter(Boolean).length;
   g.text(ctx, `${used}/${n}`, r.x + r.w - 24, r.y + 8, used >= n ? 'red' : 'gray', { align: 'right' });
-  const cells = bagGrid(r, n, { minHit: env.L.minHit || 15 });
+  const cells = bagGrid(r, Math.min(sh.per, n - page * sh.per), { minHit: env.L.minHit || 15 }).map((c) => ({ ...c, i: c.i + page * sh.per }));
   cells.forEach((c) => {
     const it = bag.items[c.i] || null;
     itemSlot(ctx, env, c, it, null);
@@ -333,6 +349,13 @@ export function drawBags(ctx, env, m, st, regions, act) {
       }, label: `bag:${c.i}` });
     if (it && env.L.touch && samePick(st.itemPick, 'bag', c.i, it)) g.outline(ctx, c.x, c.y, c.x + c.w - 1, c.y + c.h - 1, '#ffd34d');
   });
+  if (sh.pages > 1) {
+    const by = r.y + 28 + sh.rows * Math.max(22, env.L.minHit || 0), bx = r.x + 8, bw = r.w - 16, next = (page + 1) % sh.pages;
+    const hid = bag.items.filter((it, k) => it && Math.floor(k / sh.per) !== page).length;
+    g.window(ctx, bx, by, bw, sh.btnH, 'thin', 'forest', 0.97);
+    g.text(ctx, g.clip(`Page ${page + 1} of ${sh.pages}${hid ? `, ${hid} more item${hid === 1 ? '' : 's'}` : ''}`, bw - 8), bx + bw / 2, by + Math.floor(sh.btnH / 2) - g.mid(6), 'cream', { align: 'center' });
+    regions.push({ rect: { x: bx, y: by, w: bw, h: sh.btnH }, kind: 'button', label: 'bag:page', on: () => { st.bagPage = next; st.itemPick = null; } });
+  }
   // the pinned item card (touch): left of the bags window
   if (env.L.touch && st.itemPick && st.itemPick.kind === 'bag') {
     const i = st.itemPick.key, it = bag.items[i];
@@ -388,11 +411,22 @@ export function drawBags(ctx, env, m, st, regions, act) {
     if (qb.length) {
       g.text(ctx, 'Quest', pr.x + 8, qy + Math.floor(rowH / 2) - g.mid(6), 'gold');
       let ix = pr.x + (g.big ? 56 : 44);
-      for (const it of qb.slice(0, 8)) {
+      // as many as the strip holds; past that the last cell counts the rest and names them (peyfix: they were cut off)
+      const fit = Math.max(1, Math.floor((pr.x + pr.w - 4 - ix) / rowH)), show = qb.length > fit ? fit - 1 : qb.length;
+      for (const it of qb.slice(0, show)) {
         const sr = { x: ix, y: qy, w: rowH - 2, h: rowH - 2 };
         itemSlot(ctx, env, sr, it, null);
         regions.push({ rect: sr, kind: 'questitem', tip: itemTooltip(it, 'Quest item: takes no bag space.') });
         ix += rowH;
+      }
+      if (show < qb.length) {
+        const rest = qb.slice(show), sr = { x: ix, y: qy, w: rowH - 2, h: rowH - 2 };
+        g.window(ctx, sr.x, sr.y, sr.w, sr.h, 'thin', 'slate', 0.95);
+        g.text(ctx, `+${rest.length}`, sr.x + sr.w / 2, sr.y + Math.floor(sr.h / 2) - g.mid(6), 'gold', { align: 'center' });
+        const tip = { title: 'More quest items', sub: 'Quest items take no bag space.', body: rest.map((it) => `${(itemInfo(it) || {}).name || it.item}${it.qty > 1 ? ` x${it.qty}` : ''}`).join(', ') };
+        const up = st.itemPick && st.itemPick.kind === 'questmore';
+        regions.push({ rect: sr, kind: 'questitem', label: 'quest:more', tip: env.L.touch ? undefined : tip, on: () => { if (env.L.touch) st.itemPick = up ? null : { kind: 'questmore' }; } });
+        if (up && env.L.touch) itemCard(ctx, env, st, regions, tip, Math.max(4, r.x - 220), r.y, null, null);
       }
     }
   }

@@ -46,7 +46,7 @@ export const tests = [
     fn() {
       const xpOf = (n, prep) => oneKill(Array.from({ length: n }, (_, i) => spec(`H${i}`, 300 + i * 40, 1)), prep).xp[0];
       const alone = xpOf(1);
-      for (const [n, cut] of [[2, 0.6], [3, 0.45], [4, 0.35]]) eq(xpOf(n), Math.max(1, Math.round(alone * cut)), `${n} in the party`);
+      for (const [n, cut] of [[2, 0.6], [3, 0.45], [4, 0.35]]) assert(Math.abs(xpOf(n) - alone * cut) <= 1, `${n} in the party: ${xpOf(n)} is ${cut} of ${alone}`);   // within 1: `alone` is already rounded after xpRate (peyfix)
       eq(xpOf(2, (H) => { H[1].dead = true; H[1].hp = 0; H[1].respawnAt = 1e9; }), alone, 'a dead partner does not cut the XP');
       eq(xpOf(2, (H) => { H[1].zone = C.start.zone; }), alone, 'a partner in another zone does not cut the XP');
     },

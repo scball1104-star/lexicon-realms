@@ -19,6 +19,9 @@ function lerpHex(a, b, u) {
   return [0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * u));
 }
 
+/** What an item with no drawable icon shows (its atlas did not load, or its icon name is wrong). */
+export const FALLBACK_ICON = 'icon_bag';
+
 export function createGfx(art) {
   const { ui, uiImg, win, winImg, font, large, num: fnum, numBig, numImg } = art;
   const makeCanvas = art.makeCanvas || ((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
@@ -132,9 +135,11 @@ export function createGfx(art) {
       ctx.drawImage(r.img, f[0], f[1], f[2], f[3], Math.round(x - o[0]), Math.round(y - o[1]), f[2], f[3]);
       ctx.globalAlpha = pa;
     },
-    /** Icon centred in a box (ignores the frame origin). */
+    /** Icon centred in a box (ignores the frame origin). A named icon no atlas holds draws the bag icon instead of nothing
+     *  (peyfix, player note 2026-12-21: drops whose icon was never drawn looked like empty slots). */
     iconIn(ctx, name, x, y, w, h, alpha = 1) {
-      const r = findIcon(name, Math.min(w, h) < 24);
+      const small = Math.min(w, h) < 24;
+      const r = findIcon(name, small) || (name ? findIcon(FALLBACK_ICON, small) : null);
       if (!r) return;
       const f = r.f;
       const pa = ctx.globalAlpha;

@@ -131,10 +131,10 @@ export const EP_ITEMS = {
   ep_hound_haunch: qi('ep_hound_haunch', 'Ash Hound Haunch', 'Smoky already. Bess says that saves a step.'),
   ep_slag_heart: qi('ep_slag_heart', 'Slag Heart', 'A fist of glassy slag, still warm in the middle. It ticks as it cools.', 'icon_key'),
   ep_written_list: qi('ep_written_list', 'The Written List', 'Found in Brask\'s pocket: a page in a cold, careful hand, a list of names, and at the bottom, more names. Harl says Elder Mael must see it.'),
-  ep_cinder_ash: junk('ep_cinder_ash', 'Cinder Ash', 2, 'grave_dust'),
-  ep_hound_pelt: junk('ep_hound_pelt', 'Ash Hound Pelt', 5, 'wolf_pelt'),
-  ep_slag_chunk: junk('ep_slag_chunk', 'Slag Chunk', 6, 'scarab_shell'),
-  ep_crew_badge: junk('ep_crew_badge', 'Ashen Crew Badge', 8, 'lamp_glass'),
+  ep_cinder_ash: junk('ep_cinder_ash', 'Cinder Ash', 2, 'drop_cinder_ash'),
+  ep_hound_pelt: junk('ep_hound_pelt', 'Ash Hound Pelt', 5, 'drop_hound_pelt'),
+  ep_slag_chunk: junk('ep_slag_chunk', 'Slag Chunk', 6, 'drop_slag_chunk'),
+  ep_crew_badge: junk('ep_crew_badge', 'Ashen Crew Badge', 8, 'drop_crew_badge'),
   scorchjaw_fang: rareItem,
 };
 const g = (id, name, slot, type, ilvl, stats) => { EP_ITEMS[id] = makeGear(id, name, slot, type, ilvl, 'magic', stats, { reward: true }); };

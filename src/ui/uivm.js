@@ -272,6 +272,7 @@ function fromSimHud(vm, snap, ctx) {
       wdoors: wordDoorMarks(snap.entities, meE.zone, zoneFor(ctx.zones, meE.zone)) } : null,   // wdoorux: shut word doors
     talents: (meE && meE.talents) || {}, talentPoints: { total: h.talents.total, spent: h.talents.spent, free: h.talents.free },
     bag: h.bag || { size: 12, items: [] }, equip: h.equip || {}, gold: h.gold || 0,
+    noHelm: !!(meE && meE.noHelm),             // peyfix: the helmet is worn but not drawn (sim helm_show)
     // skills the hero knows that are not on the bar (CONTRACTS "Moving skills on the bar"): name and icon for the window
     spare: (h.spare || []).map((x) => { const a = abilityInfo(x.ability) || {}; return { ability: x.ability, name: a.name || x.name, icon: a.icon || x.icon }; }),
     stats: h.stats ? { ...h.stats, derived: h.derived } : null, buyback: h.buyback || [], combo: h.combo, questBag: h.questBag || [], pendingLoot: h.pendingLoot || [],

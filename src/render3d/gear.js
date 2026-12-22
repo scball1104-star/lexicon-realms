@@ -78,6 +78,8 @@ export function heroSpec(cls, look, equip = {}, items = null, app = null) {
   const a = appFor(C, look, app);
   const lk = a ? lookWithApp(LOOKS[C][Math.max(0, Math.min(2, look | 0))], a) : LOOKS[C][Math.max(0, Math.min(2, look | 0))];
   const sx = lk.base === 'female' ? 'Female' : 'Male';
+  const bare = !!(equip && equip.head && equip.head.hidden);   // peyfix: the hero hides the helmet (sim noHelm): drawn as if none is worn
+  if (bare) equip = { ...equip, head: null };
   const it = {};
   for (const s of ['main', 'off', 'two', 'head', 'chest', 'legs', 'feet', 'hands', 'trinket']) it[s] = itemOf(equip && equip[s], items, C, s);
   const main = it.two || it.main;
@@ -99,7 +101,7 @@ export function heroSpec(cls, look, equip = {}, items = null, app = null) {
   if (it.head) {
     if (it.head.armor === 'plate' || it.head.armor === 'mail') helm = { style: it.head.rank >= 2 ? 'great' : 'nasal', rank: it.head.rank, rarity: it.head.rarity };
     else hood = true;
-  } else if (lk.helmed) helm = { style: 'nasal', rank: 0, rarity: 'common' };
+  } else if (lk.helmed && !bare) helm = { style: 'nasal', rank: 0, rarity: 'common' };
   if (lk.hood && !helm) hood = true;
   // the skill legendaries (legend_kit.js): the Cowl is its own code-built hood, so no Ranger hood under it
   const legend = legendsWorn(equip);

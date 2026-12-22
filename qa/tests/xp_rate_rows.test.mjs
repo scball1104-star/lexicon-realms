@@ -31,10 +31,10 @@ export const tests = [
       const rows = C.progression.xpRate;
       for (let i = 1; i < rows.length; i++) eq(rows[i][0] > rows[i - 1][0], true, `row ${i} (${rows[i][0]}) is above row ${i - 1} (${rows[i - 1][0]})`);
       eq(xpRate(C.progression, C.progression.maxLevel), 1, 'full XP at the cap');
-      // BACKLOG 191 (lane namexp, after 118 and 119): [9, 0.75], [19, 0.65], [29, 1], [34, 0.9], [39, 0.7], [44, 0.6], [49, 0.55]; 50 (the cap) full
-      eq(xpRate(C.progression, 9), 0.75, '9 at 0.75');
-      eq(xpRate(C.progression, 10), 0.65, '10 at 0.65');
-      eq(xpRate(C.progression, 19), 0.65, '19 at 0.65');
+      // lane peyfix (after BACKLOG 191, 118 and 119): [3, 1.1], [9, 0.83], [19, 0.72], [29, 1], [34, 0.9], [39, 0.7], [44, 0.6], [49, 0.55]; 50 (the cap) full
+      eq(xpRate(C.progression, 9), 0.83, '9 at 0.83 (peyfix)');
+      eq(xpRate(C.progression, 10), 0.72, '10 at 0.72 (peyfix)');
+      eq(xpRate(C.progression, 19), 0.72, '19 at 0.72 (peyfix)');
       eq(xpRate(C.progression, 29), 1, '29 full');
       eq(xpRate(C.progression, 30), 0.9, '30 at 0.9');
       eq(xpRate(C.progression, 34), 0.9, '34 at 0.9');

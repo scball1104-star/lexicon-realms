@@ -5,7 +5,7 @@
 import { menuRect } from './layout.js';
 import { statRegion, statCard } from './stat_tips.js';   // backlog 178
 import { itemInfo, RARITY_COLOR, RARITY_NAME, statsAt, classInfo, abilityInfo, abilityTooltip, liveStats, npcInfo, questInfo, allQuests } from './gamedata.js';
-import { itemTooltip, itemCard, renownWaitText } from './menus.js';
+import { itemTooltip, itemCard, renownWaitText, helmCardRows, helmToggle } from './menus.js';
 import { scrollLines } from './textscroll.js';
 import { drawTitleRow, standingText, recallLabel } from './titles_ui.js';   // cap 50: titles, Standing, Lantern Recall
 
@@ -412,11 +412,12 @@ export function drawCharacterSkin(ctx, env, m, st, regions, act, sk) {
     if (it && L.touch && samePick(st.itemPick, 'equip', slot, it)) g.outline(ctx, sr.x - 1, sr.y - 1, sr.x + sr.w, sr.y + sr.h, '#ffd34d');
   });
   gear(GEAR_LEFT, dx + 5);
+  helmToggle(ctx, env, m, regions, act, { x: dx + 4, y: dy + 5 + sz + 1, w: sz + 3, h: Math.min(13, pitch - sz - 1) }, m.noHelm ? 'Show' : 'Hide');   // peyfix: under the head slot
   gear(GEAR_RIGHT, dx + dw - 5 - sz);
   if (L.touch && st.itemPick && st.itemPick.kind === 'equip') {
     const it = m.equip[st.itemPick.key];
     if (!samePick(st.itemPick, 'equip', st.itemPick.key, it)) st.itemPick = null;
-    else { const slot = st.itemPick.key; itemCard(ctx, env, st, regions, itemTooltip(it, null), r.x + r.w + 6, r.y, 'Take off', () => { st.itemPick = null; act.unequip(slot); }); }
+    else { const slot = st.itemPick.key; itemCard(ctx, env, st, regions, itemTooltip(it, null), r.x + r.w + 6, r.y, 'Take off', () => { st.itemPick = null; act.unequip(slot); }, { more: helmCardRows(m, act, slot) }); }
   }
 
   // ---- the ledger page: attributes, vitals, combat, with dotted leaders

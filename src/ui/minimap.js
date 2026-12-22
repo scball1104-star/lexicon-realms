@@ -2,13 +2,13 @@
 // ground legend, solid tiles darkened, trees from the decor list. 3 px per tile on the minimap (about the mockup's
 // 1/6 scale of the real map), larger on the world map. Cached per zone and scale. image() is today's look: the Classic
 // skin's maps, and the instant stand-in under the Lantern skin's vellum map art (below) until its pieces arrive.
-import { zoneFields } from './mapart.js';
+import { zoneFields, mapName } from './mapart.js';
 import { drawDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door, over the baked map (never rebaked)
 import { drawMarginMarks } from './margin_marks.js';   // cap 50: the Far Margin's drafted ground, blank paper over the baked map
 
 const TERRAIN = {
   grass: '#4f8f3a', tallgrass: '#3f7d33', dirt: '#9a7148', plaza: '#a49c8e', sand: '#d6c08a', water: '#3a6fc4',
-  shallow: '#5b94d4', ink: '#2a2440', fence_wood: '#7a5532', wall_low: '#8a8478', cliff_top: '#5f8540', cliff_face: '#6b5646',
+  shallow: '#5b94d4', ink: '#2a2440', lava: '#f0641e', lava_crust: '#7a4028', fence_wood: '#7a5532', wall_low: '#8a8478', cliff_top: '#5f8540', cliff_face: '#6b5646',
   cliff_stairs_top: '#9a8a70', cliff_stairs_mid: '#9a8a70', cliff_stairs_bot: '#9a8a70', ledge_s_a: '#4a7a32', ledge_s_m: '#4a7a32', ledge_s_b: '#4a7a32',
 };
 const SOLID = '#4a3a34', TREE = '#24502a', TREE_HI = '#3a6e34', BRIDGE = '#b0a38a';
@@ -29,9 +29,9 @@ export function createMinimapBook(zones, makeCanvas, opts = {}) {
     for (let y = 0; y < z.h; y++) {
       const row = z.ground[y] || '', col = z.collision[y] || '';
       for (let x = 0; x < z.w; x++) {
-        const t = z.legend[row[x]] || z.under || 'grass';
+        const t = mapName(z, row[x], z.legend[row[x]] || z.under || 'grass');
         let colr = TERRAIN[t] || TERRAIN.grass;
-        if (col[x] === '#' && !/cliff|water|fence|wall/.test(t)) colr = SOLID;
+        if (col[x] === '#' && !/cliff|water|fence|wall|lava/.test(t)) colr = SOLID;
         g.fillStyle = colr; g.fillRect(x * ppt, y * ppt, ppt, ppt);
       }
     }

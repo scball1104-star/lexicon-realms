@@ -487,6 +487,10 @@ export function iconSpecs() {
     pi_sickle: ['sickle', '#8a6a40', '#e0e8f0'], pi_anvil: ['anvil', '#4a4e58', '#a8b0c0'], pi_flask_purple: ['potion', '#8a5ad0', '#e0c0ff'],
     pi_food_stew: ['food', '#8a6030', '#c0e070'], pi_bandage: ['bandage', '#e8e0d0', '#ffffff'], pi_track_ore: ['ore', '#d08a5a', '#ffe0b0'],
     pi_track_herb: ['herb', '#6ab040', '#d0f0a0'], pi_book: ['book', '#7a4a2a', '#f9d77a'],
+    // the start realms' own foe drops (peyfix, 2026-12-21): emberpeak.js and valewyn.js named icons no atlas had
+    drop_cinder_ash: ['sand', '#6a6260', '#ff9a4a'], drop_hound_pelt: ['hide', '#5a4a48', '#c07a50'], drop_slag_chunk: ['ore', '#5a4e4a', '#ff8a3a'],
+    drop_crew_badge: ['gem', '#b07a30', '#ffe0a0'], drop_snapper_claw: ['stone', '#c06a4a', '#ffd0b0'], drop_drowned_rag: ['cloth', '#5a7a80', '#b8d8d8'],
+    drop_eel_skin: ['hide', '#4a7a6a', '#b0e8d0'],
     pi_knife: ['knife', '#8a6a40', '#e0e8f0'], pi_track_skin: ['hide', '#b08050', '#f0d0a0'],
   });
   return out;
