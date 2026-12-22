@@ -114,10 +114,10 @@ export const VW_ITEMS = {
   vw_safe_villager: qi('vw_safe_villager', 'Villager Bandaged', 'A name Orla will write in the chapel book: one more home before the water.'),
   vw_bell_note: qi('vw_bell_note', 'Bell Note', 'The note a drowned bell gave when you rang it, caught in a twist of chapel ribbon. It hums.', 'icon_lantern'),
   vw_written_list: qi('vw_written_list', 'The Written List', 'Found on the keep steps when the Widow let go: a page in a cold, careful hand, a list of names, and at the bottom, more names. Orla says Elder Mael must see it.'),
-  vw_snapper_claw: junk('vw_snapper_claw', 'Snapper Claw', 3, 'scarab_shell'),
+  vw_snapper_claw: junk('vw_snapper_claw', 'Snapper Claw', 3, 'drop_snapper_claw'),
   vw_leech_skin: junk('vw_leech_skin', 'Leech Skin', 3, 'slime_ink'),
-  vw_drowned_rag: junk('vw_drowned_rag', 'Drowned Rag', 6, 'torn_page'),
-  vw_eel_skin: junk('vw_eel_skin', 'Eel Skin', 7, 'mist_pelt'),
+  vw_drowned_rag: junk('vw_drowned_rag', 'Drowned Rag', 6, 'drop_drowned_rag'),
+  vw_eel_skin: junk('vw_eel_skin', 'Eel Skin', 7, 'drop_eel_skin'),
   old_pinch_claw: rareItem,
 };
 const g = (id, name, slot, type, ilvl, stats) => { VW_ITEMS[id] = makeGear(id, name, slot, type, ilvl, 'magic', stats, { reward: true }); };

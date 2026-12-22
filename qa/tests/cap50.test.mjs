@@ -51,7 +51,7 @@ export const tests = [
       for (let L = 0; L < 45; L++) eq(PROGRESSION.xpToNext[L], XP_TO_NEXT_45[L], `xp to next at ${L} unchanged`);
       eq([45, 46, 47, 48, 49].map((L) => PROGRESSION.xpToNext[L]).join(), '38400,39820,41270,42740,44240', 'the appended rows');
       for (let L = 15; L < 50; L++) eq(PROGRESSION.xpToNext[L], formula(L), `formula at ${L}`);
-      eq(JSON.stringify(PROGRESSION.xpRate), JSON.stringify([[3, 1], [9, 0.75], [19, 0.65], [29, 1], [34, 0.9], [39, 0.7], [44, 0.6], [49, 0.55]]), 'tuning goes in xpRate rows (decision 17): Phase 5 balance loop, BACKLOG 118 (xprate3539) and 119 (xprate4549), then BACKLOG 191 (namexp: kill XP x1.3 with 10 to 19 at 0.65, 30 to 34 at 0.9, 35 to 39 at 0.7, 40 to 44 at 0.6, 45 to 49 at 0.55), BALANCE.md');
+      eq(JSON.stringify(PROGRESSION.xpRate), JSON.stringify([[3, 1.1], [9, 0.83], [19, 0.72], [29, 1], [34, 0.9], [39, 0.7], [44, 0.6], [49, 0.55]]), 'tuning goes in xpRate rows (decision 17): Phase 5 balance loop, BACKLOG 118 (xprate3539) and 119 (xprate4549), then BACKLOG 191 (namexp: kill XP x1.3 with 10 to 19 at 0.65, 30 to 34 at 0.9, 35 to 39 at 0.7, 40 to 44 at 0.6, 45 to 49 at 0.55), BALANCE.md');
     },
   },
   {

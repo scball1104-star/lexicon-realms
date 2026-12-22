@@ -6,7 +6,8 @@
 //   AP.spawnMirrors(add, nextId)   one object entity per content.mirrors entry (`mirror: { id, place }`)
 //   AP.open(e, mirror)             interact: out of combat, alive, in reach -> emit mirror_open (the UI opens the Look panel)
 //   AP.set(e, cmd)                 { t: 'set_app', app }: at the mirror the hero opened -> e.app, emit app_set
-//   AP.restore(e, spec)            addPlayer: spec.app (a save, a new hero) clamped onto the hero
+//   AP.restore(e, spec)            addPlayer: spec.app (a save, a new hero) clamped onto the hero; spec.noHelm
+//   AP.setHelm(e, cmd)             { t: 'helm_show', on }: show or hide the worn helmet -> e.noHelm (missing = shown)
 // the sim imports only its own modules: the tables arrive as content.appearance (src/data/appearance.js appearanceContent)
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 /** The same rule as src/data/appearance.js clampApp: each field clamped to its table, a missing or junk one from `fill`. */
@@ -57,6 +58,16 @@ export function createAppearance({ content, emit, get, distPx, reach, openReach,
     restore(e, spec) {
       const a = spec && spec.app ? clamp(spec.app, e) : null;
       if (a) e.app = a;
+      if (spec && spec.noHelm === true) e.noHelm = true;
+    },
+    /** peyfix (player note 2026-12-21): { t: 'helm_show', on } draws the worn helmet or hides it. Anywhere, any time: it
+     *  is looks only, so the item, its stats and its set count stay as they are. */
+    setHelm(e, cmd) {
+      const hide = !!cmd && cmd.on === false;
+      if (!!e.noHelm === hide) return false;
+      if (hide) e.noHelm = true; else delete e.noHelm;
+      emit({ type: 'helm_show', id: e.id, on: !hide });
+      return true;
     },
   };
 }

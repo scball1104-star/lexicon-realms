@@ -7,16 +7,18 @@ import { xpRate } from '../../src/sim/progression.js';
 
 export const tests = [
   {
-    name: 'xp rate: levels 1 to 3 earn full XP, 4 to 19 earn the trimmed share, 20 to 29 full, 30 to 34 earn 0.9, 35 to 39 0.7, 40 to 44 0.6, 45 to 49 0.55 (namexp, BACKLOG 191), 50 full, and a grant is never rounded to 0',
+    name: 'xp rate: levels 1 to 3 earn 1.1 (peyfix), 4 to 19 earn the trimmed share (0.83, then 0.72), 20 to 29 full, 30 to 34 earn 0.9, 35 to 39 0.7, 40 to 44 0.6, 45 to 49 0.55 (namexp, BACKLOG 191), 50 full, and a grant is never rounded to 0',
     fn() {
       const C = buildContent();
-      eq(xpRate(C.progression, 1), 1, 'full at 1 (Scott 2026-11-24)');
-      eq(xpRate(C.progression, 3), 1, 'full at 3');
+      // lane peyfix (player note 2026-12-21): 1 to 19 a tenth higher than the full / 0.75 / 0.65 before it
+      eq(xpRate(C.progression, 1), 1.1, '1.1 at 1 (never under full: Scott 2026-11-24)');
+      eq(xpRate(C.progression, 3), 1.1, '1.1 at 3');
       const r = xpRate(C.progression, 4);
       assert(r > 0 && r < 1, 'a trim from level 4 to 19');
       eq(xpRate(C.progression, 9), r, 'same at 9');
-      eq(xpRate(C.progression, 10), 0.65, '10 to 19 at 0.65 (namexp, BACKLOG 191)');
-      eq(xpRate(C.progression, 19), 0.65, '0.65 at 19');
+      eq(r, 0.83, '4 to 9 at 0.83');
+      eq(xpRate(C.progression, 10), 0.72, '10 to 19 at 0.72 (0.65 before peyfix)');
+      eq(xpRate(C.progression, 19), 0.72, '0.72 at 19');
       eq(xpRate(C.progression, 20), 1, 'full at 20');
       // Phase 5 balance loop (tune1 2026-12-02, docs/design/BALANCE.md "XP pace by band"): 20 to 39 full, 40 to 44 at 0.7,
       // 45 to 50 was full again until BACKLOG 119 (below)

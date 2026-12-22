@@ -312,6 +312,24 @@ export function talentLayout(panel, branches, nodesByBranchTier, { minHit = 15, 
   return out;
 }
 
+/**
+ * peyfix (player note 2026-12-21, drops you could not see in the bags): the shape of the bags window so that every slot can
+ * be reached. Big finger targets made a phone's grid taller than the screen from about 21 slots on, and the last rows (the
+ * newest drops) fell off the bottom. It takes up to 8 columns when `wide`, and past that it turns pages.
+ *   n slots, minHit, foot (px under the grid), extra (px kept above the window for the quest strip), w (the usual width)
+ *   -> { cols, rows, w, h, pages, per (slots a page), btnH (the page button's height, 0 = one page) }
+ */
+export function bagShape(n, { minHit = 0, foot = 26, extra = 0, wide = false, w = 216 } = {}) {
+  const pitch = Math.max(22, minHit), head = 28, room = 320 - head - foot - extra;
+  let cols = Math.max(1, Math.min(8, Math.floor((w - 16) / pitch)));
+  const fit = Math.max(1, Math.floor(room / pitch));
+  if (wide && Math.ceil(n / cols) > fit) { cols = Math.max(cols, Math.min(8, Math.ceil(n / fit))); w = Math.max(w, cols * pitch + 16); }
+  let rows = Math.ceil(n / cols), btnH = 0;
+  if (rows > fit) { btnH = Math.max(18, minHit); rows = Math.max(1, Math.floor((room - btnH - 2) / pitch)); }
+  const per = btnH ? rows * cols : n;
+  return { cols, rows, w, h: head + rows * pitch + (btnH ? btnH + 2 : 0) + foot, pages: Math.max(1, Math.ceil(n / per)), per, btnH };
+}
+
 /** Bag grid: `n` slots, `cols` per row, pitch max(22, minHit). */
 export function bagGrid(rect, n, { minHit = 15 } = {}) {
   const pitch = Math.max(22, minHit);

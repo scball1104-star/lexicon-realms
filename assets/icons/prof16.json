@@ -5,1641 +5,1905 @@
   16
  ],
  "frames": {
-  "pi_anvil": [
+  "drop_cinder_ash": [
    0,
+   0,
+   16,
+   16
+  ],
+  "drop_crew_badge": [
+   16,
+   0,
+   16,
+   16
+  ],
+  "drop_drowned_rag": [
+   32,
+   0,
+   16,
+   16
+  ],
+  "drop_eel_skin": [
+   48,
+   0,
+   16,
+   16
+  ],
+  "drop_hound_pelt": [
+   64,
+   0,
+   16,
+   16
+  ],
+  "drop_slag_chunk": [
+   80,
+   0,
+   16,
+   16
+  ],
+  "drop_snapper_claw": [
+   96,
+   0,
+   16,
+   16
+  ],
+  "pi_anvil": [
+   112,
    0,
    16,
    16
   ],
   "pi_ash_carp": [
-   16,
+   128,
    0,
    16,
    16
   ],
   "pi_ash_carp_curry": [
-   32,
+   144,
    0,
    16,
    16
   ],
   "pi_bandage": [
-   48,
+   160,
    0,
    16,
    16
   ],
   "pi_bell_carp": [
-   64,
+   176,
    0,
    16,
    16
   ],
   "pi_bell_carp_feast": [
-   80,
+   192,
    0,
    16,
    16
   ],
   "pi_bindery_cloth": [
-   96,
+   208,
    0,
    16,
    16
   ],
   "pi_boar_ribs": [
-   112,
+   224,
    0,
    16,
    16
   ],
   "pi_boar_shank": [
-   128,
+   240,
    0,
    16,
    16
   ],
   "pi_book": [
-   144,
    0,
+   16,
    16,
    16
   ],
   "pi_bright_stone": [
-   160,
-   0,
+   16,
+   16,
    16,
    16
   ],
   "pi_bright_whetstone": [
-   176,
-   0,
+   32,
+   16,
    16,
    16
   ],
   "pi_brook_minnow": [
-   192,
-   0,
+   48,
+   16,
+   16,
+   16
+  ],
+  "pi_cairn_feast": [
+   64,
+   16,
+   16,
+   16
+  ],
+  "pi_cairn_spar": [
+   80,
+   16,
+   16,
+   16
+  ],
+  "pi_cairn_stone": [
+   96,
+   16,
+   16,
+   16
+  ],
+  "pi_cairn_whetstone": [
+   112,
+   16,
    16,
    16
   ],
   "pi_chime_opal": [
-   208,
-   0,
+   128,
+   16,
    16,
    16
   ],
   "pi_clear_tonic": [
-   224,
-   0,
+   144,
+   16,
    16,
    16
   ],
   "pi_cloister_stone": [
-   240,
-   0,
+   160,
+   16,
    16,
    16
   ],
   "pi_cloister_whetstone": [
-   0,
+   176,
    16,
    16,
    16
   ],
   "pi_coarse_thread": [
-   16,
+   192,
    16,
    16,
    16
   ],
   "pi_coarse_whetstone": [
-   32,
+   208,
    16,
    16,
    16
   ],
   "pi_cooking_salt": [
-   48,
+   224,
    16,
    16,
    16
   ],
   "pi_downs_hide": [
-   64,
+   240,
    16,
    16,
    16
   ],
   "pi_downs_mutton": [
-   80,
-   16,
+   0,
+   32,
    16,
    16
   ],
   "pi_downs_perch": [
-   96,
    16,
+   32,
+   16,
+   16
+  ],
+  "pi_draught_of_the_lit_road": [
+   32,
+   32,
    16,
    16
   ],
   "pi_draught_of_the_turning_wheel": [
-   112,
-   16,
+   48,
+   32,
    16,
    16
   ],
   "pi_drovers_quiver": [
-   128,
+   64,
+   32,
    16,
+   16
+  ],
+  "pi_dusk_hound_armor_patch": [
+   80,
+   32,
+   16,
+   16
+  ],
+  "pi_dusk_hound_haunch": [
+   96,
+   32,
+   16,
+   16
+  ],
+  "pi_dusk_hound_hide": [
+   112,
+   32,
+   16,
+   16
+  ],
+  "pi_dusk_hound_leather": [
+   128,
+   32,
+   16,
+   16
+  ],
+  "pi_dusk_hound_roast": [
+   144,
+   32,
+   16,
+   16
+  ],
+  "pi_dusk_hound_skewers": [
+   160,
+   32,
    16,
    16
   ],
   "pi_elixir_of_barrow_stone": [
-   144,
-   16,
+   176,
+   32,
    16,
    16
   ],
   "pi_elixir_of_fold_stone": [
-   160,
-   16,
+   192,
+   32,
    16,
    16
   ],
   "pi_elixir_of_gloamfire": [
-   176,
-   16,
+   208,
+   32,
    16,
    16
   ],
   "pi_elixir_of_inkthorn": [
-   192,
+   224,
+   32,
    16,
+   16
+  ],
+  "pi_elixir_of_the_cairn": [
+   240,
+   32,
    16,
    16
   ],
   "pi_elixir_of_the_cloister": [
-   208,
-   16,
+   0,
+   48,
    16,
    16
   ],
   "pi_elixir_of_the_hour": [
-   224,
    16,
+   48,
    16,
    16
   ],
   "pi_elixir_of_the_long_watch": [
-   240,
-   16,
+   32,
+   48,
    16,
    16
   ],
   "pi_elixir_of_the_race": [
-   0,
-   32,
+   48,
+   48,
    16,
    16
   ],
   "pi_elixir_of_the_ram": [
-   16,
-   32,
+   64,
+   48,
    16,
    16
   ],
   "pi_elixir_of_the_uncounted": [
-   32,
-   32,
+   80,
+   48,
    16,
    16
   ],
   "pi_elixir_of_the_weir": [
+   96,
    48,
-   32,
+   16,
+   16
+  ],
+  "pi_elixir_of_the_wick": [
+   112,
+   48,
    16,
    16
   ],
   "pi_elixir_shepherds_coat": [
-   64,
-   32,
+   128,
+   48,
    16,
    16
   ],
   "pi_elixir_small_courage": [
-   80,
-   32,
+   144,
+   48,
    16,
    16
   ],
   "pi_ember_armor_patch": [
-   96,
-   32,
+   160,
+   48,
    16,
    16
   ],
   "pi_ember_boar_loin": [
-   112,
-   32,
+   176,
+   48,
    16,
    16
   ],
   "pi_ember_boar_roast": [
-   128,
-   32,
+   192,
+   48,
    16,
    16
   ],
   "pi_ember_garnet": [
-   144,
-   32,
+   208,
+   48,
    16,
    16
   ],
   "pi_ember_hide": [
-   160,
-   32,
+   224,
+   48,
    16,
    16
   ],
   "pi_ember_leather": [
-   176,
-   32,
+   240,
+   48,
    16,
    16
   ],
   "pi_ember_stone": [
-   192,
-   32,
+   0,
+   64,
    16,
    16
   ],
   "pi_ember_whetstone": [
-   208,
-   32,
+   16,
+   64,
    16,
    16
   ],
   "pi_emberfin_salmon": [
-   224,
    32,
+   64,
    16,
    16
   ],
   "pi_emberfin_salmon_steak": [
-   240,
-   32,
+   48,
+   64,
    16,
    16
   ],
   "pi_embersteel_bar": [
-   0,
-   48,
+   64,
+   64,
    16,
    16
   ],
   "pi_embersteel_ore": [
-   16,
-   48,
+   80,
+   64,
    16,
    16
   ],
   "pi_emberweave": [
-   32,
-   48,
+   96,
+   64,
    16,
    16
   ],
   "pi_emberweave_bandage": [
-   48,
-   48,
+   112,
+   64,
    16,
    16
   ],
   "pi_emberweave_bolt": [
+   128,
    64,
-   48,
    16,
    16
   ],
   "pi_emberweave_pack": [
-   80,
-   48,
+   144,
+   64,
    16,
    16
   ],
   "pi_empty_vial": [
-   96,
-   48,
+   160,
+   64,
    16,
    16
   ],
   "pi_field_stone": [
-   112,
-   48,
+   176,
+   64,
    16,
    16
   ],
   "pi_fine_thread": [
-   128,
-   48,
+   192,
+   64,
+   16,
+   16
+  ],
+  "pi_flask_of_stolen_light": [
+   208,
+   64,
    16,
    16
   ],
   "pi_flask_of_the_hearth": [
-   144,
-   48,
+   224,
+   64,
+   16,
+   16
+  ],
+  "pi_flask_of_the_highland": [
+   240,
+   64,
    16,
    16
   ],
   "pi_flask_of_the_hour_garden": [
-   160,
-   48,
+   0,
+   80,
    16,
    16
   ],
   "pi_flask_of_the_keepers": [
-   176,
-   48,
+   16,
+   80,
+   16,
+   16
+  ],
+  "pi_flask_of_the_lamp_road": [
+   32,
+   80,
    16,
    16
   ],
   "pi_flask_of_the_lantern": [
-   192,
    48,
+   80,
    16,
    16
   ],
   "pi_flask_of_the_last_lamp": [
-   208,
-   48,
+   64,
+   80,
    16,
    16
   ],
   "pi_flask_of_the_long_hour": [
-   224,
-   48,
+   80,
+   80,
    16,
    16
   ],
   "pi_flask_of_the_millrace": [
-   240,
-   48,
+   96,
+   80,
    16,
    16
   ],
   "pi_flask_purple": [
-   0,
-   64,
+   112,
+   80,
    16,
    16
   ],
   "pi_fold_hotpot": [
-   16,
-   64,
+   128,
+   80,
    16,
    16
   ],
   "pi_food_stew": [
-   32,
-   64,
+   144,
+   80,
    16,
    16
   ],
   "pi_gardeners_pear_tart": [
-   48,
-   64,
+   160,
+   80,
    16,
    16
   ],
   "pi_glass_sand": [
-   64,
-   64,
+   176,
+   80,
    16,
    16
   ],
   "pi_gloam_draught": [
+   192,
    80,
-   64,
    16,
    16
   ],
   "pi_gloam_dressing": [
-   96,
-   64,
+   208,
+   80,
    16,
    16
   ],
   "pi_gloam_eel": [
-   112,
-   64,
+   224,
+   80,
    16,
    16
   ],
   "pi_gloam_ether": [
-   128,
-   64,
+   240,
+   80,
    16,
    16
   ],
   "pi_gloam_ink": [
-   144,
-   64,
+   0,
+   96,
    16,
    16
   ],
   "pi_gloamcap": [
-   160,
-   64,
+   16,
+   96,
    16,
    16
   ],
   "pi_gloamcap_soup": [
-   176,
-   64,
+   32,
+   96,
    16,
    16
   ],
   "pi_gloamsilk": [
-   192,
-   64,
+   48,
+   96,
    16,
    16
   ],
   "pi_gloamsilk_bag": [
-   208,
    64,
+   96,
    16,
    16
   ],
   "pi_gloamsilk_bolt": [
-   224,
-   64,
+   80,
+   96,
    16,
    16
   ],
   "pi_grave_linen": [
-   240,
-   64,
+   96,
+   96,
    16,
    16
   ],
   "pi_grave_linen_bolt": [
-   0,
-   80,
+   112,
+   96,
    16,
    16
   ],
   "pi_grave_linen_satchel": [
-   16,
-   80,
+   128,
+   96,
    16,
    16
   ],
   "pi_grilled_minnows": [
-   32,
-   80,
+   144,
+   96,
    16,
    16
   ],
   "pi_grilled_race_eel": [
-   48,
-   80,
+   160,
+   96,
    16,
    16
   ],
   "pi_heavy_gloam_dressing": [
-   64,
-   80,
+   176,
+   96,
    16,
    16
   ],
   "pi_heavy_keepers_linen_bandage": [
-   80,
-   80,
+   192,
+   96,
    16,
    16
   ],
   "pi_heavy_lampsilk_bandage": [
+   208,
    96,
-   80,
+   16,
+   16
+  ],
+  "pi_heavy_lampwick_bandage": [
+   224,
+   96,
+   16,
+   16
+  ],
+  "pi_heavy_lampwick_dressing": [
+   240,
+   96,
    16,
    16
   ],
   "pi_heavy_mallow_poultice": [
+   0,
    112,
-   80,
    16,
    16
   ],
   "pi_heavy_millcloth_bandage": [
-   128,
-   80,
+   16,
+   112,
    16,
    16
   ],
   "pi_heavy_wool_bandage": [
-   144,
-   80,
+   32,
+   112,
    16,
    16
   ],
   "pi_hedge_mallow": [
-   160,
-   80,
+   48,
+   112,
    16,
    16
   ],
   "pi_hide_strip_bandage": [
-   176,
+   64,
+   112,
+   16,
+   16
+  ],
+  "pi_highland_hotpot": [
    80,
+   112,
    16,
    16
   ],
   "pi_hollowfang_pelt": [
-   192,
-   80,
+   96,
+   112,
    16,
    16
   ],
   "pi_honey_flatbread": [
-   208,
-   80,
+   112,
+   112,
    16,
    16
   ],
   "pi_hourwort": [
-   224,
-   80,
+   128,
+   112,
    16,
    16
   ],
   "pi_hourwort_draught": [
-   240,
-   80,
+   144,
+   112,
    16,
    16
   ],
   "pi_hourwort_ether": [
-   0,
-   96,
+   160,
+   112,
    16,
    16
   ],
   "pi_hourwort_ink": [
-   16,
-   96,
+   176,
+   112,
    16,
    16
   ],
   "pi_hunters_quiver": [
-   32,
-   96,
+   192,
+   112,
    16,
    16
   ],
   "pi_ink_slate": [
-   48,
-   96,
+   208,
+   112,
    16,
    16
   ],
   "pi_inkslate_whetstone": [
-   64,
-   96,
+   224,
+   112,
    16,
    16
   ],
   "pi_inksteel_bar": [
-   80,
-   96,
+   240,
+   112,
    16,
    16
   ],
   "pi_inkstone": [
-   96,
-   96,
+   0,
+   128,
    16,
    16
   ],
   "pi_inkthorn": [
-   112,
-   96,
+   16,
+   128,
    16,
    16
   ],
   "pi_inkthorn_draught": [
+   32,
    128,
-   96,
    16,
    16
   ],
   "pi_inkthorn_dressing": [
-   144,
-   96,
+   48,
+   128,
    16,
    16
   ],
   "pi_inkthorn_ether": [
-   160,
-   96,
+   64,
+   128,
    16,
    16
   ],
   "pi_inkthorn_ink": [
-   176,
-   96,
+   80,
+   128,
    16,
    16
   ],
   "pi_iron_bar": [
-   192,
    96,
+   128,
    16,
    16
   ],
   "pi_iron_ore": [
-   208,
-   96,
+   112,
+   128,
    16,
    16
   ],
   "pi_keepers_feast": [
-   224,
-   96,
+   128,
+   128,
    16,
    16
   ],
   "pi_keepers_linen": [
-   240,
-   96,
+   144,
+   128,
    16,
    16
   ],
   "pi_keepers_linen_bandage": [
-   0,
-   112,
+   160,
+   128,
    16,
    16
   ],
   "pi_keepers_linen_bolt": [
-   16,
-   112,
+   176,
+   128,
    16,
    16
   ],
   "pi_keepers_linen_pack": [
-   32,
-   112,
+   192,
+   128,
    16,
    16
   ],
   "pi_keepsteel_bar": [
-   48,
-   112,
+   208,
+   128,
    16,
    16
   ],
   "pi_keepstone_ore": [
-   64,
-   112,
+   224,
+   128,
    16,
    16
   ],
   "pi_knife": [
-   80,
-   112,
+   240,
+   128,
    16,
    16
   ],
   "pi_knotwolf_armor_patch": [
-   96,
-   112,
+   0,
+   144,
    16,
    16
   ],
   "pi_knotwolf_haunch": [
-   112,
-   112,
+   16,
+   144,
    16,
    16
   ],
   "pi_knotwolf_hide": [
-   128,
-   112,
+   32,
+   144,
    16,
    16
   ],
   "pi_knotwolf_leather": [
+   48,
    144,
-   112,
    16,
    16
   ],
   "pi_knotwolf_quiver": [
-   160,
-   112,
+   64,
+   144,
    16,
    16
   ],
   "pi_knotwolf_stew": [
-   176,
-   112,
+   80,
+   144,
+   16,
+   16
+  ],
+  "pi_lamp_road_pie": [
+   96,
+   144,
    16,
    16
   ],
   "pi_lampback_armor_patch": [
-   192,
    112,
+   144,
    16,
    16
   ],
   "pi_lampback_hide": [
-   208,
-   112,
+   128,
+   144,
    16,
    16
   ],
   "pi_lampback_leather": [
-   224,
-   112,
+   144,
+   144,
    16,
    16
   ],
   "pi_lampback_venison": [
-   240,
-   112,
+   160,
+   144,
+   16,
+   16
+  ],
+  "pi_lampblack_soot": [
+   176,
+   144,
    16,
    16
   ],
   "pi_lampfin": [
-   0,
-   128,
+   192,
+   144,
    16,
    16
   ],
   "pi_lampfin_fry": [
-   16,
-   128,
+   208,
+   144,
    16,
    16
   ],
   "pi_lamplighters_oil": [
-   32,
-   128,
+   224,
+   144,
+   16,
+   16
+  ],
+  "pi_lamplighters_supper": [
+   240,
+   144,
    16,
    16
   ],
   "pi_lamplit_silk": [
-   48,
-   128,
+   0,
+   160,
    16,
    16
   ],
   "pi_lampsilk": [
-   64,
-   128,
+   16,
+   160,
    16,
    16
   ],
   "pi_lampsilk_bag": [
-   80,
-   128,
+   32,
+   160,
    16,
    16
   ],
   "pi_lampsilk_bandage": [
-   96,
-   128,
+   48,
+   160,
    16,
    16
   ],
   "pi_lampsilk_bolt": [
-   112,
-   128,
+   64,
+   160,
    16,
    16
   ],
   "pi_lampsilver_bar": [
-   128,
-   128,
+   80,
+   160,
    16,
    16
   ],
   "pi_lampsilver_ore": [
-   144,
+   96,
+   160,
+   16,
+   16
+  ],
+  "pi_lampstone_bar": [
+   112,
+   160,
+   16,
+   16
+  ],
+  "pi_lampstone_ore": [
    128,
+   160,
+   16,
+   16
+  ],
+  "pi_lampwick_bandage": [
+   144,
+   160,
+   16,
+   16
+  ],
+  "pi_lampwick_bolt": [
+   160,
+   160,
+   16,
+   16
+  ],
+  "pi_lampwick_cloth": [
+   176,
+   160,
+   16,
+   16
+  ],
+  "pi_lampwick_dressing": [
+   192,
+   160,
+   16,
+   16
+  ],
+  "pi_lampwick_pack": [
+   208,
+   160,
    16,
    16
   ],
   "pi_lantern_bearers_quiver": [
+   224,
    160,
-   128,
    16,
    16
   ],
   "pi_lantern_carp": [
-   176,
-   128,
+   240,
+   160,
    16,
    16
   ],
   "pi_lantern_feast": [
-   192,
-   128,
+   0,
+   176,
    16,
    16
   ],
   "pi_lantern_glass_vial": [
-   208,
-   128,
+   16,
+   176,
    16,
    16
   ],
   "pi_lantern_opal": [
-   224,
-   128,
+   32,
+   176,
    16,
    16
   ],
   "pi_last_lamp_oil": [
-   240,
-   128,
+   48,
+   176,
    16,
    16
   ],
   "pi_light_armor_patch": [
-   0,
-   144,
+   64,
+   176,
    16,
    16
   ],
   "pi_light_leather": [
-   16,
-   144,
+   80,
+   176,
    16,
    16
   ],
   "pi_linen_bolt": [
-   32,
-   144,
+   96,
+   176,
    16,
    16
   ],
   "pi_linen_pouch": [
-   48,
-   144,
+   112,
+   176,
    16,
    16
   ],
   "pi_linen_rag": [
-   64,
-   144,
+   128,
+   176,
    16,
    16
   ],
   "pi_loach_cakes": [
-   80,
    144,
+   176,
    16,
    16
   ],
   "pi_mallow_draught": [
-   96,
-   144,
+   160,
+   176,
    16,
    16
   ],
   "pi_mallow_ether": [
-   112,
-   144,
+   176,
+   176,
    16,
    16
   ],
   "pi_mallow_ink": [
-   128,
-   144,
+   192,
+   176,
    16,
    16
   ],
   "pi_mallow_poultice": [
-   144,
-   144,
+   208,
+   176,
    16,
    16
   ],
   "pi_mallow_roast": [
-   160,
-   144,
+   224,
+   176,
    16,
    16
   ],
   "pi_millcloth": [
+   240,
    176,
-   144,
    16,
    16
   ],
   "pi_millcloth_bandage": [
+   0,
    192,
-   144,
    16,
    16
   ],
   "pi_millcloth_bolt": [
-   208,
-   144,
+   16,
+   192,
    16,
    16
   ],
   "pi_millers_supper": [
-   224,
-   144,
+   32,
+   192,
    16,
    16
   ],
   "pi_millwort": [
-   240,
-   144,
+   48,
+   192,
    16,
    16
   ],
   "pi_millwort_draught": [
-   0,
-   160,
+   64,
+   192,
    16,
    16
   ],
   "pi_millwort_ether": [
-   16,
-   160,
+   80,
+   192,
    16,
    16
   ],
   "pi_millwort_ink": [
-   32,
-   160,
+   96,
+   192,
    16,
    16
   ],
   "pi_mirror_trout": [
-   48,
-   160,
+   112,
+   192,
    16,
    16
   ],
   "pi_mirror_trout_bake": [
-   64,
-   160,
+   128,
+   192,
    16,
    16
   ],
   "pi_mist_armor_patch": [
-   80,
-   160,
+   144,
+   192,
    16,
    16
   ],
   "pi_mist_hide": [
-   96,
    160,
+   192,
    16,
    16
   ],
   "pi_mist_leather": [
-   112,
-   160,
+   176,
+   192,
    16,
    16
   ],
   "pi_mist_wolf_haunch": [
-   128,
-   160,
+   192,
+   192,
    16,
    16
   ],
   "pi_mistweave": [
-   144,
-   160,
+   208,
+   192,
    16,
    16
   ],
   "pi_mistwolf_steak": [
-   160,
-   160,
+   224,
+   192,
    16,
    16
   ],
   "pi_moor_hunters_pie": [
-   176,
-   160,
+   240,
+   192,
    16,
    16
   ],
   "pi_moorstar": [
-   192,
-   160,
+   0,
+   208,
    16,
    16
   ],
   "pi_moorstar_draught": [
+   16,
    208,
-   160,
    16,
    16
   ],
   "pi_moorstar_ether": [
-   224,
-   160,
+   32,
+   208,
    16,
    16
   ],
   "pi_moorstar_ink": [
-   240,
-   160,
+   48,
+   208,
    16,
    16
   ],
   "pi_mudge_bristle": [
-   0,
-   176,
+   64,
+   208,
    16,
    16
   ],
   "pi_mutton_pie": [
-   16,
-   176,
+   80,
+   208,
    16,
    16
   ],
   "pi_pattern": [
-   32,
-   176,
+   96,
+   208,
    16,
    16
   ],
   "pi_pattern_gold": [
-   48,
-   176,
+   112,
+   208,
    16,
    16
   ],
   "pi_peat_smoked_bacon": [
-   64,
-   176,
+   128,
+   208,
    16,
    16
   ],
   "pi_perch_chowder": [
-   80,
-   176,
+   144,
+   208,
    16,
    16
   ],
   "pi_perfect_pelt": [
-   96,
-   176,
+   160,
+   208,
    16,
    16
   ],
   "pi_pick": [
-   112,
    176,
+   208,
    16,
    16
   ],
   "pi_pot_of_honey": [
-   128,
-   176,
+   192,
+   208,
    16,
    16
   ],
   "pi_race_armor_patch": [
-   144,
-   176,
+   208,
+   208,
    16,
    16
   ],
   "pi_race_eel": [
-   160,
-   176,
+   224,
+   208,
    16,
    16
   ],
   "pi_race_hide": [
-   176,
-   176,
+   240,
+   208,
    16,
    16
   ],
   "pi_race_leather": [
-   192,
-   176,
+   0,
+   224,
    16,
    16
   ],
   "pi_race_stone": [
-   208,
-   176,
+   16,
+   224,
    16,
    16
   ],
   "pi_race_whetstone": [
+   32,
    224,
-   176,
    16,
    16
   ],
   "pi_ragged_hide": [
-   240,
-   176,
+   48,
+   224,
    16,
    16
   ],
   "pi_reeves_shroud": [
-   0,
-   192,
+   64,
+   224,
    16,
    16
   ],
   "pi_river_haunch": [
-   16,
-   192,
+   80,
+   224,
    16,
    16
   ],
   "pi_river_haunch_roast": [
-   32,
-   192,
+   96,
+   224,
    16,
    16
   ],
   "pi_riverlode_bar": [
-   48,
-   192,
+   112,
+   224,
    16,
    16
   ],
   "pi_riverlode_ore": [
-   64,
-   192,
+   128,
+   224,
    16,
    16
   ],
   "pi_roast_wolf_haunch": [
-   80,
-   192,
+   144,
+   224,
    16,
    16
   ],
   "pi_rootwater_dace": [
-   96,
-   192,
+   160,
+   224,
    16,
    16
   ],
   "pi_rough_whetstone": [
-   112,
-   192,
+   176,
+   224,
    16,
    16
   ],
   "pi_rubble_stone": [
-   128,
    192,
+   224,
    16,
    16
   ],
   "pi_sack_of_flour": [
-   144,
-   192,
+   208,
+   224,
    16,
    16
   ],
   "pi_scroll_of_might_i": [
-   160,
-   192,
+   224,
+   224,
    16,
    16
   ],
   "pi_scroll_of_might_ii": [
-   176,
-   192,
+   240,
+   224,
    16,
    16
   ],
   "pi_scroll_of_might_iii": [
-   192,
-   192,
+   0,
+   240,
    16,
    16
   ],
   "pi_scroll_of_might_iv": [
-   208,
-   192,
+   16,
+   240,
    16,
    16
   ],
   "pi_scroll_of_might_v": [
-   224,
-   192,
+   32,
+   240,
    16,
    16
   ],
   "pi_scroll_of_might_vi": [
+   48,
    240,
-   192,
    16,
    16
   ],
   "pi_scroll_of_might_vii": [
-   0,
-   208,
+   64,
+   240,
+   16,
+   16
+  ],
+  "pi_scroll_of_might_viii": [
+   80,
+   240,
    16,
    16
   ],
   "pi_scroll_of_the_tarn_bell": [
-   16,
-   208,
+   96,
+   240,
    16,
    16
   ],
   "pi_scroll_of_vigor_i": [
-   32,
-   208,
+   112,
+   240,
    16,
    16
   ],
   "pi_scroll_of_vigor_ii": [
-   48,
-   208,
+   128,
+   240,
    16,
    16
   ],
   "pi_scroll_of_vigor_iii": [
-   64,
-   208,
+   144,
+   240,
    16,
    16
   ],
   "pi_scroll_of_vigor_iv": [
-   80,
-   208,
+   160,
+   240,
    16,
    16
   ],
   "pi_scroll_of_vigor_v": [
-   96,
-   208,
+   176,
+   240,
    16,
    16
   ],
   "pi_scroll_of_vigor_vi": [
-   112,
-   208,
+   192,
+   240,
    16,
    16
   ],
   "pi_scroll_of_vigor_vii": [
-   128,
    208,
+   240,
+   16,
+   16
+  ],
+  "pi_scroll_of_vigor_viii": [
+   224,
+   240,
    16,
    16
   ],
   "pi_sealed_vellum": [
-   144,
-   208,
+   240,
+   240,
    16,
    16
   ],
   "pi_second_wind_draught": [
-   160,
-   208,
+   0,
+   256,
    16,
    16
   ],
   "pi_shelf_iron": [
-   176,
-   208,
+   16,
+   256,
    16,
    16
   ],
   "pi_shepherds_supper": [
-   192,
-   208,
+   32,
+   256,
    16,
    16
   ],
   "pi_sickle": [
-   208,
-   208,
+   48,
+   256,
    16,
    16
   ],
   "pi_sluice_canvas": [
-   224,
-   208,
+   64,
+   256,
    16,
    16
   ],
   "pi_smith_flux": [
-   240,
-   208,
+   80,
+   256,
    16,
    16
   ],
   "pi_smoked_gloam_eel": [
-   0,
-   224,
+   96,
+   256,
    16,
    16
   ],
   "pi_smoked_haunch": [
-   16,
-   224,
+   112,
+   256,
    16,
    16
   ],
   "pi_smugglers_oilcloth": [
-   32,
-   224,
+   128,
+   256,
    16,
    16
   ],
   "pi_spoke_iron": [
-   48,
-   224,
+   144,
+   256,
    16,
    16
   ],
   "pi_starfin": [
-   64,
-   224,
+   160,
+   256,
    16,
    16
   ],
   "pi_starseed": [
-   80,
-   224,
+   176,
+   256,
    16,
    16
   ],
   "pi_stone_loach": [
-   96,
-   224,
+   192,
+   256,
    16,
    16
   ],
   "pi_tally_iron": [
-   112,
-   224,
+   208,
+   256,
    16,
    16
   ],
   "pi_tally_vellum": [
-   128,
    224,
+   256,
    16,
    16
   ],
   "pi_tanners_salt": [
-   144,
-   224,
+   240,
+   256,
    16,
    16
   ],
   "pi_tarn_bell_wax": [
-   160,
-   224,
+   0,
+   272,
    16,
    16
   ],
   "pi_tarn_pike": [
-   176,
-   224,
+   16,
+   272,
    16,
    16
   ],
   "pi_tarn_pike_steak": [
-   192,
-   224,
+   32,
+   272,
    16,
    16
   ],
   "pi_thick_armor_patch": [
-   208,
-   224,
+   48,
+   272,
    16,
    16
   ],
   "pi_thick_leather": [
-   224,
-   224,
+   64,
+   272,
    16,
    16
   ],
   "pi_thornback_chili": [
-   240,
-   224,
+   80,
+   272,
    16,
    16
   ],
   "pi_thornback_flank": [
-   0,
-   240,
+   96,
+   272,
    16,
    16
   ],
   "pi_thornback_skewers": [
-   16,
-   240,
+   112,
+   272,
    16,
    16
   ],
   "pi_tin_bar": [
-   32,
-   240,
+   128,
+   272,
    16,
    16
   ],
   "pi_tin_ore": [
-   48,
-   240,
+   144,
+   272,
    16,
    16
   ],
   "pi_track_herb": [
-   64,
-   240,
+   160,
+   272,
    16,
    16
   ],
   "pi_track_ore": [
-   80,
-   240,
+   176,
+   272,
    16,
    16
   ],
   "pi_track_skin": [
-   96,
-   240,
+   192,
+   272,
    16,
    16
   ],
   "pi_trout_on_a_stick": [
-   112,
-   240,
+   208,
+   272,
    16,
    16
   ],
   "pi_undershot_char": [
-   128,
-   240,
+   224,
+   272,
    16,
    16
   ],
   "pi_undershot_char_fillet": [
-   144,
    240,
+   272,
    16,
    16
   ],
   "pi_undershot_water": [
-   160,
-   240,
+   0,
+   288,
    16,
    16
   ],
   "pi_undying_wick": [
-   176,
-   240,
+   16,
+   288,
    16,
    16
   ],
   "pi_unread_ink": [
-   192,
-   240,
+   32,
+   288,
    16,
    16
   ],
   "pi_valley_stew": [
-   208,
-   240,
+   48,
+   288,
+   16,
+   16
+  ],
+  "pi_vat_iron": [
+   64,
+   288,
    16,
    16
   ],
   "pi_vellum_scrap": [
-   224,
-   240,
+   80,
+   288,
    16,
    16
   ],
   "pi_vellum_sheet": [
-   240,
-   240,
+   96,
+   288,
    16,
    16
   ],
   "pi_venison_stew": [
-   0,
-   256,
+   112,
+   288,
    16,
    16
   ],
   "pi_washed_ledger": [
-   16,
-   256,
+   128,
+   288,
    16,
    16
   ],
   "pi_watch_vellum": [
-   32,
-   256,
+   144,
+   288,
    16,
    16
   ],
   "pi_watchmans_breakfast": [
-   48,
-   256,
+   160,
+   288,
    16,
    16
   ],
   "pi_wayfarers_great_quiver": [
-   64,
-   256,
+   176,
+   288,
    16,
    16
   ],
   "pi_wayleaf": [
-   80,
-   256,
+   192,
+   288,
    16,
    16
   ],
   "pi_wayleaf_antidote": [
-   96,
-   256,
+   208,
+   288,
    16,
    16
   ],
   "pi_wayleaf_flatbread": [
-   112,
-   256,
+   224,
+   288,
    16,
    16
   ],
   "pi_wayleaf_ink": [
-   128,
-   256,
+   240,
+   288,
    16,
    16
   ],
   "pi_wayleaf_tonic": [
-   144,
-   256,
+   0,
+   304,
    16,
    16
   ],
   "pi_weir_agate": [
-   160,
-   256,
+   16,
+   304,
    16,
    16
   ],
   "pi_weir_trout": [
-   176,
-   256,
+   32,
+   304,
    16,
    16
   ],
   "pi_weir_trout_bake": [
-   192,
-   256,
+   48,
+   304,
    16,
    16
   ],
   "pi_wick_iron": [
-   208,
-   256,
+   64,
+   304,
+   16,
+   16
+  ],
+  "pi_wickreed": [
+   80,
+   304,
+   16,
+   16
+  ],
+  "pi_wickreed_broth": [
+   96,
+   304,
+   16,
+   16
+  ],
+  "pi_wickreed_draught": [
+   112,
+   304,
+   16,
+   16
+  ],
+  "pi_wickreed_ether": [
+   128,
+   304,
+   16,
+   16
+  ],
+  "pi_wickreed_ink": [
+   144,
+   304,
    16,
    16
   ],
   "pi_willow_trout": [
-   224,
-   256,
+   160,
+   304,
    16,
    16
   ],
   "pi_wolf_haunch": [
-   240,
-   256,
+   176,
+   304,
    16,
    16
   ],
   "pi_wool_bandage": [
-   0,
-   272,
+   192,
+   304,
    16,
    16
   ]

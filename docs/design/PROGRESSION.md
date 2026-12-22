@@ -150,6 +150,11 @@ its level at the same 0.91 x its curve health: 1,945 at 14, 2,670 at 19.
 | -4 | 0.35 |
 | -5 or less | 0 (grey: no XP, no loot table rolls, only coin; except an item a quest the hero holds still needs, 2026-12-02 bounty10) |
 
+Every kill then takes `killXp.mul` (1.3 since 2026-12-18) and, for heroes 1 to 19, `killXp.byLevel` (1.2 since 2026-12-21).
+The hero's `xpRate` row applies last, to every XP grant: 1.1 at 1 to 3, 0.83 at 4 to 9, 0.72 at 10 to 19 (they were 1,
+0.75 and 0.65). Together, against 2026-12-20, heroes 1 to 19 earn about 1.33x per kill and 1.1x per quest; 20 and up is
+unchanged (player note: "leveling still seems a little slow maybe a buff to mobs and a slight buff to quests").
+
 Mob type: elite x2.5, `weak` x0.6. In a party (phase 2) XP splits evenly, then each member gets +10% per extra member.
 
 ### 2.2 Quest XP

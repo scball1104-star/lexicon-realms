@@ -324,6 +324,7 @@ async function boot() {
       lamps: s.lamps,                                                        // cap 45: Lampfall's lamps this hero saw lit (src/sim/lamps.js); optional
       renown: s.renown, titles: s.titles, title: s.title,                    // Renown and Standing (src/sim/renown.js), titles (src/sim/titles.js); optional
       margin: s.margin,                                                      // cap 50: the Far Margin marks this hero inked (src/sim/margin_ink.js); optional
+      noHelm: s.noHelm === true,                                             // peyfix: the helmet hidden on the model; optional
       app: s.app || c.app || null };                                         // wave 6: the hero's own look (the mirror's last word is in state)
   }
   /** Where a brand-new hero starts: its class's start realm (chosen on creation, the default) or Willowmere ({}). */
@@ -536,7 +537,8 @@ async function boot() {
   }
   function titleHero(c, at) {
     const s = c.state || {};
-    const equip = s.equip || ((content.classes[c.cls] || {}).startGear || {});
+    let equip = s.equip || ((content.classes[c.cls] || {}).startGear || {});
+    if (s.noHelm && equip.head) equip = { ...equip, head: { ...(typeof equip.head === 'string' ? { item: equip.head } : equip.head), hidden: true } };   // peyfix
     return { id: TITLE_HERO, kind: 'player', zone: at.zone, x: at.hx ?? at.x, y: at.hy ?? at.y, dir: at.face || 'down', moving: false, name: c.name, level: c.level || 1,
       faction: 'friendly', hp: 1, hpMax: 1, res: null, target: null, cast: null, auras: [], cd: {}, gcdUntil: 0, dead: false,
       cls: c.cls, look: c.look, app: s.app || c.app || null, equip, emote: null, mount: null };

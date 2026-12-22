@@ -94,7 +94,7 @@ export function sameKey(a, b) {
 // chat; nothing else). Tracking is a screen ask (PHONE_UI), chat its own message. Moving, casting, targeting, npcs,
 // buying and selling, the Lantern Chest, trade, talents, professions, mounts, word doors and abandoning a quest stay on
 // the PC, where the player sees the world.
-const PHONE_CMDS = new Set(['equip', 'unequip', 'use_item', 'bag', 'quest_share', 'bar_set']);
+const PHONE_CMDS = new Set(['equip', 'unequip', 'use_item', 'bag', 'quest_share', 'bar_set', 'helm_show']);
 export function phoneCommandOk(c) {
   return !!(c && typeof c === 'object' && !Array.isArray(c) && typeof c.t === 'string' && PHONE_CMDS.has(c.t));
 }

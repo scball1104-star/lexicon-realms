@@ -50,7 +50,11 @@ export const PROGRESSION = {
   // 10 to 19 at 0.65 (4 to 9 stay 0.75), 30 to 34 at 0.9, 35 to 39 at 0.7, 40 to 44 at 0.6, 45 to 49 at 0.55. Same seeds, base 9c98974 vs this: 35 to 50 back
   // inside 0.85x to 1.15x (0.87x to 1.06x); 10 to 20 0.82x to 0.89x (base 0.75x to 0.97x); 30 to 35 back to its old pace (0.52x to 0.55x, it was 0.48x to 0.50x before).
   // Runs and table: D:/LQOnline/roadmap/done/namexp.md.
-  xpRate: [[3, 1], [9, 0.75], [19, 0.65], [29, 1], [34, 0.9], [39, 0.7], [44, 0.6], [49, 0.55]],
+  // Lane peyfix (player note 2026-12-21, "this is my 4th character leveling still seems a little slow maybe a buff to mobs and
+  // a slight buff to quests"): 1 to 19 about a tenth higher ([3, 1.1], [9, 0.83], [19, 0.72]; they were 1, 0.75, 0.65), which
+  // is the slight quest buff, and killXp.byLevel below adds the rest of the kill buff. 20 and up are unchanged.
+  // Questbot minutes before and after: D:/LQOnline/roadmap/done/peyfix.md.
+  xpRate: [[3, 1.1], [9, 0.83], [19, 0.72], [29, 1], [34, 0.9], [39, 0.7], [44, 0.6], [49, 0.55]],
   // At the cap, overflow XP fills Renown (below). Gold already banked from the old 1-per-50 rule stays in the bags;
   // leftover xpGoldAcc was never saved and is not converted. capGoldPerXp is kept so old notes and tools still read.
   capGoldPerXp: 50,
@@ -71,7 +75,10 @@ export const PROGRESSION = {
   // mul (namexp, BACKLOG 191, player note 2026-12-17 "normal mobs might need a lil more xp"): every foe's kill XP and
   // nothing else (quest, bounty, explore, dungeon, gather and ink XP keep base and perLevel). Measured before the change,
   // kills were 15% (20 to 30) to 53% (45 to 50) of a band's XP: D:/LQOnline/roadmap/done/namexp.md.
-  killXp: { base: 20, perLevel: 4, mul: 1.3 },
+  // byLevel (lane peyfix, player note 2026-12-21): a second kill multiplier by the HERO's level, [upToLevel, mult], first match
+  // wins, 1 above every row. With the xpRate rows above, a kill pays 1.32x to 1.33x what it did for heroes 1 to 19 and the
+  // same as before from 20 up (those rates were tuned over many bot runs, so the global mul stays 1.3).
+  killXp: { base: 20, perLevel: 4, mul: 1.3, byLevel: [[19, 1.2]] },
   // mob level minus your level -> multiplier. Below -4 = grey, no XP.
   killGap: { '4': 1.4, '3': 1.3, '2': 1.2, '1': 1.1, '0': 1.0, '-1': 0.9, '-2': 0.75, '-3': 0.55, '-4': 0.35 },
   killKind: { normal: 1, weak: 0.6, elite: 2.5, caster: 1, armored: 1 },
