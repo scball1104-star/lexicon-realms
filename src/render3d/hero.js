@@ -338,12 +338,20 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
   layer.add(mesh);
   const B = ch.bones;
   const P = geo.attributes.position, W = cols + 1;
-  const tmp = new THREE.Vector3(), ab = new THREE.Vector3(), ap = new THREE.Vector3(), c = new THREE.Vector3();
+  const tmp = new THREE.Vector3(), c = new THREE.Vector3();
   const pts = Array.from({ length: (rows + 1) * W }, () => new THREE.Vector3());
   const wp = {}; const names = ['upperarm_l', 'upperarm_r', 'neck_01', 'spine_01', 'spine_03', 'pelvis', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r'];
   for (const n of names) wp[n] = new THREE.Vector3();
-  const caps = [['spine_01', 'spine_03', 0.16], ['pelvis', 'spine_01', 0.17], ['thigh_l', 'calf_l', 0.105], ['thigh_r', 'calf_r', 0.105], ['calf_l', 'foot_l', 0.08], ['calf_r', 'foot_r', 0.08]];
+  const caps = [['spine_01', 'spine_03', 0.175], ['pelvis', 'spine_01', 0.185],   // bodyfit: the clothes stand off the trunk now (outfit/shapes.js looseFill)
+    ['thigh_l', 'calf_l', 0.105], ['thigh_r', 'calf_r', 0.105], ['calf_l', 'foot_l', 0.08], ['calf_r', 'foot_r', 0.08]];
+  const capA = [], capV = caps.map(() => new THREE.Vector3()), capL = [], capR = [];
   const state = { flare, sway: 0 };
+  // bodyfit: the cape hangs outside the thickest thing worn on the back, and over a skirt it clears the cloth on the thighs too
+  const wornP = ch.outfit && ch.outfit.spec && ch.outfit.spec.pieces ? ch.outfit.spec.pieces : [];
+  const coat = Math.max(0.008, ...wornP.filter((p) => ['cuirass', 'mantle', 'torso'].includes(p.shape) || (p.shape === 'panel' && p.back)).map((p) => p.off || 0));
+  const backing = 0.13 + 2 * coat;
+  caps[0][2] += Math.max(0, coat - 0.01); caps[1][2] += Math.max(0, coat - 0.02) / 2;
+  if (ch.capeSkirts && ch.capeSkirts.length) { caps[2][2] += 0.03; caps[3][2] += 0.03; }
   // a bone's thickness scale in the world (the mean of its x and z axes' lengths; y runs along the bone)
   const thick = caps.map(() => 1);
   let kb = 1;
@@ -355,7 +363,7 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
   let scl = 1;
   const skirtPush = (p) => {
     tmp.copy(p).sub(pv);
-    const dn = -tmp.dot(up) / scl, xb = -tmp.dot(right) / scl, zb = -tmp.dot(back) / scl;
+    const dn = -tmp.dot(hipU) / scl, xb = -tmp.dot(hipR) / scl, zb = -tmp.dot(hipB) / scl;
     for (const S of skirts) {
       const yb = S.pelvisY - dn;   // this point's height in the bind pose
       if (yb > S.y[0] + 0.02 || yb < S.y[2] - 0.06) continue;
@@ -368,22 +376,27 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
       R *= kb;   // gearfit: a Strong or Stout body's skirts stand wider (the thighs' and trunk's own thickness)
       if (rr >= R + 0.025) continue;
       const k = (R + 0.025) / rr - 1;   // out along the horizontal from the hips' axis
-      p.addScaledVector(right, -xb * k * scl).addScaledVector(back, -z * k * scl);
+      p.addScaledVector(hipR, -xb * k * scl).addScaledVector(hipB, -z * k * scl);
     }
   };
+  // bodyfit: the skirt's outline turns with the hips, not the shoulders: in a cast or a swing the two are twisted apart
+  // and the robe came through the cape in a patch
+  const hipR = new THREE.Vector3(), hipU = new THREE.Vector3(), hipB = new THREE.Vector3();
   const right = new THREE.Vector3(), up = new THREE.Vector3(), back = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), mid = new THREE.Vector3();
   const reshape = () => {
-    for (const n of names) B[n].getWorldPosition(wp[n]);
+    for (const n of names) wp[n].setFromMatrixPosition(B[n].matrixWorld);   // applyPost has just brought them up to date
     right.copy(wp.upperarm_r).sub(wp.upperarm_l); const shoulderW = right.length() * 0.75; right.normalize();
     up.copy(wp.neck_01).sub(wp.spine_01).normalize();
     back.crossVectors(right, up).normalize();
     mid.copy(wp.upperarm_l).add(wp.upperarm_r).multiplyScalar(0.5); mid.y = wp.neck_01.y - 0.02;
+    hipR.copy(wp.thigh_r).sub(wp.thigh_l).normalize(); hipU.copy(wp.spine_01).sub(wp.pelvis).normalize(); hipB.crossVectors(hipR, hipU).normalize(); hipU.crossVectors(hipB, hipR);
     if (skirts) { pv.copy(wp.pelvis); ch.o.getWorldScale(ws); scl = ws.y || 1; }
     // gearfit: the capsules are as thick as the wearer (height and build: custom_kit.js applyBuild scales a bone across
     // its thickness), measured from the live bones, so a Strong or Stout trunk and thighs never show through the cape
     for (let q = 0; q < caps.length; q++) thick[q] = Math.max(1, boneThick(B[caps[q][0]]), boneThick(B[caps[q][1]]));   // never thinner than tuned
+    for (let q = 0; q < caps.length; q++) { capA[q] = wp[caps[q][0]]; capV[q].copy(wp[caps[q][1]]).sub(capA[q]); capL[q] = 1 / (capV[q].lengthSq() || 1); capR[q] = caps[q][2] * thick[q] + 0.03; }
     kb = Math.max(1, Math.max(boneThick(B.thigh_l), boneThick(B.thigh_r), boneThick(B.spine_01)) / scl);
-    tmp.copy(wp.spine_03).sub(mid); mid.addScaledVector(back, Math.max(0.1, tmp.dot(back) + 0.13));
+    tmp.copy(wp.spine_03).sub(mid); mid.addScaledVector(back, Math.max(0.1, tmp.dot(back) + backing));
     const segLen = len / rows;
     for (let j = 0; j < W; j++) {
       const u = j / cols - 0.5;
@@ -399,13 +412,12 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
           .addScaledVector(back, state.flare * t * t * len + fold + 0.02 * t).addScaledVector(right, state.sway * t * t);
         tmp.copy(p).sub(prev); const d = tmp.length(); if (d > segLen * 1.06) p.copy(prev).addScaledVector(tmp, segLen * 1.06 / d);
         for (let q = 0; q < caps.length; q++) {
-          const [a, b] = caps[q], r = caps[q][2] * thick[q];
-          const A = wp[a], Bp = wp[b];
-          ab.copy(Bp).sub(A); ap.copy(p).sub(A);
-          const h = THREE.MathUtils.clamp(ap.dot(ab) / ab.lengthSq(), 0, 1);
-          c.copy(A).addScaledVector(ab, h); tmp.copy(p).sub(c);
-          const dd = tmp.length(), rr = r + 0.03;
-          if (dd < rr) { if (dd < 1e-4) tmp.copy(back); else tmp.multiplyScalar(1 / dd); p.copy(c).addScaledVector(tmp, rr); }
+          // (bodyfit: the bars' numbers once a frame, plain arithmetic for the many points that are clear)
+          const A = capA[q], s = capV[q], rr = capR[q], ax = p.x - A.x, ay = p.y - A.y, az = p.z - A.z;
+          let h = (ax * s.x + ay * s.y + az * s.z) * capL[q]; h = h < 0 ? 0 : h > 1 ? 1 : h;
+          const dx = ax - s.x * h, dy = ay - s.y * h, dz = az - s.z * h, d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < rr * rr) {
+            const dd = Math.sqrt(d2); tmp.set(dx, dy, dz); c.set(A.x + s.x * h, A.y + s.y * h, A.z + s.z * h); if (dd < 1e-4) tmp.copy(back); else tmp.multiplyScalar(1 / dd); p.copy(c).addScaledVector(tmp, rr); }
         }
         if (skirts) skirtPush(p);   // a robe or coat under it: hang just clear of its own outline
       }

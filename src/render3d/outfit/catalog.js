@@ -138,18 +138,21 @@ const FAMILY = {
     chest(t, r) {
       const n = tierN(t);
       if (t === 'bare') return bareTop({ sleeve: 0.45 });
-      if (n === 0) return [{ shape: 'torso', mat: 'quilt', sleeve: 0.92, hem: 0.12, off: 0.012, neck: 'crew' }, { shape: 'skirt', mat: 'quilt', len: 0.3, flare: 0.03, open: 'split', off: 0.016 }, ...belt({ n })];
+      if (n === 0) return [{ shape: 'torso', mat: 'quilt', sleeve: 0.92, hem: 0.12, off: 0.012, neck: 'crew' }, { shape: 'skirt', mat: 'quilt', len: 0.36, flare: 0.05, open: 'split', off: 0.018 },
+        // bodyfit (playtest 12/21, "warden heavy"): iron on the shoulders and a small breastplate from the first jerkin on
+        { shape: 'cuirass', mat: 'plate', ch: 'metal', low: 1.1, off: 0.024, trim: 0.014, stitch: false, neck: 'scoop' },
+        { shape: 'pauldron', mat: 'plate', ch: 'metal', r: 0.115, lames: 2, off: 0.042, trim: 0.012, stitch: false }, ...belt({ n })];
       const p = [{ shape: 'torso', mat: 'mail', ch: 'metal', sleeve: n >= 3 ? 0.62 : 0.5, hem: 0.25, off: 0.009, trim: 0.012, trimCh: 'metal', stitch: false }];
       // the tabard: front and back panels down to the knee and below
-      p.push({ shape: 'panel', mat: 'cloth', w: n >= 5 ? 0.12 : n >= 2 ? 0.085 : 0.11, off: n >= 2 ? 0.04 : 0.022, back: true, low: null, trim: 0.016 });
-      p.push({ shape: 'skirt', mat: 'cloth', len: n >= 5 ? 0.62 : 0.45, flare: 0.04, open: 'panels', gap: n >= 5 ? 0.42 : 0.36, off: n >= 2 ? 0.05 : 0.03, trim: 0.03 });
-      if (n >= 2) p.push({ shape: 'cuirass', mat: 'plate', ch: 'metal', off: 0.026, trim: 0.014, stitch: false, neck: 'crew' });
+      p.push({ shape: 'panel', mat: 'cloth', w: n >= 5 ? 0.12 : 0.085, off: 0.042, back: true, low: null, trim: 0.016 });
+      p.push({ shape: 'skirt', mat: 'cloth', len: n >= 5 ? 0.62 : 0.45, flare: 0.04, open: 'panels', gap: n >= 5 ? 0.42 : 0.36, off: 0.05, trim: 0.03 });
+      if (n >= 1) p.push({ shape: 'cuirass', mat: 'plate', ch: 'metal', off: 0.026, trim: 0.014, stitch: false, neck: 'crew' });
       if (n >= 3) p.push({ shape: 'lames', mat: 'plate', ch: 'metal', n: n >= 5 ? 4 : 3, off: 0.03, trim: 0.01, stitch: false });
       if (n >= 3) p.push({ shape: 'skirt', mat: 'plate', ch: 'metal', len: n >= 6 ? 0.3 : 0.22, flare: 0.02, open: 'tassets', off: 0.05, bands: n >= 5 ? 3 : 2, trim: 0.015, legFollow: 0.85 });
-      p.push({ shape: 'pauldron', mat: 'plate', ch: 'metal', r: n >= 6 ? 0.17 : n >= 4 ? 0.15 : n >= 2 ? 0.125 : 0.1, lames: n >= 5 ? 4 : n >= 3 ? 3 : n >= 2 ? 2 : 1, off: n >= 6 ? 0.05 : 0.04, trim: 0.012, stitch: false });
+      p.push({ shape: 'pauldron', mat: 'plate', ch: 'metal', r: n >= 6 ? 0.18 : n >= 4 ? 0.165 : n >= 2 ? 0.15 : 0.135, lames: n >= 5 ? 4 : n >= 2 ? 3 : 2, off: n >= 6 ? 0.058 : n >= 3 ? 0.054 : 0.048, trim: 0.012, stitch: false });
       if (n >= 4) p.push({ shape: 'ring', y: 'neck', mat: 'plate', ch: 'metal', off: 0.02, profile: [[0, -0.02], [0.012, -0.02], [0.022, 0.04], [0.008, 0.04]] });
-      if (n >= 4 || r >= 2) p.push({ shape: 'emblem', mat: 'plate', ch: 'trim', sigil: 'shield', y: 'chest', off: n >= 2 ? 0.05 : 0.03, size: n >= 5 ? 1.25 : 1 });
-      p.push(...belt({ n, off: n >= 2 ? 0.05 : 0.03 }));
+      if (n >= 4 || r >= 2) p.push({ shape: 'emblem', mat: 'plate', ch: 'trim', sigil: 'shield', y: 'chest', off: 0.052, size: n >= 5 ? 1.25 : 1 });
+      p.push(...belt({ n, off: 0.05 }));
       if (n >= 6) p.push({ shape: 'mantle', mat: 'fur', ch: 'secondary', drop: 0.06, wide: 0.0, off: 0.07 });
       return p;
     },
@@ -163,7 +166,7 @@ const FAMILY = {
     feet(t, r) {
       const n = tierN(t);
       const p = [{ shape: 'boots', mat: n >= 3 ? 'plate' : 'leather', ch: n >= 3 ? 'metal' : 'secondary', top: n >= 3 ? 0.35 : n >= 1 ? 0.8 : 0.5, cuff: n >= 3 ? 0 : n >= 1 ? 0.016 : 0.006, off: n >= 3 ? 0.016 : 0.012, trim: n >= 3 ? 0.012 : 0.02, shin: n < 2 }];
-      if (n >= 2) p.push({ shape: 'greaves', mat: 'plate', ch: 'metal', off: 0.024, trim: 0.012, stitch: false, wrap: n >= 5 ? 0.04 : 0.0 });
+      p.push({ shape: 'greaves', mat: 'plate', ch: 'metal', off: n >= 1 ? 0.026 : 0.022, trim: 0.012, stitch: false, wrap: n >= 5 ? 0.04 : 0.0 });
       return p;
     },
     hands(t, r) {
@@ -179,8 +182,8 @@ const FAMILY = {
     chest(t, r) {
       const n = tierN(t);
       if (t === 'bare') return bareTop();
-      const p = [{ shape: 'torso', mat: 'cloth', sleeve: 0.95, hem: 0.1, off: 0.008, neck: n >= 4 ? 'high' : 'scoop', trim: n >= 1 ? 0.02 : 0.012 }];
-      p.push({ shape: 'skirt', mat: 'cloth', len: n === 0 ? 0.55 : 0.94, flare: n === 0 ? 0.06 : 0.12 + 0.01 * n, open: n >= 3 ? 'split' : null, off: 0.014, trim: n >= 1 ? 0.04 : 0.025 });
+      const p = [{ shape: 'torso', mat: 'cloth', sleeve: 0.95, bell: n === 0 ? 0.02 : n >= 4 ? 0.05 : 0.036, hem: -0.05, off: 0.008, neck: n >= 4 ? 'high' : 'scoop', trim: n >= 1 ? 0.02 : 0.012 }];
+      p.push({ shape: 'skirt', mat: 'cloth', len: n === 0 ? 0.72 : 0.94, flare: n === 0 ? 0.09 : 0.12 + 0.01 * n, open: n >= 3 ? 'split' : null, off: 0.014, trim: n >= 1 ? 0.04 : 0.025 });
       if (n >= 3) p.push({ shape: 'skirt', mat: 'cloth', ch: 'secondary', len: 0.72, flare: 0.15 + 0.01 * n, open: 'front', gap: 0.5, off: 0.03, trim: 0.03 });
       if (n >= 6) p.push({ shape: 'skirt', mat: 'cloth', len: 0.42, flare: 0.2, open: null, off: 0.046, trim: 0.03 });
       if (n >= 1) p.push({ shape: 'strap', mat: 'cloth', ch: 'secondary', tilt: 0.0, w: 0.07, off: 0.024, trim: 0.012 });
@@ -204,11 +207,14 @@ const FAMILY = {
       if (t === 'bare') return bareTop();
       const p = [shirt({ sleeve: 0.95, ch: 'trim', hem: -0.2 })];
       if (n === 0) {
-        p.push({ shape: 'torso', mat: 'cloth', sleeve: 0, hem: -0.1, neck: 'v', off: 0.014, trim: 0.01 });
+        p.push({ shape: 'torso', mat: 'cloth', sleeve: 0, hem: 0.02, neck: 'v', off: 0.014, trim: 0.01 });
+        // bodyfit ("mender scholar light"): the scholar's gown from the first day, open down the front, a belt round it
+        p.push({ shape: 'skirt', mat: 'cloth', len: 0.62, flare: 0.07, open: 'front', gap: 0.42, off: 0.02, trim: 0.025 });
+        p.push(...belt({ n, off: 0.03 }));
         p.push({ shape: 'strap', mat: 'leather', ch: 'secondary', tilt: 0.72, w: 0.04, off: 0.024, trim: 0, stitch: false });
         return p;
       }
-      p.push({ shape: 'torso', mat: 'cloth', sleeve: 1.0, hem: 0.05, neck: n >= 3 ? 'high' : 'v', off: 0.014, open: 0.05, openTop: null, trim: 0.018 });
+      p.push({ shape: 'torso', mat: 'cloth', sleeve: 0.96, bell: n >= 4 ? 0.036 : 0.024, hem: 0.05, neck: n >= 3 ? 'high' : 'v', off: 0.014, open: 0.05, openTop: null, trim: 0.018 });
       p.push({ shape: 'skirt', mat: 'cloth', len: n >= 4 ? 0.88 : 0.7, flare: 0.07, open: 'front', gap: 0.42, off: 0.022, trim: 0.03 });
       if (n >= 4) p.push({ shape: 'skirt', mat: 'cloth', ch: 'secondary', len: 0.95, flare: 0.04, open: 'front', gap: 0.6, off: 0.012, trim: 0.02 });
       p.push({ shape: 'ring', y: 'neck', mat: 'cloth', ch: 'primary', off: 0.016, profile: n >= 3 ? [[0, -0.02], [0.012, -0.02], [0.028, 0.07], [0.016, 0.07]] : [[0, -0.015], [0.01, -0.015], [0.016, 0.03], [0.006, 0.03]] });
@@ -234,6 +240,7 @@ const FAMILY = {
       if (n === 0) {
         p.push(shirt({ sleeve: 0.92, ch: 'primary', hem: -0.1, trim: 0.012 }));
         p.push({ shape: 'torso', mat: 'leather', ch: 'secondary', sleeve: 0, hem: 0.1, neck: 'v', off: 0.016, trim: 0.014 });
+        p.push({ shape: 'skirt', mat: 'leather', ch: 'secondary', len: 0.26, flare: 0.04, open: 'split', off: 0.022, trim: 0.016 });   // bodyfit: a jerkin with a skirt
         p.push(...belt({ n, off: 0.032 }));
         return p;
       }
@@ -264,6 +271,7 @@ const FAMILY = {
       if (n === 0) {
         p.push(shirt({ sleeve: 0.95, ch: 'primary', hem: -0.1 }));
         p.push({ shape: 'torso', mat: 'leather', ch: 'secondary', sleeve: 0, hem: -0.1, neck: 'crew', off: 0.014, trim: 0.012 });
+        p.push({ shape: 'skirt', mat: 'leather', ch: 'secondary', len: 0.34, flare: 0.04, open: 'tails', off: 0.02, trim: 0.014 });   // bodyfit: coat tails, as the family's better coats
         p.push(...belt({ n, off: 0.03 }));
         return p;
       }
@@ -299,6 +307,10 @@ function resolve(entry, items, cls, slot) {
   if (!armor || armor === 'class') armor = CLASS_ARMOR[cls];
   return { id, def: { ...def, id }, inst, rarity, armor, rank: RANK[rarity] || 0, tier: tierOf({ ...def, id }, inst), slot };
 }
+// bodyfit: how far each family's cloth stands off the body's hollows (shapes.js looseFill): robes and plate hide the
+// skin's shape, leathers follow it more. One number per family, every piece of it, so its layers keep their order.
+const LOOSE = { warden: 1, mender: 1, scribe: 1, wayfinder: 0.8, inkblade: 0.65 };
+const looseOf = (d, fam) => (d.shape !== 'trousers' ? LOOSE[fam] : fam === 'inkblade' ? 0.4 : 0);   // under a skirt the trousers stay close, or they come through it
 /** The pieces for one slot of one class family (the family comes from the armor type: a class's own armor uses its
  *  own family; another armor type borrows that type's family). Unknown tier -> band1. */
 export function pieceFor(cls, slot, tier, rank = 0, armor = null) {
@@ -309,7 +321,7 @@ export function pieceFor(cls, slot, tier, rank = 0, armor = null) {
   const list = fn(TIERS.includes(tier) ? tier : 'band1', rank);
   // the bare tier's trousers: a little looser, with a hemmed cuff
   if (tier === 'bare' && slot === 'legs') return list.map((d) => (d.shape === 'trousers' ? { ...d, off: Math.max(d.off || 0, 0.01), trim: 0.016, slot } : { ...d, slot }));
-  return list.map((d) => ({ ...d, slot }));
+  return list.map((d) => ({ ...d, ...(slot === 'feet' ? null : { loose: looseOf(d, fam) }), slot }));
 }
 
 const hex = (s) => s.replace('#', '');

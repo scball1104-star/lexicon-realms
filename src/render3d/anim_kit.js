@@ -171,7 +171,7 @@ export function createAnimKit(THREE, ch, { cls = 'warden', stride = 1.5 } = {}) 
   for (const side of ['l', 'r']) for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) for (const j of ['01', '02', '03']) {
     const b = ch.bones[`${f}_${j}_${side}`]; if (!b) continue;
     const pw = new THREE.Quaternion(); b.parent.getWorldQuaternion(pw); pw.premultiply(oInv);
-    fingers.push({ b, side, thumb: f === 'thumb', k: j === '01' ? 0.75 : j === '02' ? 1.05 : 0.8, pw, pwi: pw.clone().invert(), q: b.quaternion.clone() });
+    fingers.push({ b, side, thumb: f === 'thumb', tx: { '01': 0.75, '02': 0.35, '03': 0.25 }[j], ty: { '01': 0.2, '02': 0.65, '03': 0.75 }[j], k: j === '01' ? 0.75 : j === '02' ? 1.05 : 0.8, pw, pwi: pw.clone().invert(), q: b.quaternion.clone() });
   }
   const pelvisParentInv = rest[BI.pelvis].pwi;
   const stance = pose(STANCE[cls] || STANCE.warden), combat = pose(COMBAT[cls] || COMBAT.warden);
@@ -214,6 +214,8 @@ export function createAnimKit(THREE, ch, { cls = 'warden', stride = 1.5 } = {}) 
     out[BI.neck_01 * 3] += -0.1 * run; out[BI.Head * 3] += -0.06 * run;
   }
 
+  // bodyfit: a closing thumb folds under and across the palm (grip_fit.js), it no longer stands up
+  const thumbEul = (f, g) => eul.set(g * f.tx, (f.side === 'l' ? 1 : -1) * g * f.ty, 0, 'YXZ');
   /** bone i's local rotation for pose P: q = (pw^-1 * D * pw) * q_rest */
   function boneQuat(i, P, out) {
     const r = rest[i];
@@ -230,7 +232,7 @@ export function createAnimKit(THREE, ch, { cls = 'warden', stride = 1.5 } = {}) 
     for (const f of fingers) {
       const g = f.side === 'l' ? P[GRIP] : P[GRIP + 1];
       const a = g * f.k * (f.thumb ? 0.45 : 1.25);
-      if (f.thumb) eul.set(f.side === 'l' ? -a : -a, 0, 0, 'YXZ'); else eul.set(0, 0, f.side === 'l' ? -a : a, 'YXZ');
+      if (f.thumb) thumbEul(f, g); else eul.set(0, 0, f.side === 'l' ? -a : a, 'YXZ');
       dq.setFromEuler(eul);
       tq.copy(f.pwi).multiply(dq).multiply(f.pw);
       f.b.quaternion.copy(tq).multiply(f.q);
@@ -327,7 +329,7 @@ export function createAnimKit(THREE, ch, { cls = 'warden', stride = 1.5 } = {}) 
         }
         for (const f of fingers) {
           const g = f.side === 'l' ? cur[GRIP] : cur[GRIP + 1], a = g * f.k * (f.thumb ? 0.45 : 1.25);
-          if (f.thumb) eul.set(-a, 0, 0, 'YXZ'); else eul.set(0, 0, f.side === 'l' ? -a : a, 'YXZ');
+          if (f.thumb) thumbEul(f, g); else eul.set(0, 0, f.side === 'l' ? -a : a, 'YXZ');
           dq.setFromEuler(eul); tq.copy(f.pwi).multiply(dq).multiply(f.pw); kq.copy(tq).multiply(f.q);
           f.b.quaternion.slerp(kq, wOv);
         }
@@ -374,8 +376,8 @@ export function createAnimKit(THREE, ch, { cls = 'warden', stride = 1.5 } = {}) 
       v3.set(P[ROOT], P[ROOT + 1], P[ROOT + 2]).applyQuaternion(pelvisParentInv);
       kp.copy(rest[BI.pelvis].p).add(v3); bones[BI.pelvis].position.lerp(kp, w);
       for (const f of fingers) {
-        const a = (f.side === 'l' ? P[GRIP] : P[GRIP + 1]) * f.k * (f.thumb ? 0.45 : 1.25);
-        if (f.thumb) eul.set(-a, 0, 0, 'YXZ'); else eul.set(0, 0, f.side === 'l' ? -a : a, 'YXZ');
+        const g = f.side === 'l' ? P[GRIP] : P[GRIP + 1], a = g * f.k * 1.25;
+        if (f.thumb) thumbEul(f, g); else eul.set(0, 0, f.side === 'l' ? -a : a, 'YXZ');
         dq.setFromEuler(eul); tq.copy(f.pwi).multiply(dq).multiply(f.pw); kq.copy(tq).multiply(f.q);
         f.b.quaternion.slerp(kq, w);
       }

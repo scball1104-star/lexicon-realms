@@ -13,7 +13,8 @@ import { LOOKS, HAIRS, HEIGHTS, DYES, NPC_BODY, appFor, lookWithApp } from '../d
 import { TUBE, wearQuiver } from './quiver_fit.js';   // propfix: the quiver laid on the wearer's own back, with its strap
 import { legendsWorn, dressLegend, LEGEND_ITEMS } from './legend_kit.js';   // the five skill legendaries' looks (2026-11-27)
 import { outfitFor, liftTo, LUM_FLOOR } from './outfit/catalog.js';   // our own garments (outfitforge, 2026-11-28): what is worn shows
-import { holdInHand, onForearm } from './grip_fit.js';   // gearfit: a held weapon sits in the wearer's own closed hand
+import { holdInHand, onForearm, wristTo, turnWrist, shieldArm } from './grip_fit.js';   // gearfit: a held weapon sits in the wearer's own closed hand
+import { guardProps } from './body_guard.js';   // bodyfit: what is held does not pass through the hero
 import { helmFit, helmFitKey, shapeHelm } from './helm_fit.js';   // helmfit: a helm shaped for the head it sits on
 
 // ?outfit=0: today's pack outfits (Peasant / Ranger) instead of our own, for an A/B look
@@ -246,6 +247,25 @@ async function propMesh(L, name, { dye = null, scale = 1 } = {}) {
   return o;
 }
 
+/** bodyfit: a bow is held across the palm (string towards the arm), and the wrist sets it upright for the draw */
+export const BOW_GRIP = { across: true, aim: true, slide: true, turn: 0.7 };
+
+/** bodyfit: a closed book turned to the frame of a book in the hand (grip_fit.js seatBook): spine along y at the back
+ *  edge (z = 0), the pages running out to +z, its thickness along x, centred. */
+export function bookInHand(bk) {
+  const g = new THREE.Group(), turn = new THREE.Group(); g.add(turn); turn.add(bk);
+  bk.updateMatrixWorld(true);
+  const s = new THREE.Box3().setFromObject(bk).getSize(new THREE.Vector3()), ord = ['x', 'y', 'z'].sort((a, b) => s[a] - s[b]);   // thin, wide, tall
+  const ax = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+  // rows: where the model's thin, tall and wide sides go (x, y, z); kept a turn, never a mirror
+  const X = ax[ord[0]], Y = ax[ord[2]].clone(), Z = ax[ord[1]].clone(); if (new THREE.Vector3().crossVectors(X, Y).dot(Z) < 0) Y.negate();
+  turn.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z).transpose());
+  g.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(turn); turn.position.set(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, -b.min.z);
+  g.userData.thick = b.max.x - b.min.x;
+  return g;
+}
+
 export function wield(ch, obj, hand = 'R', { pos = null, rot = null, grip = {} } = {}) {
   const p = pos || (hand === 'R' ? [0.03, 0.09, 0.03] : [-0.03, 0.09, 0.03]);
   const r = rot || [Math.PI / 2, 0, 0];
@@ -383,21 +403,37 @@ export function lanternStaff({ h = 1.75, light = '#ffc46b', glass = '#ffe2a8', k
   g.traverse((m) => { if (m.isMesh) m.castShadow = m.material !== gm; });
   return g;
 }
-function handBell({ glow = null } = {}) {
+/** bodyfit: a hand bell held like one: the turned handle through the fist (origin), the bell beyond the thumb. The handle
+ *  used to be modelled inside the bell, so the hand had nothing to hold and the bell sat round the fingers. */
+export function handBell({ glow = null } = {}) {
   const g = new THREE.Group();
-  const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(new THREE.Vector2(0.02 + 0.055 * t * t, 0.12 * (1 - t))); }
-  const mat = new THREE.MeshStandardMaterial({ color: '#d4a64a', roughness: 0.3, metalness: 0.9, emissive: glow || '#000', emissiveIntensity: glow ? 0.18 : 0 });
-  const bell = new THREE.Mesh(new THREE.LatheGeometry(pts, 12), mat); bell.rotation.x = Math.PI; bell.position.y = 0.02; g.add(bell);
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.12, 6), M.wood('#5a3d24')); handle.position.y = -0.04; g.add(handle);
-  return castAll(g);
+  const prof = [[0.001, 0.2], [0.03, 0.197], [0.042, 0.18], [0.048, 0.15], [0.054, 0.115], [0.068, 0.085], [0.086, 0.068], [0.09, 0.06], [0.082, 0.062], [0.05, 0.09]].map(([r, y]) => new THREE.Vector2(r, 0.268 - y));
+  const mat = new THREE.MeshStandardMaterial({ color: '#d4a64a', roughness: 0.3, metalness: 0.9, side: THREE.DoubleSide, emissive: glow || '#000', emissiveIntensity: glow ? 0.18 : 0 });
+  const bell = new THREE.Mesh(new THREE.LatheGeometry(prof, 16), mat); g.add(bell);
+  const wood = M.wood('#5a3d24');
+  const handle = new THREE.Mesh(new THREE.LatheGeometry([[0.001, -0.085], [0.017, -0.08], [0.02, -0.068], [0.013, -0.052], [0.0145, 0], [0.013, 0.045], [0.018, 0.062], [0.018, 0.074]].map(([r, y]) => new THREE.Vector2(r, y)), 10), wood); g.add(handle);
+  const clap = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), mat); clap.position.y = 0.2; g.add(clap);
+  return compact(castAll(g));
 }
-function quillPen({ glow = '#8fdcff' } = {}) {
+/** bodyfit: a feather, not a blade: a curved shaft through the fist, the vane swept off it and notched, the inked nib
+ *  below the little finger. Origin where the fingers hold it. */
+export function quillPen({ glow = '#8fdcff' } = {}) {
   const g = new THREE.Group();
-  const vane = new THREE.Shape(); vane.moveTo(0, 0); vane.quadraticCurveTo(0.06, 0.22, 0.012, 0.46); vane.quadraticCurveTo(-0.03, 0.25, 0, 0);
-  const m = new THREE.MeshStandardMaterial({ color: '#f2ede0', roughness: 0.8, side: THREE.DoubleSide, emissive: glow, emissiveIntensity: 0.15 });
-  const f = new THREE.Mesh(new THREE.ShapeGeometry(vane, 8), m); f.position.y = 0.04; g.add(f);
-  const nib = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.07, 5), new THREE.MeshStandardMaterial({ color: '#1a1240', metalness: 0.6, roughness: 0.3 })); nib.rotation.x = Math.PI; nib.position.y = 0.0; g.add(nib);
-  return castAll(g);
+  const bend = (y) => -0.55 * Math.max(0, y) * Math.max(0, y), top = 0.36, y0 = 0.075;
+  const pos = [], idx = [], n = 12;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, y = y0 + (top - y0) * t, x = bend(y), w = Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.9)) ** 0.7 * 0.034, nick = i === 4 || i === 8 ? 0.55 : 1;
+    // the barbs sweep up from the shaft, and the vane is a shallow V, so it catches light from every side
+    pos.push(x - w * nick, y + 0.02, 0.008, x, y, 0, x + w * 0.6 * (i === 6 ? 0.6 : 1), y + 0.02, 0.008);
+    if (i < n) { const a = i * 3; idx.push(a, a + 1, a + 4, a, a + 4, a + 3, a + 1, a + 2, a + 5, a + 1, a + 5, a + 4); }
+  }
+  const vg = new THREE.BufferGeometry(); vg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); vg.setIndex(idx); vg.computeVertexNormals();
+  g.add(new THREE.Mesh(vg, new THREE.MeshStandardMaterial({ color: '#f2ede0', roughness: 0.85, side: THREE.DoubleSide, emissive: glow, emissiveIntensity: 0.12 })));
+  const horn = new THREE.MeshStandardMaterial({ color: '#a8956a', roughness: 0.6 });
+  const pts = [-0.075, 0, 0.1, 0.2, 0.3, top].map((y) => new THREE.Vector3(bend(y), y, 0));
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.005, 5), horn));
+  const nib = new THREE.Mesh(new THREE.ConeGeometry(0.0065, 0.04, 5), horn); nib.rotation.x = Math.PI; nib.position.y = -0.093; g.add(nib);
+  return compact(castAll(g));
 }
 const glyphTexes = new Map();
 function glyphTex(col, v) {
@@ -444,12 +480,14 @@ export function emberTrail(anchor, layer, { n = 60, color = '#ffb060', inner = '
 
 /** Keep a held item upright in the world (a staff stays vertical whatever the hand does). */
 export function upright(ch, sock, tilt = 0) {
+  const g = sock.userData.grip, ax = new THREE.Vector3();   // gearfit: the turned handle back onto the fist, after the turn
   const pq = new THREE.Quaternion(), yaw = new THREE.Quaternion(), tq = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, 0, 0));
   ch.post.push(() => {
-    sock.parent.getWorldQuaternion(pq); ch.o.getWorldQuaternion(yaw);
+    ch.o.getWorldQuaternion(yaw);
+    if (g && g.seated) wristTo(g.rig, g.hand, ax.set(0, 1, 0).applyQuaternion(tq).applyQuaternion(yaw));   // bodyfit: the palm turned to the staff
+    sock.parent.getWorldQuaternion(pq);
     sock.quaternion.copy(pq.invert().multiply(yaw.multiply(tq)));
   });
-  const g = sock.userData.grip;   // gearfit: the turned handle back onto the fist, after the turn
   if (g && g.place) ch.post.push(() => { g.place(); sock.updateMatrixWorld(true); });
 }
 
@@ -500,7 +538,10 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
     if (mn.kind === 'sword') {
       const sw = await propMesh(L, 'Sword_Bronze', mn.rank === 0 ? {} : mn.rank === 1 ? { dye: { hue: 0.55, sat: 0.1, val: 1.3 } } : { dye: { hue: 0.58, sat: 0.22, val: 1.05, ...edge(gc) } });
       if (mn.rank >= 2) sw.scale.setScalar(1.15);
-      wield(ch, sw, 'R'); out.blade = sw;
+      const ws = wield(ch, sw, 'R'); out.blade = sw;
+      // bodyfit: on the turntable (ch.bladeOut, radians) the blade leans out past the shoulder, clear of the face
+      const gr = ws.userData.grip, bl = new THREE.Vector3(), bq = new THREE.Quaternion();
+      if (gr && gr.rig && gr.rig.frame) ch.post.push(() => { if (ch.bladeOut) turnWrist(gr.rig, gr.hand, bq.setFromAxisAngle(bl.set(0, 0, 1).applyQuaternion(ch.o.getWorldQuaternion(bq)), ch.bladeOut)); });
       if (gc) { const t = emberTrail(sw, layer, { n: 18, span: [0.3, 1.0], color: gc, size: 0.035, rise: 0.25 }); ch.fx.push(t.step); out.lights.push({ obj: sw, color: gc, k: 1.2, y: 0.7 }); }
     } else if (mn.kind === 'dagger') {
       const d = dagger({ glow: gc }); wield(ch, d, 'R'); out.blade = d;
@@ -510,12 +551,12 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
       out.lights.push({ obj: st.userData.lantern, color: gc || '#ffc46b', k: gc ? 3 : 2.5, lantern: true });
       const t = emberTrail(st.userData.lantern, layer, { n: 24, color: '#ffe0a0', size: 0.045, rise: 0.25, spread: 0.12, life: 1.6, span: [-0.05, 0.05] }); ch.fx.push(t.step);
     } else if (mn.kind === 'quill') {
-      const q = quillPen({ glow: gc || '#8fdcff' }); wield(ch, q, 'L', { pos: [-0.02, 0.08, 0.02], rot: [Math.PI / 2, 0, 0], grip: { curl: false, seat: false } });
+      const q = quillPen({ glow: gc || '#8fdcff' }); wield(ch, q, 'L', { grip: { across: true, slide: true, curl: 0.9 } });
       const ring = glyphRing({ col: gc || '#8fdcff' }); const rs = ch.socket('hand_l', { pos: [0, 0.14, 0.05] }); rs.add(ring);
       ch.fx.push((dt, c, t) => { ring.rotation.y = t * 0.9; });
       out.glyphs = ring;
     } else if (mn.kind === 'bow') {
-      const b = bow({ glow: gc }); wield(ch, b, 'L', { pos: [0.0, 0.08, 0.03], rot: [0, 0, 0] });
+      const b = bow({ glow: gc }); wield(ch, b, 'L', { grip: BOW_GRIP });
       if (gc) out.lights.push({ obj: b, color: gc, k: 0.8 });
     }
   }
@@ -527,14 +568,14 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
     if (off.kind === 'shield') {
       const sh = await propMesh(L, 'Shield_Wooden', off.rank === 0 ? {} : off.rank === 1 ? { dye: { hue: 0.03, sat: 0.45, val: 0.7 } } : { dye: { hue: 0.0, sat: 0.85, val: 0.72, ...edge(gc, 0.22) } });
       sh.scale.setScalar(off.rank === 0 ? 1.0 : 1.18);
-      os = ch.socket('lowerarm_l', { pos: [0.0, 0.16, 0.0] }); os.add(sh); onForearm(ch, os, sh, 'l');   // gearfit: off the arm
+      os = ch.socket('lowerarm_l', { pos: [0.0, 0.16, 0.0] }); os.add(sh); onForearm(ch, os, sh, 'l'); shieldArm(ch, os);   // gearfit: off the arm; bodyfit: the arm carries it
     } else if (off.kind === 'dagger') {
       os = wield(ch, dagger({ glow: gc }), 'L');
     } else if (off.kind === 'book') {
       const bk = await propMesh(L, 'Book_7', { dye: { hue: 0.0, sat: 0.6, val: 0.7, ...edge(gc, 0.25) } }); bk.scale.setScalar(1.25);
-      os = wield(ch, bk, 'R', { pos: [0.02, 0.1, -0.06], rot: [0, 0, Math.PI / 2], grip: { curl: false, seat: false } });
+      os = wield(ch, bookInHand(bk), 'R', { grip: { book: true } });
     } else if (off.kind === 'bell') {
-      os = wield(ch, handBell({ glow: gc }), 'R', { pos: [0.03, 0.08, 0.03], rot: [0, 0, 0] });
+      os = wield(ch, handBell({ glow: gc }), 'R', { grip: { across: true, slide: true } });
     }
     if (os) { os.userData.offHand = true; (ch.offHand || (ch.offHand = [])).push(os); }
   }
@@ -568,6 +609,7 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
     const capeCol = coat || liftTo(c.color, LUM_FLOOR.primary / 0.9);
     addCape(ch, layer, { map: woolTex(capeCol, gc || '#c9a24c', c.rank >= 1 ? gc || '#c9a24c' : null), len: c.rank >= 2 ? 1.15 : 1.08, bottom: c.rank >= 2 ? 0.7 : 0.62, emissive: gc });
   }
+  guardProps(ch, spec.base);   // bodyfit: last of the hand hooks (the grip, the upright staff), so it has the final say
   // after the cape, so the quiver hangs outside it: any bow, the Far Tether included (propfix: one mount, not two copies)
   if ((mn && !legendHand && mn.kind === 'bow') || (spec.legend || []).includes('far_tether_bow')) wearQuiver(ch, quiver());
   if (spec.outfit && spec.outfit.fx && !low) {

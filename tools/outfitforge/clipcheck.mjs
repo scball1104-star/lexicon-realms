@@ -41,6 +41,7 @@ export const GROUPS = ['move', 'swing', 'crouch', 'sit', 'death'];
 const LIB_FILE = 'assets3d/ual/UAL_clips.glb';
 
 const bodies = new Map();
+export async function loadBody(base) { return body(base); }
 async function body(base) {
   if (bodies.has(base)) return bodies.get(base);
   const g = await loadGltf(`assets3d/ubc/Superhero_${base === 'female' ? 'Female' : 'Male'}_FullBody.gltf`);

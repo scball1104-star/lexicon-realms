@@ -93,6 +93,7 @@ function sockets(ch) {
   return out;
 }
 
+let act = null;
 window.__build = async ({ cls = 'warden', look = 0, tier = 'band3', build = 1, height = 2, legend = [], npc = null, cape = true, helm = null } = {}) => {
   if (cur) { holder.remove(cur.ch.o); scene.remove(cur.local); cur.ch.mixer.stopAllAction(); }
   let spec;
@@ -110,6 +111,7 @@ window.__build = async ({ cls = 'warden', look = 0, tier = 'band3', build = 1, h
       if (spec.outfit) spec.outfit = outfitFor({ cls, base: spec.base, equip, items, lk: {}, helmed: true });
     }
   }
+  act = null;   // bodyfit: a new body's own mixer (the library shares clip objects, so the old action looked current)
   const ch = await assemble(L, spec);
   const local = new THREE.Group();
   await dress(L, ch, spec, local, {});
@@ -121,13 +123,26 @@ window.__build = async ({ cls = 'warden', look = 0, tier = 'band3', build = 1, h
   scene.traverse((m) => { if ((m.isMesh || m.isPoints) && m.visible) { calls++; const g = m.geometry; tri += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
   return { base: spec.base, calls, tris: Math.round(tri), sockets: sockets(ch).map((s) => `${s.bone}:${s.name}`), main: spec.main, off: spec.off, legend: spec.legend || [], scale: spec.scale, cape: !!spec.cape };
 };
-let act = null;
+// bodyfit: an additive clip (the hit reacts) is posed over the class's idle, as the game layers it
+const HIT_BASE = { warden: 'LR_Sword_Ready', wayfinder: 'LR_Bow_Ready', inkblade: 'LR_Dual_Idle', mender: 'Idle_Torch_Loop', scribe: 'Spell_Simple_Idle_Loop' };
+let over = null;
 window.__pose = (clip, t) => {
-  const ch = cur.ch, c = ch.clip(clip) || ch.clip('Idle_Loop');
+  const ch = cur.ch, src = ch.lib && ch.lib.get ? ch.lib.get(clip) : null;
+  if (over) { ch.mixer.stopAllAction(); act = null; }   // the mixer rewrites only what changed: start clean after an added clip
+  over = src && src.userData && src.userData.add ? src : null;
+  const c = ch.clip(over ? HIT_BASE[cur.spec.cls] || 'Idle_Loop' : clip) || ch.clip('Idle_Loop');
+  ch.armBusy = /^LR_|^Sitting|^Death/.test(clip) ? 1 : 0;
+  ch.aimW = /^LR_Bow_(Draw|Release|Shot)/.test(clip) ? 1 : 0;   // as anim_clips.js sets it in the game
   if (!act || act.getClip() !== c) { ch.mixer.stopAllAction(); act = ch.mixer.clipAction(c); act.reset(); act.play(); }
   if (ch.cape) ch.cape.state.flare = /Walk|Jog|Run/.test(clip) ? 0.55 : 0.15;   // as actors.js sets it while moving
-  ch.mixer.setTime(t * c.duration);
+  ch.mixer.setTime(over ? 0.3 * c.duration : t * c.duration);
+  if (over) for (const tr of over.tracks) {
+    const [node, prop] = tr.name.split('.'), b = ch.bones[node]; if (!b) continue;
+    const v = tr.createInterpolant().evaluate(t * over.duration);
+    if (prop === 'position') b.position.add(new THREE.Vector3(v[0], v[1], v[2])); else b.quaternion.premultiply(new THREE.Quaternion(v[0], v[1], v[2], v[3]));
+  }
   ch.o.updateMatrixWorld(true);
+  if (ch.guard) ch.guard.reset();   // bodyfit: every still stands alone (no last frame to start from)
   ch.applyPost();
   ch.o.updateMatrixWorld(true);
   for (const f of ch.fx) f(0.016, ch, 1);
@@ -240,6 +255,52 @@ window.__helm = ({ clips = ['Idle_Loop'], samples = 3 } = {}) => {
   return out;
 };
 window.__grips = () => { const o = []; for (const n of ["hand_r", "hand_l", "lowerarm_l"]) for (const k of cur.ch.bones[n].children) if (k.userData.grip || k.userData.forearm) { const g = k.userData.grip || {}; const g2 = k.userData.grip; o.push({ n, seated: g.seated, width: g.width, moved: g.moved }); if (k.userData.forearm) o.push({ n, ...k.userData.forearm }); } return o; };
+// bodyfit: how deep each held thing goes into the hero's own body, mm. Points over the prop's triangles against the posed
+// base body (its whole skin, also where clothes hide it): inside when the nearest skin vertex faces away. The holding
+// hand and forearm do not count (they touch it on purpose).
+function bodyPoints(ch) {
+  let m = null; ch.o.traverse((x) => { if (!m && x.isSkinnedMesh && /Regular|Super/i.test(x.material.name || '') && x.geometry.attributes.position.count > 2000) m = x; });
+  if (!m) return null;
+  const G = m.geometry, n = G.attributes.position.count, P = new Float32Array(n * 3), N = new Float32Array(n * 3), arm = new Uint8Array(n), own = new Uint16Array(n), a = v(), b = v();
+  const SI = G.attributes.skinIndex, SW = G.attributes.skinWeight, side = m.skeleton.bones.map((x) => (/^(lowerarm|hand|index|middle|ring|pinky|thumb)_/.test(x.name) ? (/_l$|_l_|_leaf_l/.test(x.name) ? 1 : 2) : 0));
+  for (let i = 0; i < n; i++) {
+    a.fromBufferAttribute(G.attributes.position, i); b.fromBufferAttribute(G.attributes.normal, i).multiplyScalar(0.01).add(a);
+    m.applyBoneTransform(i, a); m.applyBoneTransform(i, b); a.applyMatrix4(m.matrixWorld); b.applyMatrix4(m.matrixWorld).sub(a).normalize();
+    a.toArray(P, i * 3); b.toArray(N, i * 3);
+    let bi = 0, bw = -1; for (let q = 0; q < 4; q++) { const w = SW.getComponent(i, q); if (w > bw) { bw = w; bi = SI.getComponent(i, q); } }
+    arm[i] = side[bi]; own[i] = bi;
+  }
+  return { P, N, arm, n, own, names: m.skeleton.bones.map((x) => x.name) };
+}
+window.__pen = ({ clips = ['Idle_Loop'], samples = 6 } = {}) => {
+  const ch = cur.ch, S = sockets(ch), rows = [];
+  for (const clip of clips) {
+    if (!ch.clip(clip)) { rows.push({ clip, missing: true }); continue; }
+    const row = { clip, pen: {} };
+    for (let k = 0; k < samples; k++) {
+      window.__pose(clip, (k + 0.5) / samples);
+      const B = bodyPoints(ch); if (!B) return null;
+      for (const s of S) {
+        const key = s.bone, own = s.side === 'l' ? 1 : 2, pts = [], seen = new Set();
+        for (const t of tris(s.obj)) for (const [x, y, z] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.34, 0.33, 0.33], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) {
+          const q = v().addScaledVector(t.a, x).addScaledVector(t.b, y).addScaledVector(t.c, z), id = `${Math.round(q.x * 80)},${Math.round(q.y * 80)},${Math.round(q.z * 80)}`;
+          if (!seen.has(id)) { seen.add(id); pts.push(q); }
+        }
+        let worst = 0, hit = '';
+        for (const q of pts) {
+          let bd = 0.16, bi = -1;
+          for (let i = 0; i < B.n; i++) { const dx = B.P[i * 3] - q.x; if (dx > bd || dx < -bd) continue; const dy = B.P[i * 3 + 1] - q.y, dz = B.P[i * 3 + 2] - q.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d < bd) { bd = d; bi = i; } }
+          if (bi < 0 || B.arm[bi] === own) continue;
+          if ((q.x - B.P[bi * 3]) * B.N[bi * 3] + (q.y - B.P[bi * 3 + 1]) * B.N[bi * 3 + 1] + (q.z - B.P[bi * 3 + 2]) * B.N[bi * 3 + 2] < 0 && bd > worst) { worst = bd; hit = B.names[B.own[bi]]; }
+        }
+        const r = row.pen[key] || (row.pen[key] = { max: 0, frames: 0 });
+        if (worst * 1000 > r.max) { r.max = +(worst * 1000).toFixed(1); r.at = `${hit} f${k}`; } if (worst > 0.01) r.frames++;
+      }
+    }
+    rows.push(row);
+  }
+  return rows;
+};
 window.__ready = true;
 </script>
 </body>

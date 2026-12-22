@@ -325,13 +325,13 @@ export function dressLegend(ch, spec, layer, { low = false, wield, upright } = {
       ch.fx.push((dt, c, now) => { r.userData.clapper.rotation.z = Math.sin(now * 2.1) * 0.28; r.userData.clapper.rotation.x = Math.sin(now * 1.3) * 0.12; m.step(dt); });
       tell(id, m.count, true);
     } else if (id === 'errata_quill') {
-      const q = errataQuill(); q.scale.setScalar(1.3); const qs = wield(ch, q, 'L', { pos: [-0.02, 0.08, 0.02], rot: [Math.PI / 2, 0, 0] }); upright(ch, qs, -0.35);
+      const q = errataQuill(); q.scale.setScalar(1.3); const qs = wield(ch, q, 'L', { grip: { across: true } });
       if (low) { flatTint(q); tell(id, 0, false); continue; }
       const m = motes(q.userData.ink, layer, { n: 2, color: '#a80c18', blend: 'normal', size: 0.045, vel: [0, -0.55, 0], spread: 0.004, life: 1.3, fade: [0.05, 0.4], seed: 12 });
       ch.fx.push((dt, c, now) => { hang(q.userData.caret, Math.sin(now * 1.1) * 0.12, Math.sin(now * 1.4) * 0.3, c.o); m.step(dt); });
       tell(id, m.count, true);
     } else if (id === 'far_tether_bow') {
-      const b = farTetherBow(); wield(ch, b, 'L', { pos: [0.0, 0.08, 0.03], rot: [0, 0, 0] });
+      const b = farTetherBow(); wield(ch, b, 'L', { grip: { across: true, aim: true, slide: true, turn: 0.7 } });
       out.lights.push({ obj: b, color: LEGEND_ORANGE, k: 1.2 });
       if (low) { flatTint(b); tell(id, 0, false); continue; }
       let ph = 0;

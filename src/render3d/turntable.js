@@ -15,7 +15,9 @@ import { heroSpec, dress } from './gear.js';
 import { finishApp } from './custom_kit.js';
 
 const PLAIN = new THREE.Color('#14101e');
-const IDLE = { warden: 'Sword_Idle', mender: 'Idle_Torch_Loop', scribe: 'Idle_Loop', wayfinder: 'Idle_Loop', inkblade: 'Idle_Loop' };
+// bodyfit: the Warden stands sword up and shield forward. In Sword_Idle the blade points out to the side: the Character
+// window's narrow arch cut it off at the hand, so an equipped sword looked missing (playtest 12/21)
+export const IDLE = { warden: 'LR_Sword_Ready', mender: 'Idle_Torch_Loop', scribe: 'Idle_Loop', wayfinder: 'Idle_Loop', inkblade: 'Idle_Loop' };
 
 /** A low stone drum with a gold rim and a ring of made-up glowing runes (strokes, no real alphabet). */
 function plinth(low) {
@@ -93,6 +95,7 @@ export function createTurntable(L, { items = null, quality = {}, environment = n
   async function build(stage, sig) {
     const b = await heroBody(L, stage, { items, quality, sig });
     const clip = b.ch.clip(IDLE[b.spec.cls] || 'Idle_Loop') || b.ch.clip('Idle_Loop');
+    if (b.spec.cls === 'warden') b.ch.bladeOut = 0.5;
     if (clip) b.ch.mixer.clipAction(clip).play();
     return b;
   }
