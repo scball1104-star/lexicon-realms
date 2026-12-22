@@ -83,10 +83,10 @@ export const tests = [
       assert(!ids.includes('interrupt'), 'no interrupt hint while it is cooling down');
       ids = tipCandidates({ me, m: model({ target: tgt, targetCast: { ...casting, interruptible: false } }), t: 0 }).map((c) => c.id);
       assert(!ids.includes('interrupt'), 'not for a cast that cannot be broken');
-      const m = model({ party: [{ id: 7, name: 'Lark', dead: true }], group: { canRez: false, ash: 1, party: [{ id: 7 }] } });
+      const m = model({ party: [{ id: 7, name: 'Lark', dead: true }], group: { ash: 0, party: [{ id: 7, rezWhy: null }] } });
       const c = tipCandidates({ me, m, t: 0 });
       eq(c[0].id, 'rez'); eq(c[0].ctx.name, 'Lark');
-      eq(tipCandidates({ me, m: model({ party: [{ id: 7, dead: true }], group: { canRez: false, ash: 0, party: [{ id: 7 }] } }), t: 0 })[0].id, 'move', 'no ash, no Rekindle: no rez hint');
+      eq(tipCandidates({ me, m: model({ party: [{ id: 7, dead: true }], group: { ash: 0, party: [{ id: 7, rezWhy: 'zone' }] } }), t: 0 })[0].id, 'move', 'fallen in another place: no rez hint');
       eq(tipCandidates({ me: hero({ dead: true }), m: model(), t: 0 }).length, 0, 'nothing while dead');
       // a new Warden at 0 Resolve: no skill is usable, so the hint says attack first
       const zero = bar.map((b) => ({ ...b, usable: false }));
@@ -167,7 +167,7 @@ export const tests = [
       assert(R.ob.state.done.has('loot') && !R.ob.state.show);
       R.st.open.clear();
       R.ob.onEvent({ type: 'loot', id: 1, from: null, items: [{ item: 'x' }], craft: 'y' }, 1);
-      const m = model({ party: [{ id: 7, name: 'Lark', dead: true }], group: { canRez: true, party: [{ id: 7 }] } });
+      const m = model({ party: [{ id: 7, name: 'Lark', dead: true }], group: { party: [{ id: 7, rezWhy: null }] } });
       eq(R.hold({ entities: [hero()] }, m, 0.6), 'rez');
       R.ob.onEvent({ type: 'rez', kind: 'start', src: 1, id: 7 }, 1);
       assert(R.ob.state.done.has('rez'));

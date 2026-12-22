@@ -3,14 +3,18 @@
 // on content.professions (src/data/professions.js applyProfessions).
 //
 // Hero state (saved, optional field `prof`; SAVE_VERSION unchanged): e.prof = { skills: { <prof>: { v, rank } },
-// recipes: [ids], flask?: { item, left } }. The cast in progress (e.work) is never saved.
+// recipes: [ids], flask?: { item, left }, aside?: { <prof>: { v, rank, recipes: [ids] } } }. The cast in progress (e.work)
+// is never saved. `aside` (playtest 12/22): professions set aside with their skill, rank and recipes kept. They cannot be
+// used and do not count toward the two; picking one up again is free, anywhere out of combat (the field is optional: a
+// save without it has none).
 // World state: state.prof = { rng, pending: [{ pool, at }] }: its own random stream, so the rest of the world rolls
 // exactly as before; nodes are entities (kind 'object', node.gather) while they are up.
 //
 // Commands (CONTRACTS 2.2 style; a guest's go through the host's sim like every other):
 //   prof_train   { npc, prof }       learn a profession (Novice) or its next rank at a trainer
 //   prof_recipe  { npc, recipe }     buy a recipe from a trainer
-//   prof_unlearn { prof }            drop a profession (the skill and its recipes are lost)
+//   prof_unlearn { prof }            set a profession aside (skill, rank and recipes kept in prof.aside); out of combat
+//   prof_pickup  { prof, swap? }     take a set-aside one up again as it was; `swap` names an active one to set aside for it
 //   prof_craft   { recipe, qty }     craft qty (1.5 s each; each one takes its reagents at once, all or none)
 //   prof_cancel  {}                  stop the gather or craft in progress
 //   prof_fish    {}                  cast at water within 5 tiles (Fishing, build step 2): 6 to 10 s, then a catch
@@ -18,7 +22,7 @@
 //   interact on a dead beast         Skinning's 2 s cast (world.js hands it here; build step 2)
 // A glyph recipe (Inscription, `letters`) takes prof_craft's `letter`: the glyph is made to order.
 // World state also keeps state.prof.skinned: the dead foes already skinned (dropped once they are up again).
-// Events: prof { id, kind: learn | rank | recipe | unlearn, prof, ... }, prof_skill { id, prof, v }, prof_fail { id, reason, ... },
+// Events: prof { id, kind: learn | rank | recipe | unlearn | pickup, prof, ... }, prof_skill { id, prof, v }, prof_fail { id, reason, ... },
 // prof_work { id, kind: gather | craft, phase: start | stop | done, ... }, plus the usual loot / despawn / spawn / inventory.
 import { createRng, hashSeed } from './rng.js';
 import { TICK_HZ, TILE, SUB } from './constants.js';
@@ -63,13 +67,22 @@ export function createProfessions(X) {
       out.skills[k] = { v: Math.max(1, Math.min(P.ranks[rank - 1].cap, v.v | 0)), rank };
     }
     for (const r of s.recipes || []) if (P.recipes[r] && out.skills[P.recipes[r].prof] && !out.recipes.includes(r)) out.recipes.push(r);
+    // set aside: the same checks; one that is also active is dropped (the active one wins)
+    for (const [k, v] of Object.entries((s.aside && typeof s.aside === 'object' && s.aside) || {})) {
+      if (!P.list[k] || !v || out.skills[k]) continue;
+      const rank = Math.max(1, Math.min(P.ranks.length, v.rank | 0));
+      const recipes = (Array.isArray(v.recipes) ? v.recipes : []).filter((r, i, l) => P.recipes[r] && P.recipes[r].prof === k && l.indexOf(r) === i);
+      (out.aside = out.aside || {})[k] = { v: Math.max(1, Math.min(P.ranks[rank - 1].cap, v.v | 0)), rank, recipes };
+    }
     if (s.flask && items[s.flask.item] && s.flask.left > 0) out.flask = { item: s.flask.item, until: now() + Math.min(s.flask.left | 0, T(3600)) };
     e.prof = out;
     if (out.flask) applyFlask(e);
   }
   function saveOf(e) {
-    if (!e.prof || !Object.keys(e.prof.skills || {}).length) return null;
+    const aside = e.prof && e.prof.aside && Object.keys(e.prof.aside).length ? e.prof.aside : null;
+    if (!e.prof || (!Object.keys(e.prof.skills || {}).length && !aside)) return null;
     const out = { skills: JSON.parse(JSON.stringify(e.prof.skills)), recipes: [...e.prof.recipes] };
+    if (aside) out.aside = JSON.parse(JSON.stringify(aside));
     if (e.prof.flask && e.prof.flask.until > now()) out.flask = { item: e.prof.flask.item, left: e.prof.flask.until - now() };
     return out;
   }
@@ -86,6 +99,7 @@ export function createProfessions(X) {
     const prof = cmd.prof;
     if (!at) return fail(e, 'range', { prof });
     if (!P.list[prof] || !at.t.profs.includes(prof)) return fail(e, 'not_trainer', { prof });
+    if (asideOf(e, prof)) return pickUp(e, { prof });         // it was set aside: it comes back as it was, no gold, no Novice
     const me = ps(e);
     const cur = rankOf(e, prof);
     if (cur >= P.ranks.length) return fail(e, 'max_rank', { prof });
@@ -120,13 +134,41 @@ export function createProfessions(X) {
     return true;
   }
   const costOf = (r) => Math.max(1, Math.round(1 + (r.skill * r.skill) / 300));
+  const asideOf = (e, prof) => (e.prof && e.prof.aside && Object.hasOwn(e.prof.aside, prof) && e.prof.aside[prof]) || null;
+  /** Move an active profession to prof.aside whole: skill, rank, recipes. */
+  function putAside(e, prof) {
+    const s = e.prof.skills[prof], mine = (r) => P.recipes[r] && P.recipes[r].prof === prof;
+    (e.prof.aside = e.prof.aside || {})[prof] = { v: s.v, rank: s.rank, recipes: e.prof.recipes.filter(mine) };
+    delete e.prof.skills[prof];
+    e.prof.recipes = e.prof.recipes.filter((r) => !mine(r));
+    emit({ type: 'prof', id: e.id, kind: 'unlearn', prof, v: s.v });
+  }
   function unlearn(e, cmd) {
     const prof = cmd.prof;
+    if (e.dead) return fail(e, 'dead');
     if (!knows(e, prof)) return fail(e, 'unknown_prof', { prof });
+    if (e.inCombat) return fail(e, 'combat');
     if (e.work) stopWork(e, 'cancel');
-    delete e.prof.skills[prof];
-    e.prof.recipes = e.prof.recipes.filter((r) => P.recipes[r] && P.recipes[r].prof !== prof);
-    emit({ type: 'prof', id: e.id, kind: 'unlearn', prof });
+    putAside(e, prof);
+    return true;
+  }
+  /** Take a set-aside profession up again exactly as it was. Two main ones at a time stays the rule: with two active,
+   *  `swap` names the one to set aside for it (both moves happen, or neither). */
+  function pickUp(e, cmd) {
+    const prof = cmd.prof, a = asideOf(e, prof);
+    if (e.dead) return fail(e, 'dead');
+    if (!a || !P.list[prof]) return fail(e, 'unknown_prof', { prof });
+    if (e.inCombat) return fail(e, 'combat');
+    const full = P.list[prof].primary && primaries(e).length >= P.primaryMax;
+    const swap = full && cmd.swap && P.list[cmd.swap] && P.list[cmd.swap].primary && knows(e, cmd.swap) ? cmd.swap : null;
+    if (full && !swap) return fail(e, 'two_primary', { prof });
+    if (e.work) stopWork(e, 'cancel');
+    if (swap) putAside(e, swap);
+    delete e.prof.aside[prof];
+    if (!Object.keys(e.prof.aside).length) delete e.prof.aside;
+    e.prof.skills[prof] = { v: a.v, rank: a.rank };
+    for (const r of a.recipes) if (!e.prof.recipes.includes(r)) e.prof.recipes.push(r);
+    emit({ type: 'prof', id: e.id, kind: 'pickup', prof, v: a.v });
     return true;
   }
 
@@ -539,6 +581,7 @@ export function createProfessions(X) {
       case 'prof_train': return train(e, cmd);
       case 'prof_recipe': return buyRecipe(e, cmd);
       case 'prof_unlearn': return unlearn(e, cmd);
+      case 'prof_pickup': return pickUp(e, cmd);
       case 'prof_craft': return craft(e, cmd);
       case 'prof_cancel': if (e.work) stopWork(e, 'cancel'); return true;
       case 'prof_fish': return fish(e, cmd);
@@ -552,6 +595,7 @@ export function createProfessions(X) {
     const w = e.work;
     const out = { skills: {}, recipes: p ? [...p.recipes] : [], primaries: primaries(e).length, work: null };
     if (p) for (const [k, s] of Object.entries(p.skills)) out.skills[k] = { v: s.v, rank: s.rank, cap: P.ranks[s.rank - 1].cap, rankName: P.ranks[s.rank - 1].name };
+    if (p && p.aside) { out.aside = {}; for (const [k, s] of Object.entries(p.aside)) out.aside[k] = { v: s.v, rank: s.rank, cap: P.ranks[s.rank - 1].cap, rankName: P.ranks[s.rank - 1].name, recipes: s.recipes.length }; }
     if (w) {
       const total = Math.max(1, w.until - w.start);
       out.work = { kind: w.kind, label: w.label, frac: Math.round((Math.min(total, now() - w.start) / total) * 100) / 100, left: Math.max(0, (w.until - now()) / TICK_HZ),

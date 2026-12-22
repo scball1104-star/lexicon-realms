@@ -88,7 +88,7 @@ export function tipText(id, { touch = false, binds = {}, ctx = {} } = {}) {
       const nm = ctx.name || 'A friend';
       return touch
         ? [`${nm} is down. Tap Rez on their frame (out of combat).`]
-        : [`${nm} is down. Click Rez on their frame (out of combat, 10 s).`];
+        : [`${nm} is down. Click Rez on their frame (out of combat).`];
     }
     default: return [];
   }
@@ -107,10 +107,10 @@ export function tipCandidates(s) {
   const hostileTarget = !!(m.target && m.target.faction === 'hostile' && !m.target.dead);
   // rez: a friend is down where you can rez them (src/ui/group_ui.js partyExtras shows the same Rez button)
   const grp = m.group;
-  if (grp && (grp.canRez || grp.ash > 0)) {
+  if (grp) {
     const down = (m.party || []).find((u) => {
       const p = (grp.party || []).find((x) => x.id === u.id);
-      return u.dead && p && !p.released && !p.rezBy;
+      return u.dead && p && p.rezWhy !== undefined && p.rezWhy !== 'zone' && !p.rezBy;
     });
     if (down) out.push({ id: 'rez', ctx: { name: down.name, unit: down.id } });
   }

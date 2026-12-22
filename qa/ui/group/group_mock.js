@@ -112,13 +112,13 @@ export async function install(sc) {
         g.text(ctx, 'Lark', pr.x + 22, pr.y + 2, 'dim');
         g.text(ctx, 'Lv 12', pr.x + pr.w - 7, pr.y + 2, 'gold', { align: 'right' });
         g.gauge(ctx, pr.x + 22, pr.y + 14, pr.w - 30, 0, 'hp', true);
-        partyExtras(g, ctx, pr, { id: me.id, name: me.name, dead: true }, { canRez: true, ash: 0, party: [{ id: me.id }] }, regions, act);
+        partyExtras(g, ctx, pr, { id: me.id, name: me.name, dead: true }, { ash: 0, party: [{ id: me.id, rezWhy: null }] }, regions, act);
         const pr2 = { x: 4, y: 252, w: 150, h: 32 };
         g.text(ctx, 'While the rez is cast:', pr2.x, pr2.y - 13, 'cream', { shadow: true });
         g.window(ctx, pr2.x, pr2.y, pr2.w, pr2.h);
         g.text(ctx, 'Lark', pr2.x + 22, pr2.y + 2, 'dim');
         g.gauge(ctx, pr2.x + 22, pr2.y + 14, pr2.w - 30, 0, 'hp', true);
-        partyExtras(g, ctx, pr2, { id: me.id, name: me.name, dead: true }, { canRez: true, party: [{ id: me.id, rezBy: fb.id, rezLeft: 6.2 }] }, regions, act);
+        partyExtras(g, ctx, pr2, { id: me.id, name: me.name, dead: true }, { party: [{ id: me.id, rezWhy: 'taken', rezBy: fb.id, rezLeft: 6.2 }] }, regions, act);
       }
       stamp(ctx, L);
     } finally { ctx.restore(); }

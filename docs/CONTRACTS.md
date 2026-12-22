@@ -2170,3 +2170,18 @@ A sealed sandbox where any class, skill and talent is tried on target dummies. I
 - **Screen, `src/ui/range_ui.js`**: an HTML panel with `data-overlay="range"`. It formats the engine's answers and works out no damage. `src/ui/` still imports nothing from `src/sim/`.
 - **Way in**: `ui.act.range({ cls })`, set by `main.js`, loads `src/range/range_open.js` on the first press (nothing of it is in the first load). The buttons show only when `act.range` exists: the welcome screen, the creation screen, Talents, Help. In play the world keeps running, alone and in co-op; it does not open in a fight, and a fight closes it. It is given a copy of the hero's save.
 - Tests: `qa/sim/range.test.mjs`, `qa/tests/range_ui.test.mjs`, and in a browser `qa/integrate/range_ui.py`.
+
+## Professions set aside, and waking a friend (lane profrez, playtest 12/22)
+
+- `prof_unlearn { prof }` sets a profession aside instead of dropping it: `e.prof.aside[prof] = { v, rank, recipes }`
+  (saved in the optional `prof.aside`; SAVE_VERSION unchanged; no field when nothing is set aside). `prof_pickup { prof,
+  swap? }` takes it up again exactly as it was, free, anywhere; with two main ones active it needs `swap` (an active main
+  one to set aside for it), else `prof_fail` `two_primary`. Both are refused in combat (`combat`) and while dead.
+  `prof_train` on a set-aside profession picks it up (no gold, no new Novice). The HUD block has `prof.aside: { prof: { v,
+  rank, cap, rankName, recipes: n } }`. Event `prof` has the kinds `unlearn` and `pickup`, both with `v`.
+- `rez { id }`: every class wakes a fallen party member. `content.party.rez.ways`: `hand` 10 s 35%, `ash` 5 s 35% (used
+  when the hero carries lantern-ash, one per wake), `spell` (Mender) 5 s 60%, no ash. Each fallen friend's row in
+  `hud.group.party` has `rezWhy` (null = the Rez button works; else `combat | range | zone | taken | busy`); it is missing
+  while you are dead. `hud.group.rez = { way, sec, pct }` replaces `canRez`. New `group_fail` reason `zone`, new `rez`
+  stop reason `released`. src/ui/group_ui.js `rezButton` is the one button for every HUD style. Input: right-click, tap
+  or Interact on the body sends `rez`. A woken hero gets the lantern's `wakeGrace`.

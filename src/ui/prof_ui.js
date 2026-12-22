@@ -19,7 +19,7 @@ const STAT = { str: 'Strength', agi: 'Agility', int: 'Intellect', spi: 'Spirit',
 const AREA_NAME = { valley: 'the Valley', downs: 'Shepherd\'s Downs', moor: 'the High Moor', larchhill: 'Larchhill', drovers_reach: "Drovers' Reach", millrace: 'the Millrace', keepers_terrace: 'Keepers\' Terrace', lampfall: 'Lampfall' };
 const FAIL = {
   unknown_prof: (e) => `You need ${name(e.prof) || 'that profession'} for that.`, skill: (e) => `Needs ${name(e.prof)} ${e.need}.`,
-  bag_full: () => 'Your bags are full.', reagents: () => 'You are missing reagents.', two_primary: () => 'You already have two professions. Drop one first.',
+  bag_full: () => 'Your bags are full.', reagents: () => 'You are missing reagents.', two_primary: () => 'You already have two professions. Set one aside first (K).',
   level: (e) => `You need level ${e.need}.`, gold: () => 'Not enough gold.', range: () => 'Too far away.', not_trainer: () => 'I cannot teach you that.',
   max_rank: () => `You are a ${RANKS[RANKS.length - 1].name} already.`, known: () => 'You already know that.', not_known: () => 'You do not know that recipe.',
   empty: () => 'Someone got there first.', dead: () => 'Not while dead.', no_recipe: () => 'No such recipe.',
@@ -76,7 +76,7 @@ const para = (ctx, g, text, x, y, w, color, step) => {
 export function createProfUI({ st, act, send, toast, say, hero, storage = null }) {
   let track = null;
   try { track = storage ? storage.getItem(TRACK_KEY) : null; } catch { track = null; }
-  const P = () => { if (!st.prof) st.prof = { mode: 'book', tab: null, sel: null, qty: 1, filter: 'all', scroll: 0, npc: null, tpl: null, drop: null }; return st.prof; };
+  const P = () => { if (!st.prof) st.prof = { mode: 'book', tab: null, sel: null, qty: 1, filter: 'all', scroll: 0, npc: null, tpl: null }; return st.prof; };
 
   // ---------------------------------------------------------------- what the sim says about the hero
   function view() {
@@ -89,6 +89,9 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
   const have = (me, item) => (me.bag || []).filter((s) => s.item === item).reduce((n, s) => n + s.qty, 0) + (me.qbag || []).filter((s) => s.item === item).reduce((n, s) => n + s.qty, 0);
   const canMake = (me, r) => Math.min(...r.reagents.map(([i, n]) => Math.floor(have(me, i) / n)));
   const known = (v) => PROF_ORDER.filter((p) => v.prof.skills[p]);
+  // professions set aside (playtest 12/22): { prof: { v, rank, cap, rankName, recipes: n } }, kept but not usable
+  const asideOf = (v) => v.prof.aside || {};
+  const bookTabs = (v) => [...known(v), ...PROF_ORDER.filter((p) => asideOf(v)[p])];
   const GATHER_PROF = { ore: 'mining', herb: 'herbalism', skin: 'skinning' };
   const gatherKinds = (v) => ['ore', 'herb', 'skin'].filter((k) => v.prof.skills[GATHER_PROF[k]]);
   const corpseNode = (e) => ({ ...e, name: `${e.name} (skin)`, node: { gather: { prof: 'skinning', skill: e.skin.skill, kind: 'skin' } } });
@@ -102,9 +105,9 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
   /** Open the window: { mode: 'book' } or { mode: 'trainer', npc, tpl }. */
   function open(opts = {}) {
     const s = P();
-    s.mode = opts.mode || 'book'; s.npc = opts.npc ?? null; s.tpl = opts.tpl || null; s.scroll = 0; s.sel = null; s.drop = null;
+    s.mode = opts.mode || 'book'; s.npc = opts.npc ?? null; s.tpl = opts.tpl || null; s.scroll = 0; s.sel = null;
     const v = view();
-    const tabs = s.mode === 'trainer' ? ((TRAINERS[s.tpl] || {}).profs || []) : v ? known(v) : [];
+    const tabs = s.mode === 'trainer' ? ((TRAINERS[s.tpl] || {}).profs || []) : v ? bookTabs(v) : [];
     if (opts.tab && tabs.includes(opts.tab)) s.tab = opts.tab;
     if (!tabs.includes(s.tab)) s.tab = tabs[0] || null;
     if (opts.sel) s.sel = opts.sel;
@@ -127,7 +130,7 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
       const n = v.snap.entities.find((e) => e.id === s.npc);
       if (!n || n.zone !== v.me.zone || Math.hypot(n.x - v.me.x, n.y - v.me.y) > 72) { s.mode = 'book'; s.npc = null; }
     }
-    const tabs = s.mode === 'trainer' ? ((TRAINERS[s.tpl] || {}).profs || []) : known(v);
+    const tabs = s.mode === 'trainer' ? ((TRAINERS[s.tpl] || {}).profs || []) : bookTabs(v);
     if (!tabs.includes(s.tab)) s.tab = tabs[0] || null;
     const title = s.mode === 'trainer' ? 'Profession Trainer' : s.tab ? name(s.tab) : 'Professions';
     frame(ctx, env, r, title, regions, act, 'prof');
@@ -138,38 +141,49 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
       return h;
     };
     // tabs: one per profession (the hero's in the book, the trainer's on the trainer page)
-    let tx = r.x + 10 + g.textW(title, true) + 14;
+    // a tab that does not fit goes on a row of its own below the title (it used to be left out); the ones set aside have
+    // their own row. `down` is how far the rest of the page moves.
+    const th = Math.min(btnH, 16);
+    let tx = r.x + 10 + g.textW(title, true) + 14, down = 0;
+    const newRow = () => { down += th + 3; tx = r.x + 12; };
+    let asideRow = false;
     for (const p of tabs) {
       const w = g.textW(name(p)) + 14;
-      if (tx + w > r.x + r.w - 26) break;
-      button(tx, r.y + 4, w, name(p), () => { s.tab = p; s.sel = null; s.scroll = 0; s.drop = null; }, p === s.tab ? 'violet' : 'slate', p === s.tab ? 'white' : 'gray', null, Math.min(btnH, 16));
+      if (s.mode === 'book' && !asideRow && asideOf(v)[p]) { asideRow = true; newRow(); down += 2; g.text(ctx, 'Set aside:', tx, r.y + 4 + down + Math.floor(th / 2) - g.mid(6), 'gold'); tx += g.textW('Set aside:') + 8; }
+      if (tx + w > r.x + r.w - (down ? 10 : 26)) newRow();
+      button(tx, r.y + 4 + down, w, name(p), () => { s.tab = p; s.sel = null; s.scroll = 0; }, p === s.tab ? 'violet' : 'slate', p === s.tab ? 'white' : 'gray', null, th);
       tx += w + 3;
     }
     if (!s.tab) {
       const lines = ['You have no profession yet.', '', 'Trainers in Willowmere: Garrick (Mining, Smithing), Pell (Herbalism, Alchemy), Hesper (Skinning,',
         'Leatherwork), Maudie (Tailoring), Corwen (Inscription), Oren (Cooking), Hazel (First Aid) and Old Fen (Fishing).', 'Dunstan and Briony teach in Thornfold on the Downs.', '',
-        'Each hero may learn two of Mining, Herbalism, Skinning, Smithing, Leatherwork, Tailoring, Alchemy and Inscription.',
+        'Each hero may have two at a time of Mining, Herbalism, Skinning, Smithing, Leatherwork, Tailoring, Alchemy and',
+        'Inscription. Set one aside to try another: its skill and recipes are kept.',
         'Cooking, First Aid and Fishing are for everyone.'];
       let y = r.y + 40;
       for (const ln of lines) { for (const w of g.wrap(ln, r.w - 24)) { g.text(ctx, w, r.x + 12, y, ln ? 'cream' : 'gray'); y += g.ls(12); } }
       return;
     }
     const prof = PROFESSIONS[s.tab];
-    const sk = v.prof.skills[s.tab] || null;
+    const kept = asideOf(v)[s.tab] || null, sk = v.prof.skills[s.tab] || kept;
     // skill bar: "Apprentice smith  [====|----]  47 / 150", the rank cap marked
-    const by = r.y + 26;
+    const by = r.y + 26 + down;
     if (sk) {
-      const label = `${sk.rankName} ${prof.who}`;
+      const label = `${sk.rankName} ${prof.who}${kept ? ', set aside' : ''}`;
+      // Set aside: the same button in the same place for every profession (it used to be on the gathering pages only)
+      const aw = kept ? 0 : g.textW(`Set aside ${name(s.tab)}`) + 14, right = r.x + r.w - 10 - (aw ? aw + 6 : 0);
+      if (aw) button(r.x + r.w - 10 - aw, by - 2, aw, `Set aside ${name(s.tab)}`, () => send({ t: 'prof_unlearn', prof: s.tab }), 'slate', 'cream', { title: `Set aside ${name(s.tab)}`, sub: 'Its skill, rank and recipes are kept.', body: 'It frees a place for another profession. Pick it up again here for free, any time you are out of combat.' });
       g.text(ctx, label, r.x + 12, by, 'gray');
-      const bx = r.x + 16 + Math.max(110, g.textW(label)), bw = r.w - (bx - r.x) - 84;
+      const bx = r.x + 16 + Math.max(110, g.textW(label)), bw = Math.max(30, right - bx - g.textW(`${SKILL_MAX} / ${SKILL_MAX}`) - 8);
       g.gauge(ctx, bx, by + 2, bw, sk.v / SKILL_MAX, 'exp');
       const cx = bx + Math.round((bw * sk.cap) / SKILL_MAX);
       g.rect(ctx, cx, by, 1, g.lh, '#f9d77a');
-      g.text(ctx, `${sk.v} / ${SKILL_MAX}`, r.x + r.w - 12, by, 'white', { align: 'right' });
-      g.text(ctx, `rank cap ${sk.cap}`, Math.min(cx, r.x + r.w - 60), by + g.lh, 'dim', { align: 'center' });
+      g.text(ctx, `${sk.v} / ${SKILL_MAX}`, right, by, 'white', { align: 'right' });
+      g.text(ctx, `rank cap ${sk.cap}`, Math.min(cx, right - 40), by + g.lh, 'dim', { align: 'center' });
     } else g.text(ctx, `You do not know ${prof.name} yet.`, r.x + 12, by, 'gray');
-    const body = { x: r.x + 8, y: r.y + (g.big ? 64 : 50), w: r.w - 16, h: r.h - (g.big ? 72 : 58) };
+    const body = { x: r.x + 8, y: r.y + (g.big ? 64 : 50) + down, w: r.w - 16, h: r.h - (g.big ? 72 : 58) - down };
     if (s.mode === 'trainer') return trainerPage(ctx, env, v, s, body, regions, button, rowH, btnH);
+    if (kept) return asidePage(ctx, env, v, s, body, button, btnH);
     if (prof.kind === 'gather') return gatherPage(ctx, env, v, s, body, regions, button, rowH);
     return craftPage(ctx, env, v, s, body, regions, button, rowH, btnH);
   }
@@ -330,7 +344,6 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
     y += 6;
     const on = trackKind(v) === kind;
     button(body.x + 4, y, 190, on ? `Tracking ${kind === 'ore' ? 'ore' : 'herbs'}: on` : `Track ${kind === 'ore' ? 'ore' : 'herbs'} on the minimap`, () => setTrack(on ? 'off' : kind), on ? 'forest' : 'slate');
-    dropButton(ctx, env, v, s, body, button);
   }
 
   function skinPage(ctx, env, v, s, body, regions, button, rowH) {
@@ -354,7 +367,6 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
     y = para(ctx, g, `A beast needs Skinning (its level - ${SKIN.from}) x ${SKIN.perLevel}.`, body.x + 4, y, body.w - 8, 'dim', 14);
     const on = trackKind(v) === 'skin';
     button(body.x + 4, y, 190, on ? 'Tracking beasts to skin: on' : 'Track beasts to skin', () => setTrack(on ? 'off' : 'skin'), on ? 'forest' : 'slate');
-    dropButton(ctx, env, v, s, body, button);
   }
 
   function fishPage(ctx, env, v, s, body, regions, button, rowH) {
@@ -377,20 +389,20 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
     const bh = env.L.touch ? Math.max(18, Math.min(24, env.L.minHit || 18)) : 15;
     if (fishing) button(body.x + 4, body.y + body.h - bh - 2, 120, 'Reel in', () => send({ t: 'prof_cancel' }), 'crimson', 'cream', null, bh);
     else button(body.x + 4, body.y + body.h - bh - 2, 120, 'Cast a line', () => { send({ t: 'prof_fish' }); if (env.L.touch) act.close('prof'); }, 'forest', 'cream', null, bh);
-    dropButton(ctx, env, v, s, body, button);
   }
 
-  function dropButton(ctx, env, v, s, body, button) {
+  const mains = (v) => known(v).filter((p) => PROFESSIONS[p].primary);
+  /** A profession set aside: what is kept, and picking it up again (a swap when two others are active). */
+  function asidePage(ctx, env, v, s, body, button, btnH) {
     const { g } = env;
-    if (!v.prof.skills[s.tab]) return;
-    const armed = s.drop && s.drop.prof === s.tab && st.now - s.drop.t < 4;
-    const w = 130, x = body.x + body.w - w - 2, y = body.y + body.h - 22;
-    button(x, y, w, armed ? 'Press again to drop' : `Drop ${name(s.tab)}`, () => {
-      if (armed) { send({ t: 'prof_unlearn', prof: s.tab }); s.drop = null; return; }
-      s.drop = { prof: s.tab, t: st.now };
-      toast(`Dropping ${name(s.tab)} loses its skill and recipes.`, 3);
-    }, armed ? 'crimson' : 'slate', armed ? 'cream' : 'gray');
-    void g;
+    const a = asideOf(v)[s.tab], nm = name(s.tab), active = mains(v);
+    let y = body.y + 6;
+    y = para(ctx, g, `${nm} is set aside. Its skill (${a.v}), rank (${a.rankName})${a.recipes ? ` and ${a.recipes} recipe${a.recipes === 1 ? '' : 's'}` : ''} are kept.`, body.x + 4, y, body.w - 8, 'cream', 14);
+    y = para(ctx, g, 'You cannot use it until you pick it up again. That is free, any time you are out of combat.', body.x + 4, y, body.w - 8, 'gray', 20);
+    const w = Math.min(body.w - 8, g.big ? 330 : 250);
+    if (!PROFESSIONS[s.tab].primary || active.length < 2) { button(body.x + 4, y, w, `Pick up ${nm}`, () => send({ t: 'prof_pickup', prof: s.tab }), 'forest'); return; }
+    y = para(ctx, g, 'You have two professions already. Swap one for it:', body.x + 4, y, body.w - 8, 'gold', 16);
+    for (const p of active) y += button(body.x + 4, y, w, `Set aside ${name(p)}, pick up ${nm}`, () => send({ t: 'prof_pickup', prof: s.tab, swap: p }), 'forest') + 5;
   }
 
   function trainerPage(ctx, env, v, s, body, regions, button, rowH, btnH) {
@@ -400,10 +412,15 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
     let y = body.y + 2;
     const next = RANKS[sk ? sk.rank : 0];
     const primaries = PROF_ORDER.filter((p) => v.prof.skills[p] && PROFESSIONS[p].primary).length;
+    if (asideOf(v)[s.tab]) return asidePage(ctx, env, v, s, body, button, btnH);
     if (!sk) {
       const blocked = prof.primary && primaries >= 2;
       y = para(ctx, g, `${prof.name}: ${prof.kind === 'gather' ? 'gathering' : 'crafting'}${prof.primary ? ', one of your two professions' : ', for everyone'}.`, body.x + 4, y, body.w - 8, 'cream', 14);
-      if (blocked) { para(ctx, g, 'You already have two professions. Drop one in your profession window (K) first.', body.x + 4, y, body.w - 8, 'red', 0); return; }
+      if (blocked) {
+        y = para(ctx, g, 'You already have two professions. Set one aside first. Its skill and recipes are kept, and picking it up again is free.', body.x + 4, y, body.w - 8, 'gold', g.big ? 18 : 16);
+        for (const p of mains(v)) y += button(body.x + 4, y, 220, `Set aside ${name(p)}`, () => send({ t: 'prof_unlearn', prof: p })) + 5;
+        return;
+      }
       button(body.x + 4, y, 220, `Learn ${prof.name} (Novice): ${next.gold} gold`, () => send({ t: 'prof_train', npc: s.npc, prof: s.tab }), 'forest');
       return;
     }
@@ -549,7 +566,8 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
         if (ev.kind === 'learn') { say('system', `You learn ${p} (Novice, skill up to ${ev.cap}). Press K for your professions.`); toast(`You learn ${p}.`); }
         else if (ev.kind === 'rank') { say('system', `You are now ${/^[AEIOU]/.test(ev.rankName) ? 'an' : 'a'} ${ev.rankName} ${PROFESSIONS[ev.prof].who}. ${p} goes up to ${ev.cap}.`); toast(`${p}: ${ev.rankName}`); }
         else if (ev.kind === 'recipe') { const r = RECIPES[ev.recipe]; say('system', `You learn how to make ${r ? r.name : ev.recipe}.`); toast(`New recipe: ${r ? r.name : ev.recipe}`); }
-        else if (ev.kind === 'unlearn') { say('system', `You forget ${p}.`); }
+        else if (ev.kind === 'unlearn') { say('system', `You set ${p} aside. Its skill (${ev.v}) and recipes are kept. Pick it up again in your professions window (K).`); toast(`${p} set aside. Its skill is kept.`); }
+        else if (ev.kind === 'pickup') { say('system', `You pick up ${p} again, at skill ${ev.v}.`); toast(`${p} again: skill ${ev.v}.`); }
         return true;
       }
       case 'prof_skill': say('xp', `Your skill in ${name(ev.prof)} has increased to ${ev.v}.`); return true;

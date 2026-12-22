@@ -7,7 +7,7 @@ import { drawMarkers } from './minimap.js';
 import { drawDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door on the minimap
 import { drawMarginMarks } from './margin_marks.js';   // cap 50: the Far Margin's drafted ground, blank on the minimap
 import { abilityInfo, abilityTooltip, autoTooltip, classInfo, resourceWord, liveStats } from './gamedata.js';
-import { targetCast, threatTag, buffRow, partyExtras } from './group_ui.js';
+import { targetCast, threatTag, buffRow, partyExtras, rezButton } from './group_ui.js';
 import { debuffStrip, debuffList, STRIP_H } from './debuffs.js';   // partyfix: debuffs under the target and boss frame
 import { bossFrameRect, drawBossFrame } from './boss_hud.js';   // wave 10 dbosses: the boss frame
 import { xfRect } from './hud_move.js';   // hudmove: pieces the player moved
@@ -248,12 +248,13 @@ export function createHud(env) {
     const r = tomeStyle ? { ...L.targetCast, w: Math.max(L.targetCast.w, 120) } : L.targetCast, bh = Math.max(16, L.touch ? L.minHit || 0 : 0);
     const btns = [['Trade', 'blue', () => act.send({ t: 'trade_open', id: t.id }), 'Trade items and gold with this friend (stand close).'],
       ['Ready?', 'slate', () => act.send({ t: 'ready_start' }), 'Ready check: ask the party if everyone is ready.']];
-    if (t.dead && (m.group.canRez || m.group.ash > 0)) btns.push(['Rez', 'forest', () => act.send({ t: 'rez', id: t.id, item: !m.group.canRez }), 'Wake them where they fell at 35% health (10 sec, out of combat).']);
+    const rez = rezButton(m.group, t, act);
+    if (rez) btns.push(['Rez', rez.ok ? 'forest' : 'slate', rez.on, `${rez.tip.body} ${rez.tip.sub}.`, rez.ok ? 'cream' : 'gray']);
     const bw = Math.floor((r.w - 2 * (btns.length - 1)) / btns.length);
-    btns.forEach(([label, scheme, on, body], i) => {
+    btns.forEach(([label, scheme, on, body, color = 'cream'], i) => {
       const bx = r.x + i * (bw + 2);
       g.window(ctx, bx, r.y, bw, bh, 'thin', scheme, 0.95);
-      g.text(ctx, label, bx + Math.floor(bw / 2), r.y + Math.floor(bh / 2) - 6, 'cream', { align: 'center' });
+      g.text(ctx, label, bx + Math.floor(bw / 2), r.y + Math.floor(bh / 2) - 6, color, { align: 'center' });
       regions.push({ rect: { x: bx, y: r.y, w: bw, h: bh }, kind: 'button', label: `grp:${label.toLowerCase()}`, on, tip: { title: label, body } });
     });
   }

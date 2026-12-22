@@ -12,8 +12,8 @@
 // Commands
 //   release                      a dead hero wakes at their lantern now
 //   death_wait                   a dead hero stays where they fell (up to rez.waitSec) for a rez
-//   rez { id, item? }            start the rez on a dead party member: the Mender's Rekindle, or (item: true, or a
-//                                hero of another class) one lantern-ash. Out of combat, 10 s, standing still
+//   rez { id }                   start waking a dead party member: the Mender's Rekindle, else with one lantern-ash when
+//                                the hero carries one, else by hand (content.party.rez.ways). Out of combat, standing still
 //   rez_cancel                   stop your rez cast
 //   ready_start                  any party member starts a ready check (30 s)
 //   ready_answer { yes }         answer the open ready check
@@ -141,21 +141,29 @@ export function createParty(D) {
 
   // ------------------------------------------------------------------------------------------------ the rez
   const canSpell = (e) => (R.rez.classes || []).includes(e.cls);
+  const wayOf = (e) => (canSpell(e) ? 'spell' : bagCount(e, R.rez.item) > 0 ? 'ash' : 'hand');
+  const wakerOf = (id) => state.ents.find((p) => p.kind === 'player' && p.rezCast && p.rezCast.target === id) || null;
+  /** Why hero e cannot wake hero t now (a reason code), or null. The command and the HUD's Rez button both ask here. */
+  function rezWhy(e, t) {
+    if (!t || t.kind !== 'player' || t === e) return 'bad_target';
+    if (e.party == null || t.party !== e.party) return 'not_party';
+    if (!t.dead) return 'not_dead';
+    if (wakerOf(t.id)) return 'taken';
+    if (t.zone !== e.zone) return 'zone';
+    if (e.inCombat) return 'combat';
+    if (distPx(e, t) > R.rez.rangePx) return 'range';
+    if (e.rezCast || e.cast) return 'busy';
+    return null;
+  }
   function rezStart(e, cmd) {
-    if (e.rezCast) return fail(e, cmd, 'busy');
     const t = get(cmd.id);
-    if (!t || t.kind !== 'player' || t === e) return fail(e, cmd, 'bad_target');
-    if (e.party == null || t.party !== e.party) return fail(e, cmd, 'not_party');
-    if (!t.dead) return fail(e, cmd, 'not_dead');
-    if (t.zone !== e.zone || distPx(e, t) > R.rez.rangePx) return fail(e, cmd, 'range');
-    if (e.inCombat) return fail(e, cmd, 'combat');
-    if (e.cast) return fail(e, cmd, 'busy');
-    if (state.ents.some((p) => p.kind === 'player' && p.rezCast && p.rezCast.target === t.id)) return fail(e, cmd, 'taken');
-    const item = !!cmd.item || !canSpell(e);
-    if (item && bagCount(e, R.rez.item) < 1) return fail(e, cmd, 'no_item', { item: R.rez.item });
+    if (t && e.rezCast && e.rezCast.target === t.id) return false;       // a second press on the friend you are waking
+    const why = rezWhy(e, t);
+    if (why) return fail(e, cmd, why);
+    const way = wayOf(e), sec = R.rez.ways[way].castSec, item = way === 'ash';
     e.mx = 0; e.my = 0; e.sitting = 0;
-    e.rezCast = { target: t.id, startTick: now(), endTick: now() + T(R.rez.castSec), item };
-    emit({ type: 'rez', kind: 'start', src: e.id, id: t.id, item, sec: R.rez.castSec });
+    e.rezCast = { target: t.id, startTick: now(), endTick: now() + T(sec), way, item };
+    emit({ type: 'rez', kind: 'start', src: e.id, id: t.id, item, sec });
     return true;
   }
   function rezStop(e, reason) {
@@ -164,12 +172,14 @@ export function createParty(D) {
     e.rezCast = null;
     emit({ type: 'rez', kind: 'stop', src: e.id, id: rc.target, reason });
   }
-  function revive(t, by, item) {
+  function revive(t, by, way) {
+    const item = way === 'ash';
     t.dead = false; t.respawnAt = null; t.deathWait = null;
-    t.hp = Math.max(1, Math.round(t.hpMax * R.rez.hpPct));
+    t.hp = Math.max(1, Math.round(t.hpMax * R.rez.ways[way].hpPct));
     if (t.res) t.res.cur = t.res.kind === 'resolve' ? 0 : t.res.kind === 'mana' ? Math.round(t.res.max * R.rez.resPct) : t.res.max;
     t.cast = null; t.forced = null; t.autoOn = false; t.mx = 0; t.my = 0;
     t.lastCombat = -99999; t.inCombat = false; t.combatEnd = now();
+    t.wakeGrace = C.P.death && C.P.death.wakeGrace ? now() + T(C.P.death.wakeGrace) : 0;   // as at a lantern: foes leave you be a few s
     emit({ type: 'rez', kind: 'done', src: by.id, id: t.id, item, hp: t.hp });
   }
   function tickRez(e) {
@@ -177,14 +187,16 @@ export function createParty(D) {
     if (!rc) return;
     const t = get(rc.target);
     if (e.dead) return rezStop(e, 'dead');
-    if (!t || !t.dead || t.zone !== e.zone || distPx(e, t) > R.rez.rangePx + 32) return rezStop(e, 'target');
+    if (!t) return rezStop(e, 'target');
+    if (!t.dead) return rezStop(e, 'released');                 // they chose the lantern (or their wait ran out)
+    if (t.zone !== e.zone || distPx(e, t) > R.rez.rangePx + 32) return rezStop(e, 'target');
     if (e.inCombat) return rezStop(e, 'combat');
     if (e.moving || e.mx || e.my) return rezStop(e, 'move');
     if (e.cast) return rezStop(e, 'cast');
     if (now() < rc.endTick) return;
     if (rc.item) { if (bagCount(e, R.rez.item) < 1) return rezStop(e, 'no_item'); bagRemove(e, R.rez.item, 1); emit({ type: 'inventory', id: e.id, kind: 'use', item: R.rez.item }); }
     e.rezCast = null;
-    revive(t, e, rc.item);
+    revive(t, e, rc.way);
   }
 
   // ------------------------------------------------------------------------------------------------ ready check
@@ -308,18 +320,18 @@ export function createParty(D) {
     const seats = cp && cp.seats ? seatsOf(cp).filter((id) => !state.ents.some((p) => p.kind === 'player' && String(p.id) === id && p.zone === e.zone))
       .map((id) => ({ id: Number(id), name: (cp.seatNames || {})[id] || '?', left: sec(cp.seats[id] + T(R.seatSec != null ? R.seatSec : 300) - now()) })) : [];
     if (!fr.length && !rc && !e.deathWait && !e.rezCast && !e.shareOffers && !seats.length) return null;
-    const rezOn = (id) => state.ents.find((p) => p.kind === 'player' && p.rezCast && p.rezCast.target === id) || null;
     const party = fr.map((p) => {
-      const by = p.dead ? rezOn(p.id) : null;
+      const by = p.dead ? wakerOf(p.id) : null;
       return { id: p.id, far: p.zone !== e.zone || distPx(p, e) > R.scale.reachPx, dead: !!p.dead, waiting: !!p.deathWait,
         name: p.name, cls: p.cls, level: p.level, ...(p.sync ? { sync: { from: p.sync.from, to: p.sync.to, kind: p.sync.kind } } : {}),   // wave 10 dflow: the door card
+        ...(p.dead && !e.dead ? { rezWhy: rezWhy(e, p) } : {}),   // null: the Rez button works; else why not
         ...(by ? { rezBy: by.id, rezLeft: sec(by.rezCast.endTick - now()) } : {}) };
     });
     let death = null;
     if (e.dead && e.deathWait) {
-      const by = rezOn(e.id);
+      const by = wakerOf(e.id);
       death = { waitLeft: sec(e.deathWait.until - now()), choice: e.deathWait.choice,
-        rez: by ? { by: by.id, name: by.name, spell: by.rezCast.item ? 'Lantern-ash' : R.rez.spell, left: sec(by.rezCast.endTick - now()), total: R.rez.castSec } : null };
+        rez: by ? { by: by.id, name: by.name, spell: R.rez.ways[by.rezCast.way].name, left: sec(by.rezCast.endTick - now()), total: R.rez.ways[by.rezCast.way].castSec } : null };
     }
     const ready = rc ? {
       by: rc.by, byName: (get(rc.by) || {}).name || '', left: sec(rc.until - now()), done: rc.done, boss: rc.boss || null,   // wave 10 dflow: boss
@@ -329,9 +341,9 @@ export function createParty(D) {
     const shares = (e.shareOffers || []).map((o) => ({ quest: o.quest, name: ((D.content.quests || {})[o.quest] || {}).name || o.quest, from: o.from,
       fromName: (get(o.from) || {}).name || '', left: sec(o.until - now()) })).reverse();
     const rz = e.rezCast;
-    const rezCast = rz ? { target: rz.target, name: (get(rz.target) || {}).name || '', spell: rz.item ? 'Lantern-ash' : R.rez.spell, left: sec(rz.endTick - now()),
-      total: R.rez.castSec, frac: Math.min(1, (now() - rz.startTick) / Math.max(1, rz.endTick - rz.startTick)) } : null;
-    return { party, death, ready, shares, rezCast, canRez: canSpell(e) && !e.dead, ash: bagCount(e, R.rez.item), inParty: fr.length > 0, ...(seats.length ? { seats } : {}) };
+    const rezCast = rz ? { target: rz.target, name: (get(rz.target) || {}).name || '', spell: R.rez.ways[rz.way].name, left: sec(rz.endTick - now()),
+      total: R.rez.ways[rz.way].castSec, frac: Math.min(1, (now() - rz.startTick) / Math.max(1, rz.endTick - rz.startTick)) } : null;
+    return { party, death, ready, shares, rezCast, ash: bagCount(e, R.rez.item), rez: { way: wayOf(e), sec: R.rez.ways[wayOf(e)].castSec, pct: Math.round(R.rez.ways[wayOf(e)].hpPct * 100) }, inParty: fr.length > 0, ...(seats.length ? { seats } : {}) };
   }
 
   return { handles: (t) => CMDS.has(t), command, tick, onPlayerDeath, hudOf, scaleOf, onLeave };

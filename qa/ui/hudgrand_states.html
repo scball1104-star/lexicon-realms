@@ -42,7 +42,7 @@ const m = {
   targetCast: { name: 'Blotting Breath', frac: 0.45, interruptible: true },
   party: [{ id: 2, name: 'Corwin Vale', cls: 'mender', clsName: 'Mender', level: 45, hp: 0, hpMax: 10, hpFrac: 0, dead: true, auras: [] },
     { id: 3, name: 'Isolde Fenwright', cls: 'scribe', clsName: 'Scribe', level: 44, hp: 5, hpMax: 10, hpFrac: 0.58, res: { kind: 'mana', frac: 0.41 }, auras: [{ id: 'bleed', name: 'Bleed', kind: 'debuff', left: 3 }] }],
-  group: { canRez: true, ash: 0, party: [{ id: 2, released: false }, { id: 3, far: true }] },
+  group: { ash: 0, party: [{ id: 2, rezWhy: null }, { id: 3, far: true }] },
   myAuras: [{ id: 'ward', name: 'Inkbound Ward', kind: 'buff', left: 4.5, dur: 10 }, { id: 'read', name: 'Well Read', kind: 'buff', left: 3480 },
     { id: 'hand', name: 'Steady Hand', kind: 'buff', left: 15, stacks: 2 }, { id: 'lamp', name: 'Lantern Blessing', kind: 'buff', left: 1260 }, { id: 'chill', name: 'Chill', kind: 'debuff', left: 2 }],
   bar, castBar: { ability: 'warden_taunt', name: 'Oath of Iron', frac: 0.62, left: 0.7 },

@@ -13,8 +13,11 @@ export const PARTY_RULES = {
   // Index = heroes; a solo boss is unchanged, a party of two keeps the general scale above. Raid bosses are left out: a
   // raid (dungeons[id].raid) is already built for its full party.
   bossScale: { hp: [1, 1, 1.6, 5.5, 10], dmg: [1, 1, 1.1, 1.35, 1.6] },
-  // the rez: the Mender's Rekindle (free) and anyone's lantern-ash (one per use), both out of combat
-  rez: { castSec: 10, hpPct: 0.35, resPct: 0.35, rangePx: 160, classes: ['mender'], spell: 'Rekindle', item: 'lantern_ash' },
+  // the rez, always out of combat (playtest 12/22: anyone may wake a fallen friend). `ways`: by hand (every class, free),
+  // with one lantern-ash (used by itself when the hero carries one: half the cast), or the Mender's Rekindle (free, half
+  // the cast and more health, so a Mender never spends ash).
+  rez: { rangePx: 160, resPct: 0.35, classes: ['mender'], item: 'lantern_ash',
+    ways: { hand: { name: 'Waking', castSec: 10, hpPct: 0.35 }, ash: { name: 'Lantern-ash', castSec: 5, hpPct: 0.35 }, spell: { name: 'Rekindle', castSec: 5, hpPct: 0.6 } } },
   // death in a party: Release (wake at your lantern now) or Wait (stay where you fell up to waitSec for a rez)
   death: { waitSec: 300 },
   readyCheck: { sec: 30, closeSec: 4 },
@@ -41,7 +44,7 @@ export const PARTY_RULES = {
 export const PARTY_ITEMS = {
   lantern_ash: {
     id: 'lantern_ash', name: 'Lantern-ash', rarity: 'common', kind: 'consumable', slot: null, stack: 20, price: 1, value: 0, level: 1, reqLevel: 1,
-    icon: 'icon_lantern', text: 'Ash from a lantern wick. Wakes a fallen friend where they fell, out of combat: press Rez on their party frame',
+    icon: 'icon_lantern', text: 'Ash from a lantern wick. With one in your bags you wake a fallen friend in 5 seconds instead of 10. Each wake uses one',
   },
 };
 
