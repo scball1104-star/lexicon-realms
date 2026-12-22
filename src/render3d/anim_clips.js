@@ -122,14 +122,18 @@ export function createClipLayer(THREE, ch) {
     return (bowS = { str, top, bot, line, arrow, w: 0 });
   }
   const yAx = new THREE.Vector3(0, 1, 0), aq = new THREE.Quaternion();
-  function stepBow(dt) {
+  // bodyfit: the string and the arrow are laid after the wrist has turned the bow (grip_fit.js), so they meet its tips
+  if (ch.post) ch.post.push(() => { if (bowS && bowS.w) layString(bowS); });
+  function stepBow() {
     const ev = cur && !cur.out && cur.b.ud.ev;
     const on = !!(ev && ev.str && cur.t >= ev.str[0] && cur.t <= ev.str[1]);
     if (!on && (!bowS || !bowS.w)) return;
     const S = findBow(); if (!S) return;
     S.w = on ? 1 : 0;
     S.str.visible = !on; S.line.visible = on; S.arrow.visible = on && !(ev.loose != null && cur.t >= ev.loose);
-    if (!on) return;
+    if (on) layString(S);
+  }
+  function layString(S) {
     ch.o.updateMatrixWorld(true);
     wa.copy(S.top).applyMatrix4(S.str.matrixWorld); wb.copy(S.bot).applyMatrix4(S.str.matrixWorld);
     // the nock: the string fingers (a little along the right hand)
@@ -211,7 +215,10 @@ export function createClipLayer(THREE, ch) {
           r.bone.quaternion.premultiply(iq);
         }
       }
-      stepBow(dt);
+      // how far the bow arm is up (a draw, a hold or a loose, not the ready stance): grip_fit.js sets the wrist by it
+      let aim = 0; for (const s of [prev, cur]) if (s && /^LR_Bow_(Draw|Release|Shot|Hold)/.test(s.b.name)) aim = Math.max(aim, smooth(s.w));
+      ch.aimW = aim;
+      stepBow();
       return cur ? cur.w : 0;
     },
     get name() { return cur && !cur.out ? cur.b.name : null; },

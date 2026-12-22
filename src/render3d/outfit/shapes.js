@@ -51,6 +51,77 @@ function neckField(A, neck = 'crew') {
 }
 /** Clear of the arms: the shoulder-joint width only near arm height (wide hips below stay in). */
 const noArms = (L, k = 0.8) => (c) => Math.max(L.shoulderX * k - Math.abs(c.p[0]), (L.armY - 0.1) - c.p[1]);
+// ---------------------------------------------------------------- cloth that hangs (bodyfit, 2026-12-21)
+// A shell follows the skin at a fixed distance, so a robe showed the belly's muscles, the breasts and the seat, and a
+// breastplate looked like silver paint ("clothing not where it's supposed to be", playtest 12/21). `loose` (0 to 1, the
+// same for every piece of an outfit, so the layers keep their order) fills the hollows: the trunk out to its own
+// outline (body.js section), and down from the chest as cloth falls, drawn in again at the belt; arms and legs to round
+// tubes. The filled shell's normals are taken from its own faces, so the light shows cloth, not skin.
+const LOOSE_SHAPES = new Set(['torso', 'cuirass', 'lames', 'trousers', 'bracers', 'pauldron', 'mantle', 'strap', 'panel']);
+function limbTable(A, at, near, step = 0.02) {
+  // the outermost skin (90th percentile) round a limb's middle, slice by slice: [middle b, middle c, radius]
+  const S = new Map();
+  for (let i = 0; i < A.count; i++) {
+    const q = at(A.pos[i * 3], A.pos[i * 3 + 1], A.pos[i * 3 + 2]); if (!q || !near(q)) continue;
+    const k = Math.round(q[0] / step); if (!S.has(k)) S.set(k, []); S.get(k).push(q);
+  }
+  const T = new Map();
+  for (const [k, l] of S) {
+    let b = 0, c = 0; for (const q of l) { b += q[1]; c += q[2]; } b /= l.length; c /= l.length;
+    const r = l.map((q) => Math.hypot(q[1] - b, q[2] - c)).sort((x, y) => x - y);
+    T.set(k, [b, c, r[Math.floor((r.length - 1) * 0.9)]]);
+  }
+  return (u) => {
+    const f = u / step, k0 = Math.floor(f), a = T.get(k0), b = T.get(k0 + 1); if (!a || !b) return a || b || null;
+    const t = f - k0; return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  };
+}
+function looseFill(A) {
+  if (A._loose) return A._loose;
+  const L = A.L, beltY = lerp(L.pelvis, L.waist, 0.55), pit = L.armY - 0.1;
+  const arm = limbTable(A, (x, y, z) => (Math.abs(x) > L.shoulderX ? [Math.abs(x), y, z] : null), (q) => q[0] < L.wristX + 0.02 && Math.abs(q[1] - L.armY) < 0.12);
+  const leg = limbTable(A, (x, y, z) => (y < L.crotch + 0.02 ? [y, Math.abs(x), z] : null), (q) => q[0] > L.ankle - 0.02);
+  // the trunk's outline and the fall from above it, once per 1 cm of height and 32 angles
+  const memo = new Map();
+  const ringAt = (iy) => {
+    let r = memo.get(iy); if (r) return r;
+    const y = iy / 100, hip = (h) => (h > L.armY - 0.16 ? L.shoulderX * 0.82 : 0.6), s = A.section(y, 0.02, hip(y));
+    r = { r: Float32Array.from(s.r), cz: s.cz }; const blouse = sm(beltY + 0.04, beltY + 0.13, y);
+    if (blouse > 0) for (let h = 0.02; h <= 0.2 && y + h < pit; h += 0.02) { const q = A.section((iy + Math.round(h * 100)) / 100, 0.02, hip(y + h)); for (let k = 0; k < SECT; k++) r.r[k] = Math.max(r.r[k], s.r[k] + blouse * (q.r[k] + (q.cz - s.cz) * Math.cos(k / SECT * Math.PI * 2) - 0.5 * h - s.r[k])); }
+    memo.set(iy, r); return r;
+  };
+  const trunk = (c) => {
+    const y = Math.min(c.p[1], pit), f = y * 100, i0 = Math.floor(f), t = f - i0, one = (R) => {
+      const x = c.p[0], z = c.p[2] - R.cz, a = ((Math.atan2(x, z) / (Math.PI * 2)) % 1 + 1) % 1 * SECT, k = Math.floor(a) % SECT;
+      return lerp(R.r[k], R.r[(k + 1) % SECT], a - Math.floor(a)) - Math.hypot(x, z);
+    };
+    return lerp(one(ringAt(i0)), one(ringAt(i0 + 1)), t) * sm(L.armY + 0.0, pit, c.p[1]) * sm(beltY - 0.07, beltY - 0.01, c.p[1]) *   // under the belt the skirts hang over it: close to the body there
+      (1 - sm(L.shoulderX * 0.8, L.shoulderX, Math.abs(c.p[0])) * sm(pit - 0.04, pit, c.p[1]));
+  };
+  const tube = (T, u, b, c) => { const m = T(u); return m ? m[2] - Math.hypot(b - m[0], c - m[1]) : 0; };
+  return (A._loose = (c) => {
+    const x = Math.abs(c.p[0]), y = c.p[1];
+    const ka = sm(L.shoulderX + 0.01, L.shoulderX + 0.06, x) * (y > L.armY - 0.13 ? 1 : 0), kl = sm(L.crotch, L.crotch - 0.06, y);
+    let v = 0;
+    if (ka > 0) v = ka * tube(arm, x, y, c.p[2]);
+    else if (y > L.crotch - 0.06) v = (1 - kl) * Math.max(0, trunk(c));
+    if (kl > 0) v += kl * Math.max(0, tube(leg, y, x, c.p[2]));
+    return Math.max(0, Math.min(0.09, v));
+  });
+}
+/** normals of the shell's own faces (its first `n` triangles), welded where corners meet */
+function renorm(d, n) {
+  const W = new Map(), key = (i) => `${Math.round(d.P[i * 3] * 5e3)},${Math.round(d.P[i * 3 + 1] * 5e3)},${Math.round(d.P[i * 3 + 2] * 5e3)}`, ids = new Map();
+  const P = d.P;
+  for (let t = 0; t < n * 3; t += 3) {
+    const [a, b, c] = [d.I[t], d.I[t + 1], d.I[t + 2]];
+    const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
+    const f = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    for (const i of [a, b, c]) { let k = ids.get(i); if (!k) { k = key(i); ids.set(i, k); } let w = W.get(k); if (!w) W.set(k, w = [0, 0, 0]); w[0] += f[0]; w[1] += f[1]; w[2] += f[2]; }
+  }
+  for (const [i, k] of ids) { const w = W.get(k), l = Math.hypot(w[0], w[1], w[2]); if (l > 1e-12 && w[0] * d.N[i * 3] + w[1] * d.N[i * 3 + 1] + w[2] * d.N[i * 3 + 2] > 0) for (let q = 0; q < 3; q++) d.N[i * 3 + q] = w[q] / l; }
+}
+
 const armX = (L, f) => L.shoulderX + (L.wristX - L.shoulderX) * f;
 const legY = (L, f) => L.crotch - (L.crotch - (L.ankle + 0.04)) * f;   // 0 = crotch, 1 = ankle
 
@@ -101,7 +172,8 @@ const SHELL = {
   boots(A, d) {
     const L = A.L;
     const top = lerp(L.ankle + 0.06, L.knee - 0.02, d.top == null ? 0.6 : d.top);
-    const fields = [{ f: F.below(top), trim: true }, { f: noArms(L, 0.9), trim: false }];
+    // bodyfit: the shaft only; the foot is a shoe of its own (shoePiece), so no boot shows heel, arch and toes
+    const fields = [{ f: F.below(top), trim: true }, { f: noArms(L, 0.9), trim: false }, { f: F.above(L.ankle - 0.012), trim: false }];
     const base = d.off || 0.012, cuff = d.cuff || 0;
     // outfit2: a boot is not a smooth shell any more. A sole welt round the foot (stepped out, dark and scuffed), an
     // ankle strap (trim, stepped out), a second strap up the shin on tall boots, and the turned cuff at the top
@@ -243,7 +315,10 @@ function shellPiece(A, d) {
   }
   const S = bodySoup(A, (a, b, c) => vals.every((x) => x[a] >= 0 || x[b] >= 0 || x[c] >= 0));
   sh.fields.forEach((fl, i) => clip(S, fl.f, `f${i}`));
-  const off = typeof sh.off === 'function' ? sh.off : () => sh.off;
+  const off0 = typeof sh.off === 'function' ? sh.off : () => sh.off;
+  const fill = d.loose && LOOSE_SHAPES.has(d.shape) ? looseFill(A) : null, bell = d.bell || 0;
+  // out along the normal, less where the skin faces another way than the hollow it is filling
+  const off = fill ? (c, band) => off0(c, band) + d.loose * fill(c) + (bell ? bell * sm(A.L.elbowX - 0.02, A.L.wristX, Math.abs(c.p[0])) ** 1.6 : 0) : off0;
   // trims along the cut edges (and stitching inside them), crisp because the soup is cut at the band's edge
   const edgeFs = sh.fields.filter((x) => x.trim).map((x) => x.f);
   const edge = edgeFs.length ? (c) => { let m = 9; for (let i = 0; i < edgeFs.length; i++) { const v = edgeFs[i](c); if (v < m) m = v; } return m; } : () => 9;
@@ -273,6 +348,7 @@ function shellPiece(A, d) {
     return Math.min(1, Math.max(bandDirt(band), (dirt + rub) * (0.6 + 0.8 * hash3(c.p)) * (d.wear == null ? 1 : d.wear)));
   };
   const data = exportPiece(S, { off, wear, inset: 0.004, lip: d.lip !== false, lipCh: sh.lipCh ? C(sh.lipCh) : null });
+  if (fill) renorm(data, S.tris.length);
   // a pauldron is a rigid shell: it rides the upper arm and collarbone of its side, not the skin that folds under it
   // when the arm comes up (the clipping check's worst case was arms forward: aiming, punching)
   if (d.shape === 'pauldron') {
@@ -297,8 +373,70 @@ function shellPiece(A, d) {
   const first = S.tris[0];
   // (a hood is the outermost layer wherever it is: the first pass's nominal came from a corner on the crown, so a
   // mantle's high collar culled the hood off the neck and the hood read as a cap on a stalk)
-  const nominal = sh.nominal != null ? sh.nominal : first ? off(first.c[0], 0) : 0;
+  const nominal = sh.nominal != null ? sh.nominal : first ? off0(first.c[0], 0) : 0;
   return { data, cover, nominal };
+}
+
+// ---------------------------------------------------------------- shoes (bodyfit, 2026-12-21)
+// The boots were the foot's own skin pushed out by a centimetre: five toes, a heel and an arch in leather or steel, and
+// from the game's camera every hero ran barefoot ("bare toes below the boot cuffs", playtest 12/21). The foot is now a
+// shoe built on its measured outline: a round toe, a flat sole standing a little proud, the instep running up into
+// the shaft; steel ones in overlapping plates with a pointed toe. It bends at the ball of the foot.
+function footShape(A) {
+  if (A._foot) return A._foot;
+  const L = A.L, hi = L.ankle + 0.03, q = [];
+  for (let i = 0; i < A.count; i++) if (A.pos[i * 3] > 0 && A.pos[i * 3 + 1] < hi) q.push(i);
+  let z0 = 9, z1 = -9; for (const i of q) { z0 = Math.min(z0, A.pos[i * 3 + 2]); z1 = Math.max(z1, A.pos[i * 3 + 2]); }
+  const sl = (z, w = 0.014) => { let a = 9, b = -9, t = -9; for (const i of q) if (Math.abs(A.pos[i * 3 + 2] - z) < w) { a = Math.min(a, A.pos[i * 3]); b = Math.max(b, A.pos[i * 3]); t = Math.max(t, A.pos[i * 3 + 1]); } return a > b ? null : { cx: (a + b) / 2, hw: (b - a) / 2, top: t }; };
+  return (A._foot = { z0, z1, sl });
+}
+function shoePiece(A, d) {
+  const L = A.L, ft = footShape(A), off = Math.max(0.008, d.off || 0.012), plate = d.mat === 'plate', K = 18, rows = plate ? 19 : 15;
+  const ballZ = A.bind.ball_l ? A.bind.ball_l[2] : lerp(ft.z0, ft.z1, 0.7), zb = ft.z0 - off, ze = ft.z1 + (plate ? 0.03 : 0.014);
+  const B = ft.sl(ballZ) || { cx: L.legX, hw: 0.045, top: 0.06 }, tip = ft.sl(ft.z1 - 0.02, 0.02) || B, ankZ = A.bind.foot_l ? A.bind.foot_l[2] : 0;
+  const ch = channelOf(d.slot, d.ch || 'primary'), soleCh = channelOf(d.slot, plate ? d.ch || 'metal' : 'secondary');
+  const out = { P: [], N: [], J: [], W: [], D: [], I: [] };
+  const iC = A.bone('calf_l'), sole = 0.024, capTop = L.ankle + 0.035;
+  for (const side of [1, -1]) {
+    const s = side > 0 ? '_l' : '_r', iF = A.bone('foot' + s), iB = A.names.includes('ball' + s) ? A.bone('ball' + s) : iF, iK = side > 0 ? iC : A.bone('calf_r');
+    const base = out.P.length / 3;
+    for (let i = 0; i <= rows; i++) {
+      const u = i / rows, z = lerp(zb, ze, 0.5 - 0.5 * Math.cos(Math.PI * (0.04 + 0.92 * u)) );
+      const toe = Math.max(0, Math.min(1, (z - ballZ) / (ze - ballZ))), heel = Math.max(0, Math.min(1, (ft.z0 + 0.035 - z) / (ft.z0 + 0.035 - zb)));
+      const S = z < ballZ ? ft.sl(Math.max(z, ft.z0 + 0.012), 0.018) || B : B;
+      const pw = plate ? 1.7 : 2.7, end = Math.max(0, 1 - toe ** pw) ** (1 / pw) * Math.max(0, 1 - heel ** 2.6) ** (1 / 2.6);
+      const cx = lerp(S.cx, lerp(B.cx, tip.cx, 0.6), toe), lame = plate ? 0.005 * ((i % 3) / 2) * (1 - heel) : 0;
+      const hw = (S.hw + off + lame) * Math.max(0.03, end);
+      // the top: the instep up into the shaft; over the toes it comes down to a hand's breadth of leather
+      const inst = Math.min(capTop, S.top + off + 0.004), topY = L.floor + (lerp(inst, L.floor + 0.052 + off, sm(0, 0.8, toe)) + lame - L.floor) * lerp(1, 0.55, 1 - Math.max(0.0, end)) ;
+      for (let k = 0; k < K; k++) {
+        // round the section: 0..3 the sole (flat, its edge standing proud), then the upper over the top
+        let x, y, dirt = 0, c = ch;
+        const welt = 0.006;
+        if (k === 0) { x = -(hw + welt) * 0.94; y = L.floor - 0.002; dirt = 0.85; c = soleCh; } else if (k === 1) { x = (hw + welt) * 0.94; y = L.floor - 0.002; dirt = 0.85; c = soleCh; }
+        else if (k === 2 || k === K - 1) { x = (k === 2 ? 1 : -1) * (hw + welt); y = L.floor + sole; dirt = 0.8; c = soleCh; }
+        else if (k === 3 || k === K - 2) { x = (k === 3 ? 1 : -1) * hw; y = L.floor + sole + 0.003; dirt = 0.5; }
+        else { const a = (k - 3) / (K - 5) * Math.PI, e = 2 / 2.5, ca = Math.cos(a), sa = Math.sin(a); x = hw * Math.sign(ca) * Math.abs(ca) ** e; y = L.floor + sole + 0.003 + Math.max(0.004, topY - L.floor - sole) * sa ** e; dirt = 0.35 * (1 - sa); }
+        out.P.push(side * (cx + x), y, z); out.N.push(0, 0, 0);
+        const wb = sm(ballZ - 0.012, ballZ + 0.02, z), wk = 0.5 * sm(L.ankle - 0.01, capTop + 0.02, y) * sm(ankZ + 0.09, ankZ + 0.03, z);
+        out.J.push(iF, iB, iK, 0); out.W.push((1 - wb) * (1 - wk), wb * (1 - wk), wk, 0);
+        out.D.push(c, Math.min(1, dirt * (0.7 + 0.5 * hash3([x, y, z])) * (d.wear == null ? 1 : d.wear)));
+      }
+    }
+    const at = (i, k) => base + i * K + (k % K);
+    const tri = (a, b, c) => { if (side > 0) out.I.push(a, b, c); else out.I.push(a, c, b); };
+    for (let i = 0; i < rows; i++) for (let k = 0; k < K; k++) { tri(at(i, k), at(i, k + 1), at(i + 1, k + 1)); tri(at(i, k), at(i + 1, k + 1), at(i + 1, k)); }
+    for (const i of [0, rows]) for (let k = 1; k < K - 1; k++) { if (i) tri(at(i, 0), at(i, k), at(i, k + 1)); else tri(at(i, 0), at(i, k + 1), at(i, k)); }
+  }
+  const P = out.P, N = out.N;
+  for (let t = 0; t < out.I.length; t += 3) {
+    const [a, b, c] = [out.I[t], out.I[t + 1], out.I[t + 2]], u = [0, 1, 2].map((q) => P[b * 3 + q] - P[a * 3 + q]), v = [0, 1, 2].map((q) => P[c * 3 + q] - P[a * 3 + q]);
+    const f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    for (const i of [a, b, c]) for (let q = 0; q < 3; q++) N[i * 3 + q] += f[q];
+  }
+  for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; }
+  const cover = new Set(); for (let v = 0; v < A.count; v++) if (A.pos[v * 3 + 1] < L.ankle + 0.03) cover.add(v);
+  return { data: out, cover };
 }
 
 // ---------------------------------------------------------------- ring pieces
@@ -656,6 +794,13 @@ function fittingPiece(A, d) {
 export function buildPiece(A, d) {
   if (SHELL[d.shape]) {
     const r = shellPiece(A, d);
+    if (d.shape === 'boots') {   // bodyfit: the shoe under the shaft, one piece
+      const q = shoePiece(A, d), n = r.data.P.length / 3;
+      for (const k of ['P', 'N', 'J', 'W', 'D']) for (const v of q.data[k]) r.data[k].push(v);
+      for (const i of q.data.I) r.data.I.push(i + n);
+      for (let i = 0; i < q.data.P.length / 3; i++) r.data.V.push(-1);
+      for (const v of q.cover) r.cover.add(v);
+    }
     // outfit3 fix pass: the shells a skirt covers on the thigh (trousers, cuisses, a tunic's hem) are pressed by the
     // same lap fold, each to its own offset, so the layers keep their rest order on a raised thigh (pressed skirts
     // over unpressed trousers let the trousers and the hem show through in a sit)

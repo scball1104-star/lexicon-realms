@@ -40,8 +40,9 @@ export const tests = [
       const grip = g.children.find((m) => m.isMesh && m.geometry.type === 'CylinderGeometry');
       assert(grip.position.length() < 1e-6, 'the grip is at the socket origin');
       const lk = read('src/render3d/legend_kit.js'), gear = read('src/render3d/gear.js');
-      assert(/farTetherBow\(\); wield\(ch, b, 'L', \{ pos: \[0\.0, 0\.08, 0\.03\], rot: \[0, 0, 0\] \}\)/.test(lk), 'Far Tether wields at the plain bow\'s socket offset');
-      assert(/bow\(\{ glow: gc \}\); wield\(ch, b, 'L', \{ pos: \[0\.0, 0\.08, 0\.03\], rot: \[0, 0, 0\] \}\)/.test(gear), 'the plain bow uses the same offset');
+      // bodyfit: both are now held across the palm by the same grip (it was the same fixed offset)
+      assert(/farTetherBow\(\); wield\(ch, b, 'L', \{ grip: \{ across: true, aim: true, slide: true, turn: 0\.7 \} \}\)/.test(lk), 'Far Tether is held by the plain bow grip');
+      assert(/BOW_GRIP = \{ across: true, aim: true, slide: true, turn: 0\.7 \}/.test(gear) && /bow\(\{ glow: gc \}\); wield\(ch, b, 'L', \{ grip: BOW_GRIP \}\)/.test(gear), 'the plain bow uses the same grip');
     },
   },
   {
