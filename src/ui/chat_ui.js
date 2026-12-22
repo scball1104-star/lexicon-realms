@@ -307,12 +307,12 @@ export function createChatUI({ g, st, log, options = () => null, setShown = () =
     /** under the HUD, with the name plates */
     drawUnder(ctx, L, heads) { if (on()) scoped(L, () => drawBubbles(ctx, L, heads)); },
     /** over the HUD: the window (in place of today's log), then the sheet or the card */
-    draw(ctx, L, regions, m) {
+    draw(ctx, L, regions, m, piece = null) {
       if (!on()) return;
       scoped(L, () => {
         if (L.touch && (S.sheet || S.card || S.full)) {
           if (S.full) { chatWindow(ctx, L, regions, { full: true }); H.seen = log[log.length - 1] || null; }   // the whole log, read
-        } else if (shown()) chatWindow(ctx, L, regions);
+        } else if (shown()) { if (piece) piece('chat', ctx, regions, (c, L0) => chatWindow(c, L0, regions)); else chatWindow(ctx, L, regions); }   // hudmove: where the player put the chat
         if (S.sheet) sheet(ctx, L, regions);
         else if (S.card) card(ctx, L, regions, m);
       });

@@ -19,6 +19,9 @@ import { createHud, drawTooltip, drawQuestMark, drawGoalArrow } from './hud.js';
 import { arrowMode } from './questnav.js';
 import { hudLayout, hitPx, inRect, menuRect, designOrigin, cascadePlace, W, H, BAR } from './layout.js';
 import { tomeLayout } from './tome/layout.js';   // hudgrand: the Grand tome HUD's boxes (Settings: Interface style)
+import { applyHud, cleanLayouts, profileKey } from './hud_move.js';   // hudmove: the player's own HUD layout
+import { createPieceLayer } from './hud_layer.js';
+import { createHudEdit } from './hud_edit.js';
 import { buildHudModel } from './uivm.js';
 import { createMapMove } from './mapmove.js';   // drag and zoom the world map
 import { drawCharacter, drawBags, drawQuestLog, drawMap, drawOptions, itemCard, itemTooltip } from './menus.js';
@@ -152,6 +155,14 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
 
   const dlootUi = createDlootUI({ g, st, act: { useItem: (i) => act.useItem(i) } });   // wave 10 dloot (act is made below)
 
+  // hudmove (2026-12-21): Settings, Edit HUD: every piece can be dragged and resized (hud_edit.js); hud_move.js puts the
+  // saved places on the layout and hud_layer.js draws the moved pieces
+  const pieceLayer = createPieceLayer();
+  let hudRaw, hudClean = null;
+  const hudSaved = () => { if (options.hudLayout !== hudRaw || !hudClean) { hudRaw = options.hudLayout; hudClean = cleanLayouts(hudRaw); } return hudClean; };
+  const hudEdit = createHudEdit({ g, toast, opts: () => ({ chatBig: chatUi.active }), key: () => profileKey(st.metrics.touch, tomeStyle()), saved: hudSaved,
+    save: (all) => act.setOption('hudLayout', all) });
+
   // ---- the action surface menus and screens call
   const act = {
     store, toast,
@@ -276,6 +287,17 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (st.metrics.touch) st.open.clear();          // the phone's bar is under the windows: show it
     },
     barPickCancel() { st.barPick = null; },
+    /** Settings: Edit HUD. Not in a fight; the world goes on, so it closes by itself when one starts (hudEdit.frame). */
+    editHud() {
+      const p = lastModel && lastModel.player;
+      if (st.mode !== 'game' || !p) return;
+      if (p.inCombat || p.dead) { toast("You can't edit the HUD in a fight."); return; }
+      if (st.dialog) act.closeDialog();
+      if (st.chest) act.closeChest();
+      st.open.clear(); st.confirm = null; st.itemPick = null; st.trayOpen = false; st.barPick = null; st.slotCard = null; st.hint = null; st.joystick = null; st.pressed = null;
+      if (hooks.input) for (const c of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) hooks.input.release(c);
+      hudEdit.open();
+    },
     toggle(id) {
       if (st.open.has(id)) { act.close(id); st.itemPick = null; return; }
       if (CENTER.includes(id)) for (const c of CENTER) st.open.delete(c);
@@ -462,11 +484,17 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     const hero = st.mode === 'select' ? (list.find((c) => c.id === st.selId) || list[0] || null) : (list[0] || null);
     return { hero, frame: st.mode };
   }
+  /** The layout with the player's own places and sizes on it (hud_move.js); with none, exactly the designed one. */
   function layoutNow() {
+    if (st.mode !== 'game') return plainLayout(1);
+    const P = hudEdit.on ? hudEdit.draft : hudSaved()[profileKey(st.metrics.touch, tomeStyle())];
+    return applyHud(plainLayout(P.all), P, { chatBig: chatUi.active });
+  }
+  function plainLayout(all) {
     const l = hooks.getLayout ? hooks.getLayout() : null;
     const o = { touch: st.metrics.touch, minHit: st.metrics.touch ? hitPx(st.metrics.cssPerHud) : 15, W: (l && l.hudW) || W, H: (l && l.hudH) || H };
     // hudgrand: the Grand tome (the default) in play; the title screens and Classic keep today's layout
-    if (st.mode === 'game' && tomeStyle()) return tomeLayout({ ...o, cssPerHud: st.metrics.cssPerHud });
+    if (st.mode === 'game' && tomeStyle()) return tomeLayout({ ...o, cssPerHud: st.metrics.cssPerHud, scale: o.touch ? Math.max(1, all) : all });
     return hudLayout(o);
   }
   /** hudgrand: Settings "Interface style": 'tome' (Grand tome, the default) or 'classic'; ?hud=classic|tome in the link wins. */
@@ -585,6 +613,9 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     const devL = hooks.getLayout ? hooks.getLayout() : null;
     const wc = tome.begin(devL, canvas ? canvas.width : 0, canvas ? canvas.height : 0, st.mode === 'game' && !secondUi.on && tomeStyle(), L.minHit) || ctx;
     let winN0 = -1, winN1 = -1, winS0 = 0;
+    pieceLayer.begin(L, devL, canvas ? canvas.width : 0, canvas ? canvas.height : 0);
+    /** hudmove: draw one HUD piece where the player put it: fn(ctx, layout) (hud_layer.js). */
+    const piece = L.custom ? pieceLayer.piece : (id, c, rg, fn) => fn(c, L);
     /** wintome: draw a card or panel on the hi-res layer (its own frame kind `id`), then clear what it drew out of the
      *  HUD layer, so it keeps its place in the drawing order. Off (Classic, title screens): fn(ctx) as before. */
     const onTome = (id, fn) => {
@@ -599,6 +630,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     const env = { g, charArt, mapBook, mapPass, art, L, hover: st.hover, scratch, zoneList, zoneKind: (id) => (zones[id] || {}).kind, flights: (meS && meS.flights) || [],
       // the Character window's 3D doll (skin_windows.js): my body, and where the window wants the turntable drawn
       has3d: () => !!(hooks.has3d && hooks.has3d()), me: meS, doll: (req) => { dollReq = req; } };
+    if (L.custom) env.piece = piece;
     const regions = [];
     ctx.imageSmoothingEnabled = false;
     markPage('lr-window', st.mode === 'game' && !!L.touch && (st.open.size > 0 || !!chatUi.sheetOpen || !!chatUi.cardOpen || !!chatUi.state.full));   // wave 9 fixes: the bar hid talents nodes and Say phrases
@@ -641,8 +673,9 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (m.player && !m.player.dead && hooks.toHud) drawNodeNames(ctx, m, L);   // questfix
       if (m.player && hooks.worldMarks) drawWorldMarks(ctx, hooks.worldMarks().filter((k) => k.id !== talkUi.hiddenMark(st)), t, regions, L);
       if (m.player && hooks.toHud) dlootUi.drawUnder(ctx, env, hooks.toHud, t, !!(hooks.scenes && hooks.scenes()), snap.entities.find((e) => e.id === playerId), regions, L);   // wave 10 dloot
+      env.mapByPass = hud.mapByPass(L, m.minimap);
       const fade = m.player && hooks.unitRects ? hooks.unitRects() : [];
-      regions.push(...hud.draw(ctx, m, L, st, { log: chatUi.active || !chatUi.shown ? [] : log, fade, act, keyLabels: Array.from({ length: BAR.n }, (_, i) => keyLabel(effectiveBinds(options.binds)[`slot${i + 1}`])),
+      regions.push(...hud.draw(ctx, m, L, st, { log: chatUi.active || !chatUi.shown ? [] : log, fade, act, layer: L.custom ? pieceLayer : null, keyLabels: Array.from({ length: BAR.n }, (_, i) => keyLabel(effectiveBinds(options.binds)[`slot${i + 1}`])),
         // hudgrand (Grand tome only): chat shown or not, its button, item cards for new loot, the menu keys
         chatShown: !chatUi.active && chatUi.shown, chatToggle: () => chatUi.toggle(), itemTip: (it) => itemTooltip(it, null),
         menuKeys: L.tome ? Object.fromEntries(['character', 'bags', 'quests', 'talents', 'map'].map((k) => [k, keyLabel(effectiveBinds(options.binds)[k])]).concat([['menu', 'Esc']])) : null }));
@@ -650,8 +683,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (m.player) prof.drawHud(ctx, env, m, L, regions);     // professions: the gather / craft bar, the node card, tracking
       if (m.player) glyphs.drawHud(ctx, env, m, L, regions);   // Inscriptions: the Margins button
       if (m.player) bossHud.draw(ctx, L, m);   // wave 10 dbosses: the call-out for the mechanic happening now
-      if (m.player) chatUi.drawToggle(ctx, L, regions);        // backlog 177: Hide chat / Show chat, under the chat
-      if (m.player) chatUi.draw(ctx, L, regions, m);           // wave 8 talk: the chat window (in co-op), Say sheet, card
+      if (m.player) piece('chat', ctx, regions, (c, L0) => chatUi.drawToggle(c, L0, regions));        // backlog 177: Hide chat / Show chat, under the chat
+      if (m.player) chatUi.draw(ctx, L, regions, m, piece);           // wave 8 talk: the chat window (in co-op), Say sheet, card
       if (m.player) secondUi.pcChip(ctx, L, regions);           // wave 9 second: a phone is paired (click twice: unpair)
 
       if (m.player) onTome('dloot', (c) => dlootUi.draw(c, env, m, L, regions));   // wave 10 dloot
@@ -739,7 +772,10 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         if (m.player && !st.mirror && !st.delveUp) onTome('rift', (c) => sizeScope(() => { st.riftUp = riftUi.draw(c, L, regions, snap.hud && snap.hud[playerId], !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // wave 10 drift
         if (m.player && !st.mirror) onTome('depth', (c) => sizeScope(() => { st.depthUp = depthUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // wave 10 dtiers: drawn over the door card (the board opens from its row)
       }
+      if (hudEdit.on) hudEdit.frame({ L, busy: !m.player || m.player.dead ? 'dead' : m.player.inCombat ? 'fight' : st.open.size || st.dialog || st.chest || st.mirror || (m.group && (m.group.trade || m.group.ready)) ? 'window' : null });
+      if (hudEdit.on) { regions.length = 0; hudEdit.drawPieces(ctx); onTome('prompt', (c) => sizeScope(() => hudEdit.drawPanel(c, regions))); }   // nothing else takes a press meanwhile
     }
+    if (hudEdit.on && st.mode !== 'game') hudEdit.close(true);
     st.regions = regions;
     // tooltip (hover on desktop, long-press on touch)
     const tipAt = st.metrics.touch ? (st.slotCard ? null : st.longTip) : (st.itemDrag && st.itemDrag.active ? null : st.hover);
@@ -1092,6 +1128,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   const onMouseMove = (ev) => {
     if (overlayEv(ev)) { st.hover = null; return; }
     const p = toHud(ev.clientX, ev.clientY);
+    if (hudEdit.on) { st.hover = null; if (ev.buttons & 1) hudEdit.move(p); return; }
     mapMove.move(p, ev.buttons);
     const lw = (st.layer && st.layer.W) || W, lh = (st.layer && st.layer.H) || H;
     st.hover = p.x >= 0 && p.y >= 0 && p.x < lw && p.y < lh ? p : null;
@@ -1103,6 +1140,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     if (overlayEv(ev)) return;
     if (ev.pointerType === 'touch' || ev.sourceCapabilities && ev.sourceCapabilities.firesTouchEvents) return;
     const p = toHud(ev.clientX, ev.clientY);
+    if (hudEdit.on) { if (ev.button === 0) hudEdit.down(p); ev.stopPropagation(); ev.preventDefault(); return; }   // hudmove: the world takes no presses
     st.hover = p;
     st.mods = { shift: !!ev.shiftKey, ctrl: !!(ev.ctrlKey || ev.metaKey) };
     // PC: an item in the bags (potion, ether, food, antidote) can be dragged onto a bar slot
@@ -1130,6 +1168,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   };
   const onMouseUp = (ev) => {
     mapMove.up();
+    hudEdit.up();
     if (overlayEv(ev)) { st.drag = null; st.itemDrag = null; return; }
     st.drag = null; st.pressed = null;
     const d = st.itemDrag;
@@ -1166,6 +1205,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   };
   const onWheel = (ev) => {
     if (overlayEv(ev)) return;
+    if (hudEdit.on) { ev.preventDefault(); ev.stopPropagation(); return; }
     const p = toHud(ev.clientX, ev.clientY);
     const r = topRegion(p.x, p.y);
     if (mapMove.wheel(p, r, ev)) { ev.preventDefault(); return; }
@@ -1219,6 +1259,11 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       return;
     }
     // game
+    if (down && hudEdit.on) {                    // hudmove: Esc is Done; no other key reaches the world
+      ev.stopImmediatePropagation(); ev.preventDefault();
+      if (ev.code === 'Escape' && !ev.repeat) hudEdit.close(true);
+      return;
+    }
     if (!down) photoUi.keyUp(ev);                // wave 8 photo: lets go of a held camera key (the event goes on as before)
     if (st.rebinding) {
       if (!down) return;
@@ -1487,6 +1532,14 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     say('error', text);
   }
 
+  /** hudmove: the resized pixel pieces, under every window. On the pixel HUD the windows are on the HUD layer, some with a
+   *  hole for the map or the 3D hero, so the pieces keep out of them. */
+  function composePieces(ctx) {
+    if (!pieceLayer.used) return;
+    const W1 = (st.layer && st.layer.W) || W;
+    pieceLayer.compose(ctx, tomeStyle() ? [] : (st.regions || []).filter((r) => r.kind === 'window' && r.rect && r.rect.w < W1 - 1).map((r) => r.rect));
+  }
+
   // ---------------------------------------------------------------- the object
   const ui = {
     get mode() { return st.mode; },
@@ -1510,13 +1563,13 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
      *  wintome: the windows' hi-res layer goes over the HUD's frames, under the HUD pixel layer. */
     drawTomeUnder(ctx, layout) {
       const holes = ctx ? tome.holes : [];
-      if (!holes.length) hud.tome.paintUnder(ctx, layout);
+      if (!holes.length) { hud.tome.paintUnder(ctx, layout); composePieces(ctx); }
       else {
         // a window hole (world map art, the Character doll) shows what is under the windows: keep the HUD frames out of it
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.beginPath(); ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height);
         for (const h of holes) ctx.rect(h.x, h.y, h.w, h.h);
         ctx.clip('evenodd');
-        try { hud.tome.paintUnder(ctx, layout); } finally { ctx.restore(); }
+        try { hud.tome.paintUnder(ctx, layout); composePieces(ctx); } finally { ctx.restore(); }
       }
       if (ctx) tome.composite(ctx);
     },
@@ -1529,6 +1582,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     layout: layoutNow,
     /** Touch / driver entry points (src/input/touch.js). */
     press, topRegion,
+    hudEdit,   // hudmove (src/ui/hud_edit.js): touch.js hands it the finger; drivers
     hudPoint: toHud,
     setJoystick(j) { st.joystick = j; },
     setLongTip(p) {
@@ -1558,7 +1612,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     openEmotes: () => emoteUi.open(true),   // wave 8 talk: the Say sheet's Emotes button
     onboard: onb,   // wave 7 onboarding hints (drivers and tests)
     /** True when a HUD point belongs to the UI (a region, an open window, or a non-game screen). */
-    owns(x, y, who) { const r = st.mode === 'game' ? topRegion(x, y) : null; return st.mode !== 'game' || (!!r && !(who === 'cam' && r.camThrough)); },   // 'cam': horizon_input.js (wave 8 photo)
+    owns(x, y, who) { if (hudEdit.on) return true; const r = st.mode === 'game' ? topRegion(x, y) : null; return st.mode !== 'game' || (!!r && !(who === 'cam' && r.camThrough)); },   // 'cam': horizon_input.js (wave 8 photo)
     handleEvents(events, ctx) {
       for (const ev of events) {
         for (const l of eventLines(ev, { me: playerId, resourceKind: resKindNow(), ...ctx })) (l.quiet ? quietSay(l.text) : say(l.ch, l.text));

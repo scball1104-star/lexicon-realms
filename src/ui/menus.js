@@ -980,7 +980,8 @@ export const R3D_NOTE_SHORT = '2D retires once 3D runs well.';
 
 export function drawOptions(ctx, env, m, st, regions, act, options) {
   const { g } = env;
-  const r = { x: 60, y: 24, w: 520, h: 316 };
+  const hudRow = !!act.editHud && !env.preplay;   // hudmove: the HUD layout row; a phone's window is taller for it, and with Large text on a PC it pushes one more row under the key list
+  const r = hudRow && env.L.touch ? { x: 60, y: 3, w: 520, h: 354 } : { x: 60, y: 24, w: 520, h: 316 };
   frame(ctx, env, r, 'Options', regions, act, 'menu');
   if (!env.preplay) titleButtons(ctx, env, r, regions, act);   // (not on the welcome screen: no hero in the world) Invite a friend (wave 8), Replays (wave 8), Chronicle and Use my phone (wave 9)
   const touch = env.L.touch, big = g.big;
@@ -994,7 +995,7 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   // speed lane (2026-11-28): the right column is full; on desktop the last choice rows (Quality, Frame rate) go under the
   // key list, which gives up the room for them (it scrolls)
   // title2d lane: with Large text the 2D line under the switch pushes one more row (Quest scenes) under the key list
-  const KEY_ROOM = touch ? 0 : (big ? 3 : 2) * ((big ? 18 : 11) + (big ? 3 : 5)) + 2;
+  const KEY_ROOM = touch ? 0 : (big ? (hudRow ? 4 : 3) : 2) * ((big ? 18 : 11) + (big ? 3 : 5)) + 2;
   let keysEnd = null;
   if (!touch) {
     g.text(ctx, 'Key bindings', kx, r.y + 26, 'gold');
@@ -1048,7 +1049,7 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
     : [{ x: ox, w: ow, y: y + (big ? 2 : 0), bottom: by - 3 }, { x: kx, w: kw, y: keysEnd, bottom: r.y + r.h - 4 }];
   const ch = touch ? rowH : big ? 18 : 11, gap = touch ? 2 : big ? 3 : 5;
   const rows = [];
-  const choice = (label, key, vals, names, inline = false, cur = options[key], keys = null) => { rows.push({ label, key, vals, names, cur, keys }); };   // eslint-disable-line no-unused-vars
+  const choice = (label, key, vals, names, inline = false, cur = options[key], keys = null, on = null) => { rows.push({ label, key, vals, names, cur, keys, on }); };   // eslint-disable-line no-unused-vars
   // a dim line of words in the flow (no buttons), wrapped to its column
   const note = (text) => { rows.push({ note: text }); };
   // lay the rows out once they are all known: each column's labels get the width of its longest one
@@ -1063,7 +1064,7 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
       const mine = rows.filter((o) => o.col === ci && !o.note);
       for (const o of rows.filter((n) => n.col === ci && n.note)) g.wrap(o.note, c.w).forEach((ln, i) => g.text(ctx, ln, c.x, o.y + i * g.lh, 'dim'));
       const lw = Math.min(Math.floor(c.w * 0.45), Math.max(40, ...mine.map((o) => g.textW(o.label) + 8)));
-      for (const { label, key, vals, names, cur, keys, y: ry } of mine) {
+      for (const { label, key, vals, names, cur, keys, on: press, y: ry } of mine) {
         g.text(ctx, g.clip(label, lw - 4), c.x, ry + Math.floor(ch / 2) - g.mid(6), 'white');
         const bw = Math.floor((c.w - lw - (vals.length - 1) * 4) / vals.length);
         vals.forEach((v, i) => {
@@ -1071,7 +1072,7 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
           g.window(ctx, x, ry, bw, ch, 'thin', on ? 'ember' : 'slate', 0.95);
           g.text(ctx, g.clip(names[i], bw - 2), x + bw / 2, ry + Math.floor(ch / 2) - g.mid(6), on ? 'cream' : 'gray', { align: 'center' });
           const k = keys ? keys[i] : key;   // hudgrand: one row may set more than one option (Interface style)
-          regions.push({ rect: { x, y: ry, w: bw, h: ch }, kind: 'button', label: `opt:${k}:${v}`, on: () => act.setOption(k, v) });
+          regions.push({ rect: { x, y: ry, w: bw, h: ch }, kind: 'button', label: `opt:${k}:${v}`, on: () => (press ? press(v) : act.setOption(k, v)) });
         });
       }
     });
@@ -1084,6 +1085,7 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   // setOption keeps the pair in step; wintome reads options.hudStyle too
   choice(short ? 'Style' : 'Interface style', 'hudStyle', ['tome', 'lantern', 'classic'], ['Tome', 'Lantern', 'Classic'], false,
     options.hudStyle !== 'classic' ? 'tome' : options.skin === 'classic' ? 'classic' : 'lantern', ['hudStyle', 'skin', 'skin']);
+  if (hudRow) choice(short ? 'HUD' : 'HUD layout', 'hudLayout', ['edit'], [short ? 'Edit HUD' : 'Edit HUD: move and resize'], false, null, null, () => act.editHud());   // hudmove (hud_edit.js)
   choice('Text size', 'text', ['normal', 'large'], ['Normal', 'Large'], false, g.textSize);       // wave 6 uiskin (Large by default on a phone)
   choice(short ? 'Graphics' : 'Graphics (reloads)', 'r3d', [false, true], ['2D', short ? '3D' : '3D preview'], touch);
   // title2d lane (2026-11-28): the 2D view is frozen (no new features). Desktop: the line sits under the switch; a phone's

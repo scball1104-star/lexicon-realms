@@ -269,7 +269,7 @@ export function createRiddleUI({ st, send, toast, say, storage, hero, placeName 
     if (s.min) {
       const n = s.d.stones.length, label = RW.makerPill(s.at + 1, n);
       const w = g.textW(label) + 24, h = touch ? 24 : 16, x = Math.floor((L.W - w) / 2);
-      const y = touch ? L.H - h - 22 : (L.bar && L.bar[0] ? L.bar[0].y - h - 8 : L.H - 60);   // low, clear of the toasts
+      const y = touch ? L.H - h - 22 : (L.barTop != null ? L.barTop : L.bar && L.bar[0] ? L.bar[0].y - h - 8 : L.H - 60);   // low, clear of the toasts
       button(g, ctx, regions, x, y, w, h, label, () => { s.min = false; }, 'violet', 'white');
       return;
     }
@@ -390,7 +390,7 @@ export function createRiddleUI({ st, send, toast, say, storage, hero, placeName 
     const clue = r.clue.length ? r.clue : [null];
     const ph = 4 + 16 + clue.length * lh + (r.hint ? lh : 0) + 4 + cut + 4 + 2 * (key + kg) + 2 + (touch ? 0 : lh + 2);
     const x = Math.floor((L.W - pw) / 2);
-    const y = touch ? L.H - ph - 4 : (L.bar && L.bar[0] ? L.bar[0].y : L.H - 40) - ph - 22;
+    const y = touch ? L.H - ph - 4 : (L.barTop != null ? L.barTop : L.bar && L.bar[0] ? L.bar[0].y : L.H - 40) - ph - 22;
     g.window(ctx, x, y, pw, ph, 'thin', 'slate', 0.95);
     regions.push({ rect: { x, y, w: pw, h: ph }, kind: 'window', id: 'riddle_stone' });
     let yy = y + 4;

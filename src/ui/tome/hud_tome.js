@@ -70,18 +70,21 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     const regions = [];
     const T = L.tome, d = T.d, k = T.k;
     const H = (r) => ({ x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k });
+    // hudmove: a piece the player moved or resized (src/ui/hud_move.js): its boxes land at p * s + d
+    const at = (id) => { const X = L.xf && L.xf[id]; return X ? (r) => ({ x: r.x * k * X.s + X.dx, y: r.y * k * X.s + X.dy, w: r.w * k * X.s, h: r.h * k * X.s }) : H; };
+    const Hy = at('party'), Hb = at('bar'), Ho = at(T.phone ? 'orbs' : 'bar'), Ha = at('acts'), Hc = at('chat');
     const act = opts.act || null;
     const now = st.now || 0;
-    const sc = { m, L, st, now, d, k, phone: T.phone, keyLabels: opts.keyLabels || [], fade: opts.fade || [], drop: !!(st.barPick || st.itemDrag), pressed: st.pressed || null };
+    const sc = { m, L, st, now, d, k, phone: T.phone, keyLabels: opts.keyLabels || [], fade: opts.fade || [], at, drop: !!(st.barPick || st.itemDrag), pressed: st.pressed || null };
     // ---- the phone's passive chat (under everything else)
-    if (T.phone) sc.chat = chatLayout(d, opts.log || [], st, true, opts, k);
+    if (T.phone) sc.chat = chatLayout(d, opts.log || [], st, true, opts, Hc);
     // ---- party
     sc.party = (m.party || []).slice(0, 3).map((u, i) => {
       const r = d.party(i);
-      regions.push({ rect: H(r), kind: 'party', id: u.id, ...(act ? { on: () => act.send({ t: 'target', id: u.id }) } : {}) });
+      regions.push({ rect: Hy(r), kind: 'party', id: u.id, ...(act ? { on: () => act.send({ t: 'target', id: u.id }) } : {}) });
       const debs = u.dead ? [] : debuffList(u.auras).slice(0, 3);
       const sz = T.phone ? 20 : 24;
-      debs.forEach((a, j) => regions.push({ rect: H({ x: r.x + r.w + 6 + j * (sz + 4), y: r.y + (r.h - sz) / 2, w: sz, h: sz }), kind: 'aura', id: a.id, tip: debTip(a) }));
+      debs.forEach((a, j) => regions.push({ rect: Hy({ x: r.x + r.w + 6 + j * (sz + 4), y: r.y + (r.h - sz) / 2, w: sz, h: sz }), kind: 'aura', id: a.id, tip: debTip(a) }));
       return { u, r, debs, sz };
     });
     // a fallen friend you can wake: the Rez button on their frame (group_ui.js partyExtras on the classic HUD)
@@ -93,24 +96,24 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       if (!((grp.canRez || grp.ash > 0) && p && !p.released && !p.rezBy)) return;
       const b = T.phone ? { x: r.x + r.w - 46, y: r.y + (r.h - 30) / 2, w: 44, h: 30 } : { x: r.x + r.w - 62, y: r.y + r.h / 2 - 2, w: 52, h: 22 };
       sc.rez.push(b);
-      regions.push({ rect: H(T.phone ? { ...b, y: b.y - 7, h: 44 } : b), kind: 'button', label: `grp:rez:${u.id}`, on: () => act.send({ t: 'rez', id: u.id, item: !grp.canRez }),
+      regions.push({ rect: Hy(T.phone ? { ...b, y: b.y - 7, h: 44 } : b), kind: 'button', label: `grp:rez:${u.id}`, on: () => act.send({ t: 'rez', id: u.id, item: !grp.canRez }),
         tip: { title: grp.canRez ? 'Rekindle' : 'Lantern-ash', sub: grp.canRez ? '10 sec cast, out of combat' : `Uses 1 lantern-ash (${grp.ash} left), 10 sec`, body: `Wake ${u.name} where they fell at 35% health.` } });
     });
     // ---- you
-    regions.push({ rect: L.player, kind: 'player' });
-    sc.buffs = auraRow(m.myAuras || [], d.buffs, regions, H);
+    regions.push({ rect: at('player')(d.player), kind: 'player' });
+    sc.buffs = auraRow(m.myAuras || [], d.buffs, regions, at('buffs'));
     // ---- the target
     if (m.target) {
-      regions.push({ rect: L.target, kind: 'target' });
+      const Ht = at('target'); regions.push({ rect: Ht(d.target), kind: 'target' });
       const debs = debuffList(m.target.auras).slice(0, d.tdeb.max);
       const n = debs.length, S = d.tdeb.size, gp = d.tdeb.gap, x0 = d.tdeb.cx - (n * S + (n - 1) * gp) / 2;
-      sc.tdebs = debs.map((a, i) => { const r = { x: x0 + i * (S + gp), y: d.tdeb.y, w: S, h: S }; regions.push({ rect: H({ ...r, h: S + 14 }), kind: 'aura', id: a.id, tip: debTip(a) }); return { a, r }; });
+      sc.tdebs = debs.map((a, i) => { const r = { x: x0 + i * (S + gp), y: d.tdeb.y, w: S, h: S }; regions.push({ rect: Ht({ ...r, h: S + 14 }), kind: 'aura', id: a.id, tip: debTip(a) }); return { a, r }; });
     }
     // ---- the minimap
     regions.push({ rect: L.minimap, kind: 'minimap' });
     if (mapPass && mapPass.enabled && m.minimap && mapBook && mapBook.zone(m.minimap.zone)) { mapPass.mini(L.minimap, m.minimap, { round: true }); sc.mapPassOn = true; }
     // ---- the quest page
-    sc.quest = questLayout(m, d, st, regions, H, T.phone);
+    sc.quest = questLayout(m, d, st, regions, at('quest'), T.phone);
     // ---- the bar (PC: the book; phone: the skill panel), the orbs, the buttons
     const bySlot = new Map((m.bar || []).map((s) => [s.slot, s]));
     sc.slots = d.slots.map((r, i) => {
@@ -119,28 +122,28 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       const anim = slotAnim(st, i + 1, s, now, m);
       if (T.phone) {
         const holdCard = !!(s && (s.item || (s.ability && !(m.player && m.player.inCombat))));
-        regions.push({ rect: H(r), kind: 'slot', slot: i + 1, tip: undefined, ability: s ? s.ability : null, item: (s && s.item) || null, ...(holdCard ? { tapOnly: true } : {}) });
-      } else if (filled || sc.drop) regions.push({ rect: H(r), kind: 'slot', slot: i + 1, ability: s ? s.ability || null : null, item: (s && s.item) || null });
+        regions.push({ rect: Hb(r), kind: 'slot', slot: i + 1, tip: undefined, ability: s ? s.ability : null, item: (s && s.item) || null, ...(holdCard ? { tapOnly: true } : {}) });
+      } else if (filled || sc.drop) regions.push({ rect: Hb(r), kind: 'slot', slot: i + 1, ability: s ? s.ability || null : null, item: (s && s.item) || null });
       return { r, s, anim };
     });
-    regions.push({ rect: H(d.orbL), kind: 'orb', tip: orbTip(m.player, 'hp') });
-    regions.push({ rect: H(d.orbR), kind: 'orb', tip: orbTip(m.player, 'res') });
+    regions.push({ rect: Ho(d.orbL), kind: 'orb', tip: orbTip(m.player, 'hp') });
+    regions.push({ rect: Ho(d.orbR), kind: 'orb', tip: orbTip(m.player, 'res') });
     if (T.phone) {
-      for (const b of d.acts) regions.push({ rect: H(b), kind: b.id, slot: null });
+      for (const b of d.acts) regions.push({ rect: Ha(b), kind: b.id, slot: null });
       const p = m.player;
-      if (p && p.mounts && p.mounts.length) { sc.mountOn = true; regions.push({ rect: H(d.mount), kind: 'mount', tip: { title: p.mount ? 'Get off' : 'Ride', body: 'Summon your mount, or get off.' } }); }
-      if (opts.chatToggle) regions.push({ rect: H(d.chatBtn), kind: 'button', id: 'chat-toggle', label: 'chat_toggle', on: () => opts.chatToggle(), tip: { title: 'Chat', body: 'Tap to show or hide chat.' } });
+      if (p && p.mounts && p.mounts.length) { sc.mountOn = true; regions.push({ rect: Ha(d.mount), kind: 'mount', tip: { title: p.mount ? 'Get off' : 'Ride', body: 'Summon your mount, or get off.' } }); }
+      if (opts.chatToggle) regions.push({ rect: at('chatbtn')(d.chatBtn), kind: 'button', id: 'chat-toggle', label: 'chat_toggle', on: () => opts.chatToggle(), tip: { title: 'Chat', body: 'Tap to show or hide chat.' } });
     } else {
-      sc.chat = chatLayout(d, opts.log || [], st, false, opts, k);
-      if (sc.chat.box && !sc.chat.faded) regions.push({ rect: H(sc.chat.box), kind: 'chat' });
-      TABS.forEach(([id, label], i) => { const r = sc.chat.tabs[i]; if (r) regions.push({ rect: H(r), kind: 'button', label: `chat_tab:${id}`, on: () => { st.chatTab = id; st.chatScroll = 0; }, tip: { title: label, body: id === 'all' ? 'Every line.' : id === 'party' ? 'Your party and what is said near you.' : 'Hits, heals, loot and experience.' } }); });
-      sc.loot = lootLayout(m, d, st, now, regions, H, opts);
-      for (const b of d.micro) regions.push({ rect: H(b), kind: 'menu_button', id: b.id, tip: { title: MICRO_TIP[b.id] || b.id, sub: opts.menuKeys && opts.menuKeys[b.id] ? `Key: ${opts.menuKeys[b.id]}` : undefined } });
+      sc.chat = chatLayout(d, opts.log || [], st, false, opts, Hc);
+      if (sc.chat.box && !sc.chat.faded) regions.push({ rect: Hc(sc.chat.box), kind: 'chat' });
+      TABS.forEach(([id, label], i) => { const r = sc.chat.tabs[i]; if (r) regions.push({ rect: Hc(r), kind: 'button', label: `chat_tab:${id}`, on: () => { st.chatTab = id; st.chatScroll = 0; }, tip: { title: label, body: id === 'all' ? 'Every line.' : id === 'party' ? 'Your party and what is said near you.' : 'Hits, heals, loot and experience.' } }); });
+      sc.loot = lootLayout(m, d, st, now, regions, at('menu'), opts);
+      for (const b of d.micro) regions.push({ rect: at('menu')(b), kind: 'menu_button', id: b.id, tip: { title: MICRO_TIP[b.id] || b.id, sub: opts.menuKeys && opts.menuKeys[b.id] ? `Key: ${opts.menuKeys[b.id]}` : undefined } });
     }
     // ---- your cast and the XP bar
     sc.cast = m.castBar || null;
-    if (!T.phone) regions.push({ rect: H({ x: d.xp.x, y: d.xp.y - 4, w: d.xp.w, h: d.xp.h + 8 }), kind: 'xp' });
-    else regions.push({ rect: H({ x: 0, y: d.xp.y - 6, w: d.xp.w, h: 10 }), kind: 'xp' });
+    if (!T.phone) regions.push({ rect: at('xp')({ x: d.xp.x, y: d.xp.y - 4, w: d.xp.w, h: d.xp.h + 8 }), kind: 'xp' });
+    else regions.push({ rect: at('xp')({ x: 0, y: d.xp.y - 6, w: d.xp.w, h: 10 }), kind: 'xp' });
     sc.joy = T.phone ? st.joystick || null : null;
     scene = sc;
     return regions;
@@ -241,7 +244,7 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
   const T_port = (d) => !!d.portrait;
 
   // ---- chat: wrapped lines newest at the bottom, the tab filter, scroll
-  function chatLayout(d, log, st, phone, opts, k) {
+  function chatLayout(d, log, st, phone, opts, at) {
     const C = d.chat;
     const tab = st.chatTab || 'all';
     const want = phone ? log : log.filter((l) => (tab === 'all' ? true : tab === 'combat' ? COMBAT_CH.has(l.ch) : PARTY_CH.has(l.ch) || !!l.talk));
@@ -253,7 +256,7 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     const lines = [];
     for (const l of view) wrapW(l.text, f, d.chatLog.w - 8).forEach((t, i) => lines.push({ t, ch: l.ch, cont: i > 0 }));
     const shown = lines.slice(-n);
-    const fadeHit = (opts.fade || []).some((u) => u && u.x < (C.x + C.w) * k && C.x * k < u.x + u.w && u.y < (C.y + C.h) * k && C.y * k < u.y + u.h);
+    const Ch = at(C), fadeHit = (opts.fade || []).some((u) => u && u.x < Ch.x + Ch.w && Ch.x < u.x + u.w && u.y < Ch.y + Ch.h && Ch.y < u.y + u.h);
     st.chatFade = (st.chatFade || 0) + ((fadeHit ? 1 : 0) - (st.chatFade || 0)) * 0.2;
     const hidden = opts.chatShown === false;
     const tabs = phone ? [] : TABS.map(([, label], i) => ({ x: d.chatTabs.x + TABS.slice(0, i).reduce((s, [, l]) => s + tw(l, font(13, { serif: true })) + 24 + 2, 0), y: d.chatTabs.y, w: tw(label, font(13, { serif: true })) + 24, h: d.chatTabs.h }));
@@ -282,7 +285,9 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
 
   // ---------------------------------------------------------------- painting
   const caches = new Map();
+  let sizeKey = '';   // hudmove: a resized piece keeps its own cached art, so two pieces that share a drawing do not redraw it in turns
   function chrome(key, w, h, pad, u, fn, ver = '') {
+    key = sizeKey + key;
     const full = `${key}|${u.toFixed(4)}|${art.version}|${fontsVersion()}|${ver}`;
     let e = caches.get(key);
     if (e && e.full === full) return e;
@@ -345,25 +350,34 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     ctx.imageSmoothingEnabled = true;
     try {
       const T = (name, fn) => { if (skipSet && skipSet.has(name)) return; if (!prof) { fn(); return; } const a = performance.now(); fn(); prof[name] = (prof[name] || 0) * 0.9 + (performance.now() - a) * 0.1; };
+      const on = (id, fn) => pieceAt(ctx, P, sc, rl, id, fn);   // hudmove: fn(P) with the piece's own scale and place
       T('corners', () => corners(ctx, P, sc));
-      if (sc.phone && sc.chat) T('chat', () => chatPanel(ctx, P, sc));
-      T('party', () => { sc.party.forEach((p) => partyFrame(ctx, P, sc, p)); for (const b of sc.rez) pill(ctx, P, b, 'Rez'); });
-      T('player', () => playerFrame(ctx, P, sc));
-      T('buffs', () => auras(ctx, P, sc.buffs, sc.phone ? 9.5 : 12));
-      if (sc.m.target) T('target', () => targetBanner(ctx, P, sc));
-      T('minimap', () => minimap(ctx, P, sc));
-      if (sc.quest) T('quest', () => questPage(ctx, P, sc));
-      T('bar', () => { if (sc.phone) skillPanel(ctx, P, sc); else book(ctx, P, sc); });
-      T('orbs', () => { orb(ctx, P, sc, d.orbL, 'hp'); orb(ctx, P, sc, d.orbR, 'res'); });
-      if (!sc.phone) T('chat', () => { chatPanel(ctx, P, sc); chatToggle(ctx, P, sc); lootAndMenu(ctx, P, sc); });
-      else T('buttons', () => phoneButtons(ctx, P, sc));
-      if (sc.cast) T('cast', () => castBar(ctx, P, sc));
-      T('xp', () => xpBar(ctx, P, sc));
+      if (sc.phone && sc.chat) T('chat', () => on('chat', (P) => chatPanel(ctx, P, sc)));
+      T('party', () => on('party', (P) => { sc.party.forEach((p) => partyFrame(ctx, P, sc, p)); for (const b of sc.rez) pill(ctx, P, b, 'Rez'); }));
+      T('player', () => on('player', (P) => playerFrame(ctx, P, sc)));
+      T('buffs', () => on('buffs', (P) => auras(ctx, P, sc.buffs, sc.phone ? 9.5 : 12)));
+      if (sc.m.target) T('target', () => on('target', (P) => targetBanner(ctx, P, sc)));
+      T('minimap', () => on('minimap', (P) => minimap(ctx, P, sc)));
+      if (sc.quest) T('quest', () => on('quest', (P) => questPage(ctx, P, sc)));
+      T('bar', () => on('bar', (P) => { if (sc.phone) skillPanel(ctx, P, sc); else book(ctx, P, sc); }));
+      T('orbs', () => on(sc.phone ? 'orbs' : 'bar', (P) => { orb(ctx, P, sc, d.orbL, 'hp'); orb(ctx, P, sc, d.orbR, 'res'); }));
+      if (!sc.phone) T('chat', () => { on('chat', (P) => { chatPanel(ctx, P, sc); chatToggle(ctx, P, sc); }); on('menu', (P) => lootAndMenu(ctx, P, sc)); });
+      else T('buttons', () => { on('acts', (P) => phoneButtons(ctx, P, sc)); on('chatbtn', (P) => microBtn(ctx, P, d.chatBtn, 'chat', !!(sc.chat && !sc.chat.hidden))); });
+      if (sc.cast) T('cast', () => on('cast', (P) => castBar(ctx, P, sc)));
+      T('xp', () => on('xp', (P) => xpBar(ctx, P, sc)));
       if (sc.joy) joystick(ctx, P, sc);
     } finally {
       ctx.restore();
       if (t0) { const dt = performance.now() - t0; cost.last = dt; cost.n++; cost.sum += dt; if (cost.n > 30) cost.max = Math.max(cost.max, dt); }
     }
+  }
+  function pieceAt(ctx, P, sc, rl, id, fn) {
+    const X = sc.L.xf && sc.L.xf[id];
+    if (!X) { fn(P); return; }
+    const u = P.u * X.s, P2 = { ...P, u, ox: P.ox + X.dx * rl.base, oy: P.oy + X.dy * rl.base };
+    ctx.save(); ctx.setTransform(u, 0, 0, u, P2.ox, P2.oy);
+    sizeKey = X.s === 1 ? '' : `${X.s.toFixed(3)}~`;
+    try { fn(P2); } finally { sizeKey = ''; ctx.restore(); }
   }
   const cost = { last: 0, n: 0, sum: 0, max: 0 };
   let prof = null, skipSet = null;   // skipSet: QA only, sections left out (the frame-time hunt)   // section timings (ms, smoothed) while profiling: tome.profile(true)
@@ -626,7 +640,7 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
   // ---- the quest page
   function questPage(ctx, P, sc) {
     const q = sc.quest, B = q.box, phone = sc.phone;
-    const faded = sc.fade.some((u0) => u0 && u0.x < (B.x + B.w) * sc.k && B.x * sc.k < u0.x + u0.w && u0.y < (B.y + B.h) * sc.k && B.y * sc.k < u0.y + u0.h);
+    const Bh = sc.at('quest')(B), faded = sc.fade.some((u0) => u0 && u0.x < Bh.x + Bh.w && Bh.x < u0.x + u0.w && u0.y < Bh.y + Bh.h && Bh.y < u0.y + u0.h);
     const e = chrome(`qp|${phone}`, B.w, B.h, 18, P.u, (c) => {
       shadowed(c, (cc) => { rr(cc, 0, 0, B.w, B.h, 4); cc.fillStyle = 'rgba(220,198,151,0.94)'; cc.fill(); }, { blur: 18, dy: 6, scale: P.u });
       parchment(c, 0, 0, B.w, B.h, 4, { top: 'rgba(243,230,196,0.96)', mid: 'rgba(230,212,170,0.95)', bottom: 'rgba(220,198,151,0.95)', burn: 24 });
@@ -947,7 +961,6 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     const d = sc.d, pr = sc.pressed;
     for (const b of d.acts) microBtn(ctx, P, b, b.id, false, pr === b.id);
     if (sc.mountOn) microBtn(ctx, P, d.mount, 'mount', !!(sc.m.player && sc.m.player.mount), pr === 'mount');
-    microBtn(ctx, P, d.chatBtn, 'chat', !!(sc.chat && !sc.chat.hidden));
   }
 
   function castBar(ctx, P, sc) {
@@ -1009,8 +1022,10 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       const P = { ...q.P, u: q.sc.k * rl.base, ox: rl.ox, oy: rl.oy };
       ctx.save(); ctx.setTransform(P.u, 0, 0, P.u, rl.ox, rl.oy);
       const m = q.sc.menu;
-      microBtn(ctx, P, q.sc.d.tray, 'tray', !!m.trayOpen);
-      if (m.trayOpen) for (const b of q.sc.d.menu) microBtn(ctx, P, b, b.id, m.openMenu === b.id);
+      pieceAt(ctx, P, q.sc, rl, 'menu', (P) => {
+        microBtn(ctx, P, q.sc.d.tray, 'tray', !!m.trayOpen);
+        if (m.trayOpen) for (const b of q.sc.d.menu) microBtn(ctx, P, b, b.id, m.openMenu === b.id);
+      });
       ctx.restore();
     }
     if (t) drawTip(ctx, rl, t);
@@ -1018,7 +1033,7 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
   /** Phone: the tray and its buttons (regions; painted over the pixel layer, so over open windows). */
   function menuRegions(L, st, regions) {
     const T = L.tome; if (!T || !T.phone) return;
-    const k = T.k, H = (r) => ({ x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k });
+    const k = T.k, X = (L.xf && L.xf.menu) || { s: 1, dx: 0, dy: 0 }, H = (r) => ({ x: r.x * k * X.s + X.dx, y: r.y * k * X.s + X.dy, w: r.w * k * X.s, h: r.h * k * X.s });
     regions.push({ rect: H(T.d.tray), kind: 'menu_tray', id: 'tray', label: 'menu_tray' });
     if (st.trayOpen) for (const b of T.d.menu) regions.push({ rect: H(b), kind: 'menu_button', id: b.id });
     if (scene) scene.menu = { trayOpen: !!st.trayOpen, openMenu: st.openMenu };

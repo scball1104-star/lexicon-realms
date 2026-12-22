@@ -59,7 +59,7 @@ export function createWordDoorUI({ st, send, toast, say, hero }) {
     // heights first, so nothing overlaps at Large text: title, clue, cuts + names, (label), my tiles, the party line, (hint)
     const ph = 5 + titleH + w.clue.length * lineH + 4 + tile + nameH + 6 + (touch ? 0 : lineH) + tile + 6 + lineH + (touch ? 0 : lineH) + 6;
     const x = Math.floor((L.W - pw) / 2);
-    const y = touch ? L.H - ph - 6 : (L.bar && L.bar[0] ? L.bar[0].y : L.H - 40) - ph - 22;
+    const y = touch ? L.H - ph - 6 : (L.barTop != null ? L.barTop : L.bar && L.bar[0] ? L.bar[0].y : L.H - 40) - ph - 22;
     g.window(ctx, x, y, pw, ph, 'thin', 'slate', 0.94);
     regions.push({ rect: { x, y, w: pw, h: ph }, kind: 'window', id: 'wdoor' });
     let yy = y + 5;
