@@ -5,6 +5,7 @@
 import { zoneFields, mapName } from './mapart.js';
 import { drawDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door, over the baked map (never rebaked)
 import { drawMarginMarks } from './margin_marks.js';   // cap 50: the Far Margin's drafted ground, blank paper over the baked map
+import { cleanZoom, zoomPpt, chunkTiles } from './minizoom.js';   // minizoom (row 230): the player's minimap zoom stop
 
 const TERRAIN = {
   grass: '#4f8f3a', tallgrass: '#3f7d33', dirt: '#9a7148', plaza: '#a49c8e', sand: '#d6c08a', water: '#3a6fc4',
@@ -198,14 +199,15 @@ export function createMapArt({ zones, makeCanvas, worker = null, bake = null, fi
     /** Once a frame (the pass): ages the requests and starts the next bake. */
     tick() { frameN++; pump(); },
     /** The ready canvas of minimap chunk (cx, cy) at ppt device px a tile, or null (then it is asked for; pri 1 = on
-     *  screen, 0 = the ring around it). */
-    chunk(zoneId, ppt, cx, cy, pri = 1) {
+     *  screen, 0 = the ring around it). cs: tiles a side (minizoom: chunkTiles, so a chunk keeps about today's device
+     *  size at every zoom stop and the cache of 9 still holds the view and its ring). */
+    chunk(zoneId, ppt, cx, cy, pri = 1, cs = CHUNK) {
       const z = zones[zoneId];
       if (!z || !live()) return null;
-      const i = zi(zoneId), key = ((i * 128 + ppt) * 1024 + cx) * 1024 + cy;
+      const i = zi(zoneId), key = cs === CHUNK ? ((i * 128 + ppt) * 1024 + cx) * 1024 + cy : `${i}:${ppt}:${cs}:${cx}:${cy}`;
       let e = chunks.get(key);
       if (!e) {
-        const tx0 = cx * CHUNK, ty0 = cy * CHUNK, tw = Math.min(CHUNK, z.w - tx0), th = Math.min(CHUNK, z.h - ty0);
+        const tx0 = cx * cs, ty0 = cy * cs, tw = Math.min(cs, z.w - tx0), th = Math.min(cs, z.h - ty0);
         if (tw <= 0 || th <= 0) return null;
         sendZone(zoneId);
         e = { kind: 'chunk', key, zi: i, ppt, tx0, ty0, tw, th, state: 'queued', canvas: null, want: frameN, used: frameN, pri, id: 0 };
@@ -293,7 +295,8 @@ export function createMapPass(book, makeCanvas) {
   const comp = { canvas: null, key: '' };
   const cost = { last: 0, n: 0, sum: 0, max: 0 };
   function drawMini(ctx, L, r) {
-    const b = L.base, D = 3 * b;
+    // minizoom: D device px a tile at the player's zoom stop (exactly today's 3 HUD px at 1); chunks of C tiles
+    const b = L.base, zm = r.zoom || 1, D = zoomPpt(3 * b, zm), C = chunkTiles(zm, CHUNK);
     const bx = L.ox + r.x * b, by = L.oy + r.y * b, bw = r.w * b, bh = r.h * b;
     const z = book.zone(r.zone);
     if (!z) return;
@@ -304,28 +307,28 @@ export function createMapPass(book, makeCanvas) {
     // hudgrand: the Grand tome minimap is round (its brass rim is drawn over it by src/ui/tome/hud_tome.js)
     ctx.beginPath(); if (r.round) ctx.arc(bx + bw / 2, by + bh / 2, Math.min(bw, bh) / 2, 0, Math.PI * 2); else ctx.rect(bx, by, bw, bh); ctx.clip();
     ctx.fillStyle = r.round ? '#cdbf94' : '#14101e'; ctx.fillRect(bx, by, bw, bh);
-    const cx0 = Math.floor(sx / D / CHUNK), cx1 = Math.floor((Math.min(zw, sx + bw) - 1) / D / CHUNK);
-    const cy0 = Math.floor(sy / D / CHUNK), cy1 = Math.floor((Math.min(zh, sy + bh) - 1) / D / CHUNK);
+    const cx0 = Math.floor(sx / D / C), cx1 = Math.floor((Math.min(zw, sx + bw) - 1) / D / C);
+    const cy0 = Math.floor(sy / D / C), cy1 = Math.floor((Math.min(zh, sy + bh) - 1) / D / C);
     let missing = false;
-    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) if (!art.chunk(r.zone, D, cx, cy, 1)) missing = true;
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) if (!art.chunk(r.zone, D, cx, cy, 1, C)) missing = true;
     if (missing) {
-      // today's flat image where a chunk has not arrived yet (scaled up by whole pixels, as the HUD layer did)
-      const img = book.image(r.zone, 3);
+      // today's flat image where a chunk has not arrived yet (scaled up by whole pixels, as the HUD layer did; f = b at zoom 1)
+      const img = book.image(r.zone, 3), f = D / 3;
       if (img) {
         ctx.imageSmoothingEnabled = false;
         const w = Math.min(bw, zw - sx), h = Math.min(bh, zh - sy);
-        ctx.drawImage(img, sx / b, sy / b, w / b, h / b, bx, by, w, h);
+        ctx.drawImage(img, sx / f, sy / f, w / f, h / f, bx, by, w, h);
       }
     }
     for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
-      const c = art.chunk(r.zone, D, cx, cy, 1);
-      if (c) ctx.drawImage(c, bx + cx * CHUNK * D - sx, by + cy * CHUNK * D - sy);
+      const c = art.chunk(r.zone, D, cx, cy, 1, C);
+      if (c) ctx.drawImage(c, bx + cx * C * D - sx, by + cy * C * D - sy);
     }
     // the ring around the view, baked ahead as you walk (6 tiles out)
     const m = 6 * D;
-    const rx0 = Math.max(0, Math.floor((sx - m) / D / CHUNK)), rx1 = Math.floor((Math.min(zw, sx + bw + m) - 1) / D / CHUNK);
-    const ry0 = Math.max(0, Math.floor((sy - m) / D / CHUNK)), ry1 = Math.floor((Math.min(zh, sy + bh + m) - 1) / D / CHUNK);
-    for (let cy = ry0; cy <= ry1; cy++) for (let cx = rx0; cx <= rx1; cx++) if (cx < cx0 || cx > cx1 || cy < cy0 || cy > cy1) art.chunk(r.zone, D, cx, cy, 0);
+    const rx0 = Math.max(0, Math.floor((sx - m) / D / C)), rx1 = Math.floor((Math.min(zw, sx + bw + m) - 1) / D / C);
+    const ry0 = Math.max(0, Math.floor((sy - m) / D / C)), ry1 = Math.floor((Math.min(zh, sy + bh + m) - 1) / D / C);
+    for (let cy = ry0; cy <= ry1; cy++) for (let cx = rx0; cx <= rx1; cx++) if (cx < cx0 || cx > cx1 || cy < cy0 || cy > cy1) art.chunk(r.zone, D, cx, cy, 0, C);
     const ox = bx - sx, oy = by - sy;
     drawMarginMarks(ctx, r.margin, ox, oy, D, b, 'vellum');   // cap 50: drafted ground (margin_marks.js), under the quest areas
     areasAt(ctx, r.areas, r.zone, ox, oy, D, b, 1, null, bx, by, bw, bh);
@@ -466,10 +469,10 @@ export function createMapPass(book, makeCanvas) {
     art,
     get enabled() { return !!(art && art.available); },
     begin() { mini.on = false; world.on = false; },
-    /** The minimap: inner box (HUD px) and its model { zone, x, y (px), markers, areas, goal, wdoors }. */
+    /** The minimap: inner box (HUD px) and its model { zone, x, y (px), markers, areas, goal, wdoors, zoom (minizoom) }. */
     mini(box, m, opts = {}) {
       mini.on = true; mini.round = !!opts.round; mini.x = box.x; mini.y = box.y; mini.w = box.w; mini.h = box.h;
-      mini.zone = m.zone; mini.px = m.x; mini.py = m.y; mini.markers = m.markers; mini.areas = m.areas; mini.goal = m.goal; mini.wdoors = m.wdoors || null; mini.margin = m.margin || null;
+      mini.zone = m.zone; mini.zoom = cleanZoom(m.zoom); mini.px = m.x; mini.py = m.y; mini.markers = m.markers; mini.areas = m.areas; mini.goal = m.goal; mini.wdoors = m.wdoors || null; mini.margin = m.margin || null;
     },
     /** The world map: { key, x, y, w, h (the map box, HUD px), zone, ppt, sx, sy, tx0, ty0, tw, th, labels, flights,
      *  doors, markers, areas, look, exit, wdoors (shut word doors, wdoor_marks.js), margin (drafted ground runs,

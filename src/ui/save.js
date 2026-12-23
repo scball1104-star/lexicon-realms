@@ -297,6 +297,7 @@ export const DEFAULT_OPTIONS = Object.freeze({
   chat: true,                // the chat and log panel, bottom left (backlog 177): false = hidden (its button and key bring it back)
   quality3d: 'auto',         // 3D Quality (speed lane, 2026-11-28): 'auto' steps the work to the GPU; 'high', 'medium', 'low' fix it
   hudLayout: null,           // hudmove: the HUD pieces the player moved or resized, for PC and phone (src/ui/hud_move.js); null = as designed
+  miniZoom: 1,               // minizoom (row 230): the minimap's zoom stop, 0.5 to 2 of today's scale (src/ui/minizoom.js cleanZoom); 1 = as before
   fps: false,                // a small frame-rate readout at the top of the 3D view
   cloud: true,               // cloud_live: Cloud saves (a copy of each hero on the game's server; ?cloud=0 turns the cloud off)
 });

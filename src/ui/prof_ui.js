@@ -11,6 +11,7 @@ import { CLASS_GEAR, armorValue, weaponDamage } from '../data/items.js';
 import { inRect } from './layout.js';
 import { FISH, SKIN } from '../data/professions2.js';
 import { DUNGEONS } from '../data/dungeons.js';
+import { cleanZoom, viewOrigin } from './minizoom.js';   // minizoom (row 230): the tracking marks follow the minimap's zoom
 
 const DIFF = { orange: '#ff8a2a', yellow: '#fff27a', green: '#5fdc6a', gray: '#9a95a6', red: '#ff4a4a' };
 const DIFF_WORD = { orange: 'Orange: +1 every time', yellow: 'Yellow: usually +1', green: 'Green: sometimes +1', gray: 'Gray: no more skill', red: 'Too hard for you yet' };
@@ -477,10 +478,9 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
     const marks = (ctx, L) => {
       const mm = L.minimap;
       const inner = { x: mm.x + 3, y: mm.y + 3, w: mm.w - 6, h: mm.h - 6 };
-      const ppt = 3, img = env.mapBook && env.mapBook.image(m.minimap.zone, ppt);
+      const ppt = 3 * cleanZoom(m.minimap.zoom), img = env.mapBook && env.mapBook.image(m.minimap.zone, 3);   // minizoom: at the map's zoom stop
       if (img) {
-        const sx = Math.max(0, Math.min(img.width - inner.w, Math.round((m.minimap.x / 16) * ppt - inner.w / 2)));
-        const sy = Math.max(0, Math.min(img.height - inner.h, Math.round((m.minimap.y / 16) * ppt - inner.h / 2)));
+        const { sx, sy } = viewOrigin(m.minimap.x, m.minimap.y, img.width / 3, img.height / 3, ppt, inner.w, inner.h);
         for (const e of v.snap.entities) {
           const isCorpse = kind === 'skin' && e.kind === 'mob' && e.dead && e.skin;
           if (!isCorpse && (e.kind !== 'object' || !e.node || !e.node.gather || e.node.gather.kind !== kind)) continue;

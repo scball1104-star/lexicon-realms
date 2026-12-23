@@ -13,6 +13,7 @@
 // per frame only what moves is drawn: bars, orb liquid, cooldown sweeps, numbers, glows.
 import { PAL, font, makeCanvas, rr, gilt, giltDiag, parchment, leather, giltEdge, shadowed, inkText, fit, wrapText, loadFonts, fontsVersion, grain } from './theme.js';
 import { createTomeArt } from './art.js';
+import { cleanZoom, canStep, tomeZoomBoxes, zoomRegion } from '../minizoom.js';   // minizoom (row 230): zoom the round map in and out
 import { debuffList, debuffIcon, debuffText } from '../debuffs.js';
 import { abilityInfo, resourceWord, itemInfo } from '../gamedata.js';
 
@@ -112,6 +113,13 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     // ---- the minimap
     regions.push({ rect: L.minimap, kind: 'minimap' });
     if (mapPass && mapPass.enabled && m.minimap && mapBook && mapBook.zone(m.minimap.zone)) { mapPass.mini(L.minimap, m.minimap, { round: true }); sc.mapPassOn = true; }
+    // minizoom: + and - studs on the map's left edge, inside its box (they go with the piece; a phone's are 44 css px).
+    // After the map's region, so a press on one zooms instead of opening the world map
+    if (m.minimap) {
+      const Xm = L.xf && L.xf.minimap, Hm = at('minimap');
+      sc.zoom = cleanZoom(m.minimap.zoom); sc.zoomBoxes = tomeZoomBoxes(d, T.phone, Xm ? Xm.s : 1);
+      regions.push(zoomRegion('in', Hm(sc.zoomBoxes.plus), sc.zoom, act, T.phone), zoomRegion('out', Hm(sc.zoomBoxes.minus), sc.zoom, act, T.phone));
+    }
     // ---- the quest page
     sc.quest = questLayout(m, d, st, regions, at('quest'), T.phone);
     // ---- the bar (PC: the book; phone: the skill panel), the orbs, the buttons
@@ -603,10 +611,11 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       const mm = sc.m.minimap, img = mm && mapBook ? mapBook.image(mm.zone, 3) : null;
       ctx.save(); ctx.beginPath(); ctx.arc(M.cx, M.cy, M.r, 0, TAU); ctx.fillStyle = '#cdbf94'; ctx.fill(); ctx.clip();
       if (img) {
-        const ppt = 3, view = M.r * 2;
-        const sx = (mm.x / 16) * ppt - view / 2, sy = (mm.y / 16) * ppt - view / 2;
+        // minizoom: the part in view is (diameter / zoom) of the 3 px a tile image, scaled to the circle
+        const ppt = 3, view = M.r * 2, src = view / cleanZoom(mm.zoom);
+        const sx = (mm.x / 16) * ppt - src / 2, sy = (mm.y / 16) * ppt - src / 2;
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(img, sx, sy, view, view, M.cx - M.r, M.cy - M.r, view, view);
+        ctx.drawImage(img, sx, sy, src, src, M.cx - M.r, M.cy - M.r, view, view);
         ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(M.cx, M.cy - 8); ctx.lineTo(M.cx + 6, M.cy + 7); ctx.lineTo(M.cx, M.cy + 4); ctx.lineTo(M.cx - 6, M.cy + 7); ctx.closePath(); ctx.fill(); ctx.stroke();
       }
@@ -619,6 +628,7 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     ctx.fillStyle = sh; ctx.fillRect(M.cx - M.r, M.cy - M.r, 2 * M.r, 2 * M.r); ctx.restore();
     if (!artAt(ctx, P, 'mmRim', M.x, M.y, M.w, M.h)) { ctx.save(); ctx.beginPath(); ctx.arc(M.cx, M.cy, M.r + 6, 0, TAU); ctx.lineWidth = 12; ctx.strokeStyle = giltDiag(ctx, M.x, M.y, M.w, M.h); ctx.stroke(); ctx.restore(); }
     ctx.save(); ctx.font = font(sc.phone ? 7 : 12, { serif: true }); ctx.fillStyle = '#2a1406'; ctx.textAlign = 'center'; ctx.fillText('N', M.cx, M.y + M.h * 0.144); ctx.restore();
+    if (sc.zoomBoxes) { zoomStud(ctx, P, sc.zoomBoxes.plusVis, 1, canStep(sc.zoom, 1)); zoomStud(ctx, P, sc.zoomBoxes.minusVis, -1, canStep(sc.zoom, -1)); }
     // the ribbon
     const Rb = sc.d.ribbon, zn = (sc.m.zone && sc.m.zone.name) || '';
     const e = chrome(`rib|${zn}|${Rb.w}`, Rb.w, Rb.h, 8, P.u, (c) => {
@@ -635,6 +645,23 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       ctx.font = font(12.5);
       shadowText(ctx, `${Math.floor(sc.m.minimap.x / 16)}, ${Math.floor(sc.m.minimap.y / 16)}`, sc.d.zsub.x, sc.d.zsub.y + 12, { fill: '#e9dcbc', align: 'center', scale: P.u, blur: 4 });
     }
+  }
+
+  /** minizoom: a small leather stud with a gilt ring and a gilt + or - (dimmed at the last stop); cached per look and size. */
+  function zoomStud(ctx, P, b, n, can) {
+    const R = b.w / 2;
+    stamp(ctx, P, `mz|${n}|${can}|${b.w}`, b.x, b.y, b.w, b.h, 6, (c) => {
+      c.globalAlpha = can ? 1 : 0.55;
+      shadowed(c, (cc) => { cc.beginPath(); cc.arc(R, R, R, 0, TAU); cc.fillStyle = '#2a0c06'; cc.fill(); }, { blur: 4, dy: 2, color: 'rgba(0,0,0,0.6)', scale: P.u });
+      const gr = c.createRadialGradient(R * 0.8, R * 0.7, 0, R, R, R);
+      gr.addColorStop(0, '#7a3418'); gr.addColorStop(1, '#2a0c06');
+      c.beginPath(); c.arc(R, R, R, 0, TAU); c.fillStyle = gr; c.fill();
+      c.lineWidth = Math.max(1, R * 0.16); c.strokeStyle = giltDiag(c, 0, 0, b.w, b.h); c.beginPath(); c.arc(R, R, R - c.lineWidth / 2, 0, TAU); c.stroke();
+      const a = R * 0.5, t = Math.max(1.4, R * 0.2);
+      c.fillStyle = can ? '#f3d68a' : '#b49a6a';
+      c.fillRect(R - a, R - t / 2, 2 * a, t);
+      if (n > 0) c.fillRect(R - t / 2, R - a, t, 2 * a);
+    });
   }
 
   // ---- the quest page

@@ -15,6 +15,7 @@ import { createGfx } from './gfx.js';
 import { shareIcons } from './debuffs.js';
 import { createCharArt } from './charsprite.js';
 import { createMinimapBook, createMapPass } from './minimap.js';
+import { cleanZoom, stepZoom, canStep, createZoomWheel } from './minizoom.js';   // minizoom (row 230): the minimap's zoom, saved on the device
 import { createHud, drawTooltip, drawQuestMark, drawGoalArrow } from './hud.js';
 import { arrowMode } from './questnav.js';
 import { hudLayout, hitPx, inRect, menuRect, designOrigin, cascadePlace, W, H, BAR } from './layout.js';
@@ -654,6 +655,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (demoExtra) m = applyDemo(m);
       lastModel = m;
       setWornEquip(m.equip);
+      if (m.minimap) m.minimap.zoom = cleanZoom(options.miniZoom);   // minizoom (row 230): the player's zoom stop, saved on the device
       // cap 50: the Far Margin's drafted ground (the mark areas this hero has not inked) is blank paper on the minimap
       if (m.minimap && zones[m.minimap.zone] && zones[m.minimap.zone].marks) { const meI = snap.entities.find((e) => e.id === playerId); m.minimap.margin = marginRuns(zones[m.minimap.zone], (meI && meI.margin) || []); }
       // wdoorux: walking up to a shut word door says what it is and how to use it (the map draws it shut too)
@@ -1125,6 +1127,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   }
 
   const mapMove = createMapMove({ st, toHud, topRegion, size: () => st.layer || { W, H } });
+  const miniWheel = createZoomWheel();   // minizoom: the wheel over the minimap
   const onMouseMove = (ev) => {
     if (overlayEv(ev)) { st.hover = null; return; }
     const p = toHud(ev.clientX, ev.clientY);
@@ -1209,6 +1212,12 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     const p = toHud(ev.clientX, ev.clientY);
     const r = topRegion(p.x, p.y);
     if (mapMove.wheel(p, r, ev)) { ev.preventDefault(); return; }
+    // minizoom: the wheel over the minimap (or its + and -) zooms it, one stop a notch
+    if (st.mode === 'game' && r && (r.kind === 'minimap' || r.miniZoom)) {
+      const n = miniWheel(ev, st.now || 0);
+      if (n && canStep(options.miniZoom, n)) act.setOption('miniZoom', stepZoom(options.miniZoom, n));
+      ev.preventDefault(); return;
+    }
     if (r && r.kind === 'chat') { st.chatScroll += ev.deltaY < 0 ? 1 : -1; ev.preventDefault(); return; }
     const sr = [...st.regions].reverse().find((o) => o.scroll && inRect(o.rect, p.x, p.y));
     if (sr) { sr.scroll(ev.deltaY < 0 ? -1 : 1); ev.preventDefault(); return; }

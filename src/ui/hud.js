@@ -11,6 +11,7 @@ import { targetCast, threatTag, buffRow, partyExtras } from './group_ui.js';
 import { debuffStrip, debuffList, STRIP_H } from './debuffs.js';   // partyfix: debuffs under the target and boss frame
 import { bossFrameRect, drawBossFrame } from './boss_hud.js';   // wave 10 dbosses: the boss frame
 import { xfRect } from './hud_move.js';   // hudmove: pieces the player moved
+import { cleanZoom, canStep, viewOrigin, pixelZoomBoxes, zoomRegion } from './minizoom.js';   // minizoom (row 230): zoom in and out
 import { createTomeHud } from './tome/hud_tome.js';   // hudgrand: the Grand tome HUD (smooth, device resolution)
 
 const MENU_ICON = { character: 'icon_helm', bags: 'icon_bag', quests: 'icon_quest', talents: 'icon_star', map: 'icon_scroll', help: 'emote_question_0', menu: 'icon_gear' };
@@ -260,25 +261,27 @@ export function createHud(env) {
 
   /** The vellum map comes from the map pass (drawn on the screen itself), not from the flat image on this layer. */
   const byPass = (m) => !!(env.mapPass && env.mapPass.enabled && g.skin && m && mapBook.zone(m.zone));
-  function minimap(ctx, L, m, zoneName, regions, X = null) {
+  function minimap(ctx, L, m, zoneName, regions, X = null, act = null) {
     const r = L.minimap;
     g.window(ctx, r.x, r.y, r.w, r.h, 'thin');
     const inner = { x: r.x + 3, y: r.y + 3, w: r.w - 6, h: r.h - 6 };
-    const ppt = 3;
+    // minizoom: the player's zoom stop (options.miniZoom on the model, ui.js); at 1 every line below is today's
+    const zm = cleanZoom(m && m.zoom), ppt = 3 * zm;
     // map art (BRIEF.md look A): under the Lantern skin the box is left clear and the vellum map is drawn there at
     // screen resolution by the map pass (minimap.js createMapPass, run by main.js under this layer). Classic: today's.
     const pass = byPass(m) ? env.mapPass : null;
-    const img = !pass && m && mapBook.image(m.zone, ppt);
+    const img = !pass && m && mapBook.image(m.zone, 3);
     if (pass) {
       ctx.clearRect(inner.x, inner.y, inner.w, inner.h);
       pass.mini(xfRect(X, inner), m);   // hudmove: a bigger map shows more ground at the same scale
       compassMark(ctx, r.x + r.w - 6, r.y - 2);
     } else if (img) {
-      const sx = Math.max(0, Math.min(img.width - inner.w, Math.round((m.x / 16) * ppt - inner.w / 2)));
-      const sy = Math.max(0, Math.min(img.height - inner.h, Math.round((m.y / 16) * ppt - inner.h / 2)));
-      const cw = Math.min(inner.w, img.width), chh = Math.min(inner.h, img.height);
+      // the flat image is 3 px a tile (cached once per zone); another zoom stop scales the part in view, nothing is rebuilt
+      const { sx, sy } = viewOrigin(m.x, m.y, img.width / 3, img.height / 3, ppt, inner.w, inner.h);
+      const cw = Math.min(inner.w, img.width * zm), chh = Math.min(inner.h, img.height * zm);
       ctx.fillStyle = '#14101e'; ctx.fillRect(inner.x, inner.y, inner.w, inner.h);
-      ctx.drawImage(img, sx, sy, cw, chh, inner.x, inner.y, cw, chh);
+      if (zm === 1) ctx.drawImage(img, sx, sy, cw, chh, inner.x, inner.y, cw, chh);
+      else { const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(img, sx / zm, sy / zm, cw / zm, chh / zm, inner.x, inner.y, cw, chh); ctx.imageSmoothingEnabled = sm; }
       if (m.margin && m.margin.length) { ctx.save(); ctx.beginPath(); ctx.rect(inner.x, inner.y, inner.w, inner.h); ctx.clip(); drawMarginMarks(ctx, m.margin, inner.x - sx, inner.y - sy, ppt, 1, 'flat'); ctx.restore(); }   // cap 50: drafted ground, under the quest areas
       drawAreas(ctx, m.areas, inner, ppt, sx, sy, m.zone, 1);
       if (m.wdoors && m.wdoors.length) { ctx.save(); ctx.beginPath(); ctx.rect(inner.x, inner.y, inner.w, inner.h); ctx.clip(); drawDoorMarks(ctx, m.wdoors, inner.x - sx, inner.y - sy, ppt, 1, 'flat'); ctx.restore(); }
@@ -297,6 +300,23 @@ export function createHud(env) {
     g.scrim(ctx, z.x, z.y, z.w, z.h, 170);
     g.text(ctx, g.clip(zoneName || '', z.w - 4), z.x + Math.floor(z.w / 2), z.y + 1, 'cream', { align: 'center' });
     regions.push({ rect: r, kind: 'minimap' });
+    if (m && (pass || img)) zoomButtons(ctx, L, zm, regions, X, act);
+  }
+
+  /** minizoom: + and - stacked at the minimap's left edge, inside its box (they move and scale with it; a phone's keep
+   *  L.minHit). Pushed after the map's region, so a press on them zooms instead of opening the world map. */
+  function zoomButtons(ctx, L, zm, regions, X, act) {
+    const B = pixelZoomBoxes(L, X ? X.s : 1);
+    for (const [which, n, hitR, v] of [['in', 1, B.plus, B.plusVis], ['out', -1, B.minus, B.minusVis]]) {
+      const can = canStep(zm, n), x = Math.round(v.x), y = Math.round(v.y), s = Math.round(v.w), c = Math.floor(s / 2);
+      ctx.save();
+      if (!can) ctx.globalAlpha = 0.45;
+      g.window(ctx, x, y, s, s, 'thin', 'slate', 0.95);
+      ctx.fillStyle = '#14101e'; ctx.fillRect(x + 2, y + c - 1, s - 4, 3); if (n > 0) ctx.fillRect(x + c - 1, y + 2, 3, s - 4);
+      ctx.fillStyle = '#f4ead0'; ctx.fillRect(x + 3, y + c, s - 6, 1); if (n > 0) ctx.fillRect(x + c, y + 3, 1, s - 6);
+      ctx.restore();
+      regions.push(zoomRegion(which, hitR, zm, act, !!L.touch));
+    }
   }
 
   /** The nearest objective area of the tracked quest, off the minimap: a small gold arrow at the edge toward it. */
@@ -599,7 +619,7 @@ export function createHud(env) {
       at('player', (ctx) => { playerFrame(ctx, L, { ...m.player, groupDeath: !!(m.group && m.group.death) }); regions.push({ rect: L.player, kind: 'player' }); });
       if (L.buffs) at('buffs', (ctx) => buffRow(g, ctx, L.buffs.x, L.buffs.y, m.myAuras, regions));
       if (m.target) at('target', (ctx) => { targetFrame(ctx, L, m.target); regions.push({ rect: L.target, kind: 'target' }); if (deb) debuffStrip(g, ctx, deb.x, deb.y, deb.w, m.target.auras, regions); groupTarget(ctx, L, m, regions, act); });
-      at('minimap', (ctx) => minimap(ctx, L, m.minimap, m.zone && m.zone.name, regions, XF.minimap));
+      at('minimap', (ctx) => minimap(ctx, L, m.minimap, m.zone && m.zone.name, regions, XF.minimap, act));
       at('quest', (ctx) => sized(() => tracker(ctx, L, m, st, regions, fadeAt('quest'))));
       if (!L.touch) {
         at('bar', (ctx) => {
