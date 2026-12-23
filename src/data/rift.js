@@ -126,14 +126,24 @@ export function buildRift(text, opts = {}) {
   const WORD = riftWord(text);
   if (!WORD) throw new Error(`not a rift word: ${text}`);
   const level = Math.max(1, Math.min(RIFT_RULES.maxLevel, (opts.level | 0) || 20));
-  const rng = createRng(hashSeed(`rift${RIFT_VERSION}:${WORD}`));
-  const lookId = rng.pick(LOOK_IDS);
+  return carveFloor(createRng(hashSeed(`rift${RIFT_VERSION}:${WORD}`)), { word: WORD, level, out: opts.out });
+}
+
+// The floor builder, shared by word rifts (buildRift: every default below, the rift's exact draws) and the Long Descent's
+// shorter floors (BACKLOG 219, src/data/descent.js buildDescentFloor passes `shape`). With no `shape` the draws from `rng`
+// are the rift's own, in the same order (qa/tests/rift.test.mjs pins three floors). A shape draws only where it says:
+//   { id, name, label, look, rooms: [min, max], sides: 0, pack: [min, max], held: false, seal: false, stones: false,
+//     guardians: [..] | null (null: no boss; the last room keeps a pack), levelOf: (rng) => foe level, bossLevel,
+//     text: { entry, last }, joins: [] }
+export function carveFloor(rng, { word: WORD = null, level = 20, out: out0 = null, shape = null } = {}) {
+  const S = shape || null;
+  const lookId = S && S.look ? S.look : rng.pick(LOOK_IDS);
   const look = RIFT_LOOKS[lookId];
   const W = PADX * 2 + GX * CW, H = PADY * 2 + GY * CH + 3;
-  const id = riftId(WORD, level);
+  const id = S ? S.id : riftId(WORD, level);
 
   // ---- the way through: a walk over the grid from the bottom row, never back on itself, 6 or 7 rooms, the last step up
-  const want = rng.int(6, 7);
+  const want = S ? rng.int(S.rooms[0], S.rooms[1]) : rng.int(6, 7);
   let path = null;
   for (let tries = 0; tries < 200 && !path; tries++) {
     const p = [[rng.int(0, GX - 1), GY - 1]];
@@ -153,7 +163,7 @@ export function buildRift(text, opts = {}) {
   const used = new Set(path.map(([x, y]) => `${x},${y}`));
   // side rooms: one or two cells next to the way (never off the guardian's room or the one before it)
   const sides = [];
-  const nSide = rng.int(1, 2);
+  const nSide = S ? S.sides | 0 : rng.int(1, 2);
   for (let i = 1; i < path.length - 2 && sides.length < nSide; i++) {
     if (!rng.chance(0.55) && i < path.length - 3) continue;
     const [cx, cy] = path[i];
@@ -175,7 +185,7 @@ export function buildRift(text, opts = {}) {
   const rooms = path.map((c, i) => {
     const role = i === 0 ? 'entry' : i === path.length - 1 ? 'guardian' : 'way';
     const b = cellBox(c, role === 'guardian');
-    const name = role === 'entry' ? RIFT_TEXT.door(WORD) : role === 'guardian' ? RIFT_TEXT.heart(WORD) : `The ${names[i % names.length]}`;
+    const name = role === 'entry' ? (S ? S.text.entry : RIFT_TEXT.door(WORD)) : role === 'guardian' ? (S ? S.text.last : RIFT_TEXT.heart(WORD)) : `The ${names[i % names.length]}`;
     return { id: `r${i}`, name, role, ...b };
   });
   for (const [k, s] of sides.entries()) {
@@ -191,7 +201,8 @@ export function buildRift(text, opts = {}) {
     const [ax, ay] = ctr(a), [bx, by] = ctr(b), wd = rng.int(4, 5);
     halls.push({ pts: rng.chance(0.5) ? [[ax, ay], [bx, ay], [bx, by]] : [[ax, ay], [ax, by], [bx, by]], width: wd });
   };
-  for (let i = 0; i + 2 < path.length; i++) link(byId[`r${i}`], byId[`r${i + 1}`]);
+  // a rift's last link is the seal's narrow stair; a shape with seal: false joins the last room with a plain hall
+  for (let i = 0; i + (S && S.seal === false ? 1 : 2) < path.length; i++) link(byId[`r${i}`], byId[`r${i + 1}`]);
   for (const r of rooms) if (r.role === 'side') link(byId[r.from], r);
   const before = byId[`r${path.length - 2}`], heart = byId[`r${path.length - 1}`];
   const sx = Math.max(before.x + 1, Math.min(before.x + before.w - 3, heart.x + (heart.w >> 1) - 1));
@@ -210,7 +221,7 @@ export function buildRift(text, opts = {}) {
       if (ay === by) box(x0 - half, y0 - half, x1 - x0 + wd, wd); else box(x0 - half, y0 - half, wd, y1 - y0 + wd);
     }
   }
-  box(seal.x, seal.y, seal.w, seal.h);
+  if (!(S && S.seal === false)) box(seal.x, seal.y, seal.w, seal.h);
   const pools = [];
   if (look.pools) for (const r of rooms.filter((q) => q.role === 'way' && q.w >= 12 && q.h >= 9).slice(0, 2)) {
     const pw = rng.int(3, 4), ph = rng.int(2, 3), px0 = r.x + 2 + (rng.chance(0.5) ? 0 : r.w - pw - 4), py0 = r.y + 2;
@@ -234,19 +245,19 @@ export function buildRift(text, opts = {}) {
     }
     return s;
   };
-  const lvl = () => Math.min(RIFT_RULES.maxLevel, level + (rng.chance(0.3) ? 1 : 0));
+  const lvl = () => (S ? S.levelOf(rng) : Math.min(RIFT_RULES.maxLevel, level + (rng.chance(0.3) ? 1 : 0)));
   const spawns = [];
   const packOf = (gid, r, held) => {
-    const n = rng.int(2, 3), [x, y] = spot(r, 2), out = [];
+    const n = S ? rng.int(S.pack[0], S.pack[1]) : rng.int(2, 3), [x, y] = spot(r, 2), out = [];
     const sp = [[0, 0], [1, 1], [-1, 1]];
     for (let k = 0; k < n; k++) out.push({ mob: rng.pick(look.trash), level: lvl(), x: x + sp[k][0], y: y + sp[k][1], wander: 0, group: gid,
       ...(n > 1 ? { pack: n } : {}), ...(held ? { held } : {}) });
     return out;
   };
   const way = rooms.filter((r) => r.role === 'way');
-  const heldRoom = way.length > 2 ? way[rng.int(1, way.length - 1)] : null;
+  const heldRoom = S && S.held === false ? null : way.length > 2 ? way[rng.int(1, way.length - 1)] : null;
   for (const r of way) {
-    const n = r.w * r.h >= 120 ? 2 : 1;
+    const n = S && S.packsPer ? S.packsPer : r.w * r.h >= 120 ? 2 : 1;
     for (let k = 0; k < n; k++) spawns.push(...packOf(`${id}_${r.id}_${k}`, r, r === heldRoom ? r.id : null));
   }
   const chests = [];
@@ -255,16 +266,19 @@ export function buildRift(text, opts = {}) {
     spawns.push(...packOf(`${id}_${r.id}_guard`, r, null));
   }
   // the guardian: one of the look's bosses, its fight as it is (wave 10 dbosses), in the middle of a 16 x 13 room
-  const gmob = rng.pick(look.guardians);
+  // (a shape with guardians: null has no boss: the last room keeps one pack, between the way in and the room's far side)
+  const gList = S ? S.guardians : look.guardians;
+  const gmob = gList ? rng.pick(gList) : null;
   const [hx, hy] = ctr(heart);
-  spawns.push({ mob: gmob, level: Math.min(RIFT_RULES.maxLevel, level + 1), x: hx, y: hy, wander: 0, group: `boss_${gmob}`, boss: true });
+  if (gmob) spawns.push({ mob: gmob, level: S ? S.bossLevel : Math.min(RIFT_RULES.maxLevel, level + 1), x: hx, y: hy, wander: 0, group: `boss_${gmob}`, boss: true });
+  else spawns.push(...packOf(`${id}_${heart.id}_0`, heart, null));
   const heartChest = { id: `${id}_heart`, x: heart.x + heart.w - 3, y: heart.y + 1, name: RIFT_TEXT.heartChest };
 
   // the scattered word: one found letter per letter of the word in the rooms on the way and the side rooms, never past the
   // seal; the seal (src/sim/worddoor.js as it is) reads the rift's own word
   const letterRooms = [...way, ...rooms.filter((q) => q.role === 'side')];
   const stones = [];
-  for (let i = 0; i < WORD.length; i++) {
+  for (let i = 0; i < (S && S.stones === false ? 0 : WORD.length); i++) {
     const r = letterRooms[(i + rng.int(0, letterRooms.length - 1)) % letterRooms.length];
     let s = spot(r, 1), guard = 0;
     while (stones.some(([a, b]) => Math.abs(a - s[0]) + Math.abs(b - s[1]) < 3) && guard++ < 20) s = spot(r, 1);
@@ -273,10 +287,26 @@ export function buildRift(text, opts = {}) {
   const wordDoor = { id: `${id}_seal`, cells: [], face: { x: seal.x, y: seal.y + seal.h, w: 2 }, stones, chest: heartChest };
   for (let y = seal.y; y < seal.y + seal.h; y++) for (let x = seal.x; x < seal.x + 2; x++) wordDoor.cells.push([x, y]);
 
-  const name = RIFT_TEXT.name(WORD);
-  const levels = [level, Math.min(RIFT_RULES.maxLevel, level + 1)];
-  const label = RIFT_TEXT.label(level);
-  const out = opts.out || [0, 0];
+  const name = S ? S.name : RIFT_TEXT.name(WORD);
+  const levels = S ? [...S.levels] : [level, Math.min(RIFT_RULES.maxLevel, level + 1)];
+  const label = S ? S.label : RIFT_TEXT.label(level);
+  const out = out0 || [0, 0];
+  if (S) {
+    // the Long Descent's floor: no seal, no letters, no way back to the world (walking out is the run's own choice)
+    const lastRoom = { id: heart.id, name: heart.name, x: heart.x, y: heart.y, w: heart.w, h: heart.h };
+    return {
+      id, name, kind: look.kind, w: W, h: H, music: look.music, lighting: { tint: 'none', dark: DARK[look.kind] }, under: look.floor,
+      legend: { '.': look.floor, '#': 'x1_crag_top', '~': 'x1_tarn' }, ground: g.map((r) => r.map((c) => (c === '#' ? '#' : c === '~' ? '~' : '.')).join('')),
+      overlays: [], decor: [{ t: 'lamp_post', x: post[0], y: post[1], state: 1 }], overhead: [],
+      collision: g.map((r) => r.join('')), joins: [...(S.joins || [])],
+      arrival, levels, flavour: S.flavour || '',
+      areas: rooms.map((r) => ({ id: `${id}_${r.id}`, name: r.name, x: r.x, y: r.y, w: r.w, h: r.h, levels })),
+      lanterns: [{ ...lantern, post }],
+      spawns, npcs: [], nodes: [], signs: [], hooks: [], secrets: [],
+      dungeon: { id, kind: look.kind, name, levels, label, chests: [] },
+      floorPlan: { look: lookId, guardian: gmob, last: lastRoom, rooms: rooms.map(({ id: rid, name: n, role, x, y, w, h }) => ({ id: rid, name: n, role, x, y, w, h })) },
+    };
+  }
   return {
     id, name, kind: look.kind, w: W, h: H, music: look.music, lighting: { tint: 'none', dark: DARK[look.kind] }, under: look.floor,
     legend: { '.': look.floor, '#': 'x1_crag_top', '~': 'x1_tarn' }, ground: g.map((r) => r.map((c) => (c === '#' ? '#' : c === '~' ? '~' : '.')).join('')),

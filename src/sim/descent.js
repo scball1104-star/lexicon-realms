@@ -1,0 +1,290 @@
+// The Long Descent, the sim side (BACKLOG 219, slice 1; D:/LQOnline/descent/BRIEF.md). Pure: no clock, no Math.random.
+// Imports nothing outside src/sim/: the floors come through content.zones (made on first use from the run seed,
+// src/data/descent.js) and the rules, streams and place records through content.descent.
+//
+//   const DS = createDescent(D)   D = { state, content, emit, get, C, DG, tileToSub, add, remove, nextId, rollGear, bagAdd, equip }
+//   DS.start(id, run)             system action (src/descent/flow.js, like addPlayer): put run hero `id` on its floor.
+//                                 run = { seed, landing: 1 | 5, deepest }: landing 1 = floor 1's start, 5 = the floor 5 landing
+//   DS.isRunZone(zid)             a Long Descent floor or landing (or a copy of one)
+//   DS.isRunHero(e)               e.descent is set (the temporary hero; main.js saveState never saves one as a hero)
+//   DS.tick()                     the stair: a run hero standing on an open stair goes down
+//   DS.observe(ev)                a new floor copy gets its chests and stair; a boss floor's open when its boss falls;
+//                                 a run hero who falls ends the run (event descent { kind: 'end', reason: 'fell' })
+//   DS.interact(e, t)             a chest (take its find; the other two shut) or the stair
+//   DS.onKill(mob, p)             world.js killCreditFor: a foe in a run drops nothing from the world's stream
+//   DS.hudOf(e)                   the HUD block's `descent` part: floor, deepest, the nearest chest's find, the landing
+//   DS.planOf(seed, cls, floor)   what a seed puts on a floor for a class: { layout, foes, finds } (tests, row 221)
+//
+// Events: descent { kind: 'start' | 'resume' | 'floor' | 'landing' | 'end' | 'find', id, floor, ... } ; descent_fail { id, reason }
+//
+// The run hero is a separate player entity (src/descent/flow.js): the real hero is not in the world during a run, so no
+// rule here can touch it. A run's random choices come only from content.descent.rng(seed, label) streams.
+import { itemName } from './loot.js';
+
+const TILE = 256;
+
+export function createDescent(D) {
+  const { state, content, emit, get, C, DG } = D;
+  const DX = content.descent;
+  const R = DX.rules;
+  const zones = content.zones;
+  const PL = content.dungeons || (content.dungeons = {});
+  const base = (id) => { const s = String(id); const i = s.indexOf('#'); return i < 0 ? s : s.slice(0, i); };
+  const parse = (zid) => (zid == null ? null : DX.parse(base(zid)));
+  const isRunZone = (zid) => !!parse(zid);
+  const isRunHero = (e) => !!(e && e.kind === 'player' && e.descent);
+  const tileOf = (e) => [Math.floor(e.x / TILE), Math.floor((e.y - 1) / TILE)];
+  const copies = () => (state.copies = state.copies || {});
+  const fail = (e, reason) => { emit({ type: 'descent_fail', id: e.id, reason }); return false; };
+  // start() is a system action between steps: the world's event list is cleared at the next step, so the run hero's own
+  // zone and descent events are kept here and emitted again on that step (the loading card, the toasts, the log)
+  let later = [];
+  // the run heroes, so the tick never walks the whole world (a full scan every 40 ticks finds one a restore brought back)
+  const runners = new Set();
+
+  function ensure(b) {
+    if (!isRunZone(b)) return null;
+    const z = zones[b];
+    if (!z || !z.descent) return null;
+    if (!PL[b]) PL[b] = DX.place(z);
+    return PL[b];
+  }
+
+  // ---------------------------------------------------------------- moving the hero (rift.js moveTo, world.js checkJoin)
+  function moveTo(p, zid, tx, ty, dir) {
+    const from = p.zone;
+    const [x, y] = D.tileToSub(tx, ty);
+    p.zone = zid; p.x = x; p.y = y; p.mx = 0; p.my = 0; p.moving = false; p.dir = dir;
+    p.target = null; p.autoOn = false; p.combo = null; p.forced = null;
+    if (p.cast && C.combat) C.combat.cancelCast(p, 'move');
+    const inf = DG.info(zid);
+    emit({ type: 'zone', id: p.id, from, to: zid, x: tx, y: ty, ...(inf ? { kind: inf.kind, base: inf.base, name: inf.name, levels: inf.levels, label: inf.label } : {}) });
+    if (C.prog && from !== zid) C.prog.onZoneEnter(p);
+  }
+  function goTo(p, b) {
+    if (!ensure(b)) return null;
+    const z = zones[b];
+    const zid = DG.enter(p, b);
+    moveTo(p, zid, z.arrival[0], z.arrival[1], 'up');
+    return zid;
+  }
+  function heal(p) {
+    if (p.dead) return;
+    p.hp = p.hpMax;
+    if (p.res && p.res.kind === 'mana') p.res.cur = p.res.max;
+  }
+  // the stair's lift: a run hero reaching floor f is raised to at least DESCENT_RULES.heroLevel[f] (fast levelling, inside
+  // the run only); Builds 2 spends the new talent points on the suggested path (the brief: nobody reads a talent screen
+  // in a cave)
+  function lift(p, f) {
+    const want = R.heroLevel[f] || 1;
+    let guard = 0;
+    while (p.level < want && guard++ < 60) {
+      const need = Math.max(1, C.prog.xpToNext(p.level) - (p.xp || 0));
+      C.prog.grantXp(p, need, 'descent', { floor: f });
+    }
+    if (C.b2 && p.b2 && p.build) { try { C.b2.spendSuggested(p); } catch { /* the build keeps its points */ } }
+  }
+
+  // ---------------------------------------------------------------- the run
+  function start(id, run) {
+    const p = get(id);
+    if (!p || p.kind !== 'player' || !run) return false;
+    if (p.descent) return false;
+    const seed = run.seed >>> 0;
+    const landing = run.landing === R.bossEvery ? R.bossEvery : 1;
+    p.descent = { seed, floor: landing, landing, deepest: Math.max(landing, run.deepest | 0), cls: p.cls, over: null };
+    runners.add(p.id);
+    const zid = landing === 1 ? goTo(p, DX.floorId(seed, 1)) : goTo(p, DX.landingId(seed, landing));
+    if (!zid) { delete p.descent; return false; }
+    heal(p);
+    const inf = DG.info(zid);
+    const zev = { type: 'zone', id: p.id, from: null, to: zid, x: Math.floor(p.x / TILE), y: Math.floor((p.y - 1) / TILE),
+      ...(inf ? { kind: inf.kind, base: inf.base, name: inf.name, levels: inf.levels, label: inf.label } : {}) };
+    later.push(zev, { type: 'descent', kind: run.resume ? 'resume' : 'start', id: p.id, floor: landing, landing: landing > 1, seed, deepest: p.descent.deepest });
+    if (landing > 1) later.push({ type: 'descent', kind: 'landing', id: p.id, floor: landing, deepest: p.descent.deepest, resumed: true });
+    return true;
+  }
+  function down(p) {
+    const ds = p.descent;
+    const f = ds.floor;
+    const here = parse(p.zone);
+    if (!here) return false;
+    if (DX.isBossFloor(f) && !here.landing) {
+      goTo(p, DX.landingId(ds.seed, f));
+      heal(p);
+      emit({ type: 'descent', kind: 'landing', id: p.id, floor: f, deepest: ds.deepest });
+      return true;
+    }
+    if (f >= R.floors) return fail(p, 'not_yet');          // slice 1: the landing's stair down is shut (floors 6 to 10 next)
+    const nf = f + 1;
+    ds.floor = nf;
+    ds.deepest = Math.max(ds.deepest, nf);
+    lift(p, nf);
+    goTo(p, DX.floorId(ds.seed, nf));
+    heal(p);
+    emit({ type: 'descent', kind: 'floor', id: p.id, floor: nf, deepest: ds.deepest, level: p.level });
+    return true;
+  }
+
+  // ---------------------------------------------------------------- chests and the stair (objects in the hero's copy)
+  const C2 = content.dropRules ? { ...content, dropRules: { ...content.dropRules, classBias: 1 } } : content;
+  /** The three finds of a floor for a class, from the run seed alone (chest k's own stream). */
+  function findsOf(seed, f, cls) {
+    const out = [];
+    const L = (R.foeLevel[f] || 1) + (R.findIlvl | 0);
+    for (let k = 0; k < R.finds; k++) {
+      const rng = DX.rng(seed, `f${f}:c${k}`);
+      const rarity = rng.pick(R.findRarity);
+      const g = D.rollGear({ content: C2, rng }, { ilvl: L, source: 'chest_gold', cls, rarity });
+      out.push(g ? { kind: 'gear', item: g.item, inst: g.inst } : null);
+    }
+    return out;
+  }
+  function addObj(zid, tx, ty, fields) {
+    const [x, y] = D.tileToSub(tx, ty);
+    const e = D.add({
+      id: D.nextId(), kind: 'object', zone: zid, x, y, dir: 'down', moving: false, level: 1, faction: 'neutral',
+      hp: 1, hpMax: 1, res: null, target: null, cast: null, auras: [], cd: {}, gcdUntil: 0, dead: false, ...fields,
+    });
+    emit({ type: 'spawn', id: e.id, template: e.template, zone: zid, kind: 'object' });
+    return e;
+  }
+  function openFloor(zid, owner) {
+    const c = copies()[zid];
+    const z = zones[zid];
+    if (!c || !z || !z.descent || c.dsc) return;
+    const p = owner && get(owner);
+    const cls = (p && p.descent && p.descent.cls) || (p && p.cls) || 'warden';
+    const meta = z.descent;
+    c.dsc = { stair: null, chests: [], taken: null };
+    if (!meta.landing) {
+      const finds = findsOf(meta.seed, meta.floor, cls);
+      meta.chests.forEach(([tx, ty], k) => {
+        const ch = addObj(zid, tx, ty, { name: DX.text.chest, sprite: 'chest_gold', template: `dsc_chest_${k}`,
+          node: { item: null, respawn: 0, channel: 0, perPlayer: true, readyAt: 0, secret: { id: `dsc_chest_${k}` } },
+          dchest: { kind: 'descent', place: base(zid), opened: [] }, dsc: { kind: 'chest', k, find: finds[k] } });
+        c.dsc.chests.push(ch.id);
+      });
+    }
+    const st = addObj(zid, meta.stair[0], meta.stair[1], { name: DX.text.stair, sprite: 'dsc_stair', template: 'dsc_stair',
+      node: { item: null, respawn: 0, channel: 0, perPlayer: true, readyAt: 0 }, dsc: { kind: 'stair', shut: !!meta.landing } });
+    c.dsc.stair = st.id;
+  }
+  function takeFind(p, t) {
+    const c = copies()[t.zone];
+    if (!c || !c.dsc) return fail(p, 'gone');
+    if (c.dsc.taken != null) return fail(p, 'taken');
+    const f = t.dsc.find;
+    if (f && f.kind === 'gear') {
+      if (D.bagAdd(p, f.item, 1, f.inst, content) < 1) return fail(p, 'bag_full');
+      const slot = p.bag[p.bag.length - 1];
+      if (slot && slot.item === f.item && D.equip) D.equip(p, { t: 'equip', uid: slot.uid, item: slot.item });   // worn at once: no bag fiddling in a cave
+    }
+    c.dsc.taken = t.id;
+    t.dchest.opened.push(p.id);
+    emit({ type: 'descent', kind: 'find', id: p.id, floor: (p.descent || {}).floor, find: f ? { kind: f.kind, item: f.item, rarity: f.inst && f.inst.rarity } : null });
+    // the other two shut: they sink away
+    for (const oid of c.dsc.chests) {
+      if (oid === t.id) continue;
+      const o = get(oid);
+      if (o) { D.remove(o); emit({ type: 'despawn', id: o.id, template: o.template, zone: o.zone, kind: 'object', reason: 'shut' }); }
+    }
+    c.dsc.chests = [t.id];
+    return true;
+  }
+  function interact(p, t) {
+    if (!isRunHero(p) || !t.dsc || t.zone !== p.zone) return fail(p, 'not_here');
+    const reach = (R.chestTiles || 2) * TILE;
+    if (Math.hypot(p.x - t.x, p.y - t.y) > reach) { emit({ type: 'interact_fail', src: p.id, id: t.id, reason: 'range' }); return false; }
+    if (t.dsc.kind === 'chest') return takeFind(p, t);
+    if (t.dsc.kind === 'stair') return t.dsc.shut ? fail(p, 'not_yet') : down(p);
+    return false;
+  }
+
+  // ---------------------------------------------------------------- tick and events
+  function onStair(p) {
+    const c = copies()[p.zone];
+    const t = c && c.dsc && c.dsc.stair != null ? get(c.dsc.stair) : null;
+    if (!t || t.dsc.shut) return false;
+    const [tx, ty] = tileOf(p), [sx, sy] = tileOf(t);
+    return Math.max(Math.abs(tx - sx), Math.abs(ty - sy)) <= (R.stairTiles | 0);
+  }
+  function tick() {
+    if (later.length) { const l = later; later = []; for (const ev of l) emit(ev); }
+    if (state.tick % 40 === 0) for (const e of state.ents) if (e.kind === 'player' && e.descent) runners.add(e.id);
+    if (state.tick % 2 !== 0 || !runners.size) return;
+    for (const id of [...runners].sort((a, b) => a - b)) {   // id order, as the world steps
+      const p = get(id);
+      if (!p || !p.descent) { runners.delete(id); continue; }
+      if (p.dead || p.descent.over) continue;
+      if (!isRunZone(p.zone)) {   // the floors have no way out but the stair: a run hero anywhere else has left the run
+        p.descent.over = 'out';
+        emit({ type: 'descent', kind: 'end', id: p.id, reason: 'out', floor: p.descent.floor, deepest: p.descent.deepest });
+        continue;
+      }
+      if (!p.inCombat && onStair(p)) down(p);
+    }
+  }
+  function observe(ev) {
+    if (ev.type === 'copy_new' && isRunZone(ev.zone)) {
+      const z = zones[ev.zone];
+      const owner = (copies()[ev.zone] || {}).key;
+      if (z && z.descent && !z.descent.boss) openFloor(ev.zone, owner != null && /^\d+$/.test(owner) ? +owner : null);
+      else if (z && z.descent) { const c = copies()[ev.zone]; if (c) c.dscBoss = true; }
+      return;
+    }
+    if (ev.type !== 'death') return;
+    const e = get(ev.id);
+    if (!e) return;
+    if (ev.kind === 'player' && isRunHero(e) && !e.descent.over) {
+      e.descent.over = 'fell';
+      emit({ type: 'descent', kind: 'end', id: e.id, reason: 'fell', floor: e.descent.floor, deepest: e.descent.deepest });
+      return;
+    }
+    if (ev.kind === 'mob' && isRunZone(e.zone) && e.spawn && e.spawn.boss) {
+      const c = copies()[e.zone];
+      if (c && c.dscBoss && !c.dsc) {
+        const owner = /^\d+$/.test(String(c.key)) ? +c.key : (ev.killer != null ? ev.killer : null);
+        openFloor(e.zone, owner);
+        emit({ type: 'descent', kind: 'boss', id: owner, zone: e.zone, template: e.template });
+      }
+    }
+  }
+  function onKill() { return true; }
+
+  // ---------------------------------------------------------------- HUD
+  function hudOf(e) {
+    if (!isRunHero(e)) return null;
+    const ds = e.descent;
+    const here = parse(e.zone);
+    const out = { floor: ds.floor, deepest: ds.deepest, landing: !!(here && here.landing), seed: ds.seed, over: ds.over || null, chest: null, stair: null };
+    const c = copies()[e.zone];
+    if (c && c.dsc) {
+      let best = null, bd = (R.chestTiles || 2) * TILE + 1;
+      for (const oid of c.dsc.chests) {
+        const t = get(oid);
+        if (!t || !t.dsc) continue;
+        const d = Math.hypot(e.x - t.x, e.y - t.y);
+        if (d < bd) { bd = d; best = t; }
+      }
+      if (best) {
+        const f = best.dsc.find;
+        out.chest = { id: best.id, k: best.dsc.k, taken: c.dsc.taken === best.id, choosing: c.dsc.taken == null,
+          find: f ? { kind: f.kind, item: f.item, inst: JSON.parse(JSON.stringify(f.inst || null)), name: itemName(content, { item: f.item, inst: f.inst }),
+            slot: ((content.items || {})[f.item] || {}).slot || null } : null };
+      }
+      const st = c.dsc.stair != null ? get(c.dsc.stair) : null;
+      if (st) out.stair = { open: !st.dsc.shut, near: Math.hypot(e.x - st.x, e.y - st.y) <= 3 * TILE };
+    }
+    return out;
+  }
+
+  /** What a seed puts on floor f for a class (tests and the weekly board): the layout, the foes, the three finds. */
+  function planOf(seed, cls, f) {
+    const z = zones[DX.floorId(seed, f)];
+    return { layout: z.collision.join('|'), foes: z.spawns.map((s) => `${s.mob}:${s.level}:${s.x},${s.y}${s.boss ? ':boss' : ''}`), finds: findsOf(seed, f, cls) };
+  }
+
+  return { start, down, tick, observe, interact, onKill, hudOf, planOf, findsOf, isRunZone, isRunHero, ensure };
+}

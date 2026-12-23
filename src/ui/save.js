@@ -109,13 +109,15 @@ export function accountTitles(chars) {
   for (const c of Array.isArray(chars) ? chars : []) if (isObj(c) && isObj(c.state) && Array.isArray(c.state.titles)) all.push(...c.state.titles);
   return cleanTitles(all);
 }
-/** Give every hero with a state the account's titles (in place). Returns how many heroes changed. */
-export function mirrorTitles(data) {
+/** Give every hero with a state the account's titles (in place). Returns how many heroes changed. `skip`: hero ids left
+ *  as they are (BACKLOG 219: a hero put away for a Long Descent run is never rewritten). */
+export function mirrorTitles(data, skip = null) {
   const all = accountTitles(data && data.chars);
   if (!all.length) return 0;
   let n = 0;
   for (const c of data.chars) {
     if (!isObj(c) || !isObj(c.state)) continue;
+    if (skip && skip.has(c.id)) continue;
     const own = Array.isArray(c.state.titles) ? c.state.titles : [];
     if (all.every((id) => own.includes(id))) continue;
     c.state = { ...c.state, titles: cleanTitles([...own, ...all]) };
@@ -124,7 +126,17 @@ export function mirrorTitles(data) {
   return n;
 }
 
+// BACKLOG 219 (the Long Descent): a hero put away for a run is LOCKED. While locked, no write may change what the hero is:
+// update() refuses any patch with a hero field (HERO_FIELDS), remove() and importChar({ as: 'replace' }) refuse, and the
+// account's titles are not mirrored into it. Small bookkeeping (the last played order, tips, the quest arrow) still saves.
+// The run hero is a different entity; the store never sees it. writeLocked() is the ONLY way to change a locked hero, and
+// only with the lock's own token: it is reserved for the Deepfound drop writer (src/descent/drop_writer.js, row 219 piece 1
+// slice 2). Locks live in memory: a reload starts unlocked, and the flow locks again when it puts the run hero back.
+export const HERO_FIELDS = Object.freeze(['state', 'level', 'xp', 'zone', 'zoneName', 'x', 'y', 'build', 'cls', 'name']);
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
 export function createCharStore(storage) {
+  const locks = new Map();                       // hero id -> the lock's token (BACKLOG 219)
   const read = () => {
     let raw = null;
     try { raw = storage ? storage.getItem(CHAR_KEY) : null; } catch { raw = null; }
@@ -140,6 +152,7 @@ export function createCharStore(storage) {
     return data;
   };
   let data = read();
+  let lockSeq = 0;
   const write = () => { try { if (storage) storage.setItem(CHAR_KEY, JSON.stringify(data)); return true; } catch { return false; } };
   return {
     get data() { return data; },
@@ -161,8 +174,25 @@ export function createCharStore(storage) {
       write();
       return { ok: true, char: c };
     },
-    remove(id) { const n = data.chars.length; data.chars = data.chars.filter((c) => c.id !== id); write(); return data.chars.length < n; },
-    update(id, patch) { const c = data.chars.find((o) => o.id === id); if (!c) return null; Object.assign(c, patch); if (patch && isObj(patch.state)) mirrorTitles(data); write(); return c; },   // cap 50: titles mirror on a save
+    remove(id) { if (locks.has(id)) return false; const n = data.chars.length; data.chars = data.chars.filter((c) => c.id !== id); write(); return data.chars.length < n; },
+    update(id, patch) {
+      const c = data.chars.find((o) => o.id === id); if (!c) return null;
+      if (locks.has(id) && isObj(patch) && HERO_FIELDS.some((k) => own(patch, k))) return null;   // BACKLOG 219: put away for a run
+      Object.assign(c, patch); if (patch && isObj(patch.state)) mirrorTitles(data, new Set(locks.keys())); write(); return c;
+    },   // cap 50: titles mirror on a save
+    /** BACKLOG 219: lock hero `id` for a Long Descent run; returns the token unlock() and writeLocked() need. */
+    lock(id) { if (!data.chars.some((o) => o.id === id)) return null; const t = { id, at: ++lockSeq }; locks.set(id, t); return t; },
+    unlock(id, token) { if (locks.get(id) === token) locks.delete(id); return !locks.has(id); },
+    locked(id) { return locks.has(id); },
+    /** The ONLY write to a locked hero (row 219 piece 1 slice 2, the Deepfound drop writer): mutate(c) changes the stored
+     *  hero in place, once, and it is written at once. false without the lock's token or when storage refused. */
+    writeLocked(id, token, mutate) {
+      if (!token || locks.get(id) !== token || typeof mutate !== 'function') return false;
+      const c = data.chars.find((o) => o.id === id);
+      if (!c) return false;
+      mutate(c);
+      return write();
+    },
     touch(id) { return this.update(id, { lastPlayedSeq: ++data.seq }); },
     /** Bring a hero from a backup (src/ui/backup.js decodeHero gives a v2 hero). Never overwrites unasked:
      *  { as: 'new', name? } adds it with a new id on this device (name defaults to the hero's own; it must be free);
@@ -171,6 +201,7 @@ export function createCharStore(storage) {
       if (!validChar(hero)) return { ok: false, reason: 'That is not a hero.' };
       const c = JSON.parse(JSON.stringify(hero));
       if (as === 'replace') {
+        if (locks.has(id)) return { ok: false, reason: 'That hero is away in the Long Descent.' };   // BACKLOG 219
         const old = data.chars.find((o) => o.id === id);
         if (!old) return { ok: false, reason: 'That hero is not on this device.' };
         const v = validateName(name || c.name, data.chars.filter((o) => o.id !== id));
@@ -178,7 +209,7 @@ export function createCharStore(storage) {
         Object.assign(c, { id, name: v.name, createdSeq: old.createdSeq, lastPlayedSeq: ++data.seq });
         if (isObj(c.state)) c.state.name = v.name;
         data.chars[data.chars.indexOf(old)] = c;
-        mirrorTitles(data);   // cap 50: a restored hero's titles join the account (and it gets the account's)
+        mirrorTitles(data, new Set(locks.keys()));   // cap 50: a restored hero's titles join the account (and it gets the account's)
         write();
         return { ok: true, char: c };
       }
@@ -188,7 +219,7 @@ export function createCharStore(storage) {
       Object.assign(c, { id: data.nextId++, name: v.name, createdSeq: ++data.seq, lastPlayedSeq: data.seq });
       if (isObj(c.state)) c.state.name = v.name;
       data.chars.push(c);
-      mirrorTitles(data);   // cap 50: a restored hero's titles join the account (and it gets the account's)
+      mirrorTitles(data, new Set(locks.keys()));   // cap 50: a restored hero's titles join the account (and it gets the account's)
       write();
       return { ok: true, char: c };
     },

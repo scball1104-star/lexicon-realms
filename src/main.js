@@ -39,6 +39,7 @@ import { blowDelay, createHeldSounds } from './audio/sfx_table.js';   // hitsoun
 import { createLetterNotes } from './ui/letters_ui.js';   // wave 9 music
 import { createCoop } from './net/coop.js';
 import { createLanternNotes } from './ui/notes_wire.js';   // wave 9 notes: lantern notes
+import { createDescentFlow } from './descent/flow.js';   // BACKLOG 219: the Long Descent's run hero and its safe save
 
 import { readRiddle, clearRiddle } from './ui/riddle_book.js';   // wave 9 riddles: a #riddle= link
 import { readRiftLink } from './data/rift.js';   // wave 10 drift: a #rift= link
@@ -90,6 +91,7 @@ async function boot() {
   const bountyDay = () => (q.has('day') ? Number(q.get('day')) | 0 : easternDay(Date.now()));   // wave 10 dflow: the Eastern day, the same on every device
   const world = swappableWorld(createWorld({ seed, content, day: bountyDay() }));   // netfix: world.$swap(next) on a host hand-off
   let playerId = null;                 // created by the title screen (or at once in dev mode, below)
+  let descent = null, descentOn = false;   // BACKLOG 219: the Long Descent's run flow (made once the UI and co-op are up)
   const joins = [];                    // [tick, spec]: addPlayer calls, replayable with commandLog (CONTRACTS 2.3)
 
   // the 3D renderer (src/render3d/, same contract): ?r=3d or ?r=2d in the link wins, else Settings > Graphics (options.r3d).
@@ -171,7 +173,9 @@ async function boot() {
         // a hero joining a friend's game: the friend's world made it (coop.js); this tab plays back their frames
         const gid = coop.takeGuestId();
         if (gid != null) { playerId = gid; renderer.setPlayer(gid); musicArea = null; return gid; }
-        return addHero(specFor(c));
+        const id = addHero(specFor(c));
+        if (descentOn && descent) descent.boot();   // BACKLOG 219: a live run (a crash, a reload, a quit mid-run) resumes at its landing
+        return id;
       },
       reloadShared: () => world.setShared(loadShared(storage)),   // saves lane: a restore brought the Shared chest tab back
       // cloud_live: cloud saves (src/net/coop.js cloudSave; quiet no-ops with the cloud off)
@@ -181,10 +185,11 @@ async function boot() {
       saveState: (id) => { const g = coop.guestSave(id); return g !== undefined ? g : saveState(id); },
       hostGame: (c) => coop.hostGame(c),
       joinGame: (c) => coop.joinGame(c),
-      invite: () => coop.invite(), canInvite: () => !coop.isGuest,   // drop-in with one link (src/net/dropin.js)
+      invite: () => coop.invite(), canInvite: () => !coop.isGuest && !(descent && descent.active),   // BACKLOG 219: no friends in a run yet   // drop-in with one link (src/net/dropin.js)
       namePlates: () => namePlates(),
       talkHeads: () => talkHeads(),   // wave 8 talk: where each hero's speech bubble sits (src/ui/chat_ui.js)
       logout: (id) => {
+        if (descent) descent.onLogout();   // BACKLOG 219: the run record stays live; the next time in, the run resumes at its landing
         const wasGuest = coop.onLogout(id);
         if (id != null && !wasGuest) world.removePlayer(id);
         if (chron) chron.endNight('quit');   // wave 9 chronicle: the night's page at Quit to title (and a guest sent home)
@@ -227,6 +232,22 @@ async function boot() {
   const notes = createLanternNotes({ notesUi: ui.notes, content, storage, bus, hero: () => heroEnt(), heroId: () => playerId,   // wave 9 notes
     toHud: (x, y) => renderer.worldToHud(x, y), is3d: () => !!(renderer.is3d && renderer.stageOk !== false), notify: (s) => ui.notify(s, 4) });   // wave 9 notes
   coop.useNotes(notes);   // wave 9 notes: the swap when friends play together (src/net/session.js { t:'notes' })
+
+  // ---- BACKLOG 219: the Long Descent (src/descent/flow.js, src/sim/descent.js, src/ui/descent_ui.js). Behind ?descent=1 until
+  // the first piece is finished: without it the door is hidden and nothing here runs. The flow is the only code that swaps
+  // the hero in the world; the real hero is saved at the door, then locked in its slot while the run hero plays.
+  descentOn = q.get('descent') === '1' && !!content.descent;
+  descent = createDescentFlow({ storage, store: ui.act.store, world, door: content.descent && content.descent.door, specFor,
+    heroSave: (id, o) => saveState(id, o || {}),
+    addHero: (spec) => { const id = addHero(spec); ui.attach(id); return id; },
+    removeHero: (id) => world.removePlayer(id),
+    heroId: () => playerId, charId: () => ui.charId, saveReal: () => ui.saveProgress(),
+    newSeed: () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0]; },   // the run seed: chosen once, here, never inside the sim
+    solo: () => !coop.role, toast: (t) => ui.notify(t, 4) });
+  bus.on('*', (ev) => descent.onEvent(ev));
+  ui.setDescent({ on: () => descentOn, door: content.descent && content.descent.door, tiles: content.descent ? content.descent.rules.doorTiles : 2,
+    state: () => descent.state(), go: () => descent.go(), carryOn: () => descent.carryOn(), stop: () => descent.stop(), walkOut: () => descent.walkOut(),
+    card: () => descent.card, clearCard: () => descent.clearCard(), active: () => !!descent.active });
 
   ui.riddles.setNet({ isGuest: () => coop.isGuest, offer: (code) => coop.riddleOffer(code), rules: createRiddleRules(content.riddleRules, content.riddleBlocked) });   // wave 9 riddles
   const riddleHash = () => { const c = readRiddle(window.location); if (c) { ui.riddles.receive(c); clearRiddle(); } };   // wave 9 riddles
@@ -335,10 +356,12 @@ async function boot() {
   }
   // an escort in progress cannot be restored (its npc is gone): it restarts as a fresh accept would
   const stripEscorts = (qs) => { if (!qs) return qs; const o = {}; for (const [k, v] of Object.entries(qs)) { const { escort, ...rest } = v; void escort; o[k] = rest; } return o; };
-  /** The character as a save (plain JSON; positions in tiles). */
-  function saveState(id) {
+  /** The character as a save (plain JSON; positions in tiles). BACKLOG 219: a Long Descent run hero is NEVER a hero save
+   *  (null), so no save path can write it over the real hero; only the run flow asks for its landing copy ({ run: true }). */
+  function saveState(id, { run = false } = {}) {
     const e = world.get(id);
     if (!e || e.kind !== 'player') return null;
+    if (e.descent && !run) return null;
     const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
     // a dead hero saves at the lantern they will wake at
     // a hero on a Lantern Kite saves where the kite lands (big world, src/sim/travel.js)
@@ -495,6 +518,7 @@ async function boot() {
       if (fr) { snap = fr.snap; bus.publish(fr.events); renderer.feed(fr.events); }
       return;
     }
+    if (descent && descent.pump()) snap = world.snapshot();   // BACKLOG 219: a queued Descent step (the hero swap) runs between ticks
     if (playerId != null) {
       const ic = input.poll({ snap, playerId, pick: renderer.pick, toWorld: renderer.devToWorld });
       for (const cmd of [...(ui.photo.on ? photoInput(ic) : ic), ...uiCommands.splice(0)]) {   // wave 8 photo: the hero stays put
@@ -702,6 +726,7 @@ async function boot() {
     fps() { const d = [...frames.dts].sort((a, b) => a - b); if (!d.length) return null; const avg = d.reduce((s, v) => s + v, 0) / d.length; return { fps: Math.round(10000 / avg) / 10, p95ms: Math.round(d[Math.floor(d.length * 0.95)] * 10) / 10, n: d.length }; },
     ready: true,
     photo: ui.photo,                   // wave 8 photo mode: drivers (open, state, save)
+    get descent() { return descent; },   // BACKLOG 219: the Long Descent's run flow (drivers)
     hitsound: hitsoundProbe,           // hitsound lane: { held, lead, renderMs }
   };
   if (q.get('dev') === '1') {

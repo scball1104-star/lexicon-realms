@@ -42,6 +42,7 @@ import { createWorldLife } from './worldlife.js';
 import { createParty } from './party.js';
 import { createDelve } from './delve.js';   // wave 10 dflow: door card, level sync, Call the party, Go in together, the run record
 import { createRifts } from './rift.js';   // wave 10 drift: word rifts (the Rift Stone, held rooms, learned words)
+import { createDescent } from './descent.js';   // BACKLOG 219: the Long Descent (floors from the run seed, chests, the stair, the landing)
 import { createTrade } from './trade.js';
 import { createProfessions } from './professions.js';
 import { createGlyphs } from './glyphs.js';
@@ -243,6 +244,12 @@ function wrap(state, content0, rng, systems) {
   const RF = DG && combatOn && content.rift ? createRifts({ state, content, emit, get: (id) => index.get(id) || null, C, DG, tileToSub }) : null;   // wave 10 drift
   C.rift = RF;   // wave 10 drift
   if (RF) { const prevEmit = onEmit; onEmit = (ev) => { if (prevEmit) prevEmit(ev); RF.observe(ev); }; }   // wave 10 drift: learned words
+  // BACKLOG 219: the Long Descent (src/sim/descent.js). Its run hero is its own entity (src/descent/flow.js); the floors,
+  // foes and finds come from the run seed only
+  const DS = DG && combatOn && content.descent ? createDescent({ state, content, emit, get: (id) => index.get(id) || null, C, DG, tileToSub, add, remove,
+    nextId: () => state.nextId++, rollGear, bagAdd, equip: (e, cmd) => equipItem(e, cmd) }) : null;
+  C.descent = DS;
+  if (DS) { const prevEmit = onEmit; onEmit = (ev) => { if (prevEmit) prevEmit(ev); DS.observe(ev); }; }
   // ---- professions (src/sim/professions.js): gathering nodes, the gather and craft casts, trainers, recipes, consumables
   const PF = combatOn && content.professions ? createProfessions({
     state, content, emit, get: (id) => index.get(id) || null, add, remove, nextId: () => state.nextId++, spotFree, reach: INTERACT_RANGE_PX + 24,
@@ -297,6 +304,9 @@ function wrap(state, content0, rng, systems) {
   }
   function killCreditFor(mob, p) {
     if (!content.items) return;
+    // BACKLOG 219: a foe in the Long Descent drops nothing from the world's stream (a run's finds come from its seed); the
+    // place's boss bookkeeping (slain counts, the boss death line, its adds) still runs
+    if (DS && DS.isRunZone(mob.zone)) { if (DG) DG.onKill(mob, p, { items: [], gold: 0 }); DS.onKill(mob, p); return; }
     const drop = rollKill({ content, rng, questNeeds: QS ? QS.needsItem : () => false }, mob, p);
     if (DG) DG.onKill(mob, p, drop);                 // a boss's named piece, set piece, rare, legendary roll; the daily chest
     if (LD) LD.onKill(mob, p, drop);                 // polish: a small legendary chance from world rares and other bosses
@@ -513,6 +523,8 @@ function wrap(state, content0, rng, systems) {
       return e.id;
     },
 
+    /** BACKLOG 219: the Long Descent module (src/sim/descent.js); start(id, run) is a system action (src/descent/flow.js). */
+    get descent() { return DS; },
     /** The travel module (src/sim/travel.js) for tests and drivers; null without content.travel. */
     get travel() { return TV; },
     /**
@@ -653,6 +665,7 @@ function wrap(state, content0, rng, systems) {
       if (GP) GP.tick();                         // group play: foe scaling, rez casts, death waits, ready checks
       if (DV) DV.tick();                         // wave 10 dflow: call offers run out, the Come cast
       if (RF) RF.tick();                         // wave 10 drift: held rooms wake
+      if (DS) DS.tick();                         // BACKLOG 219: the Long Descent's stair
       if (TR) TR.tick();                         // trades end when the two walk apart
       if (combatOn) C.life.tick(events);
       if (combatOn) C.realms2.tick();           // the sandstorm, the lantern watch, the fog banks
@@ -693,6 +706,7 @@ function wrap(state, content0, rng, systems) {
           if (GP) { const gr = GP.hudOf(e), tr = TR ? TR.hudOf(e, C.hud.itemView) : null; if (gr || tr) h.group = { ...(gr || {}), trade: tr }; }
           if (DV) { const dv = DV.hudOf(e); if (dv) h.delve = dv; }   // wave 10 dflow: sync, the door card, a call, the run summary
           if (RF) { const rf = RF.hudOf(e); if (rf) h.rift = rf; }   // wave 10 drift: the Rift Stone card, the rift you are in
+          if (DS) { const ds = DS.hudOf(e); if (ds) h.descent = ds; }   // BACKLOG 219: the run's floor, the nearest chest, the landing
 
           if (DG && DG.depths) { const dp = DG.depths.hudOf(e); if (dp) h.depths = dp; }   // wave 10 dtiers: Depths, the board, the coffer
           if (PF) h.prof = PF.hudOf(e);            // professions: skills, recipes, the gather / craft bar
@@ -836,6 +850,7 @@ function wrap(state, content0, rng, systems) {
       case 'interact': {
         const t = index.get(cmd.id);
         if (!t || t.zone !== e.zone) return reject(id, cmd, 'bad_target');
+        if (DS && t.kind === 'object' && t.dsc) { DS.interact(e, t); return; }   // BACKLOG 219: a Long Descent chest or stair
         if (WD && t.kind === 'object' && (t.wdoor || t.wstone || (t.dchest && t.dchest.kind === 'word'))) {   // word doors
           if (distPx(e, t) > INTERACT_RANGE_PX + 24) { emit({ type: 'interact_fail', src: id, id: t.id, reason: 'range' }); return; }
           if (t.dchest) WD.openChest(e, t); else WD.interact(e, t);
@@ -1270,6 +1285,7 @@ function wrap(state, content0, rng, systems) {
     }
     if (WD && e.kind === 'object' && (e.wdoor || e.wstone)) Object.assign(o, WD.publicOf(e) || {});   // word doors
     if (RD && (e.kind === 'player' || e.rstone)) Object.assign(o, RD.publicOf(e) || {});   // wave 9 riddles: a stone, a hero's solved count
+    if (e.kind === 'object' && e.dsc) o.dsc = { kind: e.dsc.kind, shut: !!e.dsc.shut };   // BACKLOG 219: a Long Descent chest or stair
     if (e.kind === 'object' && e.node) {
       o.node = { item: e.node.item, channel: e.node.channel || 0 };
       if (e.node.gather) { const { prof, skill, kind, node, pool } = e.node.gather; o.node.gather = { prof, skill, kind, node, pool }; }   // professions: a gathering node

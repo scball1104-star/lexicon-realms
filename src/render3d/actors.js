@@ -163,6 +163,16 @@ function objectLook(e, low = false) {
       const s = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.04), new THREE.MeshStandardMaterial({ color: '#4a4e56', roughness: 0.6, emissive: '#2a3040', emissiveIntensity: 0.3 }));
       s.position.set(0, 0.17, 0); s.rotation.x = -0.35; s.castShadow = true; g.add(s);
     }
+    else if (/^dsc_stair/.test(sp)) {
+      // BACKLOG 219, the Long Descent: the stair down, a dark round hole with rough stone steps going into it
+      const pit = new THREE.Mesh(new THREE.CircleGeometry(0.95, 24), new THREE.MeshBasicMaterial({ color: '#07050a' }));
+      pit.rotation.x = -Math.PI / 2; pit.position.y = 0.02; g.add(pit);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.1, 6, 24), new THREE.MeshStandardMaterial({ color: '#5a5048', roughness: 1 }));
+      rim.rotation.x = -Math.PI / 2; rim.position.y = 0.05; rim.castShadow = true; g.add(rim);
+      const stone = new THREE.MeshStandardMaterial({ color: '#6e6458', roughness: 0.95 });
+      for (let i = 0; i < 3; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.9 - i * 0.12, 0.08, 0.26), stone); st.position.set(0, 0.03 - i * 0.02, 0.5 - i * 0.3); g.add(st); }
+      if (e.dsc && e.dsc.shut) { const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.08, 20), new THREE.MeshStandardMaterial({ color: '#3c3630', roughness: 1 })); lid.position.y = 0.06; g.add(lid); }
+    }
     else if (/hay/.test(sp)) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.7, 10), new THREE.MeshStandardMaterial({ color: '#7a5aa8', roughness: 1 })); b.rotation.z = Math.PI / 2; b.position.y = 0.4; b.castShadow = true; g.add(b); }
     else if (/^chest_/.test(sp)) {
       // a secret cache (landscape pass, zone `secrets`): a small chest, dark wood with gold bands
