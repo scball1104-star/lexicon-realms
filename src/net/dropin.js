@@ -17,7 +17,7 @@ import { classOrder, classInfo } from '../ui/gamedata.js';
 
 export const INVITE_KEY = 'join';
 // query keys a dev or test page keeps in its invite links (which signal, STUN off, dev tools); none is personal
-const KEEP = ['net', 'stun', 'dev'];
+const KEEP = ['net', 'stun', 'dev', 'underwater'];   // underwater: a friend in an ?underwater=1 game gets the same water
 
 export function inviteLink(loc, code) {
   const c = cleanRoomCode(code);

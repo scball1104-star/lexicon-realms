@@ -284,6 +284,12 @@ function wrap(state, content0, rng, systems) {
     grantXp: (e, amount, reason, extra) => C.prog.grantXp(e, amount, reason, extra) }) : null;
   C.marginInk = MI;
   const EM = createEmotes({ state, emit, mounted: (e) => !!(MT && MT.mountOf(e)) });   // wave 7 anim (src/sim/emotes.js)
+  // Under the Water (?underwater=1 only): swimming, diving, breath. content.swim comes from the lazily loaded underwater
+  // content (src/data/underwater_content.js -> src/sim/swim.js); without it nothing here runs and no field is added.
+  const SW = combatOn && content.swim && typeof content.swim.create === 'function' ? content.swim.create(C, { state, emit, get: (id) => index.get(id) || null,
+    tileToSub, distPx, moveTo: (e, to, tx, ty, dir) => moveTo(e, to, tx, ty, dir) }) : null;
+  C.swim = SW;
+  if (SW) { const prevEmit = onEmit; onEmit = (ev) => { if (prevEmit) prevEmit(ev); SW.observe(ev); }; }   // the kit from a quest, a found page
   function questKill(mob0, killer0) {
     // lane blottercredit: a boss torn in two (the Blotter) is credited once, when its last body dies (src/sim/dungeons.js)
     for (const [mob, killer] of DG ? DG.creditOrder(mob0, killer0) : [[mob0, killer0]]) creditKill(mob, killer);
@@ -453,6 +459,7 @@ function wrap(state, content0, rng, systems) {
       if (ST) ST.spawnChests(add, () => state.nextId++);     // the Lantern Chests (content.lanternChests)
       if (PF) PF.spawnNodes();                              // professions: a third of each area's gathering nodes
       AP.spawnMirrors(add, () => state.nextId++);           // the free mirror (content.mirrors), last so no earlier id moves
+      if (SW) SW.spawnObjects(add, () => state.nextId++);   // Under the Water: the dive spots, after everything else
     },
     /** Spawn one mob from a template (tests, scripted events). spec: { mob, zone, x, y (tiles), wander?, respawn? } */
     spawnMob(spec) { return spawnMob(spec).id; },
@@ -516,6 +523,7 @@ function wrap(state, content0, rng, systems) {
         if (RD) RD.restore(e, spec);               // wave 9 riddles: the riddles solved count (save `riddles`, missing = 0)
         if (LP) LP.restore(e, spec);               // cap 45: the lamps a hero saw lit (save `lamps`, missing = none)
         if (MI) MI.restore(e, spec);               // cap 50: the Far Margin marks a hero inked (save `margin`, missing = none)
+        if (SW) SW.restore(e, spec);               // Under the Water: the Dive Kit and pages found (save `swim`, missing = none)
       }
       add(e);
       emit({ type: 'join', id: e.id, name: e.name });
@@ -569,6 +577,7 @@ function wrap(state, content0, rng, systems) {
       if (RD) Object.assign(out, RD.saveOf(e));                       // wave 9 riddles: the riddles solved count; missing = 0
       if (LP) Object.assign(out, LP.saveOf(e));                       // cap 45: the lamps' holds left (save `lamps`, missing = none)
       if (MI) Object.assign(out, MI.saveOf(e));                       // cap 50: the marks inked (save `margin`, missing = none)
+      if (SW) Object.assign(out, SW.saveOf(e));                       // Under the Water: swim { kit, found, gift }; missing = none
       return out;
     },
     get(id) { return index.get(id) || null; },
@@ -644,7 +653,11 @@ function wrap(state, content0, rng, systems) {
             C.prog.tickDeadMob(e);
             if (!e.dead) C.ai.applyPassives(e);
           }
-          if (combatOn && e.kind === 'player') C.prog.tickPlayer(e);
+          if (combatOn && e.kind === 'player') {
+            const uz = SW && SW.under(e) ? e.zone : null;   // Under the Water: a fall under water wakes on the bank
+            C.prog.tickPlayer(e);
+            if (uz) SW.afterDeadTick(e, uz);
+          }
           continue;
         }
         if (e.kind === 'mob') { if (combatOn) C.ai.think(e); else mobThink(e, state.tick, rng, zoneOf(e)); }
@@ -659,6 +672,7 @@ function wrap(state, content0, rng, systems) {
         if (combatOn && e.kind === 'player') C.prog.tickPlayer(e);
         if (TV && e.kind === 'player' && !TV.flying(e)) TV.tickPlayer(e);  // the Lantern Stone's cast
         if (MT && e.kind === 'player') MT.tickPlayer(e);                 // mounts: off at a door, on a flight, a cast, sitting
+        if (SW && e.kind === 'player') SW.tickPlayer(e);                 // Under the Water: off a mount at the water, breath, Rise
         if (e.target != null) dropBadTarget(e);
       }
       // 3) world: projectiles, traps and zones, combat state
@@ -715,6 +729,7 @@ function wrap(state, content0, rng, systems) {
 
           if (DG && DG.depths) { const dp = DG.depths.hudOf(e); if (dp) h.depths = dp; }   // wave 10 dtiers: Depths, the board, the coffer
           if (PF) h.prof = PF.hudOf(e);            // professions: skills, recipes, the gather / craft bar
+          if (SW) { const sw = SW.hudOf(e); if (sw) h.swim = sw; }   // Under the Water: the breath bar, Dive, Rise
           if (QS) {
             h.quests = QS.tracker(e);
             h.npcMarkers = {};
@@ -759,6 +774,7 @@ function wrap(state, content0, rng, systems) {
     if (RF && RF.handles(cmd.t)) { RF.command(e, cmd); return; }      // wave 10 drift: rift_open   
 
     if (DG && DG.depths && DG.depths.handles(cmd.t)) { DG.depths.command(e, cmd); return; }   // wave 10 dtiers: depth_pick / coffer_take
+    if (SW && !(TV && TV.flying(e)) && SW.handles(cmd, e)) return;    // Under the Water: swim_dive, swim_rise, Space under water, no mount in water
     if (EM.handles(cmd.t) && !e.dead && !(TV && TV.flying(e))) { EM.command(e, cmd); return; }   // wave 7 anim: jump and emotes
     if (TR && TR.handles(cmd.t)) { TR.command(e, cmd); return; }
     if (WD && WD.handles(cmd.t)) { if (!e.dead) WD.command(e, cmd); return; }   // word doors: set or take a letter
@@ -863,6 +879,7 @@ function wrap(state, content0, rng, systems) {
           if (t.dchest) WD.openChest(e, t); else WD.interact(e, t);
           return;
         }
+        if (SW && t.kind === 'object' && t.dive) { SW.interact(e, t); return; }   // Under the Water: a dive spot
         if (RD && t.kind === 'object' && t.rstone) { if (distPx(e, t) > INTERACT_RANGE_PX + 24) emit({ type: 'interact_fail', src: id, id: t.id, reason: 'range' }); else RD.interact(e, t); return; }   // wave 9 riddles
         if (t.kind === 'object' && t.node) {
           if (distPx(e, t) > INTERACT_RANGE_PX) { emit({ type: 'interact_fail', src: id, id: t.id, reason: 'range' }); return; }
@@ -1167,6 +1184,7 @@ function wrap(state, content0, rng, systems) {
     let m = Math.max(0, 1 + sm.add + ((e.derived && e.derived.gearSpeed) || 0)) * sm.mul * (1 - slow);
     if (e.cast && e.cast.kind === 'channel' && e.cast.walk) m *= e.cast.walk;
     if (e.cast && e.kind === 'player' && C.stats.mod(e, 'castMove').add > 0) m *= C.stats.mod(e, 'castMove').add;   // Builds 2 Running Hand
+    if (SW && e.kind === 'player') m *= SW.speedK(e);   // Under the Water: 70% of walking while swimming
     return m;
   }
 
@@ -1181,6 +1199,10 @@ function wrap(state, content0, rng, systems) {
     const keep = DS && e.kind === 'mob' ? DS.doorShut(e) : null;   // descentfix1: the Long Descent's door ring keeps plain foes out (src/sim/descent.js)
     if (keep) shut = shut ? new Set([...shut, ...keep]) : keep;
     if (shut) opts = { ...(opts || {}), shut };
+    if (SW && e.kind === 'player') {                 // Under the Water: deep water opens to a swimmer; a band not ready is a wall
+      const so = SW.moveOpts(e);
+      if (so) opts = { ...(opts || {}), swim: !!so.swim, ...(so.shut ? { shut: opts && opts.shut ? new Set([...opts.shut, ...so.shut]) : so.shut } : {}) };
+    }
     let vx = 0, vy = 0, dx = 0, dy = 0;
     if (e.forced) {
       vx = e.forced.vx; vy = e.forced.vy;
@@ -1252,6 +1274,18 @@ function wrap(state, content0, rng, systems) {
       if (now < r && now < before) return true;
     }
     return false;
+  }
+
+  /** Under the Water: put a hero into another zone at a tile (a dive, a rise, a wake), the way a join does (no copies). */
+  function moveTo(e, to, tx, ty, dir) {
+    const from = e.zone;
+    const [x, y] = tileToSub(tx, ty);
+    e.zone = to; e.x = x; e.y = y; e.mx = 0; e.my = 0; e.moving = false;
+    if (dir && DIRS.includes(dir)) e.dir = dir;
+    e.target = null;
+    if (combatOn) { e.autoOn = false; e.combo = null; e.forced = null; if (e.cast) C.combat.cancelCast(e, 'move'); }
+    if (from !== to) emit({ type: 'zone', id: e.id, from, to, x: tx, y: ty });
+    if (combatOn && from !== to) C.prog.onZoneEnter(e);
   }
 
   function checkJoin(e, zone) {
@@ -1410,6 +1444,7 @@ function wrap(state, content0, rng, systems) {
         if (C.renown) Object.assign(o, C.renown.publicOf(e));                // cap 50: title (the nameplate line; src/sim/titles.js)
         if (e.deep && e.deep.best >= 10 && e.title) o.deepMark = e.deep.best | 0;   // BACKLOG 219: the depth mark by the name (hidden with the title)
         if (MI) Object.assign(o, MI.publicOf(e));                            // cap 50: margin (the Far Margin marks this hero inked)
+        if (SW) Object.assign(o, SW.publicOf(e));                            // Under the Water: swim { can, under, surf, breath, max, rising }
       }
     }
     if (e.kind === 'npc') { const job = e.job !== undefined ? e.job : ((content.npcs || {})[e.template] || {}).job; if (job) o.job = job; }   // wave 7 anim: the work loop (a routine may set e.job)
@@ -1425,6 +1460,7 @@ function wrap(state, content0, rng, systems) {
       o.windup = e.windup && !e.dead && state.tick <= e.windup.at ? { kind: e.windup.kind, start: e.windup.start, at: e.windup.at, target: e.windup.target ?? null } : null;
     }
     if (WD && e.kind === 'object' && (e.wdoor || e.wstone)) Object.assign(o, WD.publicOf(e) || {});   // word doors
+    if (e.kind === 'object' && e.dive) o.dive = { ...e.dive };          // Under the Water: a dive spot (drawn only for a swimmer)
     if (RD && (e.kind === 'player' || e.rstone)) Object.assign(o, RD.publicOf(e) || {});   // wave 9 riddles: a stone, a hero's solved count
     if (e.kind === 'object' && e.dsc) o.dsc = { kind: e.dsc.kind, shut: !!e.dsc.shut };   // BACKLOG 219: a Long Descent chest or stair
     if (e.kind === 'object' && e.node) {

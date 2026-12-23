@@ -12,7 +12,7 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import * as SkeletonUtils from '../vendor/three/addons/utils/SkeletonUtils.js';
 import { canvasTex, radial, seeded } from './textures.js';
 import { buildCreature } from './creature_kit.js';
-import { RECIPES } from './creature_recipes.js';
+import { RECIPES, EXTRA_RECIPES } from './creature_recipes.js';
 import { buildHumanFoe } from './foe_human.js';
 
 /** Mob template / sprite -> family and colours. */
@@ -624,7 +624,7 @@ function lamp(fam) {
 export { beast as beastBody };   // the Ink Hound wears it (summons3d.js)
 export async function createCreature(L, template, sprite, { elite = false, rank = 'normal', kit = true } = {}) {
   // the creature kit (2026-11-23): every foe with a recipe is built from it; its size already says elite or rare
-  const recipe = kit ? RECIPES[template] : null;
+  const recipe = kit ? RECIPES[template] || EXTRA_RECIPES[template] || null : null;   // EXTRA: Under the Water's two foes (?underwater=1)
   // humanoid foes wear the heroes' rigged human (src/render3d/foe_human.js); if its files fail, the kit's own body
   if (recipe && recipe.body === 'humanoid' && L && L.gltf) {
     try { return await buildHumanFoe(L, THREE, recipe); } catch (err) { console.warn('Lexicon Realms 3D: humanoid foe falls back to the kit body', template, err); }

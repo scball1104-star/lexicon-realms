@@ -148,6 +148,17 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   const bossHud = createBossHud({ g });   // wave 10 dbosses
   const riftUi = createRiftUI({ g, send, toast });   // wave 10 drift
   const descentUi = createDescentUI({ g, send, toast });   // BACKLOG 219 (hooks from main.js: ui.setDescent)
+  // Under the Water (?underwater=1): the breath bar, ring and Rise button load the first time a snapshot has a `swim` HUD
+  // block (src/ui/breath.js, a dynamic import: never on the first load, never without the flag)
+  const breath = { ui: null, loading: false, held: [] };
+  function breathFor(h) {
+    if (!h || !h.swim || breath.ui || breath.loading) return;
+    breath.loading = true;
+    import('./breath.js').then((mod) => {
+      breath.ui = mod.createBreathUI({ g, send, say, toast });
+      for (const [ev, me] of breath.held.splice(0)) breath.ui.onEvent(ev, me);
+    }).catch((err) => { breath.loading = false; console.warn('Lexicon Realms: the breath bar did not load', err); });
+  }
 
   const depthUi = createDepthUI({ g, send, toast });   // wave 10 dtiers (after delveUi: its rows go on dflow's door card)
   const chatUi = createChatUI({ g, st, log, options: () => options, setShown: (v) => act.setOption('chat', v), keyName: () => keyLabel(effectiveBinds(options.binds).chat),
@@ -793,6 +804,12 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
 
         if (m.player && !st.mirror && !st.delveUp) onTome('descent', (c) => sizeScope(() => { st.descentUp = descentUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing), t, st.hudFrom); }));   // BACKLOG 219
         if (m.player && !st.mirror && !st.delveUp) onTome('rift', (c) => sizeScope(() => { st.riftUp = riftUi.draw(c, L, regions, snap.hud && snap.hud[playerId], !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // wave 10 drift
+        if (m.player && !st.mirror && snap.hud && snap.hud[playerId] && snap.hud[playerId].swim) {   // Under the Water: breath, Rise
+          const sw = snap.hud[playerId].swim;
+          breathFor(snap.hud[playerId]);
+          const a = hooks.heroAnchor && hooks.heroAnchor(), hp = a && hooks.toHud ? hooks.toHud(a.x, a.y) : null;
+          if (breath.ui) sizeScope(() => breath.ui.draw(ctx, L, regions, sw, hp ? { x: hp[0], y: hp[1] } : null, st.now));
+        }
         if (m.player && !st.mirror) onTome('depth', (c) => sizeScope(() => { st.depthUp = depthUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // wave 10 dtiers: drawn over the door card (the board opens from its row)
       }
       if (hudEdit.on) hudEdit.frame({ L, busy: !m.player || m.player.dead ? 'dead' : m.player.inCombat ? 'fight' : st.open.size || st.dialog || st.chest || st.mirror || (m.group && (m.group.trade || m.group.ready)) ? 'window' : null });
@@ -1673,6 +1690,9 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         if (playerId != null) { onb.onEvent(ev, playerId); onOwnEvent(ev); dlootUi.onEvent(ev, playerId, lastSnap, zoneNames); }   // wave 7 onboarding sees what the hero did; wave 10 dloot: drops
         if (playerId != null) riftUi.onEvent(ev, playerId);   // wave 10 drift: rift toasts
         if (playerId != null) descentUi.onEvent(ev, playerId);   // BACKLOG 219: a new floor, the landing
+        if (playerId != null && (/^swim_/.test(ev.type || '') || (ev.type === 'dismount' && ev.reason === 'water'))) {   // Under the Water
+          if (breath.ui) breath.ui.onEvent(ev, playerId); else { if (breath.held.length < 20) breath.held.push([ev, playerId]); breathFor({ swim: true }); }
+        }
       }
     },
     /** The npc template whose mark is gold after a level-up with new abilities (main.js adds it to the quest marks). */

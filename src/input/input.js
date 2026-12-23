@@ -27,7 +27,8 @@ export const fallenFriend = (o, me) => !!(o && me && o.kind === 'player' && o.de
 const REZ_WALK_PX = 48;
 /** An object a tap, a right-click, the Interact key or Talk uses: a node or chest, the mirror, and (wdoorux, Scott
  *  2026-11-29) a word door's slab, a found letter and a riddle stone, which the sim always took but no input sent. */
-export const usable = (o) => !!(o && o.kind === 'object' && (o.node || o.chest || o.mirror || o.wdoor || o.wstone || o.rstone));
+// Under the Water (?underwater=1): a dive spot is usable only by a hero who can swim (me.swim.can); to anyone else it is not there
+export const usable = (o, me = null) => !!(o && o.kind === 'object' && (o.node || o.chest || o.mirror || o.wdoor || o.wstone || o.rstone || (o.dive && me && me.swim && me.swim.can)));
 
 export function createInput(keyTarget, canvas, { abilities = {}, classes = {} } = {}) {
   const held = new Set();
@@ -191,14 +192,14 @@ export function createInput(keyTarget, canvas, { abilities = {}, classes = {} } 
           if (id === me.id) continue;
           const e = snap.entities.find((o) => o.id === id);
           if (it.k === 'rclick' && e && e.kind === 'mob' && e.faction === 'hostile' && !e.dead) { target = id; out.push({ t: 'attack', id }); continue; }
-          if (id !== target && !usable(e)) { target = id; out.push({ t: 'target', id }); }
+          if (id !== target && !usable(e, me)) { target = id; out.push({ t: 'target', id }); }
           if ((it.k === 'rclick' || it.k === 'tap') && fallenFriend(e, me)) {
             if (Math.hypot(e.x - me.x, e.y - me.y) > INTERACT_REACH_PX * 2) walkTo(e.x, e.y, REZ_WALK_PX, { t: 'rez', id });
             else out.push({ t: 'rez', id });
             continue;
           }
           // professions: a dead beast that can be skinned (snapshot `skin`) is used like a node
-          if ((it.k === 'rclick' || it.k === 'tap') && e && (e.kind === 'npc' || usable(e) || (e.kind === 'mob' && e.dead && e.skin))) {
+          if ((it.k === 'rclick' || it.k === 'tap') && e && (e.kind === 'npc' || usable(e, me) || (e.kind === 'mob' && e.dead && e.skin))) {
             const d = Math.hypot(e.x - me.x, e.y - me.y);
             if (it.k === 'tap' && d > INTERACT_REACH_PX - 8) walkTo(e.x, e.y, TALK_REACH_PX, { t: 'interact', id });
             else out.push({ t: 'interact', id });
@@ -257,7 +258,7 @@ export function createInput(keyTarget, canvas, { abilities = {}, classes = {} } 
             let best = INTERACT_REACH_PX + 1;
             for (const o of snap.entities) {
               const skinMe = o.kind === 'mob' && o.dead && o.skin;     // professions: a corpse to skin
-              if (!(o.kind === 'npc' || usable(o) || skinMe) || o.zone !== me.zone || (o.dead && !skinMe)) continue;
+              if (!(o.kind === 'npc' || usable(o, me) || skinMe) || o.zone !== me.zone || (o.dead && !skinMe)) continue;
               const d = Math.hypot(o.x - me.x, o.y - me.y);
               if (d < best || (d === best && npcId != null && o.id < npcId)) { best = d; npcId = o.id; }
             }

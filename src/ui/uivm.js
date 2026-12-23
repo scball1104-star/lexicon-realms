@@ -261,6 +261,7 @@ function fromSimHud(vm, snap, ctx) {
   return {
     tick: vm.tick, live: true,
     bossCall: bossE ? bossE.bossFight.call : null,   // wave 10 dbosses
+    ...(h.swim ? { swim: h.swim } : {}),       // Under the Water (?underwater=1 only): breath, Dive, Rise (src/sim/swim.js hudOf)
     player: { ...p, cls, clsName: ci ? ci.name : cls, look: meE ? meE.look || 0 : 0, resLabel: resourceLabel(resKind), resWord: resourceWord(resKind), resGauge: resourceGauge(resKind),
       xp: xp.cap && xp.renown ? xp.renown.xp : xp.cur || 0, xpToLevel: xp.cap ? (xp.renown ? xp.renown.need : 0) : xp.need || 0, renown: xp.renown && !xp.renown.titlesOnly ? xp.renown : null, derived: h.derived, inCombat: h.inCombat, sitting: h.sitting, respawnIn: h.respawnIn,
       rest: h.rest || null,                      // rest XP (src/sim/worldlife.js): { banked, cap, resting, killMult }

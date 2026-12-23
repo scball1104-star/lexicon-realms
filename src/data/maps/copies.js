@@ -19,6 +19,15 @@ function make(t, id) {
   if (!list || !/^[a-z0-9_]+$/.test(id)) return;
   for (const fn of list) { const z = fn(id); if (z) { t[id] = z; return; } }
 }
+/** Under the Water: a new table with `extra` zones beside every zone of `zones` (the same makers), `zones` untouched. */
+export function extendZones(zones, extra) {
+  const t = {};
+  for (const k of Object.keys(zones)) t[k] = zones[k];
+  Object.assign(t, extra);
+  const out = withCopies(t);
+  for (const fn of MAKERS.get(zones) || []) addZoneMaker(out, fn);
+  return out;
+}
 export function withCopies(zones) {
   if (WRAPPED.has(zones)) return zones;
   if (!MAKERS.has(zones)) MAKERS.set(zones, []);    // wave 10 drift

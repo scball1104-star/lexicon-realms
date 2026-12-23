@@ -452,6 +452,20 @@ Object.assign(R, {
 for (const [id, r] of Object.entries(R)) r.id = id;
 export const RECIPES = R;
 
+// Under the Water, slice 1 (?underwater=1 only; D:/LQOnline/underwater/BRIEF.md): the two water foes. Kept out of RECIPES
+// (every recipe there is a foe of today's content) and looked up after it (src/render3d/creatures.js createCreature).
+export const EXTRA_RECIPES = {
+  // the Reed Eel: a long green-brown eel with a reed-striped back, heavy in the water
+  uw_reed_eel: V(SERPENT, { seed: 911, pattern: 'rings', patternScale: 1.8, size: 1.15,
+    proportions: { length: 2.6, girth: 0.15, rise: 0.55, riseFrom: 0.6, wave: 'side', amp: 0.22, waves: 1.4, lunge: 0.5, finH: 0.08, belly: 0.8 },
+    head: { len: 0.38, snout: 0.75, snoutW: 0.75, teeth: 'fangs', eye: 0.028, pitch: 0.1 }, parts: ['fins'],
+    palette: { base: '#4a5a2e', belly: '#b8b878', pattern: '#2a3418', accent: '#8a9a4a', eyes: '#f0e070', glow: '#c8d870', dark: '#10140a' } }),
+  // the Glass Jelly: a clear bell you can see the river through, a pale glow inside
+  uw_glass_jelly: V(SLIME, { seed: 913, ghost: 0.55, pattern: 'mottle', proportions: { radius: 0.46, tall: 1.2, shape: 'drop' }, head: { eye: 0.12 },
+    palette: { base: '#9ad8e8', belly: '#c8f0f8', pattern: '#5aa8c0', sheen: '#e8ffff', glow: '#8ef0ff', eyes: '#ffffff', dark: '#2a5a68' } }),
+};
+for (const [id, r] of Object.entries(EXTRA_RECIPES)) r.id = id;
+
 /** Foes by zone for the lineup stills: the level 1 to 20 zones first. */
 export const ZONES = {
   valley: ['ink_slime', 'ink_blot', 'blot_tender', 'briar_wolf', 'thornback_wolf', 'moss_scarab', 'bramblejaw', 'inkpot', 'rare_gutterlick', 'rare_old_mossback', 'rare_sir_splotch', 'rare_tanglefoot'],

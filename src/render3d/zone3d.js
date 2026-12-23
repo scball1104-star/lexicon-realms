@@ -47,6 +47,7 @@ let millP = null, terraceP = null, millM = null, terraceM = null;
 let lampP = null, lampM = null;   // cap 45: lampfall3d.js (Lampfall and the Lampblack Mine), the same lazy way
 let scrP = null, scrM = null;     // s4dun: scriptorium3d.js (the List-Writer's Scriptorium), the same lazy way
 let marginP = null, marginM = null;   // cap 50: margin3d.js (the Far Margin), the same lazy way
+let uwP = null, uwM = null;           // Under the Water (?underwater=1): underwater3d.js, loaded when an underwater zone is first built
 /** Which dressing modules a zone needs: { mill, terrace, lampfall, scriptorium, margin } (booleans). */
 export function zoneDressNeeds(zone) {
   const decor = (zone && zone.decor) || [];
@@ -55,7 +56,8 @@ export function zoneDressNeeds(zone) {
   const lampfall = !!(zone && ((Array.isArray(zone.lamps) && zone.lamps.length) || decor.some((d) => /^lf_/.test(d.t))));
   const scriptorium = decor.some((d) => /^sc_/.test(d.t));   // s4dun
   const margin = !!(zone && ((Array.isArray(zone.marks) && zone.marks.length) || decor.some((d) => /^fm_/.test(d.t))));
-  return { mill, terrace, lampfall, scriptorium, margin };
+  const underwater = !!(zone && zone.underwater);   // Under the Water: only the underwater zones (?underwater=1)
+  return { mill, terrace, lampfall, scriptorium, margin, underwater };
 }
 /** Loads the dressing modules a zone needs; resolves { mill, terrace, lampfall, margin } (each a module or null). */
 export function loadZoneDress(zone) {
@@ -65,7 +67,9 @@ export function loadZoneDress(zone) {
   if (n.lampfall) jobs.push(lampP || (lampP = import('./lampfall3d.js').then((m) => (lampM = m), (e) => { lampP = null; throw e; })));
   if (n.scriptorium) jobs.push(scrP || (scrP = import('./scriptorium3d.js').then((m) => (scrM = m), (e) => { scrP = null; throw e; })));   // s4dun
   if (n.margin) jobs.push(marginP || (marginP = import('./margin3d.js').then((m) => (marginM = m), (e) => { marginP = null; throw e; })));
-  return Promise.all(jobs).then(() => ({ mill: n.mill ? millM : null, terrace: n.terrace ? terraceM : null, lampfall: n.lampfall ? lampM : null, scriptorium: n.scriptorium ? scrM : null, margin: n.margin ? marginM : null }));
+  if (n.underwater) jobs.push(uwP || (uwP = import('./underwater3d.js').then((m) => (uwM = m), (e) => { uwP = null; throw e; })));
+  return Promise.all(jobs).then(() => ({ mill: n.mill ? millM : null, terrace: n.terrace ? terraceM : null, lampfall: n.lampfall ? lampM : null, scriptorium: n.scriptorium ? scrM : null, margin: n.margin ? marginM : null,
+    underwater: n.underwater ? uwM : null }));
 }
 /** Which dressing modules are in so far (tests, dev). */
 export function zoneDressLoaded() { return { mill: !!millM, terrace: !!terraceM, lampfall: !!lampM, margin: !!marginM }; }
@@ -77,6 +81,8 @@ export function tickTerrace3d(group, tick, now = 0) { if (terraceM) terraceM.tic
 export function tickLampfall3d(group, snap, now = 0, zoneId = null, followId = null) { if (lampM) lampM.tickLampfall3d(group, snap, now, zoneId, followId); }
 /** Every frame for the shown zone (renderer3d.js): the Far Margin's inked and drafted ground for the followed hero (margin3d.js). */
 export function tickMargin3d(group, snap, now = 0, zoneId = null, followId = null) { if (marginM) marginM.tickMargin3d(group, snap, now, zoneId, followId); }
+/** Every frame for the shown zone (renderer3d.js): Under the Water's bubbles, kelp and floor light (underwater3d.js). */
+export function tickUnderwater3d(group, now = 0) { if (uwM) uwM.tickUnderwater3d(group, now); }
 
 const STILL = () => {};   // a built cell's updateMatrixWorld: nothing in it moves
 const CH = 48;   // chunk size (m): the town is one chunk, the big fields a few
@@ -1156,7 +1162,8 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
   if (dress.terrace) dress.terrace.buildStacksWet(zone, group);    // s2polish (terrace3d.js): only a zone with wet3d (the Sealed Stacks): the wet floor, puddles, drip rings
   if (dress.terrace) dress.terrace.buildTerrace3d(zone, group);     // cap 40 (src/render3d/terrace3d.js): only a zone with rootGates (Keepers' Terrace): its root knots   // cap 35 (src/render3d/mill3d.js): only a zone with millProps (the Millrace, the Weir Works); their prop lights
   { const lh = dress.lampfall && dress.lampfall.buildLampfall3d(zone, group, kit ? kit : null, gmat); if (lh) for (const l of lh.lights) lamps.push(l); }   // cap 45 (lampfall3d.js): the lamp heads, rings, the mine's cages; look3: the heath's moonlight floor on gmat
-  { const mh = dress.margin && dress.margin.buildMargin3d(zone, group, kit ? kit : null); if (mh) for (const l of mh.lights) lamps.push(l); }   // cap 50 (margin3d.js): the marks, the paper over drafted ground, the sketched props
+  { const mh = dress.margin && dress.margin.buildMargin3d(zone, group, kit ? kit : null); if (mh) for (const l of mh.lights) lamps.push(l); }
+  if (dress.underwater) dress.underwater.buildUnderwater3d(zone, group, kit ? kit : null, quality);   // Under the Water (underwater3d.js): kelp, bubbles, shafts, pockets, floor light   // cap 50 (margin3d.js): the marks, the paper over drafted ground, the sketched props
   await step();
 
   // water: one plane over the zone; a per-tile mask (R deep water, G shallows, B ink) with noise-broken edges gives a

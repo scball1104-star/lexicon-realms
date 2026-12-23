@@ -504,6 +504,8 @@ export function createHud(env) {
   }
 
   const CLUSTER_WORD = { interact: 'Talk', next_target: 'Next', attack: 'Attack' };
+  // Under the Water: by a dive spot the Talk button is the Dive button (the model's `swim` part, ?underwater=1 only)
+  const word = (id, m) => (id === 'interact' && m.swim && m.swim.dive ? 'Dive' : CLUSTER_WORD[id]);
   function touchControls(ctx, L, m, st, regions) {
     const bySlot = new Map(m.bar.map((s) => [s.slot, s]));
     for (const b of L.cluster) {
@@ -521,9 +523,9 @@ export function createHud(env) {
           if (b.id === 'interact') g.iconIn(ctx, 'prompt_talk_0', r.x, r.y - 3, r.w, r.h);
           else if (b.id === 'attack') g.iconIn(ctx, 'icon_sword', r.x, r.y - 3, r.w, r.h);
           else g.iconIn(ctx, 'reticle_0', r.x, r.y - 3, r.w, r.h);
-          g.text(ctx, CLUSTER_WORD[b.id], r.x + r.w / 2, r.y + r.h - 12, 'cream', { align: 'center' });
+          g.text(ctx, word(b.id, m), r.x + r.w / 2, r.y + r.h - 12, 'cream', { align: 'center' });
         } else if (b.id === 'attack') g.iconIn(ctx, 'icon_sword', r.x, r.y, r.w, r.h);   // the word does not fit a small button
-        else g.text(ctx, CLUSTER_WORD[b.id], r.x + Math.floor(r.w / 2) + 1, r.y + Math.floor(r.h / 2) - 6, 'cream', { align: 'center' });
+        else g.text(ctx, word(b.id, m), r.x + Math.floor(r.w / 2) + 1, r.y + Math.floor(r.h / 2) - 6, 'cream', { align: 'center' });
       }
       const bs = b.slot ? bySlot.get(b.slot) : null;
       // an item slot is pressed on release (tapOnly), so a long press can open its card without using one. A skill is

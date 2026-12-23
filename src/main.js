@@ -81,7 +81,11 @@ async function boot() {
   try { savedR3d = !!loadOptions(window.localStorage).r3d; } catch { savedR3d = false; }
   const want3d = (q.get('r') === '3d' || (!q.has('r') && savedR3d)) && !/[#&]pair=/.test(location.hash);   // wave 9 second: a phone screen draws no world
   const assets = await loadAssets(MANIFEST, { only3d: want3d });
-  const content = buildContent();
+  let content = buildContent();
+  // Under the Water, slice 1 (?underwater=1): the underwater content, rules and zones load only with the flag, and
+  // applyUnderwater returns a new content object (buildContent()'s own tables are never touched). Flag off: today's game.
+  const UNDERWATER = q.get('underwater') === '1';
+  if (UNDERWATER) { try { const m = await import('./data/underwater_content.js'); content = m.applyUnderwater(content); } catch (e) { console.warn('Lexicon Realms: the underwater content did not load', e); } }
   // DEV ONLY (big world piece 1 measurements): ?dev=1&devzone=<id> adds the QA test zone qa/out/bigworld/<id>.js
   // (qa/integrate/make_bigtest.mjs, never shipped) before any hero is made
   if (q.get('dev') === '1' && /^[a-z0-9_]+$/.test(q.get('devzone') || '')) {
@@ -322,6 +326,7 @@ async function boot() {
   /** addPlayer spec for a stored character: a new hero, or the full restore (CONTRACTS 2.4). */
   function specFor(c) {
     const s = c.state;
+    if (s && s.swim && !UNDERWATER) swimKept.set(c.name, s.swim);
     // big world: every hero carries a Lantern Stone (a new one also gets it on the bar); travel fields from the save
     if (!s) return { name: c.name, cls: c.cls, look: c.look, ...(c.build ? { build: c.build } : {}), ...(c.app ? { app: c.app } : {}), lanternStone: true, newHero: true, ...startSpot(c) };   // save v2: a migrated hero not yet played; app: wave 6
     // an old save names its area ('valley') and that area's tiles: addPlayer moves it onto the world map
@@ -349,6 +354,7 @@ async function boot() {
       renown: s.renown, titles: s.titles, title: s.title,                    // Renown and Standing (src/sim/renown.js), titles (src/sim/titles.js); optional
       margin: s.margin,                                                      // cap 50: the Far Margin marks this hero inked (src/sim/margin_ink.js); optional
       deep: s.deep,                                                          // BACKLOG 219: the Long Descent record (drops taken, boss floors, best, marks); optional
+      swim: s.swim,                                                          // Under the Water: the Dive Kit, pages found (src/sim/swim.js); optional
       noHelm: s.noHelm === true,                                             // peyfix: the helmet hidden on the model; optional
       app: s.app || c.app || null };                                         // wave 6: the hero's own look (the mirror's last word is in state)
   }
@@ -375,8 +381,13 @@ async function boot() {
     return { v: 2, name: e.name, cls: e.cls, look: e.look, level: e.sync ? e.sync.from : e.level, xp: e.xp, gold: e.gold || 0, ...spot,   // wave 10 dflow: a synced hero saves its own level
       bag: clone(e.bag), bags: clone(e.bags), equip: clone(e.equip), known: clone(e.known), bar: padBar(e.bar), talents: clone(e.talents),
       quests: clone(e.quests), questsDone: clone(e.questsDone), nodesUsed: clone(e.nodesUsed), respecs: e.respecs || 0, lantern: clone(e.lantern),
-      ...(world.saveFields ? clone(world.saveFields(id)) || {} : {}), savedAt: Date.now() };   // savedAt: rest XP's time away (specFor)
+      ...(world.saveFields ? clone(world.saveFields(id)) || {} : {}), ...keptSwim(e), savedAt: Date.now() };   // savedAt: rest XP's time away (specFor)
   }
+  // Under the Water: a hero who learned to swim with ?underwater=1 keeps their `swim` field through a game without the flag
+  // (that world has no swim rules, so it would drop the field on the next save)
+  const swimKept = new Map();
+  function keptSwim(e) { return !UNDERWATER && swimKept.has(e.name) ? { swim: clone0(swimKept.get(e.name)) } : {}; }
+  function clone0(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
   function addHero(spec) {
     playerId = world.addPlayer(spec);
     joins.push([world.tick, spec]);

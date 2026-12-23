@@ -63,6 +63,7 @@ import { tickRealm3d, makeVehicle, rideAshore, boarded, bridgeLift, tickMoored }
 import { tickMill3d, tickTerrace3d } from './zone3d.js';
 import { tickLampfall3d } from './zone3d.js';   // cap 45: Lampfall's lamps, the mine's cages (lampfall3d.js, lazy)
 import { tickMargin3d } from './zone3d.js';     // cap 50: the Far Margin's inked and drafted ground (margin3d.js, lazy)
+import { tickUnderwater3d } from './zone3d.js';   // Under the Water: bubbles, kelp, floor light (underwater3d.js, lazy)
 import { duskTod } from '../data/lampfall.js';   // cap 45: Lampfall's late-dusk light floor (decision 5)
 import { createActors } from './actors.js';
 import { createCreature } from './creatures.js';
@@ -933,6 +934,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     dev.far = shown.lastCull ? shown.lastCull.far : 0;
     fx3.lite = hLite;   // combat feel: Low quality and phones play the small spark size only
     // hit stop slows the drawn bodies only, never the sim (Options: "Screen shake and hit stop" Off turns it off)
+    actors.viewer = view.followId != null ? view.followId : state.playerId;   // Under the Water: dive spots show to a swimmer
     actors.sync(prevSnap, snap, alpha, view.zone, now, fx3.screen.hitstop > 0 && view.shake !== false ? dt * fx3.stopRate : dt, fx3, focus, hpose ? dev.actorR || hpose.actorR : (14 + 18 / (view.zoom || 1)) * distK, inView);
     const me = view.followId != null ? actors.get(view.followId) : null;
     rideKites(snap, view, now, rdt);
@@ -983,6 +985,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     if (shown) tickTerrace3d(shown.group, snap.tick, now);
     if (shown) tickLampfall3d(shown.group, snap, now, state.zoneId, view.followId);   // cap 45: the lamps, rings, cages, snuff rings, the soot blind
     if (shown) tickMargin3d(shown.group, snap, now, state.zoneId, view.followId);     // cap 50: the followed hero's own map (inked or drafted ground)
+    if (shown) tickUnderwater3d(shown.group, now);                                     // Under the Water (only a zone with `underwater`)
     if (shown) tickMill3d(shown.group, now, snap.entities.some((e) => e.template === 'wheel_keeper' && !e.dead && e.zone === state.zoneId && e.hpMax > 0 && e.hp <= e.hpMax * 0.5));   // the Weir Works: the wheel runs fast at half
     animateLineup(now, dt);
     renderer.info.reset();

@@ -128,6 +128,16 @@ function lanternChest() {
   g.userData.lights = [{ obj: glass, color: '#ffc46b', k: 2.2, lantern: true }];
   return g;
 }
+/** Under the Water (?underwater=1): a dive spot, a soft ring of bubbles on the water; the sync loop bobs them. */
+function diveRing() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: '#e8fbff', transparent: true, opacity: 0.55, depthWrite: false });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.68, 28), mat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; g.add(ring);
+  const bub = new THREE.SphereGeometry(0.07, 8, 6), bubs = [];
+  for (let i = 0; i < 9; i++) { const b = new THREE.Mesh(bub, mat); const a = (i / 9) * Math.PI * 2, r = 0.25 + (i % 3) * 0.16; b.position.set(Math.cos(a) * r, 0.08, Math.sin(a) * r); g.add(b); bubs.push(b); }
+  g.userData.h = 0.4; g.userData.ground = true; g.userData.diveBubbles = bubs; g.userData.diveRing = ring;
+  return g;
+}
 function objectLook(e, low = false) {
   const g = new THREE.Group();
   const sp = String(e.sprite || '');
@@ -137,6 +147,7 @@ function objectLook(e, low = false) {
   if (e.wstone) return letterStoneLook(e);              // and a found letter
   if (e.rstone) return riddleStoneLook(e);              // wave 9 riddles: a riddle stone (riddle3d.js)
   if (e.mirror) return mirrorProp();                     // the free mirror (wave 6 customization kit)
+  if (e.dive) return diveRing();                         // Under the Water: a soft ring of bubbles on deep water (swimmers only)
   if (/chicken/.test(sp)) { g.add(chicken()); g.userData.h = 0.7; g.userData.chicken = true; return g; }
   if (e.node && e.node.gather) return gatherLook(e);      // professions: an ore seam or a herb (gather3d.js)
   if (e.node) {
@@ -412,6 +423,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     if (rider.riding(a)) { an.endOne(); if (!(kit && an.play(LR_RIDE, { now, fade: 0.25 }))) an.play('Sitting_Idle_Loop', { now, fade: 0.25 }); return; }   // mounts: in the saddle (animforge seat, else the chair sit)
     if (st.moving) {
       an.endOne();
+      if (e.swim && (e.swim.under || e.swim.surf)) { an.play('Jog_Fwd_Loop', { ts: 0.5 }); return; }   // Under the Water: the run clip at half speed
       // animpolish: our run and sneak, played at the rate that keeps a planted foot planted for this body's size
       const g = gaitFor(st.speed, stealth, b.spec);
       if (!an.play(g.clip, { ts: g.ts, fade: 0.15 })) an.play(g.fb.clip, { ts: g.fb.ts });
@@ -447,6 +459,28 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     an.play(b.spec.main && b.spec.main.kind === 'rod' ? 'Idle_Torch_Loop' : b.spec.main && b.spec.main.kind === 'sword' ? 'Sword_Idle' : 'Idle_Loop', { now });
   }
 
+  // Under the Water: the hero the camera follows (renderer3d.js sets it); a dive spot shows only if they can swim
+  let viewer = null, viewSnap = null, viewSwim = false;
+  const viewerSwims = (snap) => {
+    if (viewSnap !== snap) { viewSnap = snap; const v = viewer != null ? snap.entities.find((o) => o.id === viewer) : null; viewSwim = !!(v && v.swim && v.swim.can); }
+    return viewSwim;
+  };
+  /** Under the Water: the swim pose (lifted, leaning, under water) or the surface pose (sunk to the chest, a ripple ring). */
+  function swimPose(a, e, b, now, moving, dt) {
+    const sw = e.swim, under = !!sw.under, k = Math.min(1, dt * 6);
+    const lift = under ? 0.7 : -1.0 * (b.spec.scale || 1);
+    b.ch.o.position.y += (lift - b.ch.o.position.y) * k;
+    const lean = under ? (moving ? 0.95 : 0.3) : (moving ? 0.25 : 0);
+    b.ch.o.rotation.x += (lean - b.ch.o.rotation.x) * k;
+    if (!under) {
+      if (!a.swimRing) {
+        const m = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 24), new THREE.MeshBasicMaterial({ color: '#e8fbff', transparent: true, opacity: 0.5, depthWrite: false }));
+        m.rotation.x = -Math.PI / 2; m.position.y = 0.04; a.root.add(m); a.swimRing = m;
+      }
+      const p = (now * (moving ? 1.6 : 0.8)) % 1;
+      a.swimRing.visible = true; a.swimRing.scale.setScalar(0.85 + p * 0.6); a.swimRing.material.opacity = 0.55 * (1 - p);
+    } else if (a.swimRing) a.swimRing.visible = false;
+  }
   function sync(prevSnap, snap, alpha, zoneId, now, dt, fx, focus = null, reach = 40, inView = null) {
     fxNow = fx;   // animforge: which foe swung (the side a hit comes from)
     const prevById = new Map((prevSnap ? prevSnap.entities : []).map((e) => [e.id, e]));
@@ -461,6 +495,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       if (e.dead && e.kind === 'mob') { const d = corpses.get(e.id); if (d == null || d < 0 || now - d >= CORPSE_SECS) continue; }
       if (e.dead && e.kind === 'npc') continue;
       if (e.dead && e.kind === 'object' && e.node && !e.node.gather && !e.node.secret) continue;   // questfix: a used or tide-closed quest node is gone (it stood there glowing)
+      if (e.kind === 'object' && e.dive && !viewerSwims(snap)) continue;   // Under the Water: a dive spot shows only to a hero who can swim
       // only bodies near the camera exist (a little hysteresis so walking at the edge does not rebuild them)
       let a = actors.get(e.id);
       if (focus) { const d = Math.hypot(e.x / PX - focus.x, e.y / PX - focus.z); if (d > (a ? reach + 8 : reach)) continue; }
@@ -507,12 +542,12 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         const em = emotes.clip(a, e, b, now, snap, alpha, focus);   // wave 7 anim: jump, dance, sit-down; a job NPC is held
         if (!em) heroAnim(a, e, st);
         if (em !== 'held') b.ch.mixer.update(fdt);
-        if (e.kind === 'player') reportFeet(e.id, em ? null : b.anim.name, b.anim.time, b.anim.weight);   // src/core/footfall.js
+        if (e.kind === 'player') reportFeet(e.id, em || (e.swim && (e.swim.under || e.swim.surf)) ? null : b.anim.name, b.anim.time, b.anim.weight);   // src/core/footfall.js (no steps while swimming)
         if (b.ch.anim) kitOverlay(a, e, st, snap, alpha, fdt, moving);
         // animpolish: the body leans into a turn, forward as it sets off and back as it stops (added over everything)
         if (b.ch.anim) {
           const L = a.lean || (a.lean = createLean());
-          const free = !em && !e.dead && !e.sitting && !e.flight && !rider.riding(a);
+          const free = !em && !e.dead && !e.sitting && !e.flight && !rider.riding(a) && !(e.swim && (e.swim.under || e.swim.surf));   // int102: no lean while swimming
           leanStep(L, fdt, free ? a.speed || 0 : 0, a.yaw, free && moving);
           if (L.on) b.ch.anim.add(leanPose(L), 1);
         }
@@ -521,7 +556,9 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         b.ch.o.position.y += (sy - b.ch.o.position.y) * Math.min(1, dt * 8);
         seatStow(b.ch, seatStowWanted(b.anim.name, e));   // outfit6: the off-hand away in the chair sit (kite, chair fallback)
         emotes.pose(a, e, b, now, fdt);    // wave 7 anim: wave, cheer, the hop, weapons away, the townsfolk at work
-        if (rider.pose(a, now) == null && b.ch.o.rotation.x) b.ch.o.rotation.x = 0;   // mounts: seat, legs, reins, the bounce
+        if (rider.pose(a, now) == null && b.ch.o.rotation.x && !a.swimLean) b.ch.o.rotation.x = 0;   // mounts: seat, legs, reins, the bounce
+        if (e.swim && (e.swim.under || e.swim.surf) && !e.dead) { a.swimLean = true; swimPose(a, e, b, now, moving, fdt); }   // Under the Water
+        else if (a.swimLean) { a.swimLean = false; b.ch.o.rotation.x = 0; if (a.swimRing) a.swimRing.visible = false; }
         if (b.ch.cape) { const S = b.ch.cape.state, seat = !!(e.flight && e.flight.ride && b.anim.name === 'Sitting_Idle_Loop'); S.flare = seat ? 0.3 : moving ? 0.55 : 0.15; S.floor = seat ? a.root.position.y + rideFloor(e.flight.ride) + 0.03 : null; }   // on a ride it lies on the boards, not through them
         if (b.ch.twoHand) b.ch.oneHand = !!(e.dead || e.sitting || e.flight || e.work || rider.riding(a));   // greatbag: when the left hand lets go of the sword
         b.ch.applyPost();
@@ -567,6 +604,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         if (b.o.userData.summonTick) b.o.userData.summonTick(now);
         if (b.o.userData.wdUpdate) b.o.userData.wdUpdate(e, now);   // word doors: lit cuts, the slab sinking
         if (b.o.userData.chicken) { b.o.children[0].position.y = moving ? Math.abs(Math.sin(now * 14)) * 0.05 : 0; }
+        if (b.o.userData.diveBubbles) { b.o.userData.diveBubbles.forEach((m, i) => { m.position.y = 0.06 + ((now * 0.5 + i * 0.37) % 1) * 0.35; }); b.o.userData.diveRing.scale.setScalar(1 + 0.08 * Math.sin(now * 2)); }   // Under the Water
         if (b.o.userData.secretLid) {
           b.o.userData.secretLid.rotation.x = e.opened ? -1.9 : 0;
           if (b.o.userData.glow) b.o.userData.glow.visible = !e.opened;
@@ -592,6 +630,8 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
   };
   const api = {
     sync,
+    /** Under the Water: the hero whose swimming decides if dive spots show (renderer3d.js, each frame). */
+    set viewer(id) { viewer = id; },
     list: () => [...actors.values()],
     get: (id) => actors.get(id) || null,
     /** Remove every body except keepId's (the hero walks through a zone edge with its body). */
