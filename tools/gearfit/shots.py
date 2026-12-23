@@ -28,6 +28,7 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--size', type=int, default=300)
     ap.add_argument('--timeout', type=int, default=240)
+    ap.add_argument('--base', default='', help='fit3: a copy of an older tree under the served root, e.g. qa/out/fit3_base/ (the before)')
     a = ap.parse_args()
     threading.Timer(a.timeout, lambda: (print('SHOTS_DONE: error (timeout)', flush=True), os._exit(2))).start()
     W, H = a.size, int(a.size * 1.5)
@@ -36,7 +37,7 @@ def main():
         br = pw.chromium.launch(args=GPU)
         try:
             page = br.new_page(viewport={'width': W, 'height': H})
-            page.goto(f'http://localhost:{a.port}/tools/gearfit/gearfit.html', timeout=60000)
+            page.goto(f'http://localhost:{a.port}/{a.base}tools/gearfit/gearfit.html', timeout=120000)
             page.wait_for_function('window.__ready === true', timeout=60000)
             page.evaluate('(s) => window.__build(s)', json.loads(a.spec))
             times = [(k + 0.5) / a.strip for k in range(a.strip)] if a.strip else [a.t]

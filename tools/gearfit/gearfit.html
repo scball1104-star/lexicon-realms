@@ -126,13 +126,17 @@ window.__build = async ({ cls = 'warden', look = 0, tier = 'band3', build = 1, h
 };
 // bodyfit: an additive clip (the hit reacts) is posed over the class's idle, as the game layers it
 const HIT_BASE = { warden: 'LR_Sword_Ready', wayfinder: 'LR_Bow_Ready', inkblade: 'LR_Dual_Idle', mender: 'Idle_Torch_Loop', scribe: 'Spell_Simple_Idle_Loop' };
+const COMBAT_IDLES = new Set(['LR_Sword_Ready', 'LR_Bow_Ready', 'LR_Dual_Idle']);   // anim_clips.js LR_COMBAT_IDLE
 let over = null;
 window.__pose = (clip, t) => {
   const ch = cur.ch, src = ch.lib && ch.lib.get ? ch.lib.get(clip) : null;
   if (over) { ch.mixer.stopAllAction(); act = null; }   // the mixer rewrites only what changed: start clean after an added clip
   over = src && src.userData && src.userData.add ? src : null;
   const c = ch.clip(over ? HIT_BASE[cur.spec.cls] || 'Idle_Loop' : clip) || ch.clip('Idle_Loop');
-  ch.armBusy = /^LR_|^Sitting|^Death/.test(clip) ? 1 : 0;
+  // the arms are the clip's (the shield arm and the two-hand stance step aside) only while our own layer plays a move:
+  // a combat idle is the mixer's base clip and a hit react rides on it, so the game keeps the stance there
+  // (anim_clips.js LR_COMBAT_IDLE, Y.weight counts no added clip); fit3: gearfit had both as moves
+  ch.armBusy = /^LR_|^Sitting|^Death/.test(clip) && !COMBAT_IDLES.has(clip) && !over ? 1 : 0;
   ch.aimW = /^LR_Bow_(Draw|Release|Shot)/.test(clip) ? 1 : 0;   // as anim_clips.js sets it in the game
   if (!act || act.getClip() !== c) { ch.mixer.stopAllAction(); act = ch.mixer.clipAction(c); act.reset(); act.play(); }
   if (ch.cape) ch.cape.state.flare = /Walk|Jog|Run/.test(clip) ? 0.55 : 0.15;   // as actors.js sets it while moving
@@ -159,7 +163,7 @@ function capeHoles(ch) {
   for (let i = 0; i < idx.count; i += 3) { a.fromBufferAttribute(P, idx.getX(i)).applyMatrix4(cape.matrixWorld); b.fromBufferAttribute(P, idx.getX(i + 1)).applyMatrix4(cape.matrixWorld); c.fromBufferAttribute(P, idx.getX(i + 2)).applyMatrix4(cape.matrixWorld); T.push(new THREE.Triangle(a.clone(), b.clone(), c.clone())); }
   // the back direction of the hero, and every skinned vertex of the body and its clothes that lies behind the spine
   const fwd = v().set(0, 0, 1).transformDirection(ch.o.matrixWorld), sp = bonePos(ch, 'spine_02');
-  let poke = 0, n = 0, worst = 0;
+  let poke = 0, n = 0, worst = 0, worstAt = '';
   const t = v(), hit = v();
   const ray = new THREE.Ray();
   ch.o.traverse((m) => {
@@ -177,10 +181,10 @@ function capeHoles(ch) {
       ray.set(t, fwd);
       let hitD = -1;
       for (const tr of T) { if (ray.intersectTriangle(tr.a, tr.b, tr.c, false, hit)) { const dd = hit.distanceTo(t); if (hitD < 0 || dd < hitD) hitD = dd; } }
-      if (hitD > 0.008) { poke++; worst = Math.max(worst, hitD); }
+      if (hitD > 0.008) { poke++; if (hitD > worst) { worst = hitD; const L = ch.o.worldToLocal(t.clone()); worstAt = `${m.skeleton.bones[bi].name} ${[L.x, L.y, L.z].map((x) => (x * 100).toFixed(0)).join(',')}cm`; } }
     }
   });
-  return { checked: n, poke, worstMm: +(worst * 1000).toFixed(1) };
+  return { checked: n, poke, worstMm: +(worst * 1000).toFixed(1), worstAt };
 }
 window.__measure = ({ clips = ['Idle_Loop'], samples = 5, cape = false } = {}) => {
   const ch = cur.ch, S = sockets(ch), rows = [];
@@ -222,6 +226,7 @@ window.__look = ({ at = [0, 1, 0], from = [0, 1, 3], fov = 30 } = {}) => {
   cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(...from); cam.lookAt(...at); renderer.render(scene, cam); return true;
 };
 window.__cur = () => cur;
+window.__capeHoles = () => capeHoles(cur.ch);   // fit3
 // helmfit: the helm on the head, per clip at `samples` frames (tools/gearfit/helm_measure.js)
 // helmfit: the head's outline in the Head bone's frame (mm), per source, at height bands (for the fit's design and checks)
 window.__headDims = () => {
@@ -273,7 +278,7 @@ function bodyPoints(ch) {
   }
   return { P, N, arm, n, own, names: m.skeleton.bones.map((x) => x.name) };
 }
-window.__pen = ({ clips = ['Idle_Loop'], samples = 6 } = {}) => {
+window.__pen = ({ clips = ['Idle_Loop'], samples = 6, cape = false, detail = false } = {}) => {
   const ch = cur.ch, S = sockets(ch), rows = [];
   for (const clip of clips) {
     if (!ch.clip(clip)) { rows.push({ clip, missing: true }); continue; }
@@ -281,19 +286,38 @@ window.__pen = ({ clips = ['Idle_Loop'], samples = 6 } = {}) => {
     for (let k = 0; k < samples; k++) {
       window.__pose(clip, (k + 0.5) / samples);
       const B = bodyPoints(ch); if (!B) return null;
+      // fit3: a sword in both hands (greatbag): how far the left fist's middle is from the grip (the hand that holds it
+      // by IK, not by a socket), and how far the IK fell short
+      if (ch.twoHand) {
+        const sw = S.find((x) => x.bone === 'hand_r');
+        if (sw) {
+          // (a grip being let go of, twoHand.w under 0.95, is not a miss: the left arm is going to the clip's pose)
+          const r = row.pen.grip_l2h || (row.pen.grip_l2h = { max: 0, frames: 0, free: 0 });
+          if ((ch.twoHand.w ?? 1) < 0.95) r.free++;
+          else {
+            const gap = nearest(fist(ch, 'l'), tris(sw.obj)) * 1000;
+            if (gap > r.max) { r.max = +gap.toFixed(1); r.at = `f${k} short ${(ch.twoHand.short * 1000).toFixed(0)} w ${(ch.twoHand.w ?? 1).toFixed(2)}`; } if (gap > 30) r.frames++;
+          }
+        }
+      }
+      // fit3: body and clothes through the cape (capeHoles: vertices behind the spine more than 8 mm out through it)
+      if (cape) { const c = capeHoles(ch); if (c) { const r = row.pen.cape || (row.pen.cape = { max: 0, frames: 0, poke: 0 }); if (c.worstMm > r.max) { r.max = c.worstMm; r.at = `f${k} n${c.poke}`; } r.poke = Math.max(r.poke, c.poke); if (c.poke) r.frames++; } }
       for (const s of S) {
         const key = s.bone, own = s.side === 'l' ? 1 : 2, pts = [], seen = new Set();
         for (const t of tris(s.obj)) for (const [x, y, z] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.34, 0.33, 0.33], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) {
           const q = v().addScaledVector(t.a, x).addScaledVector(t.b, y).addScaledVector(t.c, z), id = `${Math.round(q.x * 80)},${Math.round(q.y * 80)},${Math.round(q.z * 80)}`;
           if (!seen.has(id)) { seen.add(id); pts.push(q); }
         }
-        let worst = 0, hit = '';
+        let worst = 0, hit = '', wq = null;
         for (const q of pts) {
           let bd = 0.16, bi = -1;
           for (let i = 0; i < B.n; i++) { const dx = B.P[i * 3] - q.x; if (dx > bd || dx < -bd) continue; const dy = B.P[i * 3 + 1] - q.y, dz = B.P[i * 3 + 2] - q.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d < bd) { bd = d; bi = i; } }
           if (bi < 0 || B.arm[bi] === own) continue;
-          if ((q.x - B.P[bi * 3]) * B.N[bi * 3] + (q.y - B.P[bi * 3 + 1]) * B.N[bi * 3 + 1] + (q.z - B.P[bi * 3 + 2]) * B.N[bi * 3 + 2] < 0 && bd > worst) { worst = bd; hit = B.names[B.own[bi]]; }
+          if ((q.x - B.P[bi * 3]) * B.N[bi * 3] + (q.y - B.P[bi * 3 + 1]) * B.N[bi * 3 + 1] + (q.z - B.P[bi * 3 + 2]) * B.N[bi * 3 + 2] < 0 && bd > worst) { worst = bd; hit = B.names[B.own[bi]]; wq = q; }
         }
+        // fit3 (detail): per frame, how deep and how far the deepest point is from the fist's middle
+        if (detail && worst > 0.005) { const fp = s.side ? fist(ch, s.side) : null; let cn = ''; if (ch.guard && wq) { let bm = 9; for (const c of ch.guard.caps) { const a = c.a, b = c.b, ab = b.clone().sub(a), h = Math.max(0, Math.min(1, wq.clone().sub(a).dot(ab) / ab.lengthSq())), d = a.clone().addScaledVector(ab, h).distanceTo(wq) - c.r * c.k; if (d < bm) { bm = d; cn = `${c.name} ${(d * 1000).toFixed(0)}`; } } const L = ch.o.worldToLocal(wq.clone()); cn += ` at ${[L.x, L.y, L.z].map((x) => (x * 100).toFixed(0)).join(',')}cm`; }
+          (row.frames || (row.frames = [])).push(`${cn} f${k} ${key} ${(worst * 1000).toFixed(0)}mm ${hit} fist ${fp && wq ? (fp.distanceTo(wq) * 1000).toFixed(0) : '-'}mm assist ${ch.guard ? (ch.guard.assist * 1000 || 0).toFixed(0) : "-"} guard ${ch.guard ? (ch.guard.deep * 1000).toFixed(0) : '-'}`); }
         const r = row.pen[key] || (row.pen[key] = { max: 0, frames: 0 });
         if (worst * 1000 > r.max) { r.max = +(worst * 1000).toFixed(1); r.at = `${hit} f${k}`; } if (worst > 0.01) r.frames++;
       }

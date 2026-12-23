@@ -162,8 +162,55 @@ export function fitFromPoints(hp, style = 'nasal') {
     A = top.x; H = 0.06;
     for (let i = 0; i < up.length; i += 3) { const q = sq(up[i] / A, up[i + 2] / (up[i + 2] >= 0 ? Bf : Bb)); H = Math.max(H, up[i + 1] / Math.sqrt(Math.max(0.05, 1 - q * q))); }
   }
+  // fit3: the dome follows the head's own outline: per height and direction (domeProfile) it is drawn in to what the
+  // points there need (CLEAR kept), never out. The crown height and the brim line are the same as before.
+  const prof = domeProfile(up, A, Bf, Bb, H);
   // the authored guards' length (SPAN of AUTH.low) is drawn down to the foot
-  return { style, y0, cz, A, Bf, Bb, H, F, top, bot, span, ly: (y0 - foot) / (AUTH.low * span), foot: foot - y0, eye: ey - y0, chin: chin - y0 };
+  return { style, y0, cz, A, Bf, Bb, H, F, top, bot, span, ly: (y0 - foot) / (AUTH.low * span), foot: foot - y0, eye: ey - y0, chin: chin - y0, prof };
+}
+
+/** fit3: the dome's plan, per height and direction, as a share (at most 1) of the rounded square the dome would be:
+ *  PROFILE.n rings from the brim (t 0) to the crown (t 1), PROFILE.m directions round the head. Each ring and direction
+ *  is drawn in to what the head's points there (and a little either side: reach, in rings and directions) need, CLEAR
+ *  kept; then smoothed (slack: how far a cell may sit inside its neighbours' mean) so the dome stays a curve; never
+ *  under the floor. A skull is narrow at the temples and wide behind them, so a single rounded square stood 25 to 39
+ *  mm off the temples (verify_helmfit). */
+export const PROFILE = { n: 10, m: 36, slack: 0.7, floor: 0.6, reach: 0.75, reachDir: 1 };
+const authR = (t) => (0.128 * Math.sqrt(Math.max(0, 1 - t * t)) + 0.001) / AUTH.r;   // the authored dome's plan radius at t, as a share of its base
+const dirOf = (u, v) => ((Math.atan2(u, v) / (Math.PI * 2)) % 1 + 1) % 1;   // 0..1 round the head, 0 straight ahead
+export function domeProfile(up, A, Bf, Bb, H, P = PROFILE) {
+  const n = P.n, m = P.m, need = new Float64Array((n + 1) * m);
+  for (let i = 0; i < up.length; i += 3) {
+    const u = up[i] / A, v = up[i + 2] / (up[i + 2] >= 0 ? Bf : Bb), t = Math.min(1, up[i + 1] / H), q = sq(u, v);
+    const fr = t * n, fd = dirOf(u, v) * m;
+    for (let k = Math.max(0, Math.floor(fr - P.reach)); k <= Math.min(n, Math.ceil(fr + P.reach)); k++) {
+      const base = Math.max(0.05, authR(Math.min(0.995, Math.max(t, k / n))));
+      for (let j = Math.floor(fd - P.reachDir); j <= Math.ceil(fd + P.reachDir); j++) {
+        const c = k * m + ((j % m) + m) % m;
+        need[c] = Math.max(need[c], q / base);
+      }
+    }
+  }
+  const S = Array.from(need, (x) => Math.min(1, Math.max(P.floor, x)));
+  const at = (k, j) => S[k * m + ((j % m) + m) % m];
+  for (let pass = 0; pass < 4; pass++) for (let k = 0; k <= n; k++) for (let j = 0; j < m; j++) {
+    const nb = [at(k, j - 1), at(k, j + 1)]; if (k > 0) nb.push(at(k - 1, j)); if (k < n) nb.push(at(k + 1, j));
+    const mean = nb.reduce((x, y) => x + y, 0) / nb.length, c = k * m + j;
+    S[c] = Math.min(1, Math.max(S[c], P.slack * mean + (1 - P.slack) * S[c]));
+  }
+  for (let j = 0; j < m; j++) S[n * m + j] = Math.max(...Array.from({ length: m }, (_, q) => at(n, q)));   // the crown is one point
+  // the brim ring stays as it was: the guards, visor and face plate hang from it as single tall pieces (a draw-in there
+  // pulled a face plate's whole upper half in onto the nose)
+  for (let j = 0; j < m; j++) S[j] = 1;
+  return { n, m, s: S.map((x) => +x.toFixed(4)) };
+}
+/** the profile's share at height t (0..1 of H) and plan direction (u, v) */
+function profAt(pf, t, u, v) {
+  if (!pf) return 1;
+  const { n, m, s } = pf, fr = Math.max(0, Math.min(1, t)) * n, k = Math.min(n - 1, Math.floor(fr)), a = fr - k;
+  const fd = dirOf(u, v) * m, j = Math.floor(fd), b = fd - j, J = (q) => ((q % m) + m) % m;
+  const row = (kk) => s[kk * m + J(j)] * (1 - b) + s[kk * m + J(j + 1)] * b;
+  return row(k) * (1 - a) + row(k + 1) * a;
 }
 
 const pointCache = new Map(), fitCache = new Map();
@@ -192,9 +239,11 @@ function mapper(f) {
     return { x: up.x + (lo.x - up.x) * w, zf: up.zf + (lo.zf - up.zf) * w, zb: up.zb + (lo.zb - up.zb) * w, y: ly };
   };
   // the plan's rounded square: a point on the authored circle is pushed out to it (1 on the axes, ~8% at 45 degrees)
+  // fit3: above the brim the plan is drawn in by the dome's profile at that height and direction (f.prof)
   const smooth = (x, y, z, o) => {
     const s = fac(y), u = x / R, v = z / RZ, r = Math.hypot(u, v), g = r > 1e-6 ? r / sq(u, v) : 1;
-    o[0] = x * s.x * g; o[1] = y * s.y; o[2] = z * (z >= 0 ? s.zf : s.zb) * g;
+    const p = f.prof && y > 0 ? profAt(f.prof, y / AUTH.h, u, v) : 1;
+    o[0] = x * s.x * g * p; o[1] = y * s.y; o[2] = z * (z >= 0 ? s.zf : s.zb) * g * p;
     return s;
   };
   return { fac, smooth };
@@ -203,6 +252,21 @@ function mapper(f) {
 /** Bend a helm (gear.js helm(), authored size, compacted) onto a fit. In place; returns the group. */
 export function shapeHelm(g, f) {
   const { smooth } = mapper(f);
+  // fit3: normals through the map's own slope (numerically: the rounded square, the profile and the scales all bend
+  // the surface), so the steel shades as the shape it now has
+  const e = 2e-4, J = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], t1 = [0, 0, 0], t2 = [0, 0, 0];
+  const normalAt = (x, y, z, nx, ny, nz, out) => {
+    for (let c = 0; c < 3; c++) {
+      smooth(x + (c === 0 ? e : 0), y + (c === 1 ? e : 0), z + (c === 2 ? e : 0), t1); smooth(x - (c === 0 ? e : 0), y - (c === 1 ? e : 0), z - (c === 2 ? e : 0), t2);
+      for (let r = 0; r < 3; r++) J[r][c] = (t1[r] - t2[r]) / (2 * e);
+    }
+    // the normal goes through the inverse transpose: cofactors of J
+    const C = (r, c) => { const a = [0, 1, 2].filter((q) => q !== r), b = [0, 1, 2].filter((q) => q !== c); return J[a[0]][b[0]] * J[a[1]][b[1]] - J[a[0]][b[1]] * J[a[1]][b[0]]; };
+    let X = C(0, 0) * nx - C(0, 1) * ny + C(0, 2) * nz, Y = -C(1, 0) * nx + C(1, 1) * ny - C(1, 2) * nz, Z = C(2, 0) * nx - C(2, 1) * ny + C(2, 2) * nz;
+    const det = J[0][0] * C(0, 0) - J[0][1] * C(0, 1) + J[0][2] * C(0, 2); if (det < 0) { X = -X; Y = -Y; Z = -Z; }
+    const l = Math.hypot(X, Y, Z) || 1; out[0] = X / l; out[1] = Y / l; out[2] = Z / l;
+  };
+  const nn = [0, 0, 0];
   const R = AUTH.r, RZ = AUTH.r * AUTH.deep, o = [0, 0, 0], a = [0, 0, 0];
   g.traverse((m) => {
     if (!m.isMesh) return;
@@ -229,14 +293,93 @@ export function shapeHelm(g, f) {
       }
       s = smooth(x, y, z, o);
       P.setXYZ(i, o[0], o[1] + sy, o[2]);
-      if (N) {
-        const nx = N.getX(i) / s.x, ny = N.getY(i) / s.y, nz = N.getZ(i) / (z >= 0 ? s.zf : s.zb), l = Math.hypot(nx, ny, nz) || 1;
-        N.setXYZ(i, nx / l, ny / l, nz / l);
-      }
+      if (N) { normalAt(x, y, z, N.getX(i), N.getY(i), N.getZ(i), nn); N.setXYZ(i, nn[0], nn[1], nn[2]); }
     }
     P.needsUpdate = true; if (N) N.needsUpdate = true;
     m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere();
   });
   g.userData.fit = f;
   return g;
+}
+
+// ---------------------------------------------------------------- fit3: the two legendary head pieces
+// The Cowl of the Unwritten Step and the Surveyor's Brim sat on the Head bone at fixed offsets made for no head: the
+// cowl's crown stood 13 to 15 cm over the head and its sides 12 to 14 cm off the temples (a bubble), the brim's hat sat
+// with its brim 9 cm over the eyes and its closed brim and band discs cut through the skull (43 to 56 mm). Both are now
+// seated from the same head measure as a helm (helmFit, the nasal fit: y0 the brim line, eye the eye line under it,
+// A / Bf / Bb the head's half width and depths with CLEAR, H the crown over y0, cz the head's middle front to back).
+export const COWL = { room: 0.022, plug: 0.012, min: 0.55 };
+const COWL_R = [0.19 * 1.02, 0.19 * 1.12, 0.19 * 1.24], COWL_C = [0, -0.01, 0.025], COWL_PLUG = 0.172;
+/** The cowl (legend_kit.js unwrittenCowl: a shell 0.19 x [1.02, 1.12, 1.24] round [0, -0.01, 0.025], its face plug at
+ *  z 0.172) shrunk as far as the head lets it: the smallest scale (one for all three axes, so the hood keeps its shape)
+ *  whose shell holds every head point with COWL.room to spare, its plug just in front of the nose and centred a little
+ *  under the eye line. hp: the head points the fit came from. Returns the Head socket's pos (the old seat with no fit). */
+export function seatCowl(g, f, hp) {
+  if (!f || !hp) return [0, 0.165, 0.01];
+  const pts = [hp.skin, hp.coif, hp.beard, hp.neck];
+  let nose = -Infinity;
+  for (let i = 0; i < hp.skin.length; i += 3) nose = Math.max(nose, hp.skin[i + 2]);
+  const eyeY = f.y0 + f.eye, py = eyeY - 0.02;
+  for (let k = COWL.min; k <= 1.0001; k += 0.01) {
+    const pz = nose + COWL.plug - COWL_PLUG * k, c = [0, py + COWL_C[1] * k, pz + COWL_C[2] * k], r = COWL_R.map((x) => x * k - COWL.room);
+    const r0 = COWL_R.map((x) => x * k - 0.005), rim = c[1] - COWL_R[1] * k * 0.81 + 0.01;   // the shell's foot (it runs to 0.8 pi)
+    let ok = true;
+    for (const a of pts) {
+      for (let i = 0; i < a.length && ok; i += 3) {
+        if (a[i + 1] < rim) continue;   // under the hood's rim
+        // below the jaw the hood falls close round the neck (room 5 mm there)
+        const q = a[i + 1] > eyeY - 0.05 ? r : r0;
+        if (((a[i] - c[0]) / q[0]) ** 2 + ((a[i + 1] - c[1]) / q[1]) ** 2 + ((a[i + 2] - c[2]) / q[2]) ** 2 > 1) ok = false;
+      }
+      if (!ok) break;
+    }
+    if (ok) { g.scale.setScalar(k); return [0, py, pz]; }
+  }
+  return [0, 0.165, 0.01];
+}
+/** The brim (margin_legends.js surveyorsBrim: brim at y 0.02, crown 0.105 to 0.125 round from y 0.025): its brim 4 cm
+ *  over the eye line, the crown as wide as the head needs, the lens on its arm in front of the right eye. */
+export const BRIM = { overEye: 0.04, lensUnder: 0.007 };
+export function seatBrim(h, f) {
+  if (!f) return [0, 0.172, 0.01];
+  const eyeY = f.y0 + f.eye, y = eyeY + BRIM.overEye - 0.02;
+  const s = Math.max(1, (Math.max(f.A, f.Bf, f.Bb) + 0.005) / 0.125);
+  h.scale.set(s, 1, s);
+  const { lens, glass, arm } = h.userData;
+  if (lens && glass && arm) {
+    const ly = eyeY - BRIM.lensUnder - y, top = 0.02 - 0.009, bot = ly + 0.025;
+    lens.position.y = glass.position.y = ly;
+    arm.position.y = (top + bot) / 2; arm.scale.y = Math.max(0.1, (top - bot) / 0.09);
+  }
+  return [0, y, 0.01];
+}
+
+// ---------------------------------------------------------------- fit3: the chin under a face plate
+// A closed helm's plate comes down to the chin and the mail bib under it lies on the chest. The Warden's overhead cut
+// (LR_Shield_Overhead, LR_TwoHand_Overhead) tucks the chin 19 to 22 degrees in its wind-up (every other clip at most
+// 14), and the bib came 17 to 18 mm out through the plate's edge (male Strong and Stout, verify_helmfit). Under a face
+// plate the chin tucks at most CHIN.max (radians) against the upper back (spine_03); the rest of the clip is untouched.
+export const CHIN = { max: 15 * Math.PI / 180 };
+const cq = new THREE.Quaternion(), cs = new THREE.Quaternion(), cz = new THREE.Vector3(), cx = new THREE.Vector3(), cy = new THREE.Vector3(), cw = new THREE.Vector3(), ct = new THREE.Vector3();
+/** ch.post hook: the Head's tuck held to CHIN.max. keep: grip_fit.js keepWrist for the Head (restored before the clip). */
+export function chinUnderPlate(ch, keep) {
+  const H = ch.bones && ch.bones.Head, S = ch.bones && ch.bones.spine_03;
+  if (!H || !S || !ch.post) return null;
+  const K = keep(ch, H), rec = { tuck: 0, held: 0 };
+  ch.post.push(() => {
+    S.getWorldQuaternion(cs); cx.set(1, 0, 0).applyQuaternion(cs); cy.set(0, 1, 0).applyQuaternion(cs); cz.set(0, 0, 1).applyQuaternion(cs);
+    H.getWorldQuaternion(cq); cw.set(0, 0, 1).applyQuaternion(cq);
+    const a = cw.dot(cx), b = cw.dot(cy), c = cw.dot(cz), pitch = Math.atan2(-b, c);
+    rec.tuck = pitch; rec.held = 0;
+    if (pitch <= CHIN.max) return;
+    const m = Math.hypot(b, c);
+    ct.copy(cx).multiplyScalar(a).addScaledVector(cy, -m * Math.sin(CHIN.max)).addScaledVector(cz, m * Math.cos(CHIN.max)).normalize();
+    rec.held = pitch - CHIN.max;
+    K.begin();
+    cs.setFromUnitVectors(cw, ct); cq.premultiply(cs); H.parent.getWorldQuaternion(cs);
+    H.quaternion.copy(cs.invert().multiply(cq));
+    K.end();
+    H.updateMatrixWorld(true);
+  });
+  return (ch.chin = rec);
 }

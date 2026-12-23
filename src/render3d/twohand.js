@@ -13,7 +13,11 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { handRig, keepWrist, curlHand, fistCentre } from './grip_fit.js';
 
-export const TWO = { grip: 1.7, blade: 1.24, width: 1.3, left: -0.135, hand: [-0.03, 0.99, 0.35], dir: [-0.24, 0.7, 0.67], show: [0.12, 0.8, 0.58], fingers: [1, 0, 0], poleR: [-0.75, 0.8, -0.25], poleL: [0.75, 0.75, -0.1] };
+export const TWO = { grip: 1.7, blade: 1.24, width: 1.3, left: -0.135, hand: [-0.03, 0.99, 0.35], dir: [-0.24, 0.7, 0.67], show: [0.12, 0.8, 0.58], fingers: [1, 0, 0], poleR: [-0.75, 0.8, -0.25], poleL: [0.75, 0.75, -0.1],
+  // fit3: what the stance keeps the grip inside the left arm's reach (m); the grip let go of between these two
+  // shortfalls (m): up to the first the left hand stretches to it (a few cm short at worst)
+  spare: 0.015, letGo: [0.06, 0.1] };
+const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const GUARD_Y = 0.1;             // Sword_Bronze: the crossguard's height over the middle of the grip (m)
 const longer = new WeakMap();    // geometry -> its long copy (one per file, shared by every hero who wields it)
 
@@ -95,28 +99,64 @@ export function twoHandGrip(ch, sock) {
     at.copy(ch.o.worldToLocal(b.spine_03.getWorldPosition(at))).sub(chest0);
     ch.o.getWorldQuaternion(yaw);
     const put = (v, p) => ch.o.localToWorld(v.set(p[0] + at.x, p[1] + at.y, p[2] + at.z));
-    reach(R, put(t, TWO.hand), put(pole, TWO.poleR), w);
-    setHand(R, facing(y.fromArray(TWO.fingers).applyQuaternion(yaw), z.fromArray(ch.bladeOut ? TWO.show : TWO.dir).applyQuaternion(yaw), want), w);
+    put(t, TWO.hand); put(pole, TWO.poleR);
+    facing(y.fromArray(TWO.fingers).applyQuaternion(yaw), z.fromArray(ch.bladeOut ? TWO.show : TWO.dir).applyQuaternion(yaw), want);
+    k0.copy(R.up.quaternion); k1.copy(R.lo.quaternion); k2.copy(R.hand.quaternion);
+    for (let pass = 0; pass < 3; pass++) {
+      if (pass) { R.up.quaternion.copy(k0); R.lo.quaternion.copy(k1); R.hand.quaternion.copy(k2); R.up.updateMatrixWorld(true); }   // each pass from the clip's pose
+      reach(R, t, pole, w);
+      setHand(R, want, w);
+      // fit3: the left hand has to reach the grip too. In the run the chest turns and the left shoulder swings back
+      // (it fell 7 to 14 cm short: a left arm stretched out at nothing), so the hilt comes in toward the left shoulder
+      // by what that hand is short, then the right arm reaches again
+      const ex = leftShort() + TWO.spare; if (ex < 0.004) break;
+      t.addScaledVector(S.copy(G).sub(t).normalize(), Math.min(0.2, ex * 1.15 * w));
+    }
   });
-  const rec = { short: 0 };
+  const G = V(), sh = V(), el = V(), wr = V(), k0 = Q(), k1 = Q(), k2 = Q(), lw = Q(), ly = V(), lz = V(), lt = V();
+  /** where the left wrist goes for the left fist to close on the grip (into `out`), and the hand's turn (into `q`) */
+  const leftTarget = (obj, out, q) => {
+    obj.updateWorldMatrix(true, false);
+    ch.o.getWorldQuaternion(lw);
+    // the blade's way is the knuckles' way (little finger to first); the fingers go round the front of the grip
+    lz.setFromMatrixColumn(obj.matrixWorld, 1).normalize();
+    ly.set(-1, 0, 0.25).applyQuaternion(lw); ly.addScaledVector(lz, -ly.dot(lz));
+    if (ly.lengthSq() < 0.05) { ly.set(0, 0, 1).applyQuaternion(lw); ly.addScaledVector(lz, -ly.dot(lz)); }
+    facing(lz, ly.normalize(), q).multiply(frameInv);
+    lt.copy(Lf.rig.fist).multiply(Lf.hand.getWorldScale(sc)).applyQuaternion(q);
+    out.set(0, TWO.left, 0); obj.localToWorld(out).sub(lt);
+    return out;
+  };
+  /** how far past the left arm's full reach that wrist point is (m), from the left shoulder */
+  const leftShort = () => {
+    const obj = sock.children[0]; if (!obj) return 0;
+    leftTarget(obj, G, q1x);
+    sh.setFromMatrixPosition(Lf.up.matrixWorld); el.setFromMatrixPosition(Lf.lo.matrixWorld); wr.setFromMatrixPosition(Lf.hand.matrixWorld);
+    const ex = sh.distanceTo(G) - (sh.distanceTo(el) + el.distanceTo(wr) - 0.004);
+    G.copy(sh);   // the way the hilt comes in: toward the left shoulder
+    return ex;
+  };
+  const q1x = Q();
+  const rec = { short: 0, w: 1 };
   ch.twoHand = rec;
   return { rec, left() {
     ch.post.push(() => {
       if (!held()) return;
       const obj = sock.children[0];
-      obj.updateWorldMatrix(true, false);
-      ch.o.getWorldQuaternion(yaw);
-      // the blade's way is the knuckles' way (little finger to first); the fingers go round the front of the grip
-      z.setFromMatrixColumn(obj.matrixWorld, 1).normalize();
-      y.set(-1, 0, 0.25).applyQuaternion(yaw); y.addScaledVector(z, -y.dot(z));
-      if (y.lengthSq() < 0.05) { y.set(0, 0, 1).applyQuaternion(yaw); y.addScaledVector(z, -y.dot(z)); }
-      facing(z, y.normalize(), want).multiply(frameInv);
-      t.copy(Lf.rig.fist).multiply(Lf.hand.getWorldScale(sc)).applyQuaternion(want);
-      at.set(0, TWO.left, 0); obj.localToWorld(at).sub(t);
+      leftTarget(obj, at, want);
       ch.o.localToWorld(pole.fromArray(TWO.poleL));
-      rec.short = reach(Lf, at, pole, 1);
-      setHand(Lf, want, 1);
-      curlHand(Lf.rig); Lf.hand.updateMatrixWorld(true);
+      // fit3: a grip out of the left arm's reach (a one-hand cut, the default attack, swings the hilt wide) is let go
+      // of, by how far out of reach it is, and the left arm keeps the clip's own pose: it no longer stretches out at a
+      // point 4 to 11 cm short of the grip. The same pose gives the same answer, so it eases off and back with the swing
+      sh.setFromMatrixPosition(Lf.up.matrixWorld); el.setFromMatrixPosition(Lf.lo.matrixWorld); wr.setFromMatrixPosition(Lf.hand.matrixWorld);
+      const est = sh.distanceTo(at) - (sh.distanceTo(el) + el.distanceTo(wr) - 0.004);
+      const w = 1 - sm(TWO.letGo[0], TWO.letGo[1], est);
+      rec.w = w;
+      if (w < 0.01) { rec.short = 0; return; }
+      rec.short = reach(Lf, at, pole, w);
+      setHand(Lf, want, w);
+      if (w > 0.5) curlHand(Lf.rig);
+      Lf.hand.updateMatrixWorld(true);
     });
   } };
 }

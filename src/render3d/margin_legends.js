@@ -21,6 +21,7 @@
 // lamp lights a pool on the ground round the Mender, and the book floats a hand's breadth above her hand.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { radial, canvasTex, woodTex } from './textures.js';
+import { seatBrim } from './helm_fit.js';   // fit3: the brim seated on the head
 
 export const MARGIN_LEGENDS = Object.freeze(['margin_door', 'last_desk_lamp', 'the_fair_copy', 'surveyors_brim', 'penknife']);
 const LEG = '#ff8a2a';                   // the legendary orange (legend_kit.js LEGEND_ORANGE), unchanged
@@ -146,10 +147,13 @@ export function surveyorsBrim() {
   const g = new THREE.Group();
   const felt = std({ color: '#4a4030', roughness: 0.95 }), band = std({ color: '#1e2a58', roughness: 0.7 });
   const brass = std({ color: '#c8a050', metalness: 0.85, roughness: 0.25 });
-  const brim = tinted(new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.28, 0.018, 28), felt)); brim.position.y = 0.02; g.add(brim);
-  const crown = tinted(new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.125, 0.13, 20), felt)); crown.position.y = 0.09; g.add(crown);
+  // fit3: the brim is a ring and the crown and band are open below (closed discs cut through the skull once the hat
+  // sits on the head: helm_fit.js seatBrim)
+  const ring = [[0.112, -0.009], [0.28, -0.009], [0.27, 0.009], [0.112, 0.009], [0.112, -0.009]].map(([r, y]) => new THREE.Vector2(r, y));
+  const brim = tinted(new THREE.Mesh(new THREE.LatheGeometry(ring, 28), felt)); brim.position.y = 0.02; g.add(brim);
+  const crown = tinted(new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.125, 0.13, 20, 1, true), felt)); crown.position.y = 0.09; g.add(crown);
   const dent = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), felt); dent.scale.y = 0.25; dent.position.y = 0.155; g.add(dent);
-  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.127, 0.127, 0.032, 20), band); b.position.y = 0.045; g.add(b);
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.127, 0.127, 0.032, 20, 1, true), band); b.position.y = 0.045; g.add(b);
   const pin = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.032, 0.012), std({ color: LEG, emissive: LEG, emissiveIntensity: 0.9 })); pin.position.set(0, 0.048, 0.128); pin.userData.keepColor = true; g.add(pin);
   // the brass lens on an arm over the right eye
   const arm = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.09, 0.01), brass); arm.position.set(0.075, -0.025, 0.165); arm.rotation.z = 0.25; g.add(arm);
@@ -160,7 +164,7 @@ export function surveyorsBrim() {
   const bobPivot = new THREE.Group(); bobPivot.position.set(-0.19, 0.012, -0.12); g.add(bobPivot);
   const line = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.15, 3), band); line.position.y = -0.075; bobPivot.add(line);
   const bob = tinted(new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.045, 8), brass)); bob.rotation.x = Math.PI; bob.position.y = -0.165; bobPivot.add(bob);
-  Object.assign(g.userData, { legend: 'surveyors_brim', bobPivot, glass });
+  Object.assign(g.userData, { legend: 'surveyors_brim', bobPivot, glass, lens, arm });
   return castAll(g);
 }
 
@@ -221,7 +225,7 @@ export function dressMarginLegend(id, ch, out, kit) {
     ch.fx.push((dt, c, now) => { b.userData.book.position.y = 0.22 + Math.sin(now * 2.0) * 0.025; b.userData.ring.rotation.z = now * 0.8; m.step(dt); });
     tell(id, m.count, true);
   } else if (id === 'surveyors_brim') {
-    const h = surveyorsBrim(); ch.socket('Head', { pos: [0, 0.172, 0.01] }).add(h);
+    const h = surveyorsBrim(); ch.socket('Head', { pos: seatBrim(h, kit.headFit) }).add(h);   // fit3: seated on the head
     h.traverse((m) => { if (m.isMesh && !out.gearMats.includes(m.material)) out.gearMats.push(m.material); });
     if (low) { flatTint(h, 0.5); tell(id, 0, false); return; }
     ch.fx.push((dt, c, now) => {

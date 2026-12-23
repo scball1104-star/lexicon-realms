@@ -198,6 +198,22 @@ export function measureHelm(ch) {
     poke[src] = { n, of: tot, mm: +(mx * 1000).toFixed(1) };
     worst = Math.max(worst, mx);
   }
+  // ---- fit3: the band's stand-off. Every trim vertex in the band's height (15 to 75 mm over the eye line: the brim is
+  // at +30) against the steel straight in from it (the ray from the centre): how far it stands out from the steel it
+  // rides. A band that hugs the dome reads 1 to 4 mm; the helmfit band stood 12 to 15 mm off the dome's back, an open
+  // gold flap in the big swings' side views.
+  let bandMm = 0, bandN = 0, bandAt = null;
+  for (let i = 0; i < HT.length; i += 3) {
+    if (g.helmSlit[Math.floor(i / 9)] !== 2) continue;
+    const x = HT[i], y = HT[i + 1], z = HT[i + 2];
+    if (y < 0.015 || y > 0.075) continue;
+    const r = Math.hypot(x, y, z); if (r < 1e-4) continue;
+    const h = cast(HT, hb, x / r, y / r, z / r, steel);
+    if (h.near === Infinity) continue;
+    const lift = (r - h.near) * 1000;
+    if (lift > 40) continue;   // a horn or a crest standing off the dome by design, not the band
+    bandN++; if (lift > bandMm) { bandMm = lift; bandAt = [Math.round(x * 1000), Math.round(y * 1000), Math.round(z * 1000)]; }
+  }
   // ---- gaps: the helm's nearest surface minus the head's outermost (coif and beard included)
   const all = [].concat(g.tris.skin, g.tris.eyes, g.tris.beard, g.tris.coif);
   const ST = rel(all), sb = radialIndex(ST);
@@ -255,6 +271,6 @@ export function measureHelm(ch) {
   // the worst pokes: [mm, source, x, y, z] in the Head bone's frame (mm), a few per height band
   const pokeAt = []; const seen = new Set();
   for (const p of at) { const k = p[1] + Math.round(p[3] / 20); if (seen.has(k)) continue; seen.add(k); pokeAt.push(p); if (pokeAt.length >= 6) break; }
-  return { helm: true, worstPokeMm: +(worst * 1000).toFixed(1), poke, pokeAt, gaps, eyes: eyeOut, slitDy,
+  return { helm: true, worstPokeMm: +(worst * 1000).toFixed(1), poke, pokeAt, gaps, eyes: eyeOut, slitDy, band: bandN ? +bandMm.toFixed(1) : null, bandAt,
     head: { topMm: +((top - C[1]) * 1000).toFixed(1), widthMm: +((x1 - x0) * 1000).toFixed(1), depthMm: +((z1 - z0) * 1000).toFixed(1) }, scale: +g.scale.toFixed(3) };
 }

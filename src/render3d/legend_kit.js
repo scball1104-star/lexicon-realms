@@ -17,6 +17,7 @@ import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtil
 import { radial, canvasTex, woodTex, leatherTex, seeded } from './textures.js';
 import { SKILL_LEGENDARIES } from '../data/legendary_powers.js';
 import { MARGIN_LEGENDS, dressMarginLegend } from './margin_legends.js';   // the scriptorium five (cap 50, s4legend)
+import { helmFit, helmFitKey, headPoints, seatCowl } from './helm_fit.js';   // fit3: the head pieces seated on the head
 
 export const LEGEND_ORANGE = '#ff8a2a';          // the rarity colour (gear.js RAR_GLOW.legendary), unchanged
 export const TELL_BUDGET = Object.freeze({ recipes: 1, particles: 40 });
@@ -280,7 +281,8 @@ export function unwrittenCowl() {
   const eyeMat = new THREE.MeshBasicMaterial({ color: '#9c9ca8', transparent: true, opacity: 0.85, depthWrite: false });
   for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.CircleGeometry(0.014, 10), eyeMat); e.scale.set(1.6, 0.75, 1); e.position.set(sx * 0.038, 0.002, 0.176); e.userData.keepColor = true; g.add(e); }
   // the peak at the back of the hood
-  const peak = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.22, 10), cloth); peak.scale.set(1, 1, 0.6); peak.position.set(0, 0.12, -0.2); peak.rotation.x = -1.3; g.add(peak);
+  // (fit3: open at its base, which is inside the shell, where the head now is)
+  const peak = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.22, 10, 1, true), cloth); peak.scale.set(1, 1, 0.6); peak.position.set(0, 0.12, -0.2); peak.rotation.x = -1.3; g.add(peak);
   // the hem along the face opening: a dark fold, the legendary orange only as a thin line inside it
   const edge = (phi) => { const pts = []; for (let i = 1; i <= 12; i++) { const th = 0.12 + (thMax - 0.14) * (i / 12); pts.push(new THREE.Vector3(-0.19 * Math.cos(phi) * Math.sin(th) * 1.02, 0.19 * Math.cos(th) * 1.12 - 0.01, 0.19 * Math.sin(phi) * Math.sin(th) * 1.24 + 0.025)); } return pts; };
   const fold = std({ color: '#1a1720', roughness: 0.95 });
@@ -316,6 +318,10 @@ export function dressLegend(ch, spec, layer, { low = false, wield, upright } = {
   const worn = spec.legend || [];
   const tell = (id, particles, moving) => { out.tells[id] = { particles, moving }; };
   const live = () => ch.live || {};
+  // fit3: the head measure (helm_fit.js), once, only when a head piece is worn
+  let hf, hp;
+  const headFit = () => (hf === undefined ? (hf = ch.bones && ch.bones.Head ? helmFit(ch, helmFitKey(spec) + '|legend', 'nasal') : null) : hf);
+  const headPts = () => (hp === undefined ? (hp = ch.bones && ch.bones.Head ? headPoints(ch) : null) : hp);
   for (const id of worn) {
     if (id === 'the_tolling_rod') {
       const r = tollingRod(); const s = wield(ch, r, 'L'); upright(ch, s, 0.12);
@@ -338,7 +344,7 @@ export function dressLegend(ch, spec, layer, { low = false, wield, upright } = {
       ch.fx.push((dt, c, now) => { const sp = Math.min(1, (live().speed || 0) / 3); ph += dt * (2.2 + 5 * sp); hang(b.userData.hook, Math.sin(ph) * (0.12 + 0.5 * sp), Math.cos(ph * 0.7) * 0.1, c.o); });
       tell(id, 0, true);
     } else if (id === 'unwritten_cowl') {
-      const cw = unwrittenCowl(); ch.socket('Head', { pos: [0, 0.165, 0.01] }).add(cw);
+      const cw = unwrittenCowl(); ch.socket('Head', { pos: seatCowl(cw, headFit(), headFit() && headPts()) }).add(cw);   // fit3: fitted to the head
       const mn = cowlMantle(); ch.socket('neck_01', { pos: [0, 0.02, 0] }).add(mn);
       for (const o of [cw, mn]) o.traverse((m) => { if (m.isMesh && !out.gearMats.includes(m.material)) out.gearMats.push(m.material); });
       if (low) { flatTint(cw, 0.7); tell(id, 0, false); continue; }
@@ -346,7 +352,7 @@ export function dressLegend(ch, spec, layer, { low = false, wield, upright } = {
       ch.fx.push((dt) => { m.step(dt); m.pts.visible = !live().ink; });
       tell(id, m.count, true);
     } else if (MARGIN_LEGENDS.includes(id)) {
-      dressMarginLegend(id, ch, out, { low, wield, upright, layer, tell, motes, flatTint });   // margin_legends.js
+      dressMarginLegend(id, ch, out, { low, wield, upright, layer, tell, motes, flatTint, get headFit() { return headFit(); } });   // margin_legends.js
     } else if (id === 'second_fall_sabatons') {
       const pair = [];
       // the foot bones' own axes are not the body's: the socket undoes the rest pose, so the plate sits flat and

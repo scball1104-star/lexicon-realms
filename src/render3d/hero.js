@@ -383,6 +383,9 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
   // and the robe came through the cape in a patch
   const hipR = new THREE.Vector3(), hipU = new THREE.Vector3(), hipB = new THREE.Vector3();
   const right = new THREE.Vector3(), up = new THREE.Vector3(), back = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), mid = new THREE.Vector3();
+  const tw = new THREE.Vector3(), f1 = new THREE.Vector3(), hk = new Float32Array(rows + 1), q0 = new THREE.Quaternion(), qT = new THREE.Quaternion(), qk = new THREE.Quaternion();
+  const sm = (a, b, x) => { const q = Math.max(0, Math.min(1, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
+  const CAPE_TWIST = [25 * Math.PI / 180, 45 * Math.PI / 180];
   const reshape = () => {
     for (const n of names) wp[n].setFromMatrixPosition(B[n].matrixWorld);   // applyPost has just brought them up to date
     right.copy(wp.upperarm_r).sub(wp.upperarm_l); const shoulderW = right.length() * 0.75; right.normalize();
@@ -398,6 +401,14 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
     kb = Math.max(1, Math.max(boneThick(B.thigh_l), boneThick(B.thigh_r), boneThick(B.spine_01)) / scl);
     tmp.copy(wp.spine_03).sub(mid); mid.addScaledVector(back, Math.max(0.1, tmp.dot(back) + backing));
     const segLen = len / rows;
+    // the turn from the shoulders' frame to the hips' (about the vertical only: a lean is the shoulders')
+    tw.copy(back); tw.y = 0; f1.copy(hipB); f1.y = 0;
+    let twist = 0;
+    if (tw.lengthSq() > 1e-6 && f1.lengthSq() > 1e-6) { qT.setFromUnitVectors(tw.normalize(), f1.normalize()); twist = Math.acos(Math.max(-1, Math.min(1, tw.dot(f1)))); } else qT.identity();
+    // only a big turn (a cut's wind-up, 25 to 45 degrees and more) standing: on the move (the flare up) the run's own
+    // shoulder swing keeps the old hang, which the flare carries well behind the legs (turned, the hem swung into them)
+    const tk = sm(CAPE_TWIST[0], CAPE_TWIST[1], twist) * (1 - sm(0.2, 0.45, state.flare));
+    for (let i = 0; i <= rows; i++) hk[i] = tk * sm(0.3, 0.8, i / rows);
     for (let j = 0; j < W; j++) {
       const u = j / cols - 0.5;
       pts[j].copy(mid).addScaledVector(right, u * Math.max(top, shoulderW * 0.9)).addScaledVector(back, -Math.cos(u * Math.PI) * 0.04 + 0.04);
@@ -410,6 +421,11 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
         const p = pts[i * W + j];
         p.copy(pts[j]).addScaledVector(right, u * (w - top)).addScaledVector(down, t * len * 0.98)
           .addScaledVector(back, state.flare * t * t * len + fold + 0.02 * t).addScaledVector(right, state.sway * t * t);
+        // fit3: below the waist the cape hangs square to the hips, not the shoulders: in a cut the shoulders turn far
+        // from the hips and the cape's lower edge swung round in front of the back leg (slivers of cape through it)
+        // (the shoulders' hang turned about the cape's top by the turn from the shoulders' frame to the hips', in
+        // part: square, the turn is nothing and nothing changes)
+        if (hk[i] > 0) { qk.slerpQuaternions(q0, qT, hk[i]); p.sub(mid).applyQuaternion(qk).add(mid); }
         tmp.copy(p).sub(prev); const d = tmp.length(); if (d > segLen * 1.06) p.copy(prev).addScaledVector(tmp, segLen * 1.06 / d);
         for (let q = 0; q < caps.length; q++) {
           // (bodyfit: the bars' numbers once a frame, plain arithmetic for the many points that are clear)
@@ -417,7 +433,11 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
           let h = (ax * s.x + ay * s.y + az * s.z) * capL[q]; h = h < 0 ? 0 : h > 1 ? 1 : h;
           const dx = ax - s.x * h, dy = ay - s.y * h, dz = az - s.z * h, d2 = dx * dx + dy * dy + dz * dz;
           if (d2 < rr * rr) {
-            const dd = Math.sqrt(d2); tmp.set(dx, dy, dz); c.set(A.x + s.x * h, A.y + s.y * h, A.z + s.z * h); if (dd < 1e-4) tmp.copy(back); else tmp.multiplyScalar(1 / dd); p.copy(c).addScaledVector(tmp, rr); }
+            const dd = Math.sqrt(d2); tmp.set(dx, dy, dz); c.set(A.x + s.x * h, A.y + s.y * h, A.z + s.z * h); if (dd < 1e-4) tmp.copy(back); else tmp.multiplyScalar(1 / dd);
+            // fit3: out to the back, never the front: in a crouch or a lunge the shoulders come forward over the hips and
+            // the cape fell inside the trunk, so it was pushed out the front and the hips stood 40 cm out through it
+            const fb = tmp.dot(back); if (fb < 0) tmp.addScaledVector(back, -2 * fb);
+            p.copy(c).addScaledVector(tmp, rr); }
         }
         if (state.floor != null && p.y < state.floor) p.y = state.floor;
         if (skirts) skirtPush(p);   // a robe or coat under it: hang just clear of its own outline

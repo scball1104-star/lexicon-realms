@@ -14,9 +14,9 @@ import { TUBE, wearQuiver } from './quiver_fit.js';   // propfix: the quiver lai
 import { legendsWorn, dressLegend, LEGEND_ITEMS } from './legend_kit.js';   // the five skill legendaries' looks (2026-11-27)
 import { outfitFor, liftTo, LUM_FLOOR } from './outfit/catalog.js';   // our own garments (outfitforge, 2026-11-28): what is worn shows
 import { greatsword, twoHandGrip } from './twohand.js';   // greatbag: Greatblade's sword in both hands
-import { holdInHand, onForearm, wristTo, turnWrist, shieldArm } from './grip_fit.js';   // gearfit: a held weapon sits in the wearer's own closed hand
+import { holdInHand, onForearm, wristTo, turnWrist, shieldArm, keepWrist } from './grip_fit.js';   // gearfit: a held weapon sits in the wearer's own closed hand
 import { guardProps } from './body_guard.js';   // bodyfit: what is held does not pass through the hero
-import { helmFit, helmFitKey, shapeHelm } from './helm_fit.js';   // helmfit: a helm shaped for the head it sits on
+import { helmFit, helmFitKey, shapeHelm, chinUnderPlate } from './helm_fit.js';   // helmfit: a helm shaped for the head it sits on
 
 // ?outfit=0: today's pack outfits (Peasant / Ranger) instead of our own, for an A/B look
 export const OUTFITS_ON = !(typeof location !== 'undefined' && /[?&]outfit=0/.test(location.search || ''));
@@ -287,10 +287,12 @@ export function helm(style = 'nasal', { color = '#a9b1bb', trim = '#c9a24c', glo
   const gold = new THREE.MeshStandardMaterial({ color: trim, roughness: 0.3, metalness: 0.9 });
   const pts = [];
   for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI / 2; pts.push(new THREE.Vector2(Math.cos(a) * 0.128 + 0.001, Math.sin(a) * 0.15)); }
-  const dome = new THREE.Mesh(new THREE.LatheGeometry(pts, 18), steel); dome.scale.set(1, 1, 1.14); g.add(dome);
+  const dome = new THREE.Mesh(new THREE.LatheGeometry(pts, 18), steel); dome.scale.set(1, 1, 1.14); dome.userData.band = true; g.add(dome);
   // helmfit: the band stands just out of the face plate and visor, and rounder (it was 0.134 round in 18 sides: its flat
   // sides dipped under the visor's and the plate's, which showed through it in teeth)
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.141, 0.141, 0.032, 36, 1, true), gold); band.scale.set(1, 1, 1.14); band.position.y = 0.012; g.add(band);
+  // fit3: and it lies on the steel under it, ring by ring (hugBand below): at 0.141 round it stood 12 mm off the dome's
+  // back, an open gold flap in a big swing's side view (verify_helmfit)
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.141, 0.141, 0.032, 36, 8, true), gold); band.scale.set(1, 1, 1.14); band.position.y = 0.012; g.add(band);
   const ridge = new THREE.Mesh(new THREE.TorusGeometry(0.131, 0.009, 6, 18, Math.PI), gold); ridge.rotation.y = Math.PI / 2; ridge.scale.set(1, 1.12, 1.14); g.add(ridge);
   if (style === 'nasal') {
     const nose = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.11, 0.014), steel); nose.position.set(0, -0.045, 0.152); nose.rotation.x = -0.12; g.add(nose);
@@ -307,7 +309,7 @@ export function helm(style = 'nasal', { color = '#a9b1bb', trim = '#c9a24c', glo
     const slit = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.012, 0.03), new THREE.MeshBasicMaterial({ color: glow || '#120e12' })); slit.position.set(0, -0.02, 0.15); g.add(slit);
   } else {
     const face = new THREE.Mesh(new THREE.CylinderGeometry(0.134, 0.122, 0.19, 18, 1, true, -Math.PI * 0.64, Math.PI * 1.28), steel);
-    face.scale.set(1, 1, 1.14); face.position.y = -0.094; g.add(face);
+    face.scale.set(1, 1, 1.14); face.position.y = -0.094; face.userData.band = true; g.add(face);
     const slitMat = new THREE.MeshBasicMaterial({ color: glow || '#120e12' });
     const slit = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.016, 0.03), slitMat); slit.position.set(0, -0.035, 0.146); g.add(slit);
     const vslit = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.07, 0.03), slitMat); vslit.position.set(0, -0.075, 0.146); g.add(vslit);
@@ -326,7 +328,44 @@ export function helm(style = 'nasal', { color = '#a9b1bb', trim = '#c9a24c', glo
       g.add(new THREE.Mesh(geo, gold));
     }
   }
+  hugBand(g, band);
   return compact(castAll(g));
+}
+/** fit3: the band laid on the steel it rides: each of its vertices moved in (or out) along its own level line to the
+ *  outermost dome or face plate there, plus BAND_OFF, so it hugs the dome and a closed helm's plate.
+ *  Once per helm built (a few hundred vertices against a few hundred triangles); the fit (helm_fit.js) then bends band
+ *  and steel alike, so it stays on. */
+export const BAND_OFF = 0.0028;
+function hugBand(g, band) {
+  g.updateMatrixWorld(true);
+  const tris = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), M = new THREE.Matrix4();
+  g.traverse((m) => {
+    // (the dome and a closed helm's face plate: a visor, a sallet's tail, a nasal's bar and cheeks stand off the dome and
+    // cover the band where they cross it; riding over them it stepped out 2 to 3 cm in a jag)
+    if (!m.isMesh || !m.userData.band) return;
+    M.copy(m.matrixWorld).premultiply(new THREE.Matrix4().copy(g.matrixWorld).invert());
+    const P = m.geometry.attributes.position, I = m.geometry.index, n = I ? I.count : P.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      a.fromBufferAttribute(P, I ? I.getX(i) : i).applyMatrix4(M); b.fromBufferAttribute(P, I ? I.getX(i + 1) : i + 1).applyMatrix4(M); c.fromBufferAttribute(P, I ? I.getX(i + 2) : i + 2).applyMatrix4(M);
+      tris.push(new THREE.Triangle(a.clone(), b.clone(), c.clone()));
+    }
+  });
+  const P = band.geometry.attributes.position, ray = new THREE.Ray(), hit = new THREE.Vector3(), p = new THREE.Vector3(), d = new THREE.Vector3();
+  const toG = new THREE.Matrix4().copy(band.matrix), toB = toG.clone().invert();
+  for (let i = 0; i < P.count; i++) {
+    p.fromBufferAttribute(P, i).applyMatrix4(toG);
+    const r = Math.hypot(p.x, p.z / 1.14); if (r < 1e-4) continue;
+    d.set(-p.x, 0, -p.z).normalize();
+    ray.set(new THREE.Vector3(p.x, p.y, p.z).addScaledVector(d, -0.08), d);   // from well outside, inward
+    let best = Infinity;
+    for (const t of tris) if (ray.intersectTriangle(t.a, t.b, t.c, false, hit)) best = Math.min(best, hit.distanceTo(ray.origin));
+    // nothing there (below the brim at the back of an open helm): the dome's own foot
+    const k = best < Infinity ? (Math.hypot(p.x, p.z) + 0.08 - best + BAND_OFF) / Math.hypot(p.x, p.z) : (0.129 + BAND_OFF) / r;
+    p.x *= k; p.z *= k;
+    P.setXYZ(i, ...p.applyMatrix4(toB).toArray());
+  }
+  P.needsUpdate = true;
+  band.geometry.computeVertexNormals(); band.geometry.computeBoundingSphere();
 }
 export function dagger({ len = 0.46, glow = null, steel = '#c2c8cf' } = {}) {
   const g = new THREE.Group(); const bl = len * 0.62;
@@ -601,6 +640,7 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
     const fit = helmFit(ch, helmFitKey(spec) + (bare ? '|no beard' : ''), style);
     if (fit) { shapeHelm(hm, fit); ch.socket('Head', { pos: [0, fit.y0, fit.cz] }).add(hm); }
     else ch.socket('Head', { pos: [0, 0.165, 0.01], scale: 0.9 }).add(hm);
+    if (CLOSED_HELMS.has(style)) chinUnderPlate(ch, keepWrist);   // fit3: the plate's edge stays off the bib
   }
   if (spec.cape) {
     const c = spec.cape;

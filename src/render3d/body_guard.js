@@ -12,16 +12,32 @@
 // out is always the side the hand is on, so a blade does not flip from one side of a leg to the other between frames.
 // No allocation per frame; nothing near the body costs only the distance checks.
 import * as THREE from '../vendor/three/three.module.min.js';
-import { turnWrist } from './grip_fit.js';
+import { turnWrist, keepWrist } from './grip_fit.js';
 
 export const GUARD = { skin: 0.026, passes: 3, settle: 10, retry: 20, pace: 0.12, wrist: 1.9, tilt: 1.2, lift: 0.08 };
-// [name, from bone, to bone, sideways offset (share of the shoulder's half width), bones whose skin it covers, radius cap]
+// fit3: when the wrist cannot turn a held thing out (the Inkblade's daggers held high at the chest in the stab and two of
+// its combo hits: the blade stayed 3 to 5 cm in the ribs, stuck however the wrist turned), the shoulder takes the arm
+// out instead: the deepest point still in moves out by its depth (and `skin`), the arm turning about the shoulder by
+// at most `max` radians. Only then, so a thing the wrist can clear keeps the clip's arm.
+export const ASSIST = { max: 0.9, passes: 3, from: 0.004, bodies: new Set(['male']) };
+// [name, from bone, to bone, sideways offset (share of the shoulder's half width), bones whose skin it covers, radius cap,
+//  fit3: and the one base body it is for, if only one]
 const CAPS = [
   ['trunk_l', 'pelvis', 'spine_03', 0.42, /^(pelvis|spine_0[123])$/, 0.15],
   ['trunk_r', 'pelvis', 'spine_03', -0.42, /^(pelvis|spine_0[123])$/, 0.15],
   ['chest', 'clavicle_l', 'clavicle_r', 0, /^clavicle_[lr]$/, 0.13],
+  // fit3: the top of the back and shoulders, from the trunk's top (spine_03) to the neck: the trunk's capsules stopped at
+  // spine_03, so in a lunge (the Inkblade's stab and combo hits lean far forward) a dagger held high sat 3 to 5 cm in the
+  // top of the back with the guard reading it clear
+  // (the male body only: on the female body the same two, and the shoulder's help below, left the daggers deeper in
+  // the chest than the base did, so it keeps the base's capsules: done/fit3.md)
+  ['upper_l', 'spine_03', 'neck_01', 0.4, /^spine_03$/, 0.14, 'male'], ['upper_r', 'spine_03', 'neck_01', -0.4, /^spine_03$/, 0.14, 'male'],
   ['head', 'neck_01', 'Head', 0, /^(neck_01|Head)$/, 0.12],
   ['thigh_l', 'thigh_l', 'calf_l', 0, /^thigh_l$/, 0.13], ['thigh_r', 'thigh_r', 'calf_r', 0, /^thigh_r$/, 0.13],
+  // fit3: the top half of the thigh as its own capsule (hip to mid thigh), as thick as the thigh is there: one radius
+  // hip to knee is the knee's, so a two-hand hilt held low (ready, run) sat 2 to 3 cm in the front of the thigh with the
+  // guard reading it clear (used for the two-hand grip only: below)
+  ['hip_l', 'thigh_l', 'calf_l', 0, /^thigh_l$/, 0.16, null, 0.5], ['hip_r', 'thigh_r', 'calf_r', 0, /^thigh_r$/, 0.16, null, 0.5],
   ['calf_l', 'calf_l', 'foot_l', 0, /^calf_l$/, 0.09], ['calf_r', 'calf_r', 'foot_r', 0, /^calf_r$/, 0.09],
   ['arm_l', 'upperarm_l', 'lowerarm_l', 0, /^upperarm_l$/, 0.08], ['arm_r', 'upperarm_r', 'lowerarm_r', 0, /^upperarm_r$/, 0.08],
   ['fore_l', 'lowerarm_l', 'hand_l', 0, /^lowerarm_l$/, 0.06], ['fore_r', 'lowerarm_r', 'hand_r', 0, /^lowerarm_r$/, 0.06],
@@ -29,6 +45,9 @@ const CAPS = [
 const HEAD_UP = 0.13;   // the head's capsule runs on from the Head joint to the middle of the skull
 const V = () => new THREE.Vector3();
 const radiiCache = new Map();
+
+/** where p projects on ab: 0 at a, 1 at b */
+function along(p, a, b) { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, l = dx * dx + dy * dy + dz * dz; return l > 0 ? ((p.x - a.x) * dx + (p.y - a.y) * dy + (p.z - a.z) * dz) / l : 0; }
 
 /** closest point on segment ab to p, into out; returns the distance */
 export function toSegment(p, a, b, out) {
@@ -75,9 +94,9 @@ function capsules(ch, key) {
   ch.o.updateMatrixWorld(true);
   const halfW = B.upperarm_l.getWorldPosition(V()).distanceTo(B.upperarm_r.getWorldPosition(V())) / 2;
   let radii = radiiCache.get(key);
-  for (const [name, a, b, side, re, cap] of CAPS) {
-    if (!B[a] || !B[b]) continue;
-    list.push({ name, A: B[a], B: B[b], off: side * halfW * 0.9, up: name === 'head' ? HEAD_UP : 0, re, cap, r: cap * 0.85, a: V(), b: V(), k: 1 });
+  for (const [name, a, b, side, re, cap, only, part] of CAPS) {
+    if (!B[a] || !B[b] || (only && only !== key)) continue;
+    list.push({ name, A: B[a], B: B[b], off: side * halfW * 0.9, up: name === 'head' ? HEAD_UP : 0, re, cap, part: part || 0, r: cap * 0.85, a: V(), b: V(), k: 1 });
   }
   if (!radii) {
     radii = {};
@@ -91,7 +110,12 @@ function capsules(ch, key) {
         let bi = 0, bw = -1; for (let k = 0; k < 4; k++) { const w = SW.getComponent(i, k); if (w > bw) { bw = w; bi = SI.getComponent(i, k); } }
         if (bw < 0.55) continue;
         let near = -1, nd = Infinity;
-        for (let c = 0; c < list.length; c++) if (list[c].re.test(names[bi])) { body.getVertexPosition(i, t); t.applyMatrix4(body.matrixWorld); const d = toSegment(t, list[c].a, list[c].b, q); if (d < nd) { nd = d; near = c; } }
+        for (let c = 0; c < list.length; c++) if (list[c].re.test(names[bi])) {
+          body.getVertexPosition(i, t); t.applyMatrix4(body.matrixWorld);
+          // (a part capsule measures the skin along its own length, whatever is nearer)
+          if (list[c].part) { if (along(t, list[c].a, list[c].b) <= 1) ds[c].push(toSegment(t, list[c].a, list[c].b, q)); continue; }
+          const d = toSegment(t, list[c].a, list[c].b, q); if (d < nd) { nd = d; near = c; }
+        }
         if (near >= 0) ds[near].push(nd);
       }
       list.forEach((c, i) => { const s = ds[i].sort((x, y) => x - y); if (s.length > 12) radii[c.name] = Math.min(c.cap, s[Math.floor(s.length * 0.88)]); });
@@ -108,6 +132,7 @@ function place(ch, list) {
   sR.setFromMatrixPosition(B.upperarm_l.matrixWorld).sub(sU.setFromMatrixPosition(B.upperarm_r.matrixWorld)).normalize();
   for (const c of list) {
     c.a.setFromMatrixPosition(c.A.matrixWorld); c.b.setFromMatrixPosition(c.B.matrixWorld);
+    if (c.part) c.b.lerp(c.a, 1 - c.part);
     c.k = c.k0 ? thickOf(c.A) / c.k0 : 1;
     if (c.off) { c.a.addScaledVector(sR, c.off * c.k); c.b.addScaledVector(sR, c.off * c.k); }
     if (c.up) { sU.setFromMatrixColumn(c.B.matrixWorld, 1).normalize(); c.b.addScaledVector(sU, c.up); }
@@ -190,6 +215,9 @@ export function guardProps(ch, key = 'body') {
       const pts = propPoints(s, s, from); if (!pts.length) continue;
       const own = new Set([`fore_${side}`]);
       if (s.userData.twoHand) own.add('arm_l').add('fore_l');   // greatbag: the left hand comes to this grip (twohand.js)
+      // (the thigh's top: the two-hand grip only. A bow or a shield pushed off it turned into the arm and the other
+      // leg, 2 to 5 cm deeper on the Stout builds than the base: done/fit3.md)
+      else own.add('hip_l').add('hip_r');
       items.push({ s, b, g, arm, side, local: pts, src: pts.map(V), pts: pts.map(V), Q: new THREE.Quaternion(), S: 0, wait: 0, fresh: true, shown: new THREE.Quaternion(), shownS: 0, caps: caps.filter((c) => !own.has(c.name)), p0: s.position.clone(), q0: s.quaternion.clone() });
     }
   }
@@ -198,8 +226,44 @@ export function guardProps(ch, key = 'body') {
   const rec = { items, caps, deep: 0, reset() { for (const it of items) { it.Q.identity(); it.S = 0; it.wait = 0; it.fresh = true; } } };
   const opt = (arm) => (arm ? { max: GUARD.tilt, lift: face, liftMax: GUARD.lift } : { max: GUARD.wrist });
   const oW = opt(false), oS = opt(true);
+  // fit3: the shoulder's help (ASSIST), one per hand that holds something (not the two-hand sword: its stance is posed)
+  for (const it of items) {
+    if (it.arm || it.s.userData.twoHand || !ASSIST.bodies.has(key)) continue;
+    const up = ch.bones[`upperarm_${it.side}`]; if (up) it.assist = { up, keep: keepWrist(ch, up) };
+  }
+  rec.assist = 0;
+  const ap = V(), aq = V(), an = V(), as = V(), a1 = V(), a2 = V(), ar = new THREE.Quaternion(), aw = new THREE.Quaternion(), apq = new THREE.Quaternion();
+  /** the deepest point of `it` in a capsule now (into ap, its way out into an); returns the depth past the skin */
+  const deepest = (it) => {
+    let deep = 0;
+    for (let i = 0; i < it.local.length; i++) {
+      aq.copy(it.local[i]).applyMatrix4(it.s.matrixWorld);
+      for (const c of it.caps) {
+        const R = c.r * c.k + GUARD.skin, d = toSegment(aq, c.a, c.b, a1);
+        if (d >= R || d < 1e-5 || R - d <= deep) continue;
+        deep = R - d; ap.copy(aq); an.copy(aq).sub(a1).multiplyScalar(1 / d);
+      }
+    }
+    return deep;
+  };
+  const assist = (it) => {
+    for (let pass = 0; pass < ASSIST.passes; pass++) {
+      it.s.updateMatrixWorld(true);
+      const deep = deepest(it); if (deep < ASSIST.from) return;
+      rec.assist = Math.max(rec.assist, deep);
+      as.setFromMatrixPosition(it.assist.up.matrixWorld);
+      a1.copy(ap).sub(as); a2.copy(ap).addScaledVector(an, deep).sub(as);
+      ar.setFromUnitVectors(a1.normalize(), a2.normalize());
+      const ang = 2 * Math.acos(Math.min(1, Math.abs(ar.w))); if (ang > ASSIST.max / ASSIST.passes) ar.slerp(aw.identity(), 1 - ASSIST.max / ASSIST.passes / ang);
+      it.assist.keep.begin();
+      it.assist.up.getWorldQuaternion(aw).premultiply(ar); it.assist.up.parent.getWorldQuaternion(apq);
+      it.assist.up.quaternion.copy(apq.invert().multiply(aw));
+      it.assist.keep.end();
+      it.assist.up.updateMatrixWorld(true);
+    }
+  };
   const hook = () => {
-    place(ch, caps); rec.deep = 0;
+    place(ch, caps); rec.deep = 0; rec.assist = 0;
     ch.o.getWorldQuaternion(yaw);
     for (const it of items) {
       const s = it.s;
@@ -232,12 +296,13 @@ export function guardProps(ch, key = 'body') {
       // what is shown follows the answer at a hand's pace, so a new way round is a turn of the wrist, not a jump
       if (it.fresh) { it.fresh = false; it.shown.copy(it.Q); it.shownS = it.S; } else { it.shown.rotateTowards(it.Q, GUARD.pace); it.shownS += Math.max(-0.01, Math.min(0.01, it.S - it.shownS)); }
       W.copy(yaw).multiply(it.shown).multiply(wq.copy(yaw).invert());
-      if (Math.abs(W.w) > 0.999999 && it.shownS < 1e-4) continue;
+      if (Math.abs(W.w) > 0.999999 && it.shownS < 1e-4) { if (it.assist && res.deep > STUCK) assist(it); continue; }
       if (it.arm) {
         s.getWorldQuaternion(wq).premultiply(W); it.b.getWorldQuaternion(dq); s.quaternion.copy(dq.invert().multiply(wq));
         M.copy(it.b.matrixWorld).invert(); s.position.copy(piv.addScaledVector(face, it.shownS)).applyMatrix4(M);
         s.updateMatrixWorld(true);
       } else turnWrist(it.g.rig, it.b, W);
+      if (it.assist && res.deep > STUCK) assist(it);
     }
   };
   ch.post.push(hook);
