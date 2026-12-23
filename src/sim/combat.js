@@ -1874,7 +1874,7 @@ export function createCombat(C) {
   function procs(e, on, pctx = {}) {
     if (!e || e.kind !== 'player' || e.dead) return;
     const tl = data.talentInfo(e).procs;
-    const list = e.powers || e.minors || e.glyphPw ? [...tl, ...powerProcs(e)] : tl;
+    const list = e.powers || e.minors || e.glyphPw || e.keepPw ? [...tl, ...powerProcs(e)] : tl;   // keepPw: BACKLOG 219 keepsakes
     for (const p of list) {
       if (p.on !== on) continue;
       if (p.ability && !abMatch(p.ability, pctx.ability)) continue;

@@ -250,7 +250,7 @@ export function carveFloor(rng, { word: WORD = null, level = 20, out: out0 = nul
   const packOf = (gid, r, held) => {
     const n = S ? rng.int(S.pack[0], S.pack[1]) : rng.int(2, 3), [x, y] = spot(r, 2), out = [];
     const sp = [[0, 0], [1, 1], [-1, 1]];
-    for (let k = 0; k < n; k++) out.push({ mob: rng.pick(look.trash), level: lvl(), x: x + sp[k][0], y: y + sp[k][1], wander: 0, group: gid,
+    for (let k = 0; k < n; k++) out.push({ mob: rng.pick((S && S.trash) || look.trash), level: lvl(), x: x + sp[k][0], y: y + sp[k][1], wander: 0, group: gid,
       ...(n > 1 ? { pack: n } : {}), ...(held ? { held } : {}) });
     return out;
   };

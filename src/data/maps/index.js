@@ -37,7 +37,7 @@ import { composeWorld } from './compose.js';
 import { withDoors } from './doors.js';
 import { withCopies, zoneBase, addZoneMaker } from './copies.js';   // wave 10 drift: + addZoneMaker
 import { riftZoneMaker, RIFT_RULES, RIFT_TEXT, weekWord, riftBook, riftPlace, parseRiftId } from '../rift.js';   // wave 10 drift
-import { descentZoneMaker, descentPlace, descentDoor, parseDescentId, runRng, floorId, landingId, isBossFloor, DESCENT_RULES, DESCENT_TEXT, DESCENT_VERSION } from '../descent.js';   // BACKLOG 219: the Long Descent
+import { descentZoneMaker, descentPlace, descentDoor, parseDescentId, runRng, floorId, landingId, isBossFloor, DESCENT_RULES, DESCENT_TEXT, DESCENT_VERSION, KEEPSAKES, keepOrder, deepLevels, LANDING_FLOORS } from '../descent.js';   // BACKLOG 219: the Long Descent
 import { DUNGEONS, DUNGEON_RULES } from '../dungeons.js';
 import { DUNGEON_QUESTS, DUNGEON_QUEST_ORDER } from '../dungeon_quests.js';
 import { REGION_AT, WORLD_ID, isRegion, toWorld, toWorldPx } from './layout.js';
@@ -227,7 +227,7 @@ export function buildContent() {
   out.rift = { rules: RIFT_RULES, text: RIFT_TEXT, stone: { zone: WORLD_ID, ...RIFT_STONE }, weekWord, book: riftBook, place: riftPlace, parse: parseRiftId };   // wave 10 drift
   // BACKLOG 219, the Long Descent (src/data/descent.js, src/sim/descent.js): floors made on first use from the run seed
   out.descent = { rules: DESCENT_RULES, text: DESCENT_TEXT, version: DESCENT_VERSION, door: descentDoor(WORLD, WORLD_ID), parse: parseDescentId, place: descentPlace,
-    rng: runRng, floorId, landingId, isBossFloor };
+    rng: runRng, floorId, landingId, isBossFloor, keepsakes: KEEPSAKES, keepOrder, deepLevels, landings: LANDING_FLOORS };   // slice 2: keepsakes, Deepfound
   // cap 35 stage 1: the Millrace's foes, quests, mill board and named drops (src/data/millrace_quests.js)
   // cap 40 stage 2: Keepers' Terrace (src/data/terrace_quests.js) and the Sealed Stacks under it (src/data/sealed_stacks.js)
   // cap 45 stage 3: Lampfall (src/data/lampfall_quests.js) and the Lampblack Mine under it (src/data/lampblack_mine.js)

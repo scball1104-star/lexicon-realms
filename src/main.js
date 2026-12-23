@@ -246,7 +246,7 @@ async function boot() {
     solo: () => !coop.role, toast: (t) => ui.notify(t, 4) });
   bus.on('*', (ev) => descent.onEvent(ev));
   ui.setDescent({ on: () => descentOn, door: content.descent && content.descent.door, tiles: content.descent ? content.descent.rules.doorTiles : 2,
-    state: () => descent.state(), go: () => descent.go(), carryOn: () => descent.carryOn(), stop: () => descent.stop(), walkOut: () => descent.walkOut(),
+    state: () => descent.state(), go: (o) => descent.go(o), carryOn: () => descent.carryOn(), stop: () => descent.stop(), walkOut: () => descent.walkOut(),
     card: () => descent.card, clearCard: () => descent.clearCard(), active: () => !!descent.active });
 
   ui.riddles.setNet({ isGuest: () => coop.isGuest, offer: (code) => coop.riddleOffer(code), rules: createRiddleRules(content.riddleRules, content.riddleBlocked) });   // wave 9 riddles
@@ -345,6 +345,7 @@ async function boot() {
       lamps: s.lamps,                                                        // cap 45: Lampfall's lamps this hero saw lit (src/sim/lamps.js); optional
       renown: s.renown, titles: s.titles, title: s.title,                    // Renown and Standing (src/sim/renown.js), titles (src/sim/titles.js); optional
       margin: s.margin,                                                      // cap 50: the Far Margin marks this hero inked (src/sim/margin_ink.js); optional
+      deep: s.deep,                                                          // BACKLOG 219: the Long Descent record (drops taken, boss floors, best, marks); optional
       noHelm: s.noHelm === true,                                             // peyfix: the helmet hidden on the model; optional
       app: s.app || c.app || null };                                         // wave 6: the hero's own look (the mirror's last word is in state)
   }

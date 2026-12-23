@@ -14,6 +14,10 @@ export const TITLES = Object.freeze({
   the_unsold: Object.freeze({ id: 'the_unsold', text: 'the Unsold', how: 'Defeat the Lot-Caller.', by: 'grant' }),
   cartographer: Object.freeze({ id: 'cartographer', text: 'Cartographer', how: 'Ink every mark in the Far Margin.', by: 'grant' }),
   of_the_quiet_month: Object.freeze({ id: 'of_the_quiet_month', text: 'of the Quiet Month', how: 'Reach level 50.', by: 'cap', level: 50 }),
+  // BACKLOG 219 (the Long Descent, slice 2): a depth title is the hero's OWN (`hero: true`): it marks the character who went
+  // that deep, so the save layer never mirrors it to the account's other heroes. Granted once, with the depth mark, by the
+  // Deepfound writer (src/descent/drop_writer.js) on the first clear of floor 10. DRAFT words.
+  deep_tenth: Object.freeze({ id: 'deep_tenth', text: 'of the Tenth Floor', how: 'Beat the tenth floor of the Long Descent.', by: 'grant', hero: true, floor: 10 }),
 });
 export const TITLE_ORDER = Object.freeze(Object.keys(TITLES));
 // the most titles a save carries (a hand-edited save cannot grow without bound)

@@ -33,6 +33,7 @@ export function createStats(C) {
     const out = [];
     for (const id of e.powers || []) { const d = items[id]; if (d && d.power) out.push(d.power.q ? powerAt(d.power, wornQ(e, id)) : d.power); }   // wave 10 dloot: a Retold power at its rolled quality
     if (e.glyphPw) out.push(...e.glyphPw);                 // Inscriptions: worn letters and spelled words (src/sim/glyphs.js)
+    if (e.keepPw) out.push(...e.keepPw);                   // BACKLOG 219: a Long Descent run hero's keepsakes (src/sim/descent.js)
     return out;
   }
 
@@ -134,7 +135,7 @@ export function createStats(C) {
       }
     }
     // legendary item powers worn (src/data/legendary_powers.js; recalcPlayer lists the item ids on e.powers)
-    if (e.powers || e.glyphPw) for (const pw of powersOf(e)) for (const m of pw.mods || []) {
+    if (e.powers || e.glyphPw || e.keepPw) for (const pw of powersOf(e)) for (const m of pw.mods || []) {
       if (m.stat !== stat || !matches(m, ctx) || !cond(e, m.when, ctx)) continue;
       if (m.add != null) add += m.add;
       if (m.mul != null) mul *= m.mul;

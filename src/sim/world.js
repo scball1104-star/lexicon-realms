@@ -337,7 +337,8 @@ function wrap(state, content0, rng, systems) {
     for (const it of list) p.pendingLoot.push({ ...it, from: from ?? null, at: state.tick });
     while (p.pendingLoot.length > PENDING_MAX) {
       const junkAt = p.pendingLoot.findIndex((x) => (content.items[x.item] || {}).kind === 'junk');
-      const [lost] = p.pendingLoot.splice(junkAt >= 0 ? junkAt : 0, 1);
+      const plainAt = p.pendingLoot.findIndex((x) => !(x.inst && x.inst.deep));   // BACKLOG 219: a Deepfound piece is never the one that goes
+      const [lost] = p.pendingLoot.splice(junkAt >= 0 ? junkAt : Math.max(0, plainAt), 1);
       emit({ type: 'loot_lost', id: p.id, item: lost.item, qty: lost.qty });
     }
     emit({ type: 'loot_pending', id: p.id, items: list.map((x) => ({ item: x.item, qty: x.qty })), total: p.pendingLoot.length });
@@ -489,7 +490,7 @@ function wrap(state, content0, rng, systems) {
         if (spec.level && spec.level > 1) C.prog.setLevel(e, spec.level);
         C.prog.bindStart(e);
         // restore a saved character (CONTRACTS 3): any of these may come from the save
-        for (const k of ['xp', 'gold', 'bag', 'qbag', 'bags', 'quests', 'questsDone', 'nodesUsed', 'respecs', 'pendingLoot', 'bounties', 'dungeons', 'raid', 'depths']) if (spec[k] != null) e[k] = JSON.parse(JSON.stringify(spec[k]));   // wave 10 dtiers: depths
+        for (const k of ['xp', 'gold', 'bag', 'qbag', 'bags', 'quests', 'questsDone', 'nodesUsed', 'respecs', 'pendingLoot', 'bounties', 'dungeons', 'raid', 'depths', 'deep']) if (spec[k] != null) e[k] = JSON.parse(JSON.stringify(spec[k]));   // wave 10 dtiers: depths; BACKLOG 219: deep (the Long Descent's record)
         migrateQuestItems(e, content);
         ensureUids(e);
         if (spec.equip) e.equip = JSON.parse(JSON.stringify(spec.equip));
@@ -538,7 +539,8 @@ function wrap(state, content0, rng, systems) {
       if (!e || e.kind !== 'player') return null;
       const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
       const out = { qbag: clone(e.qbag || []), pendingLoot: clone(e.pendingLoot || []), ...(e.bounties ? { bounties: clone(e.bounties) } : {}),
-        ...(e.dungeons ? { dungeons: clone(e.dungeons) } : {}), ...(e.raid ? { raid: clone(e.raid) } : {}), ...(e.depths ? { depths: clone(e.depths) } : {}) };   // wave 10 dtiers: depths   // wave 10 draid: raid = the week's lockout     // dungeons: the daily first clears and the legendary bad-luck count
+        ...(e.dungeons ? { dungeons: clone(e.dungeons) } : {}), ...(e.raid ? { raid: clone(e.raid) } : {}), ...(e.depths ? { depths: clone(e.depths) } : {}),
+        ...(e.deep ? { deep: clone(e.deep) } : {}) };   // BACKLOG 219: the Long Descent record (drops taken, boss floors beaten, best, marks; optional)   // wave 10 dtiers: depths   // wave 10 draid: raid = the week's lockout     // dungeons: the daily first clears and the legendary bad-luck count
       if (e.app) out.app = { ...e.app };          // wave 6: the hero's own look (missing = today's look)
       if (e.noHelm) out.noHelm = true;            // peyfix: the helmet is worn but not drawn (missing = drawn; SAVE_VERSION unchanged)
       { const gs = seenMask(content, e); if (gs) out.glyphSeen = gs; }   // wave 9 music: letters ever found (missing = what the hero holds)
@@ -1268,6 +1270,7 @@ function wrap(state, content0, rng, systems) {
         if (TV) Object.assign(o, TV.publicOf(e));                            // travel: home, flights, hearth, flight
         if (MT) Object.assign(o, MT.publicOf(e));                            // mounts: mount (kind ridden | null), mounts (owned)
         if (C.renown) Object.assign(o, C.renown.publicOf(e));                // cap 50: title (the nameplate line; src/sim/titles.js)
+        if (e.deep && e.deep.best >= 10 && e.title) o.deepMark = e.deep.best | 0;   // BACKLOG 219: the depth mark by the name (hidden with the title)
         if (MI) Object.assign(o, MI.publicOf(e));                            // cap 50: margin (the Far Margin marks this hero inked)
       }
     }

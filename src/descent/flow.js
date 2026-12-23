@@ -3,12 +3,15 @@
 // tests pass the same hooks around a real world, a real char store and a fake storage that can die at any write.
 //
 //   const F = createDescentFlow(hooks)
-//   F.go()                 at the door: put the real hero away safely, then make the run hero (queued; pump() runs it)
+//   F.go({ carry })        at the door: put the real hero away safely, then make the run hero (queued; pump() runs it).
+//                          carry: up to 2 of the real hero's Deepfound pieces, as refs { slot } (worn) or { uid } (bag);
+//                          the run gets copies (made the run hero's level); the real pieces never leave the hero's slot
 //   F.carryOn()            at the door with a stopped run: the run hero back at its landing
 //   F.stop()               at a landing: keep the run for later, the real hero back at the door
 //   F.walkOut()            anywhere in the run: the run ends, the end card
 //   F.boot()               the hero just entered the world: a live run (a crash, a reload, a quit) resumes at its landing
-//   F.onEvent(ev)          the sim's descent events (landing: write the record; end: the run hero fell)
+//   F.onEvent(ev)          the sim's descent events (landing: write the record; end: the run hero fell; deep: a boss
+//                          floor's award for the REAL hero, written ONCE through src/descent/drop_writer.js)
 //   F.onLogout()           Quit to title or a guest sent home mid-run: the record stays live, the lock goes
 //   F.pump()               main.js tick(), before input: run the queued step (never inside world.step)
 //   F.active / F.state()   the run in play (null outside), and the door card's view of a stopped run and the best floor
@@ -20,10 +23,15 @@
 //   go:      1. saveReal(): the real hero at the door, in its slot (unlocked; the last write to the slot before the run)
 //            2. the run record (landing 1)            -> died before 2: no run, the hero at the door
 //            3. lock the slot, swap in the run hero   -> died after 2: the run resumes at floor 1 on the next load
-//   landing: the run record (landing 5, the run hero's save) -> died before it: back at floor 1, the hero untouched
+//   deep:    the real hero's slot through writeLocked (its write-ahead copy, then the list, then the copy goes) -> died
+//            before it: the hero without the award, and the run goes back to its last landing, so the boss falls again and
+//            the same award (same drop id) is written then; died after it: the hero has it, and a replay finds the id taken
+//   landing: the run record (landing 5 or 10, the run hero's save) -> died before it: back at the last landing, the hero
+//            untouched (but for an award already written)
 //   end:     the run record without the run (the best floor) -> died before it: the run resumes at its landing
 //            then unlock, and the real hero comes back from its slot exactly as stored
-import { createRunStore, hidOf } from './run_store.js';
+import { createRunStore, hidOf, CARRY_MAX } from './run_store.js';
+import { writeDeepfound, deepOf } from './drop_writer.js';
 
 export function createDescentFlow(H) {
   const runs = createRunStore(H.storage);
@@ -50,7 +58,10 @@ export function createDescentFlow(H) {
     const old = H.heroId();
     if (old != null) H.removeHero(old);
     const id = H.addHero(runSpec(rec));
-    const ok = H.world.descent && H.world.descent.start(id, { seed: rec.seed, landing: rec.landing, deepest: rec.deepest, resume });
+    // the real hero as stored now (its level, the boss floors it has beaten): Deepfound pieces are made for it
+    const real = c.state ? { level: c.state.level | 0 || 1, cleared: deepOf(c.state).cleared } : null;
+    const ok = H.world.descent && H.world.descent.start(id, { seed: rec.seed, landing: rec.landing, deepest: rec.deepest, resume,
+      rid: rec.rid || String(rec.seed), real, carry: rec.carry || [], keeps: rec.keeps || [] });
     if (!ok) {   // the floor would not build: nothing is lost, the real hero comes back
       H.removeHero(id);
       H.store.unlock(rec.charId, token);
@@ -59,11 +70,54 @@ export function createDescentFlow(H) {
       say('The Descent could not open. Your hero is safe.');
       return false;
     }
-    active = { hid: rec.hid, charId: rec.charId, runId: id, rec, token };
+    active = { hid: rec.hid, charId: rec.charId, runId: id, rec, token, owed: Array.isArray(rec.owed) ? JSON.parse(JSON.stringify(rec.owed)) : [] };
+    payOwed();                                       // an award a full device refused before the last landing was saved
     return true;
+  }
+  /** Write the real hero's award once (drop_writer.js). A refused write (a full device) is owed and tried again at the
+   *  next landing and before the run ends, while the token still opens the slot. */
+  function payOwed() {
+    if (!active) return true;
+    // a sweep: an award whose event never reached the flow (a kill between world steps) is still on the run hero; the
+    // writer is once-only by drop id, so an award already written is 'already' and nothing more
+    const e = H.world.get(active.runId);
+    for (const d of (e && e.descent && e.descent.deep) || []) {
+      if (d && d.award && !active.owed.some((o) => o.id === d.award.id) && H.store.get(active.charId)
+        && !deepOf(H.store.get(active.charId).state).taken.includes(d.award.id)) active.owed.push(d.award);
+    }
+    if (!active.owed.length) return true;
+    const left = [];
+    for (const a of active.owed) { const r = writeDeepfound(H.store, active.charId, active.token, a); if (r === 'refused') left.push(a); else if (r === 'written') say(deepLine(a)); }
+    active.owed = left;
+    return !left.length;
+  }
+  const deepLine = (a) => [a.item ? 'A Deepfound piece is yours to keep. It waits for your hero at the door.' : '',
+    a.mark ? `Floor ${a.mark}: your hero now bears its depth mark and title.` : ''].filter(Boolean).join(' ');
+  function doDeep(a) {
+    if (!active || !a) return false;
+    const r = writeDeepfound(H.store, active.charId, active.token, a);
+    if (r === 'written') say(deepLine(a));
+    else if (r === 'refused') { active.owed.push(a); say('Your Deepfound piece could not be saved yet. It will be tried again at the landing.'); }
+    return r === 'written';
+  }
+  /** The run's copies of up to 2 Deepfound pieces the real hero holds (worn: { slot }, in a bag: { uid }). */
+  function carryOf(c, refs) {
+    const out = [], st = c && c.state;
+    if (!st || !Array.isArray(refs)) return out;
+    const seen = new Set();
+    for (const r of refs.slice(0, CARRY_MAX)) {
+      const slot = r && r.slot != null ? (st.equip || {})[r.slot] : r && r.uid != null ? (st.bag || []).find((x) => x && x.uid === r.uid) : null;
+      if (!slot || typeof slot !== 'object' || !slot.inst || !slot.inst.deep || slot.inst.carried) continue;
+      const key = JSON.stringify(slot);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ item: slot.item, inst: JSON.parse(JSON.stringify(slot.inst)) });
+    }
+    return out;
   }
   function swapOut() {
     if (!active) return;
+    payOwed();
     const { charId, runId, token } = active;
     if (H.world.get(runId)) H.removeHero(runId);
     H.store.unlock(charId, token);
@@ -74,7 +128,7 @@ export function createDescentFlow(H) {
   }
 
   // ---------------------------------------------------------------- the steps (queued, run by pump between ticks)
-  function doGo() {
+  function doGo(opts = {}) {
     if (active) return false;
     if (H.solo && !H.solo()) { say('The Descent is for one hero for now. Leave the group first.'); return false; }
     const c0 = charNow();
@@ -85,8 +139,11 @@ export function createDescentFlow(H) {
     const c = charNow();
     if (!c || !c.state || H.store.locked(c.id)) { say('Your hero could not be saved, so the Descent stays shut.'); return false; }
     const d = door();
+    const seed = H.newSeed() >>> 0;
+    const carry = carryOf(c, opts.carry);
     const rec = { v: 1, hid: hidOf(c), charId: c.id, name: c.name, cls: c.cls, look: c.look | 0, ...(c.app || (c.state && c.state.app) ? { app: c.app || c.state.app } : {}),
-      seed: H.newSeed() >>> 0, phase: 'live', landing: 1, deepest: 1, hero: null, door: d ? { zone: d.zone, x: d.x, y: d.y } : null };
+      seed, rid: String(seed), phase: 'live', landing: 1, deepest: 1, hero: null, door: d ? { zone: d.zone, x: d.x, y: d.y } : null,
+      ...(carry.length ? { carry } : {}) };
     if (!runs.put(rec)) { say('There is no room to save a run on this device.'); return false; }   // 2. the run record
     return swapIn(rec, false);                                                                        // 3. lock, swap
   }
@@ -106,10 +163,13 @@ export function createDescentFlow(H) {
     if (!e || !e.descent) return null;
     const hero = H.heroSave(active.runId, { run: true });
     if (!hero) return null;
-    return { ...active.rec, landing: e.descent.floor, deepest: e.descent.deepest, hero };
+    const out = { ...active.rec, landing: e.descent.floor, deepest: e.descent.deepest, hero, keeps: [...(e.descent.keeps || [])] };
+    if (active.owed.length) out.owed = JSON.parse(JSON.stringify(active.owed)); else delete out.owed;
+    return out;
   }
   function doLanding() {
     if (!active) return false;
+    payOwed();
     const rec = landingRec();
     if (!rec) return false;
     if (!runs.put(rec)) { say('This landing could not be saved. Carry on with care.'); return false; }
@@ -136,8 +196,10 @@ export function createDescentFlow(H) {
     const e = H.world.get(active.runId);
     const deepest = e && e.descent ? e.descent.deepest : active.rec.deepest;
     const floor = e && e.descent ? e.descent.floor : active.rec.landing;
+    payOwed();                                        // before the run record goes: a refused award still has its token
     const res = runs.end(active.hid, { deepest, cls: active.rec.cls });
-    lastCard = { reason, floor, deepest: res.deepest, best: res.best, newBest: res.newBest, cls: active.rec.cls, name: active.rec.name };
+    lastCard = { reason, floor, deepest: res.deepest, best: res.best, newBest: res.newBest, cls: active.rec.cls, name: active.rec.name,
+      deep: e && e.descent ? (e.descent.deep || []).map(({ award: _a, ...x }) => x) : [], keeps: e && e.descent ? (e.descent.keeps || []).length : 0 };
     swapOut();
     if (H.onEnd) H.onEnd(lastCard);
     return true;
@@ -157,7 +219,7 @@ export function createDescentFlow(H) {
 
   const enqueue = (fn) => { queue.push(fn); return true; };
   return {
-    go: () => enqueue(doGo),
+    go: (opts) => enqueue(() => doGo(opts || {})),
     carryOn: () => enqueue(doCarryOn),
     stop: () => enqueue(doStop),
     walkOut: () => enqueue(() => doEnd('out')),
@@ -169,11 +231,13 @@ export function createDescentFlow(H) {
     },
     onEvent(ev) {
       if (!active || ev.type !== 'descent' || ev.id !== active.runId) return;
-      if (ev.kind === 'landing' && !ev.resumed) enqueue(doLanding);
+      if (ev.kind === 'deep') enqueue(() => doDeep(ev.award));   // first, before a landing it may share a step with
+      else if (ev.kind === 'landing' && !ev.resumed) enqueue(doLanding);
       else if (ev.kind === 'end') enqueue(() => doEnd(ev.reason || 'fell'));
     },
     onLogout() {
       if (!active) return;
+      payOwed();
       H.store.unlock(active.charId, active.token);   // the record stays live: the next time in, the run resumes at its landing
       active = null;
       queue.length = 0;
@@ -185,7 +249,9 @@ export function createDescentFlow(H) {
       const c = charNow();
       if (!c) return null;
       const hid = hidOf(c), rec = runs.get(hid);
-      return { stopped: rec && rec.phase === 'paused' ? { landing: rec.landing, deepest: rec.deepest } : null, best: runs.best(hid), active: !!active };
+      const d = deepOf(c.state);
+      return { stopped: rec && rec.phase === 'paused' ? { landing: rec.landing, deepest: rec.deepest, carry: (rec.carry || []).length } : null, best: runs.best(hid), active: !!active,
+        mark: d.best, marks: d.marks, cleared: d.cleared, carryMax: CARRY_MAX };
     },
     get card() { return lastCard; },
     clearCard() { lastCard = null; },

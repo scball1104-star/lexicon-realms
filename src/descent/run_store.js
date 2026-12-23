@@ -6,18 +6,22 @@
 //     record exists. While the run lives, that slot is LOCKED (createCharStore lock): nothing writes the hero there.
 //   - The run lives ONLY here, under its own key `lexicon_realms.descent`, schema v1:
 //       { v: 1, runs: { [hid]: run }, best: { [hid]: { floor, cls } } }        hid = '<char id>:<name lowercased>'
-//       run = { v: 1, hid, charId, name, cls, look, app, seed, phase: 'live' | 'paused', landing: 1 | 5, deepest,
-//               hero: null | <the run hero's save at its last landing>, door: { zone, x, y } }
+//       run = { v: 1, hid, charId, name, cls, look, app, seed, phase: 'live' | 'paused', landing: 1 | 5 | 10, deepest,
+//               hero: null | <the run hero's save at its last landing>, door: { zone, x, y },
+//               rid?, carry?: [{ item, inst }] (slice 2: up to 2 Deepfound pieces carried in, copies; the real ones never
+//               leave the hero's slot), keeps?: [keepsake ids] (taken by the last landing), owed?: [awards a full device
+//               refused, tried again on the next write chance] }
 //     A run record is never written over the hero slot, and the hero slot is never written from it. The run hero is a
 //     separate entity built from this record (landing 1: a fresh level 1 hero of the class; landing 5: `hero`).
 //   - One setItem per change (the whole blob), so a tab that dies between writes leaves the last whole record. A torn or
 //     unreadable blob is copied to `<key>.bad` once and read as no runs: the run is cleanly ended, the hero untouched.
-//   - Only landings are written (floor 1's start when the run begins, the floor 5 landing when it is reached): a reload
-//     mid-floor returns to the last landing, as the brief asks.
+//   - Only landings are written (floor 1's start when the run begins, the floor 5 and floor 10 landings when reached): a
+//     reload mid-floor returns to the last landing, as the brief asks.
 
 export const RUN_KEY = 'lexicon_realms.descent';
 export const RUN_VERSION = 1;
-export const LANDINGS = Object.freeze([1, 5]);
+export const LANDINGS = Object.freeze([1, 5, 10]);
+export const CARRY_MAX = 2;
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 export const hidOf = (c) => `${c.id | 0}:${String(c.name || '').toLowerCase()}`;
@@ -26,6 +30,10 @@ export const hidOf = (c) => `${c.id | 0}:${String(c.name || '').toLowerCase()}`;
 export function validRun(r) {
   if (!isObj(r) || r.v !== RUN_VERSION || typeof r.hid !== 'string' || !Number.isInteger(r.seed) || r.seed < 0 || r.seed > 0xffffffff) return false;
   if (!LANDINGS.includes(r.landing) || !['live', 'paused'].includes(r.phase) || typeof r.cls !== 'string' || typeof r.name !== 'string') return false;
+  if (r.rid != null && typeof r.rid !== 'string') return false;
+  if (r.carry != null && !(Array.isArray(r.carry) && r.carry.length <= CARRY_MAX && r.carry.every((x) => isObj(x) && typeof x.item === 'string' && isObj(x.inst) && isObj(x.inst.deep)))) return false;
+  if (r.keeps != null && !(Array.isArray(r.keeps) && r.keeps.length <= 20 && r.keeps.every((x) => typeof x === 'string'))) return false;
+  if (r.owed != null && !(Array.isArray(r.owed) && r.owed.length <= 4 && r.owed.every((x) => isObj(x) && typeof x.id === 'string'))) return false;
   if (r.landing === 1) return r.hero == null;
   const h = r.hero;
   return isObj(h) && h.cls === r.cls && Number.isInteger(h.level) && h.level >= 1 && isObj(h.equip);

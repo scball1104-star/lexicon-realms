@@ -3,13 +3,14 @@
 // run and two seeds differ; floor 1 of one seed is pinned (a generator change must bump DESCENT_VERSION); every floor can
 // be walked from its arrival to the stair and to each chest; the door spot is open ground; a chest is chosen by walking up
 // to it and the other two shut; the stair raises the run hero toward level 7 by floor 4; the floor 5 boss opens the way
-// to a safe landing whose stair is shut in this slice; falling or leaving ends the run. The save side is in
-// descent_save.test.mjs.
+// to a safe landing; falling or leaving ends the run. Slice 2: floors 6 to 10 are the Bone Floors (the Wethers' Barrow's
+// foes, the second boss on 10), the floor 5 landing's stair leads on and the floor 10 landing's is shut. The save side is
+// in descent_save.test.mjs; Deepfound, carrying in, keepsakes and the depth mark in descent_drop.test.mjs.
 import { assert, eq, walkPath, tilePath } from './_helpers.mjs';
 import { createWorld } from '../../src/sim/world.js';
 import { buildContent } from '../../src/data/maps/index.js';
 import { hashSeed } from '../../src/sim/rng.js';
-import { DESCENT_RULES, DESCENT_VERSION, DESCENT_TEXT, parseDescentId } from '../../src/data/descent.js';
+import { DESCENT_RULES, DESCENT_VERSION, DESCENT_TEXT, parseDescentId, lookFor } from '../../src/data/descent.js';
 import { RIFT_LOOKS } from '../../src/data/rift.js';
 import { DESCENT_WORDS, nearDoor } from '../../src/ui/descent_ui.js';
 
@@ -50,24 +51,26 @@ function killAll(w, zid, by) { for (const m of w.state.ents) if (m.kind === 'mob
 // the floor's foes fall (the stair waits while the hero is fighting), then the hero stands on the stair
 function toStair(w, e) { killAll(w, e.zone, e); for (let i = 0; i < 12 && e.inCombat; i++) w.step(); const s = objs(w, e.zone, 'stair')[0]; e.x = s.x; e.y = s.y; const ev = []; for (let i = 0; i < 4; i++) ev.push(...w.step()); return ev; }
 const PIN = { id: 'dsc_2n9c_1', w: 76, h: 67, layout: 'd7518a46', foes: 5, rooms: 3,
-  first: 'oil_blot:1:44,39', finds: 'gear_plate_hands:magic,gear_plate_feet:magic,gear_plate_hands:magic' };
+  first: 'oil_blot:1:44,39', finds: 'gear_plate_hands:magic,keep:ks_worn_boots,gear_plate_hands:magic' };   // slice 1's chests 0 and 2 unchanged
+const findKey = (x) => (x.kind === 'keep' ? `keep:${x.id}` : `${x.item}:${x.inst.rarity}`);
+const FLOORS = Array.from({ length: DESCENT_RULES.floors }, (_, i) => i + 1);
 
 export const tests = [
   {
     name: 'descent: one seed makes the run: same seed and class give the same floors, foes and chests; two seeds differ; floor 1 pinned',
     fn() {
       try {
-        const plan = (w, seed, cls) => [1, 2, 3, 4, 5].map((f) => { w.descent.ensure(C.descent.floorId(seed, f)); return JSON.stringify(w.descent.planOf(seed, cls, f)); });
+        const plan = (w, seed, cls) => FLOORS.map((f) => { w.descent.ensure(C.descent.floorId(seed, f)); return JSON.stringify(w.descent.planOf(seed, cls, f)); });
         const a = plan(world(1), 123456, 'warden');
         cleanup();                                             // a second build from nothing: the zone maker again
         const C2 = buildContent();
         const w2 = createWorld({ seed: 99, content: { ...C2, spawns: [], nightSpawns: [] }, day: 1 });
-        const b = [1, 2, 3, 4, 5].map((f) => { w2.descent.ensure(C2.descent.floorId(123456, f)); return JSON.stringify(w2.descent.planOf(123456, 'warden', f)); });
-        for (let f = 0; f < 5; f++) eq(b[f], a[f], `floor ${f + 1}: the same seed gives the same floor on another world and content build`);
+        const b = FLOORS.map((f) => { w2.descent.ensure(C2.descent.floorId(123456, f)); return JSON.stringify(w2.descent.planOf(123456, 'warden', f)); });
+        for (let f = 0; f < FLOORS.length; f++) eq(b[f], a[f], `floor ${f + 1}: the same seed gives the same floor on another world and content build`);
         const c = plan(world(1), 654321, 'warden');
-        for (let f = 0; f < 5; f++) assert(c[f] !== a[f], `floor ${f + 1}: two seeds give different floors`);
+        for (let f = 0; f < FLOORS.length; f++) assert(c[f] !== a[f], `floor ${f + 1}: two seeds give different floors`);
         const m = plan(world(1), 123456, 'mender');
-        for (let f = 0; f < 5; f++) {
+        for (let f = 0; f < FLOORS.length; f++) {
           const A = JSON.parse(a[f]), M = JSON.parse(m[f]);
           eq(M.layout, A.layout, 'the class never changes the floor'); eq(M.foes.join(), A.foes.join(), 'nor the foes');
         }
@@ -79,17 +82,21 @@ export const tests = [
         eq(`${z.w}x${z.h}`, `${PIN.w}x${PIN.h}`, 'pinned size');
         eq((hashSeed(p1.layout) >>> 0).toString(16), PIN.layout, 'pinned layout');
         eq(p1.foes.length, PIN.foes, 'pinned foe count'); eq(p1.foes[0], PIN.first, 'pinned first foe');
-        eq(p1.finds.map((x) => `${x.item}:${x.inst.rarity}`).join(), PIN.finds, 'pinned finds');
+        eq(p1.finds.map(findKey).join(), PIN.finds, 'pinned finds (slice 2: one chest of three holds a keepsake; the gear chests\' streams are slice 1\'s)');
+        // one keepsake chest a floor, never the same keepsake twice in a run
+        const ks = a.map((x) => JSON.parse(x).finds.filter((y) => y.kind === 'keep'));
+        assert(ks.every((k) => k.length === DESCENT_RULES.keepChests), 'one keepsake chest on every floor');
+        eq(new Set(ks.flat().map((k) => k.id)).size, FLOORS.length, 'ten different keepsakes on ten floors');
         eq(z.floorPlan.rooms.length, PIN.rooms, 'pinned rooms');
       } finally { cleanup(); }
     },
   },
   {
-    name: 'descent: every floor of 12 seeds is 3 or 4 rooms, Root Floors foes, the stair and each chest walkable and reachable, one boss on floor 5',
+    name: 'descent: every floor 1 to 10 of 12 seeds is 3 or 4 rooms, its look\'s foes, the stair and each chest walkable and reachable, a boss on 5 and 10',
     fn() {
       try {
         const w = world(3);
-        const look = RIFT_LOOKS.cellar;
+        const bossesSeen = new Set();
         for (let s = 0; s < 12; s++) {
           const seed = (hashSeed(`seed${s}`) >>> 0);
           for (let f = 1; f <= DESCENT_RULES.floors; f++) {
@@ -103,21 +110,28 @@ export const tests = [
             ok(z.descent.stair, 'stair');
             z.descent.chests.forEach((c, k) => ok(c, `chest ${k}`));
             const bosses = z.spawns.filter((sp) => sp.boss);
+            const DL = lookFor(f), look = RIFT_LOOKS[DL.look];
+            eq(z.kind, look.kind, `${id}: the ${f <= 5 ? 'Root' : 'Bone'} Floors look`);
             for (const sp of z.spawns) {
-              assert([...look.trash, ...look.guardians].includes(sp.mob), `${id}: ${sp.mob} is a Root Floors foe`);
+              assert([...(DL.trash || look.trash), ...(DL.guardians || look.guardians)].includes(sp.mob), `${id}: ${sp.mob} is a ${f <= 5 ? 'Root' : 'Bone'} Floors foe`);
+              assert(C.mobs[sp.mob], `${id}: ${sp.mob} exists`);
               assert(reach.has(`${sp.x},${sp.y}`), `${id}: ${sp.mob} can be reached`);
             }
-            if (f === 5) { eq(bosses.length, 1, `${id}: one boss`); eq(bosses[0].level, DESCENT_RULES.bossLevel[5], 'the boss level'); }
+            if (f === 5 || f === 10) { eq(bosses.length, 1, `${id}: one boss`); eq(bosses[0].level, DESCENT_RULES.bossLevel[f], 'the boss level'); bossesSeen.add(bosses[0].mob); }
             else eq(bosses.length, 0, `${id}: no boss`);
             for (const sp of z.spawns) if (!sp.boss) assert(sp.level >= DESCENT_RULES.foeLevel[f] && sp.level <= DESCENT_RULES.foeLevel[f] + 1, `${id}: foe level ${sp.level}`);
           }
-          // the landing
-          const L = C.descent.landingId(seed, 5);
-          w.descent.ensure(L);
-          const lz = C.zones[L];
-          eq(lz.spawns.length, 0, 'no foes on the landing');
-          assert(flood(lz, lz.arrival).has(lz.descent.stair.join(',')), 'the landing stair is reachable');
+          // the landings
+          for (const lf of [5, 10]) {
+            const L = C.descent.landingId(seed, lf);
+            w.descent.ensure(L);
+            const lz = C.zones[L];
+            eq(lz.spawns.length, 0, 'no foes on the landing');
+            assert(flood(lz, lz.arrival).has(lz.descent.stair.join(',')), 'the landing stair is reachable');
+            eq(lz.descent.shut, lf === 10, `the floor ${lf} landing's stair ${lf === 10 ? 'is shut' : 'leads on'}`);
+          }
         }
+        assert(bossesSeen.size >= 4, `the bosses vary by seed: ${[...bossesSeen].join()}`);
       } finally { cleanup(); }
     },
   },
@@ -150,29 +164,30 @@ export const tests = [
         eq(chests.length, 3, 'three chests');
         eq(objs(w, e.zone, 'stair').length, 1, 'one stair');
         const want = w.descent.findsOf(123456, 1, 'warden');
-        chests.forEach((c, k) => eq(c.dsc.find.item, want[k].item, `chest ${k} holds the seed's find`));
+        chests.forEach((c, k) => eq(findKey(c.dsc.find), findKey(want[k]), `chest ${k} holds the seed's find`));
+        const G = want.findIndex((x) => x.kind === 'gear');   // a gear chest (one of the three holds a keepsake)
         // far away: no chest card, and a take is refused
         const far = w.descent.hudOf(e);
         eq(far.chest, null, 'no chest card from the arrival');
-        w.enqueue(id, { t: 'interact', id: chests[1].id });
+        w.enqueue(id, { t: 'interact', id: chests[G].id });
         assert(w.step().some((x) => x.type === 'interact_fail' && x.reason === 'range'), 'out of reach');
         // walk up to chest 1 (a real walk: the floor's own path)
         const z = C.zones[e.zone.split('#')[0]];
-        const goal = z.descent.chests[1];
+        const goal = z.descent.chests[G];
         killAll(w, e.zone, e);
         const path = tilePath(z, at(e), (x, y) => x === goal[0] && y === goal[1] + 1);
         assert(path, 'a path to the chest');
         assert(walkPath(w, id, path, 6000).done, 'walked to the chest');
         const h = w.descent.hudOf(e);
-        assert(h.chest && h.chest.id === chests[1].id && h.chest.choosing, 'the near chest shows its card');
+        assert(h.chest && h.chest.id === chests[G].id && h.chest.choosing, 'the near chest shows its card');
         assert(h.chest.find.name && h.chest.find.slot, 'the card names the find and its slot');
-        w.enqueue(id, { t: 'interact', id: chests[1].id });
+        w.enqueue(id, { t: 'interact', id: chests[G].id });
         const ev2 = w.step();
         assert(ev2.some((x) => x.type === 'descent' && x.kind === 'find'), 'found');
         eq(ev2.filter((x) => x.type === 'despawn' && x.reason === 'shut').length, 2, 'the other two shut');
-        const slot = C.items[want[1].item].slot;
-        eq(e.equip[slot] && e.equip[slot].item, want[1].item, 'worn at once');
-        w.enqueue(id, { t: 'interact', id: chests[1].id });
+        const slot = C.items[want[G].item].slot;
+        eq(e.equip[slot] && e.equip[slot].item, want[G].item, 'worn at once');
+        w.enqueue(id, { t: 'interact', id: chests[G].id });
         assert(w.step().some((x) => x.type === 'descent_fail' && x.reason === 'taken'), 'one find per floor');
         const h2 = w.descent.hudOf(e);
         assert(h2.chest && h2.chest.taken && !h2.chest.choosing, 'the card says it was taken');
@@ -180,7 +195,7 @@ export const tests = [
     },
   },
   {
-    name: 'descent: the stair lifts the run hero to levels 3, 5, 7 and 8 on floors 2 to 5; the boss opens the way to the landing; its stair is shut',
+    name: 'descent: the stair lifts the run hero to 3, 5, 7, 8 on floors 2 to 5 and 9 to 13 on 6 to 10; each boss opens the way to its landing; the floor 10 landing is shut',
     fn() {
       try {
         const w = world(9);
@@ -207,12 +222,30 @@ export const tests = [
         assert(ev2.some((x) => x.type === 'descent' && x.kind === 'landing' && !x.resumed), 'the landing');
         assert(w.descent.hudOf(e).landing, 'the HUD knows');
         eq(w.state.ents.filter((m) => m.kind === 'mob' && m.zone === e.zone).length, 0, 'no foes on the landing');
+        const st5 = objs(w, e.zone, 'stair')[0];
+        assert(st5 && !st5.dsc.shut, 'the floor 5 landing stair leads on');
+        // on through the Bone Floors
+        const seen2 = [];
+        for (let f = 6; f <= 10; f++) {
+          const ev3 = toStair(w, e);
+          const fe = ev3.find((x) => x.type === 'descent' && x.kind === 'floor');
+          assert(fe && fe.floor === f, `went down to floor ${f}`);
+          seen2.push(e.level);
+          eq(C.zones[e.zone.split('#')[0]].kind, 'dungeon', `floor ${f}: old stone halls`);
+        }
+        eq(seen2.join(), '9,10,11,12,13', 'levels by floor 6 to 10');
+        const boss10 = w.state.ents.find((m) => m.kind === 'mob' && m.zone === e.zone && m.spawn && m.spawn.boss);
+        assert(boss10 && DESCENT_RULES && lookFor(10).guardians.includes(boss10.template), 'the second boss: one of the Wethers\' Barrow\'s');
+        kill(w, boss10, e);
+        killAll(w, e.zone, e);
+        assert(toStair(w, e).some((x) => x.type === 'descent' && x.kind === 'landing' && x.floor === 10), 'the floor 10 landing');
         const st = objs(w, e.zone, 'stair')[0];
-        assert(st && st.dsc.shut, 'the landing stair is shut');
+        assert(st && st.dsc.shut, 'the floor 10 landing stair is shut');
         e.x = st.x; e.y = st.y + 100;
         w.enqueue(id, { t: 'interact', id: st.id });
-        assert(w.step().some((x) => x.type === 'descent_fail' && x.reason === 'not_yet'), 'floors 6 to 10 are not open');
-        eq(e.descent.floor, 5, 'still on 5');
+        assert(w.step().some((x) => x.type === 'descent_fail' && x.reason === 'not_yet'), 'deeper floors are the next piece');
+        eq(e.descent.floor, 10, 'still on 10');
+        eq(e.descent.deepest, 10, 'deepest 10');
       } finally { cleanup(); }
     },
   },
