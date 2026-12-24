@@ -21,6 +21,14 @@ function unb64(s) {
   return new Uint8Array(Buffer.from(s, 'base64'));
 }
 
+/** visuals3: a staff lean curve (clip events.tilt: [[t, radians], ...]) at time t, smoothstep between keys */
+export function staffTiltAt(K, t) {
+  if (!K || !K.length) return 0;
+  if (t <= K[0][0]) return K[0][1];
+  for (let i = 1; i < K.length; i++) if (t <= K[i][0]) return K[i - 1][1] + (K[i][1] - K[i - 1][1]) * smooth((t - K[i - 1][0]) / Math.max(1e-4, K[i][0] - K[i - 1][0]));
+  return K[K.length - 1][1];
+}
+
 export function decodeClips(THREE, J, libPelvisLen = null) {
   const out = new Map();
   if (!J || J.v !== 1 || !Array.isArray(J.clips)) return out;
@@ -165,10 +173,16 @@ export function createClipLayer(THREE, ch) {
       if (r.pos) { tv.set(v[0], v[1], v[2]); r.bone.position.lerp(tv, bw); } else { tq.set(v[0], v[1], v[2], v[3]); r.bone.quaternion.slerp(tq, bw); }
     }
   }
+  /** a slot's staff lean (events.tilt: [[t, radians], ...], eased key to key) times its blend weight */
+  function tiltOf(s) {
+    const K = s && s.b.ud.ev && s.b.ud.ev.tilt;
+    if (!K || s.w <= 0) return 0;
+    return staffTiltAt(K, s.loop ? s.t % s.b.dur : Math.min(s.t, s.b.dur)) * smooth(s.w);
+  }
   const Y = {
     has: (name) => !!bind(name),
     /** forget everything playing (the preview's re-simulation; a body rebuilt for new gear starts fresh anyway) */
-    reset() { cur = null; prev = null; adds.length = 0; wLower = 1; if (bowS) { bowS.w = 0; bowS.str.visible = true; bowS.line.visible = false; bowS.arrow.visible = false; } },
+    reset() { cur = null; prev = null; adds.length = 0; wLower = 1; ch.staffTilt = 0; if (bowS) { bowS.w = 0; bowS.str.visible = true; bowS.line.visible = false; bowS.arrow.visible = false; } },
     play(name, o = {}) {
       const b = bind(name);
       if (!b) return false;
@@ -215,6 +229,8 @@ export function createClipLayer(THREE, ch) {
           r.bone.quaternion.premultiply(iq);
         }
       }
+      // visuals3: a clip that leans the staff (events.tilt, the Mender's strike): gear.js upright() adds ch.staffTilt
+      ch.staffTilt = tiltOf(prev) + tiltOf(cur);
       // how far the bow arm is up (a draw, a hold or a loose, not the ready stance): grip_fit.js sets the wrist by it
       let aim = 0; for (const s of [prev, cur]) if (s && /^LR_Bow_(Draw|Release|Shot|Hold)/.test(s.b.name)) aim = Math.max(aim, smooth(s.w));
       ch.aimW = aim;
@@ -239,6 +255,9 @@ const WARDEN_ATTACK = { warden_shield_bash: 'LR_Shield_Bash', warden_sweeping_bl
 const WARDEN_TWO = { warden_shield_bash: 'LR_TwoHand_Sweep', warden_sweeping_blow: 'LR_TwoHand_Sweep', warden_strike: 'LR_TwoHand_Overhead' };
 const INK_ATTACK = { inkblade_nick: 'LR_Dagger_Stab', inkblade_spill: 'LR_Dagger_Combo3', inkblade_bleed_line: 'LR_Dagger_Combo1' };
 const INK_COMBO = ['LR_Dagger_Combo1', 'LR_Dagger_Combo2', 'LR_Dagger_Combo3'];
+export const CASTER_AUTO = { mender: 'LR_Staff_Strike', scribe: 'LR_Quill_Slash' };
+/** the Inkblade's chain window, s: 1.5 dagger swings (a blow later than this starts the combo again) */
+export const INK_CHAIN = 2.4;
 /** the melee clip for a hero's blow (a.lrCombo carries the Inkblade's 3-hit chain; two: a sword held in both
  *  hands); null: the anim kit's swing */
 export function attackClipFor(cls, ability, a, now, two = false) {
@@ -251,10 +270,15 @@ export function attackClipFor(cls, ability, a, now, two = false) {
     a.lrCutT = now;
     return a.lrCut ? 'LR_Sword_Backhand' : 'LR_Sword_Slash';
   }
+  // visuals3: the Mender's and the Scribe's autos have their own blow (the anim kit's generic swing swung the bell and
+  // the book hand); the same length and contact as that swing (0.95 s, 0.31 s). Their spells keep the cast clips.
+  if (cls === 'mender' || cls === 'scribe') return (ability || 'auto') === 'auto' ? CASTER_AUTO[cls] : null;
   if (cls === 'inkblade') {
     if (INK_ATTACK[ability]) return INK_ATTACK[ability];
-    // autos chain the combo: a blow within 1.6 s of the last takes the next hit, else it starts again
-    a.lrCombo = a.lrComboT != null && now - a.lrComboT < 1.6 ? ((a.lrCombo || 0) + 1) % 3 : 0;
+    // autos chain the combo: a blow within INK_CHAIN s of the last takes the next hit, else it starts again
+    // (visuals3: the window was 1.6 s, the dagger's own swing time, so back-to-back autos fell on its edge and the
+    // combo restarted at the first cut; src/data/items.js dagger speed 1.6, haste only shortens it)
+    a.lrCombo = a.lrComboT != null && now - a.lrComboT < INK_CHAIN ? ((a.lrCombo || 0) + 1) % 3 : 0;
     a.lrComboT = now;
     return INK_COMBO[a.lrCombo];
   }

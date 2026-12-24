@@ -29,10 +29,11 @@ const piece = async (base, cls, tier, shape) => {
 
 export const tests = [
   {
-    name: 'fit4 arm push: pauldron and mantle carry two floors per vertex (never past their own rest distance from the arm); nothing else does',
+    name: 'fit4 arm push: pauldron, mantle and (visuals3) hood carry two floors per vertex (never past their own rest distance from the arm); nothing else does',
     async fn() {
       const { armRig } = await import('../../src/render3d/outfit/push.js');
-      for (const [cls, tier, shape] of [['warden', 'raid', 'pauldron'], ['mender', 'band3', 'mantle'], ['inkblade', 'raid', 'pauldron']]) {
+      // (visuals3: the hood's drape takes it too, drawn in off the arm: qa/tests/visuals3.test.mjs)
+      for (const [cls, tier, shape] of [['warden', 'raid', 'pauldron'], ['mender', 'band3', 'mantle'], ['inkblade', 'raid', 'pauldron'], ['wayfinder', 'band3', 'hood']]) {
         const { A, data } = await piece('male', cls, tier, shape);
         assert(data && data.RA && data.RA.length === data.P.length / 3 * 2, `${cls} ${shape}: two arm floors per vertex`);
         const rig = armRig(A);
@@ -46,7 +47,7 @@ export const tests = [
         }
         assert(on > 50, `${cls} ${shape}: ${on} floors set`);
       }
-      for (const [cls, tier, shape] of [['warden', 'raid', 'cuirass'], ['mender', 'raid', 'skirt'], ['warden', 'raid', 'boots'], ['wayfinder', 'band3', 'hood']]) {
+      for (const [cls, tier, shape] of [['warden', 'raid', 'cuirass'], ['mender', 'raid', 'skirt'], ['warden', 'raid', 'boots']]) {
         const { data } = await piece('male', cls, tier, shape);
         assert(data && !data.RA, `${cls} ${shape}: no arm floors`);
       }
@@ -120,7 +121,9 @@ export const tests = [
         checked++;
         assert(now <= 0.2 * uncut, `${base} ${cls} ${shape}: ${now} points under the arm (uncut ${uncut})`);
       }
-      assert(checked >= 4, `${checked} pieces reach under the arm uncut`);
+      // (visuals3: the hood's drape now ends 4 cm inside the shoulder joint, HOOD.wide, and no longer reaches under the
+      // arm even uncut: the mantles are what is left to check here; the hood is pinned in qa/tests/visuals3.test.mjs)
+      assert(checked >= 3, `${checked} pieces reach under the arm uncut`);
     },
   },
   {

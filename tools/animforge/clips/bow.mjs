@@ -18,8 +18,12 @@ const BOW_RAISE = { p: [0.06, 1.38, 0.52], y: [0, 1, 0.15], z: FWD, pole: [0.5, 
 const BOW_LOW = { p: [0.3, 0.96, 0.3], y: [0.35, -0.3, 0.88], z: [-0.1, 0.95, 0.3], pole: [0.6, 0.9, -0.2] };
 const STR_REST = { p: [0.12, 1.08, 0.36], y: [0.5, 0, 1], z: [0, 1, 0], pole: [-0.5, 0.8, -0.2] };
 const STR_NOCK = { p: [0.03, 1.42, 0.42], y: [0, -0.2, 1], z: [0, 1, 0], pole: [-0.5, 1.2, -0.3] };
-const STR_FULL = { p: [-0.01, 1.53, 0.04], y: [0.15, -0.2, 1], z: [0, 1, 0], pole: [-0.55, 1.55, -0.35] };
-const STR_LOOSE = { p: [-0.1, 1.56, -0.1], y: [-0.2, 0.3, 1], z: [0, 1, 0.2], pole: [-0.55, 1.5, -0.45] };
+// visuals3: the anchor 2 cm nearer the face's middle and the loose flying back higher, past the ear (was x -0.01; loose
+// [-0.1, 1.56, -0.1], pole y 1.5): the string forearm folded down across the right shoulder piece and the hood's side.
+// Wayfinder band3, band4, raid on the bow clips (armourcheck): mantle 12.65 -> 7.99%, pauldron 12.00 -> 9.24%, hood
+// 13.49 -> 12.65% of points sunk (with the hood's own change). Anchor x -0.04 with this loose flipped the hand at 0.17 s.
+const STR_FULL = { p: [-0.03, 1.53, 0.04], y: [0.15, -0.2, 1], z: [0, 1, 0], pole: [-0.55, 1.55, -0.35] };
+const STR_LOOSE = { p: [-0.1, 1.64, -0.08], y: [-0.2, 0.3, 1], z: [0, 1, 0.2], pole: [-0.55, 1.66, -0.45] };
 
 const ik = (L, R) => ({ L_hand: L, R_hand: R });
 const nudge = (t, d) => ({ ...t, p: t.p.map((x, i) => x + d[i]) });

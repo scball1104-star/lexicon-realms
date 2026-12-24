@@ -206,7 +206,9 @@ export function createStage3D({ kit, g, onPick, iconOf }) {
     else if (blow) {
       // a fresh blow (a hit that was not over time or a summon's): the class's own cut, a shot after a cast, or the
       // library's; a blow that lands while the last one is still early in its swing does not restart it
-      const lr = c === 'warden' || c === 'inkblade' ? attackClipFor(c, swingSkill, jab, now, !!body.ch.twoHand) : releaseClipFor(c, wasCast > 0);
+      // (visuals3: a Mender's or a Scribe's auto, no cast before it: its own staff or quill blow, as in the game)
+      const lr = c === 'warden' || c === 'inkblade' ? attackClipFor(c, swingSkill, jab, now, !!body.ch.twoHand)
+        : ((c === 'mender' || c === 'scribe') && !(wasCast > 0) && attackClipFor(c, swingSkill, jab, now)) || releaseClipFor(c, wasCast > 0);
       const n = [lr, SWING_LIB[c], 'Spell_Simple_Shoot'].find(has);
       if (onceT <= 0.25 || curName !== n) play(n, { once: true, ts: 1.3 });
     } else if (move === 'cast') { wasCast = 0.5; const n = [castClipFor(c, 'cast'), c === 'wayfinder' ? 'Pistol_Aim_Neutral' : 'Spell_Simple_Idle_Loop'].find(has); if (curName !== n) play(n, { hold: n === 'LR_Bow_Draw' }); }
