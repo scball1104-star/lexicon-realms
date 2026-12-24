@@ -88,6 +88,9 @@ const MICRO = {
   prof_book: '<path d="M5 3h12a2 2 0 0 1 2 2v15a1 1 0 0 1-1 1H6a3 3 0 0 1-3-3V5a2 2 0 0 1 2-2zm1 15.2a1 1 0 0 0 0 1.8h11v-1.8zM8 6v6l2-1.4L12 12V6z"/>',
   glyph_book: '<path d="M12 2l8 5v10l-8 5-8-5V7zm0 4.2L8.7 15h1.9l.7-2h1.4l.7 2h1.9zm0 3.6l.5 1.6h-1z"/>',
   prof_track: '<path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/>',
+  // peydoor: Dash (a running chevron with speed lines) and Leave (an arched door with the arrow going out)
+  dash: '<path d="M11 5l7 7-7 7-2.1-2.1 4.9-4.9-4.9-4.9z"/><path d="M2 7.5h6.5v2.2H2zm1.5 3.4h5.5v2.2H3.5zM2 14.3h6.5v2.2H2z"/><path d="M16 5l7 7-7 7-1.6-1.6 5.4-5.4-5.4-5.4z" opacity=".55"/>',
+  leave: '<path d="M4 21V8a6 6 0 0 1 12 0v4h-2.4V8a3.6 3.6 0 0 0-7.2 0v10.6h7.2V17H16v4zm5.2-8.2a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z"/><path d="M15.5 9.5l5 4.5-5 4.5v-3.1H11v-2.8h4.5z"/>',
 };
 function micro(name, fill = '#f3d68a') {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="${fill}">${MICRO[name] || MICRO.menu}</g></svg>`;

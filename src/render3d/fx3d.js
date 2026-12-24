@@ -265,6 +265,7 @@ export function createFx3d(scene, { abilities = null, low = false, feel = true, 
           const f = ev.from != null ? at(ev.from, 'feet') : at(ev.id, 'feet');
           if (f) { K.play(look ? look.name : 'loot_sparkle', { at: f, ground: f.y }); noteMoment(look ? look.name : 'loot_sparkle', ev.from, now); }
         }
+        if (ev.type === 'dash') { const f = at(ev.id, 'feet'); if (f) K.play('dash_dust', { at: f, ground: f.y }); }   // peydoor: the dash's dust
         // feel2: a heavy blow winding up (sim ai.js windup), cut short when the foe is stunned or the blow lands or misses
         if (ev.type === 'windup' && ev.kind === 'heavy') tell(ev.id, 'heavy', HEAVY_WINDUP, now, at, 'physical');
         if (ev.type === 'windup_break' || ev.type === 'windup_miss') stopTell(ev.id);

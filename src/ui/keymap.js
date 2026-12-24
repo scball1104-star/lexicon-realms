@@ -8,7 +8,10 @@ export const ACTIONS = [
   { id: 'move_left', label: 'Move left', key: 'KeyA', group: 'Movement' },
   { id: 'move_right', label: 'Move right', key: 'KeyD', group: 'Movement' },
   { id: 'mount', label: 'Ride / get off', key: 'KeyZ', group: 'Movement' },     // mounts (src/sim/mounts.js)
-  { id: 'jump', label: 'Jump', key: 'Space', group: 'Movement' },            // wave 7 anim (src/ui/emote_ui.js)
+  // peydoor (BACKLOG 227, Peyton 2026-12-23): Space dashes now. The jump stays an emote (the G ring, /jump). `was`: a
+  // player who had rebound Jump keeps that key for Dash (options.binds.jump is read as dash)
+  { id: 'dash', label: 'Dash', key: 'Space', group: 'Movement', was: 'jump' },
+  { id: 'leave', label: 'Leave dungeon', key: 'KeyO', group: 'Movement', yields: true },   // peydoor (BACKLOG 226): L is the Quest log
   { id: 'emotes', label: 'Emotes', key: 'KeyG', group: 'Movement' },
   { id: 'slot1', label: 'Ability 1', key: 'Digit1', group: 'Combat' },
   { id: 'slot2', label: 'Ability 2', key: 'Digit2', group: 'Combat' },
@@ -39,7 +42,11 @@ const MOVE_DEFAULT = { move_up: 'KeyW', move_down: 'KeyS', move_left: 'KeyA', mo
 /** Effective code for every action. */
 export function effectiveBinds(overrides = {}) {
   const out = {};
-  for (const a of ACTIONS) out[a.id] = (!a.fixed && overrides[a.id]) || a.key;
+  overrides = overrides || {};
+  for (const a of ACTIONS) out[a.id] = (!a.fixed && (overrides[a.id] || (a.was && overrides[a.was]))) || a.key;
+  // peydoor: an action added after players had keys of their own (yields: Leave dungeon on O) gives its default key up to
+  // a player's own binding on it, so a key someone set before keeps doing what they set it to (it can be bound again)
+  for (const a of ACTIONS) if (a.yields && !overrides[a.id] && Object.entries(overrides).some(([k, v]) => k !== a.id && v === a.key && (ACTION_BY_ID[k] || ACTIONS.some((x) => x.was === k)))) out[a.id] = null;
   return out;
 }
 
@@ -55,10 +62,11 @@ export function rebind(overrides, actionId, code) {
   if (!a || a.fixed || code === 'Escape') return { ...overrides };
   const binds = effectiveBinds(overrides);
   const next = { ...overrides };
+  for (const x of ACTIONS) if (x.was && next[x.was] != null) { if (next[x.id] == null) next[x.id] = next[x.was]; delete next[x.was]; }   // an old name moves to the new one
   const other = actionFor(code, binds);
-  if (other && other !== actionId) next[other] = binds[actionId];
+  if (other && other !== actionId && binds[actionId]) next[other] = binds[actionId];   // peydoor: a yielded (unbound) action has no key to swap
   next[actionId] = code;
-  for (const k of Object.keys(next)) if (next[k] === ACTION_BY_ID[k].key) delete next[k];
+  for (const k of Object.keys(next)) if (!ACTION_BY_ID[k] || next[k] === ACTION_BY_ID[k].key) delete next[k];
   return next;
 }
 
@@ -75,7 +83,7 @@ export function routeKey(code, down, overrides) {
   const defaults = effectiveBinds({});
   const act = actionFor(code, binds);
   const def = actionFor(code, defaults);
-  if (act && (MENU_ACTIONS.includes(act) || act === 'menu' || act === 'interact' || act === 'sit' || act === 'mount' || act === 'chat')) return { kind: 'ui', action: act };
+  if (act && (MENU_ACTIONS.includes(act) || act === 'menu' || act === 'interact' || act === 'sit' || act === 'mount' || act === 'chat' || act === 'leave')) return { kind: 'ui', action: act };
   if (act && act === def) return { kind: 'pass' };
   if (!act) {
     // arrows always move (input's own second set); anything an input default used and that moved away is swallowed

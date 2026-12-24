@@ -22,7 +22,7 @@ export const SIZE_MIN = 0.7, SIZE_MAX = 1.5, SIZE_STEP = 0.05;   // one piece
 export const ALL_MIN = 0.7, ALL_MAX = 1.2;                        // the whole HUD (past 1.2 the frames run into each other)
 export const PROFILES = ['pc', 'phone', 'pc_pixel', 'phone_pixel'];
 export const profileKey = (touch, tome) => `${touch ? 'phone' : 'pc'}${tome ? '' : '_pixel'}`;
-const IDS = new Set(['player', 'buffs', 'party', 'target', 'minimap', 'mapbtns', 'quest', 'bar', 'orbs', 'acts', 'menu', 'chatbtn', 'chat', 'cast', 'xp']);
+const IDS = new Set(['player', 'buffs', 'party', 'target', 'minimap', 'mapbtns', 'quest', 'bar', 'orbs', 'acts', 'menu', 'chatbtn', 'chat', 'cast', 'xp', 'dash', 'leave']);   // dash, leave: peydoor 2026-12-23
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -86,6 +86,7 @@ export function hudPieces(L, { chatBig = false } = {}) {
       add('cast', 'Cast bar', R({ x: d.cast.x - 3, y: d.cast.y - 3, w: d.cast.w + 6, h: d.cast.h + 6 }), 'c', 'b');
       add('chat', 'Chat', chatBox(R(d.chat)), 'l', 'b');
       add('menu', 'Menu and new loot', R(union(d.loot, ...d.micro)), 'r', 'b');
+      add('leave', 'Leave dungeon', R(d.leave), 'r', 't');   // peydoor: shown only in a dungeon or cave
     } else {
       const port = d.portrait, need = (px) => ({ min: Math.max(SIZE_MIN, Math.ceil((44 / px) * 20 - 0.001) / 20) });
       add('player', 'You', R(d.player), 'l', 't');
@@ -103,6 +104,8 @@ export function hudPieces(L, { chatBig = false } = {}) {
       add('chat', 'Chat lines', R(d.chatBody), 'l', 'b', { gmin: 1 });
       add('cast', 'Cast bar', R({ x: d.cast.x - 3, y: d.cast.y - 3, w: d.cast.w + 6, h: d.cast.h + 6 }), port ? 'r' : 'c', port ? 'b' : 't');
       add('xp', 'XP bar', R({ x: 0, y: d.xp.y, w: d.xp.w, h: d.xp.h }), 'c', 'b');
+      add('dash', 'Dash', R(d.dash), 'r', 'b', { ...need(d.dash.w), gmin: 1 });                  // peydoor
+      add('leave', 'Leave dungeon', R(d.leave), 'r', 't', { ...need(d.leave.h), gmin: 1 });     // peydoor: only in a dungeon or cave
     }
     return out;
   }
@@ -213,6 +216,8 @@ export function applyHud(L, P, opts = {}) {
   if (has('chat')) out.chat = { ...L.chat, x: at('chat', L.chat).x, w: L.chat.w * xf.chat.s, bottom: L.chat.bottom * xf.chat.s + xf.chat.dy };
   if (L.cluster) out.cluster = L.cluster.map((b) => at(L.tome && !b.slot ? 'acts' : 'bar', b));
   if (L.mountBtn) out.mountBtn = at(L.tome ? 'acts' : 'bar', L.mountBtn);
+  if (L.dashBtn) out.dashBtn = at('dash', L.dashBtn);       // peydoor
+  if (L.leaveBtn) out.leaveBtn = at('leave', L.leaveBtn);   // peydoor
   if (L.mapBtns) out.mapBtns = L.mapBtns.map((b) => at('mapbtns', b));
   if (L.chatBtn) out.chatBtn = at('chatbtn', L.chatBtn);
   if (L.micro) out.micro = L.micro.map((b) => at('menu', b));

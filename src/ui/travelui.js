@@ -14,6 +14,8 @@ const FLIGHT_FAIL = {
 };
 const RIDE_FAIL = { range: 'Too far away to climb aboard.', combat: 'Not while you are fighting.', flying: 'You are already on your way.' };
 const HOME_FAIL = { range: 'Too far from the innkeeper.', not_inn: 'Only an innkeeper can do that.' };
+const LEAVE_FAIL = { not_in_place: 'You are not in a dungeon or cave.', busy: 'You are already on your way out.' };   // peydoor (drafts)
+const DASH_FAIL = { mounted: 'Not while riding.', sitting: 'Stand up first.', rooted: 'You cannot move right now.' };          // peydoor: cooldown says nothing (the button's sweep shows it)
 const STONE_FAIL = { cooldown: 'The Lantern Stone is still dim. It needs time to gather its light.', combat: 'Not while you are fighting.', flying: 'Not while you are flying.' };
 
 export function createTravelUi({ font, content }) {
@@ -28,6 +30,10 @@ export function createTravelUi({ font, content }) {
       case 'home_fail': return ev.reason === 'level' ? `The innkeeper will not write your name in the book. Rooms here are for travellers of level ${ev.need} and up.` : HOME_FAIL[ev.reason] || null;   // cap 35: a gated inn (DRAFT)
       case 'hearth_stop': return ev.reason === 'move' ? 'You moved. The Lantern Stone goes dark.' : ev.reason === 'combat' ? 'The fight breaks the Lantern Stone\'s light.' : null;
       case 'hearth': return `The Lantern Stone brings you home to ${ev.name}.`;
+      // peydoor (BACKLOG 226, 227): leaving a dungeon or cave, and a dash the sim refused (draft lines)
+      case 'leave_start': return 'Leaving in 3 s. Moving or being hurt stops it.';
+      case 'leave_stop': return ev.reason === 'move' ? 'You moved, so you stay.' : ev.reason === 'hurt' ? 'You were hurt, so you stay.' : null;
+      case 'cmd_reject': return ev.cmd === 'leave_zone' ? LEAVE_FAIL[ev.reason] || null : ev.cmd === 'dash' ? DASH_FAIL[ev.reason] || null : null;
       case 'flight_point': return `New flight point: ${ev.name}.`;
       case 'flight_fail': return ev.reason === 'dest_level' ? `The kites fly there only for heroes of level ${ev.need}.` : FLIGHT_FAIL[ev.reason] || 'The kite will not fly there.';
       case 'flight_start': return `The Lantern Kite takes you to ${ev.name}. (${ev.cost} gold)`;

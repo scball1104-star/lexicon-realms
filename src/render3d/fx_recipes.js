@@ -295,6 +295,8 @@ export const GAME_RECIPES = {
   fade_puff: { layers: [
     { type: 'burst', where: 'atFeet', off: [0, 0.8, 0], n: 14, blend: 'ink', tile: 'smoke', cone: 'sphere', speed: [0.5, 1.4], up: 0.3, life: [0.5, 0.8], size: [0.25, 0.4], grow: 2.1, color: '#3a2a50', alpha0: 0.38 },
     motes('atFeet', 14, { off: [0, 0.8, 0], speed: [1, 2.4] })] },
+  // peydoor (BACKLOG 227): a dash kicks up a little dust where it starts
+  dash_dust: { layers: [dust('atFeet', 9, { speed: [1.4, 2.6], life: [0.35, 0.6] })] },
   inkstep: { layers: [
     { type: 'burst', where: 'atFeet', off: [0, 0.8, 0], n: 12, blend: 'ink', tile: 'smoke', cone: 'sphere', speed: [0.6, 1.6], up: 0.3, life: [0.5, 0.8], size: [0.25, 0.4], grow: 2.2, color: '#3a2a50', alpha0: 0.38 },
     motes('atFeet', 14, { off: [0, 0.8, 0], speed: [1, 2.5] }), ring('atFeet', 0.6, 4.2, 0.35)] },

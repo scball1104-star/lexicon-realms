@@ -620,6 +620,7 @@ function wrap(state, content0, rng, systems) {
         if (e.kind === 'object') continue;
         if (!index.has(e.id)) continue;
         if (e.emote) EM.tickPlayer(e);              // wave 7 anim: an emote ends on a move, combat, death or its time
+        if (e.leaving) tickLeave(e);                // peydoor: the leave_zone channel
         if (e.dead) {
           if (combatOn && e.kind === 'mob') {
             if (e.spawn.temporary) { if (e.respawnAt != null && state.tick >= e.respawnAt) { remove(e); emit({ type: 'despawn', id: e.id, template: e.template, zone: e.zone, kind: 'mob' }); } continue; }
@@ -750,6 +751,8 @@ function wrap(state, content0, rng, systems) {
     switch (cmd.t) {
       case 'move': e.mx = clampUnit(cmd.dx | 0); e.my = clampUnit(cmd.dy | 0); if (e.mx || e.my) e.sitting = 0; return;
       case 'stop': e.mx = 0; e.my = 0; return;
+      case 'leave_zone': leaveZone(e, cmd); return;   // peydoor: out of a dungeon or cave (3 s channel in a fight)
+      case 'dash': dash(e, cmd); return;               // peydoor: Space, every class
       case 'target': {
         if (cmd.id == null) { if (e.target != null) { e.target = null; e.autoOn = false; emit({ type: 'target', src: id, id: null }); } return; }
         const t = index.get(cmd.id);
@@ -1133,6 +1136,7 @@ function wrap(state, content0, rng, systems) {
       dx = e.mx; dy = e.my;
       if (dx === 0 && dy === 0) {
         if (e.moving) { e.moveRun = state.tick - (e.moveStart ?? state.tick); e.moveStop = state.tick; }
+        if (e.joinWait) e.joinWait.released = true;   // peydoor: she let go of the key (checkJoin)
         e.moving = false; return;
       }
       const sp = Math.round(PLAYER_SPEED * speedMult(e));
@@ -1200,22 +1204,118 @@ function wrap(state, content0, rng, systems) {
   function checkJoin(e, zone) {
     const [tx, ty] = feetTile(e);
     const j = inJoin(zone, tx, ty);
+    // peydoor (BACKLOG 226): the key still held from the step through a door does not carry the hero back through one.
+    // The scan (done/peydoor.md) found seven doors that ping-ponged: walking south into the Millrace or Smugglers' Cut
+    // lands her north of the way back, and the held key walked her straight into it, out, in, out. A join back to the
+    // zone she just came from fires again only once she has let go of that direction (stopped, or turned at least square
+    // to it) and then moves again (or steps off every join tile), or once she is more than JOIN_FREE_TILES from where
+    // she arrived. So a hero who held the key onto the way back stops on it, and the next press takes her through. A door
+    // on to somewhere else (the Fair Streets: out in front of the Tollhall's street door, on up into it) is not held.
+    const jw = e.joinWait;
+    if (jw) {
+      if ((e.mx * jw.dx + e.my * jw.dy) <= 0) jw.released = true;
+      const far = Math.max(Math.abs(tx - jw.tx), Math.abs(ty - jw.ty)) > JOIN_FREE_TILES;
+      if (far || (jw.released && (!j || e.mx || e.my))) e.joinWait = null;
+      else if (!j || String(j.to).split('#')[0] === jw.from) return;
+    }
     if (!j || !content.zones[j.to]) return;          // a join to a zone that is not loaded: just the map edge
     if (j.needs && !(e.questsDone || []).includes(j.needs)) { if (combatOn && C.realms2) C.realms2.notYet(e, j); return; }   // realms2: the ride out waits for the boss
     // a door with a level gate (cap 30: the Barrow Deep Halls at 26) stays shut to a lower hero; one line every 5 s
     if (j.minLevel && (e.level || 1) < j.minLevel) { if (!(e.doorSaidAt > state.tick - 100)) { e.doorSaidAt = state.tick; emit({ type: 'door_locked', id: e.id, door: j.door || j.to, need: j.minLevel }); } return; }
-    const from = e.zone;
     // a door into a dungeon or cave goes into the hero's party's own copy (made here, or reset after 30 minutes empty)
-    const to = DG && DG.isPlace(j.to) && !DG.isPlace(from) ? DG.enter(e, j.to) : j.to;
-    const [x, y] = tileToSub(j.tx, j.ty);
+    const to = DG && DG.isPlace(j.to) && !DG.isPlace(e.zone) ? DG.enter(e, j.to) : j.to;
+    zoneTo(e, to, j.tx, j.ty, j.dir, j.ride ? { ride: j.ride } : {});
+  }
+
+  const JOIN_FREE_TILES = 6;
+  /** The hero steps into zone `to` at tile (tx, ty), facing `dir`: the one way through a door (a join, leave_zone). */
+  function zoneTo(e, to, tx, ty, dir, extra = {}) {
+    const from = e.zone;
+    const [x, y] = tileToSub(tx, ty);
     e.zone = to; e.x = x; e.y = y;
-    if (j.dir && DIRS.includes(j.dir)) e.dir = j.dir;
+    if (dir && DIRS.includes(dir)) e.dir = dir;
     e.target = null;
+    e.joinWait = { dx: Math.sign(e.mx | 0), dy: Math.sign(e.my | 0), tx, ty, from: String(from).split('#')[0] };   // checkJoin: no bounce on the held key
+    if (e.leaving) e.leaving = null;
     if (combatOn) { e.autoOn = false; e.combo = null; e.forced = null; if (e.cast) C.combat.cancelCast(e, 'move'); }
     if (DG && DG.isPlace(from) && !DG.isPlace(to)) DG.leave(e, from);
     const inf = DG ? DG.info(to) : null;
-    emit({ type: 'zone', id: e.id, from, to, x: j.tx, y: j.ty, ...(j.ride ? { ride: j.ride } : {}), ...(inf ? { kind: inf.kind, base: inf.base, name: inf.name, levels: inf.levels, label: inf.label } : {}) });
+    emit({ type: 'zone', id: e.id, from, to, x: tx, y: ty, ...extra, ...(inf ? { kind: inf.kind, base: inf.base, name: inf.name, levels: inf.levels, label: inf.label } : {}) });
     if (combatOn) C.prog.onZoneEnter(e);
+  }
+
+  // ---------------------------------------------------------------- leave a dungeon or cave (peydoor, BACKLOG 226)
+  // { t: 'leave_zone' }: in a dungeon or cave, the hero is put on the world tile outside its door (the same tile its exit
+  // join puts her on). Out of a fight at once; in a fight a 3 s channel that moving, being hurt, casting or death breaks.
+  // Only this hero goes: her party stays where it is. No rng.
+  const LEAVE_TICKS = 60;
+  /** The door out of a place, followed up through any deeper level: { to, tx, ty, dir } or null. */
+  function placeExit(zid) {
+    const seen = new Set();
+    let z = content.zones[zid];
+    while (z && !seen.has(z)) {
+      seen.add(z);
+      const js = (z.joins || []).filter((j) => content.zones[j.to]);
+      const out = js.find((j) => !DG.isPlace(j.to));
+      if (out) return out;
+      if (!js.length) return null;
+      z = content.zones[js[0].to];
+    }
+    return null;
+  }
+  function leaveZone(e, cmd) {
+    if (cmd.cancel) { if (e.leaving) stopLeave(e, 'cancel'); return; }   // the plate's Cancel (or the key again)
+    if (!DG || !DG.isPlace(e.zone)) return reject(e.id, cmd, 'not_in_place');
+    if (e.leaving) return reject(e.id, cmd, 'busy');
+    if (!placeExit(e.zone)) return reject(e.id, cmd, 'no_exit');
+    if (combatOn && e.inCombat) {
+      if (e.cast) C.combat.cancelCast(e, 'cancel');
+      e.mx = 0; e.my = 0; e.sitting = 0;
+      e.leaving = { start: state.tick, end: state.tick + LEAVE_TICKS, zone: e.zone, hurt: false };
+      emit({ type: 'leave_start', id: e.id, endTick: e.leaving.end });
+      return;
+    }
+    leaveNow(e);
+  }
+  function leaveNow(e) {
+    const j = placeExit(e.zone);
+    if (!j) return;
+    const [tx, ty] = standTile(content.zones[j.to], j.tx, j.ty);
+    zoneTo(e, j.to, tx, ty, j.dir || 'down', { leave: true });
+  }
+  function stopLeave(e, reason) { e.leaving = null; emit({ type: 'leave_stop', id: e.id, reason }); }
+  function tickLeave(e) {
+    const L = e.leaving;
+    if (e.dead) return stopLeave(e, 'dead');
+    if (e.zone !== L.zone) return stopLeave(e, 'zone');
+    if (L.hurt) return stopLeave(e, 'hurt');
+    if (e.mx || e.my || e.forced) return stopLeave(e, 'move');
+    if (e.cast) return stopLeave(e, 'cast');
+    if (state.tick < L.end) return;
+    e.leaving = null;
+    leaveNow(e);
+  }
+
+  // ---------------------------------------------------------------- dash (peydoor, BACKLOG 227): Space, every class
+  // A short burst (48 px = 3 tiles over 0.2 s) the way she is moving, or facing when she stands, through the forced-move
+  // path, so it stops at walls and at a zone join (lungeexit). Usable in a fight; it cancels a cast. 6 s cooldown
+  // (e.cd.dash). No invulnerability. Refused while dead, flying (applyCommand), mounted, sitting, rooted or stunned.
+  const DASH = { px: 48, sec: 0.2, cd: 120 };
+  const DIRV = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
+  function dash(e, cmd) {
+    if (!combatOn) return reject(e.id, cmd, 'off');
+    if (MT && MT.mountOf(e)) return reject(e.id, cmd, 'mounted');
+    if (e.sitting) return reject(e.id, cmd, 'sitting');
+    if (C.combat.cannotMove(e)) return reject(e.id, cmd, 'rooted');
+    if (e.forced) return reject(e.id, cmd, 'busy');
+    if ((e.cd.dash || 0) > state.tick) return reject(e.id, cmd, 'cooldown');
+    let dx = e.mx, dy = e.my;
+    if (!dx && !dy) [dx, dy] = DIRV[e.dir] || [0, 1];
+    const f = dx && dy ? DIAG / 256 : 1;
+    if (e.cast) C.combat.cancelCast(e, 'dash');
+    e.cd.dash = state.tick + DASH.cd;
+    C.combat.setForced(e, dx * f, dy * f, DASH.px, DASH.sec);
+    emit({ type: 'dash', id: e.id, dx, dy, until: e.cd.dash });
   }
 
   function dropBadTarget(e) {
@@ -1240,6 +1340,7 @@ function wrap(state, content0, rng, systems) {
       if (e.app) o.app = { ...e.app };          // wave 6: the hero's own look; every co-op friend draws it from this
       if (e.noHelm) o.noHelm = true;            // peyfix: the helmet is hidden (the head entry below is marked, gear.js reads it)
       Object.assign(o, EM.publicOf(e));          // wave 7 anim: emote ({ id, tick } | null), friends see the hop and the wave
+      if (e.leaving) o.leaving = { start: e.leaving.start, end: e.leaving.end };   // peydoor: the leave_zone channel (the bar)
       if (combatOn) {
         Object.assign(o, { bar: [...e.bar], known: [...e.known], talents: { ...e.talents }, gold: e.gold, combo: e.combo ? { ...e.combo } : null,
           lantern: e.lantern ? { ...e.lantern } : null, inCombat: !!e.inCombat, autoOn: !!e.autoOn, sitting: !!e.sitting,

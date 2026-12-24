@@ -998,6 +998,7 @@ export function createCombat(C) {
       if (src.kind === 'player') src.lastCombat = t;
       if (dst.kind === 'player') { dst.lastCombat = t; if (!info.periodic) dst.lastHitTaken = t; }
     }
+    if (dst.leaving && total > 0 && src !== dst) dst.leaving.hurt = true;   // peydoor: being hurt breaks the leave_zone channel (world.js)
     // who hurt a mob last (the AI's leash: a held foe its target keeps hurting stays in the fight)
     if (dst.kind === 'mob' && total > 0) { const by = src.kind === 'object' ? src.owner : src.id; dst.lastHurt = { by, tick: t }; }
     // Builds 2 Rewrite: a foe fighting for a hero credits the hero

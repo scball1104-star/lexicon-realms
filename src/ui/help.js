@@ -19,7 +19,9 @@ export function helpSections(binds) {
       ['Speed', 'Always full speed', 'Always full speed'],
       ['Sit and rest', k(b, 'sit'), 'Out of a fight you heal on your own'],
       ['Ride a mount', `${k(b, 'mount')} (buy one from Wynn in Willowmere)`, 'Horseshoe button'],
-      ['Jump', k(b, 'jump'), 'Hold your portrait, then Jump'],
+      ['Dash', `${k(b, 'dash')}: a short burst, every 6 s`, 'Dash button (by the horseshoe)'],   // peydoor (BACKLOG 227)
+      ['Jump', `${k(b, 'emotes')}, then Jump. Chat: /jump`, 'Hold your portrait, then Jump'],
+      ['Leave a dungeon', `${k(b, 'leave')}, or Leave by the map`, 'Leave by the map'],   // peydoor (BACKLOG 226)
       ['Emotes', `${k(b, 'emotes')}: wave, cheer, sit, dance. Chat: /wave`, 'Hold your portrait'],   // rcfirst: "Party chat: /wave" ran past its column
       ['Photo mode', `${k(b, 'photo')}: a postcard, out of a fight`, 'Hold your portrait, then Photo'],   // wave 8 photo (draft)
     ] },
