@@ -1149,6 +1149,12 @@ export function createRenderer3D(canvas, assets, opts = {}) {
       if (x < -40 || y < -20 || x > layout.hudW + 40 || y > layout.hudH + 20) continue;
       const col = errata ? '#ff5a4a' : e.faction === 'hostile' ? '#ff8a6a' : e.kind === 'player' ? '#8fe07a' : '#ffd75a';
       if (isTarget || e.kind === 'player' || errata) font.draw(octx, e.name || '', x, y - 9, { align: 'center', color: col, outline: '#14101e' });
+      if (e.kind === 'player' && e.deepMark >= 10) {   // BACKLOG 219: the Long Descent's depth mark, a small lantern left of the name (src/sim/world.js deepMark)
+        const lx = Math.round(x - Math.max(16, font.measure(e.name || '')) / 2 - 8), ly = Math.round(y - 10);
+        octx.fillStyle = '#14101e'; octx.fillRect(lx - 1, ly - 1, 7, 10);
+        octx.fillStyle = '#4fd8c4'; octx.fillRect(lx + 1, ly, 3, 1); octx.fillRect(lx, ly + 1, 5, 6); octx.fillRect(lx + 1, ly + 7, 3, 1);
+        octx.fillStyle = '#f4ffd8'; octx.fillRect(lx + 1, ly + 2, 3, 4);
+      }
       if (errata) {
         const tw = Math.max(16, font.measure(e.name || '')), lh = font.lineHeight || 8;
         const sy = Math.round(y - 9 + lh / 2) - 1;

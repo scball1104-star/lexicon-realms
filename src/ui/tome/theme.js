@@ -33,8 +33,8 @@ export const PAL = {
     shadow: ['#e2b8ff', '#7a3ccc', '#26104a', '#0e0420'], ink: ['#b8fbff', '#1fa2b8', '#0a2e44', '#041422'],
     physical: ['#e8e0d0', '#8a7a66', '#2e261e', '#14100c'], gold: ['#fff0b0', '#c8902a', '#4a2a08', '#1e1004'],
   },
-  rarity: { junk: '#8e8997', common: '#e8e8e8', magic: '#6f8cff', uncommon: '#6f8cff', rare: '#ffd34d', epic: '#b45cff', legendary: '#ff8a2a', set: '#3cdc6a' },
-  rarityInk: { junk: '#5a5560', common: '#2a1a0e', magic: '#1f3d9a', uncommon: '#1f3d9a', rare: '#8a6200', epic: '#7a1fc0', legendary: '#a04a00', set: '#1d6a1d' },
+  rarity: { junk: '#8e8997', common: '#e8e8e8', magic: '#6f8cff', uncommon: '#6f8cff', rare: '#ffd34d', epic: '#b45cff', legendary: '#ff8a2a', set: '#3cdc6a', deepfound: '#4fd8c4' },   // deepfound: BACKLOG 219
+  rarityInk: { junk: '#5a5560', common: '#2a1a0e', magic: '#1f3d9a', uncommon: '#1f3d9a', rare: '#8a6200', epic: '#7a1fc0', legendary: '#a04a00', set: '#1d6a1d', deepfound: '#126a5e' },
   chat: { party: '#8fc6ff', general: '#f1dfb3', system: '#ffd86a', combat: '#c6bca8', say: '#ffffff', loot: '#9be08a', red: '#ff8a7a', xp: '#d9a8ff', heal: '#9be08a' },
 };
 

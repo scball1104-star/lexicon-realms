@@ -59,10 +59,11 @@ const inside = (r, R) => r.x >= R.x && r.y >= R.y && r.x + r.w <= R.x + R.w && r
 
 export const tests = [
   {
-    name: 'titles data: the six DRAFT titles of the brief, each with words and how it is earned; no dashes; clean lists keep known ids once, in order',
+    name: 'titles data: the DRAFT titles of the briefs (six of cap 50, the Long Descent\'s floor 10), each with words and how it is earned; no dashes; clean lists keep known ids once, in order',
     fn() {
-      eq(TITLE_ORDER.join(), 'of_the_margin,named_twice,who_read_the_page,the_unsold,cartographer,of_the_quiet_month');
-      eq(TITLE_ORDER.map(titleText).join('|'), 'of the Margin|Named Twice|Who Read the Page|the Unsold|Cartographer|of the Quiet Month');
+      // BACKLOG 219 (the Long Descent, slice 2) adds a seventh: the floor 10 depth title, a hero's own (never mirrored)
+      eq(TITLE_ORDER.join(), 'of_the_margin,named_twice,who_read_the_page,the_unsold,cartographer,of_the_quiet_month,deep_tenth');
+      eq(TITLE_ORDER.map(titleText).join('|'), 'of the Margin|Named Twice|Who Read the Page|the Unsold|Cartographer|of the Quiet Month|of the Tenth Floor');
       for (const t of Object.values(TITLES)) {
         assert(t.text && t.how && ['standing', 'grant', 'cap'].includes(t.by), `${t.id} data`);
         assert(![EM, EN].some((d) => t.text.includes(d) || t.how.includes(d)), `${t.id}: no dashes`);

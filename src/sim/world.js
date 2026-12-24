@@ -42,6 +42,7 @@ import { createWorldLife } from './worldlife.js';
 import { createParty } from './party.js';
 import { createDelve } from './delve.js';   // wave 10 dflow: door card, level sync, Call the party, Go in together, the run record
 import { createRifts } from './rift.js';   // wave 10 drift: word rifts (the Rift Stone, held rooms, learned words)
+import { createDescent } from './descent.js';   // BACKLOG 219: the Long Descent (floors from the run seed, chests, the stair, the landing)
 import { createTrade } from './trade.js';
 import { createProfessions } from './professions.js';
 import { createGlyphs } from './glyphs.js';
@@ -243,6 +244,12 @@ function wrap(state, content0, rng, systems) {
   const RF = DG && combatOn && content.rift ? createRifts({ state, content, emit, get: (id) => index.get(id) || null, C, DG, tileToSub }) : null;   // wave 10 drift
   C.rift = RF;   // wave 10 drift
   if (RF) { const prevEmit = onEmit; onEmit = (ev) => { if (prevEmit) prevEmit(ev); RF.observe(ev); }; }   // wave 10 drift: learned words
+  // BACKLOG 219: the Long Descent (src/sim/descent.js). Its run hero is its own entity (src/descent/flow.js); the floors,
+  // foes and finds come from the run seed only
+  const DS = DG && combatOn && content.descent ? createDescent({ state, content, emit, get: (id) => index.get(id) || null, C, DG, tileToSub, add, remove,
+    nextId: () => state.nextId++, rollGear, bagAdd, equip: (e, cmd) => equipItem(e, cmd) }) : null;
+  C.descent = DS;
+  if (DS) { const prevEmit = onEmit; onEmit = (ev) => { if (prevEmit) prevEmit(ev); DS.observe(ev); }; }
   // ---- professions (src/sim/professions.js): gathering nodes, the gather and craft casts, trainers, recipes, consumables
   const PF = combatOn && content.professions ? createProfessions({
     state, content, emit, get: (id) => index.get(id) || null, add, remove, nextId: () => state.nextId++, spotFree, reach: INTERACT_RANGE_PX + 24,
@@ -297,6 +304,9 @@ function wrap(state, content0, rng, systems) {
   }
   function killCreditFor(mob, p) {
     if (!content.items) return;
+    // BACKLOG 219: a foe in the Long Descent drops nothing from the world's stream (a run's finds come from its seed); the
+    // place's boss bookkeeping (slain counts, the boss death line, its adds) still runs
+    if (DS && DS.isRunZone(mob.zone)) { if (DG) DG.onKill(mob, p, { items: [], gold: 0 }); DS.onKill(mob, p); return; }
     const drop = rollKill({ content, rng, questNeeds: QS ? QS.needsItem : () => false }, mob, p);
     if (DG) DG.onKill(mob, p, drop);                 // a boss's named piece, set piece, rare, legendary roll; the daily chest
     if (LD) LD.onKill(mob, p, drop);                 // polish: a small legendary chance from world rares and other bosses
@@ -327,7 +337,8 @@ function wrap(state, content0, rng, systems) {
     for (const it of list) p.pendingLoot.push({ ...it, from: from ?? null, at: state.tick });
     while (p.pendingLoot.length > PENDING_MAX) {
       const junkAt = p.pendingLoot.findIndex((x) => (content.items[x.item] || {}).kind === 'junk');
-      const [lost] = p.pendingLoot.splice(junkAt >= 0 ? junkAt : 0, 1);
+      const plainAt = p.pendingLoot.findIndex((x) => !(x.inst && x.inst.deep));   // BACKLOG 219: a Deepfound piece is never the one that goes
+      const [lost] = p.pendingLoot.splice(junkAt >= 0 ? junkAt : Math.max(0, plainAt), 1);
       emit({ type: 'loot_lost', id: p.id, item: lost.item, qty: lost.qty });
     }
     emit({ type: 'loot_pending', id: p.id, items: list.map((x) => ({ item: x.item, qty: x.qty })), total: p.pendingLoot.length });
@@ -479,7 +490,7 @@ function wrap(state, content0, rng, systems) {
         if (spec.level && spec.level > 1) C.prog.setLevel(e, spec.level);
         C.prog.bindStart(e);
         // restore a saved character (CONTRACTS 3): any of these may come from the save
-        for (const k of ['xp', 'gold', 'bag', 'qbag', 'bags', 'quests', 'questsDone', 'nodesUsed', 'respecs', 'pendingLoot', 'bounties', 'dungeons', 'raid', 'depths']) if (spec[k] != null) e[k] = JSON.parse(JSON.stringify(spec[k]));   // wave 10 dtiers: depths
+        for (const k of ['xp', 'gold', 'bag', 'qbag', 'bags', 'quests', 'questsDone', 'nodesUsed', 'respecs', 'pendingLoot', 'bounties', 'dungeons', 'raid', 'depths', 'deep']) if (spec[k] != null) e[k] = JSON.parse(JSON.stringify(spec[k]));   // wave 10 dtiers: depths; BACKLOG 219: deep (the Long Descent's record)
         migrateQuestItems(e, content);
         ensureUids(e);
         if (spec.equip) e.equip = JSON.parse(JSON.stringify(spec.equip));
@@ -513,6 +524,8 @@ function wrap(state, content0, rng, systems) {
       return e.id;
     },
 
+    /** BACKLOG 219: the Long Descent module (src/sim/descent.js); start(id, run) is a system action (src/descent/flow.js). */
+    get descent() { return DS; },
     /** The travel module (src/sim/travel.js) for tests and drivers; null without content.travel. */
     get travel() { return TV; },
     /**
@@ -526,7 +539,8 @@ function wrap(state, content0, rng, systems) {
       if (!e || e.kind !== 'player') return null;
       const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
       const out = { qbag: clone(e.qbag || []), pendingLoot: clone(e.pendingLoot || []), ...(e.bounties ? { bounties: clone(e.bounties) } : {}),
-        ...(e.dungeons ? { dungeons: clone(e.dungeons) } : {}), ...(e.raid ? { raid: clone(e.raid) } : {}), ...(e.depths ? { depths: clone(e.depths) } : {}) };   // wave 10 dtiers: depths   // wave 10 draid: raid = the week's lockout     // dungeons: the daily first clears and the legendary bad-luck count
+        ...(e.dungeons ? { dungeons: clone(e.dungeons) } : {}), ...(e.raid ? { raid: clone(e.raid) } : {}), ...(e.depths ? { depths: clone(e.depths) } : {}),
+        ...(e.deep ? { deep: clone(e.deep) } : {}) };   // BACKLOG 219: the Long Descent record (drops taken, boss floors beaten, best, marks; optional)   // wave 10 dtiers: depths   // wave 10 draid: raid = the week's lockout     // dungeons: the daily first clears and the legendary bad-luck count
       if (e.app) out.app = { ...e.app };          // wave 6: the hero's own look (missing = today's look)
       if (e.noHelm) out.noHelm = true;            // peyfix: the helmet is worn but not drawn (missing = drawn; SAVE_VERSION unchanged)
       { const gs = seenMask(content, e); if (gs) out.glyphSeen = gs; }   // wave 9 music: letters ever found (missing = what the hero holds)
@@ -653,6 +667,7 @@ function wrap(state, content0, rng, systems) {
       if (GP) GP.tick();                         // group play: foe scaling, rez casts, death waits, ready checks
       if (DV) DV.tick();                         // wave 10 dflow: call offers run out, the Come cast
       if (RF) RF.tick();                         // wave 10 drift: held rooms wake
+      if (DS) DS.tick();                         // BACKLOG 219: the Long Descent's stair
       if (TR) TR.tick();                         // trades end when the two walk apart
       if (combatOn) C.life.tick(events);
       if (combatOn) C.realms2.tick();           // the sandstorm, the lantern watch, the fog banks
@@ -693,6 +708,7 @@ function wrap(state, content0, rng, systems) {
           if (GP) { const gr = GP.hudOf(e), tr = TR ? TR.hudOf(e, C.hud.itemView) : null; if (gr || tr) h.group = { ...(gr || {}), trade: tr }; }
           if (DV) { const dv = DV.hudOf(e); if (dv) h.delve = dv; }   // wave 10 dflow: sync, the door card, a call, the run summary
           if (RF) { const rf = RF.hudOf(e); if (rf) h.rift = rf; }   // wave 10 drift: the Rift Stone card, the rift you are in
+          if (DS) { const ds = DS.hudOf(e); if (ds) h.descent = ds; }   // BACKLOG 219: the run's floor, the nearest chest, the landing
 
           if (DG && DG.depths) { const dp = DG.depths.hudOf(e); if (dp) h.depths = dp; }   // wave 10 dtiers: Depths, the board, the coffer
           if (PF) h.prof = PF.hudOf(e);            // professions: skills, recipes, the gather / craft bar
@@ -836,6 +852,7 @@ function wrap(state, content0, rng, systems) {
       case 'interact': {
         const t = index.get(cmd.id);
         if (!t || t.zone !== e.zone) return reject(id, cmd, 'bad_target');
+        if (DS && t.kind === 'object' && t.dsc) { DS.interact(e, t); return; }   // BACKLOG 219: a Long Descent chest or stair
         if (WD && t.kind === 'object' && (t.wdoor || t.wstone || (t.dchest && t.dchest.kind === 'word'))) {   // word doors
           if (distPx(e, t) > INTERACT_RANGE_PX + 24) { emit({ type: 'interact_fail', src: id, id: t.id, reason: 'range' }); return; }
           if (t.dchest) WD.openChest(e, t); else WD.interact(e, t);
@@ -1124,6 +1141,8 @@ function wrap(state, content0, rng, systems) {
     if (roots) shut = shut ? new Set([...shut, ...roots]) : roots;
     const rings = LP && e.kind === 'mob' ? LP.shutFor(e) : null;   // cap 45: a lit lamp's ring keeps plain foes out (src/sim/lamps.js)
     if (rings) shut = shut ? new Set([...shut, ...rings]) : rings;
+    const keep = DS && e.kind === 'mob' ? DS.doorShut(e) : null;   // descentfix1: the Long Descent's door ring keeps plain foes out (src/sim/descent.js)
+    if (keep) shut = shut ? new Set([...shut, ...keep]) : keep;
     if (shut) opts = { ...(opts || {}), shut };
     let vx = 0, vy = 0, dx = 0, dy = 0;
     if (e.forced) {
@@ -1253,6 +1272,7 @@ function wrap(state, content0, rng, systems) {
         if (TV) Object.assign(o, TV.publicOf(e));                            // travel: home, flights, hearth, flight
         if (MT) Object.assign(o, MT.publicOf(e));                            // mounts: mount (kind ridden | null), mounts (owned)
         if (C.renown) Object.assign(o, C.renown.publicOf(e));                // cap 50: title (the nameplate line; src/sim/titles.js)
+        if (e.deep && e.deep.best >= 10 && e.title) o.deepMark = e.deep.best | 0;   // BACKLOG 219: the depth mark by the name (hidden with the title)
         if (MI) Object.assign(o, MI.publicOf(e));                            // cap 50: margin (the Far Margin marks this hero inked)
       }
     }
@@ -1270,6 +1290,7 @@ function wrap(state, content0, rng, systems) {
     }
     if (WD && e.kind === 'object' && (e.wdoor || e.wstone)) Object.assign(o, WD.publicOf(e) || {});   // word doors
     if (RD && (e.kind === 'player' || e.rstone)) Object.assign(o, RD.publicOf(e) || {});   // wave 9 riddles: a stone, a hero's solved count
+    if (e.kind === 'object' && e.dsc) o.dsc = { kind: e.dsc.kind, shut: !!e.dsc.shut };   // BACKLOG 219: a Long Descent chest or stair
     if (e.kind === 'object' && e.node) {
       o.node = { item: e.node.item, channel: e.node.channel || 0 };
       if (e.node.gather) { const { prof, skill, kind, node, pool } = e.node.gather; o.node.gather = { prof, skill, kind, node, pool }; }   // professions: a gathering node

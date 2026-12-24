@@ -299,7 +299,8 @@ export function drawSelect(ctx, env, st, regions, act, t) {
   if (act.backupHero) button(ctx, env, regions, { x: cx + 8, y: by + 2 * (bh + 5), w: cw - 16, h: bh }, 'Back up hero', () => act.backupHero(c.id), { scheme: 'blue', tag: 'Back up hero' });
   const confirm = st.confirm === `delete:${c.id}`;
   button(ctx, env, regions, { x: cx + 8, y: by + (nb - 1) * (bh + 5), w: cw - 16, h: bh }, confirm ? `Delete ${c.name} for good?` : 'Delete', () => {
-    if (confirm) { act.store.remove(c.id); st.confirm = null; st.selId = null; act.toast(`${c.name} was deleted.`); if (!act.store.list().length) act.go('title'); }
+    if (confirm && !act.store.remove(c.id)) { st.confirm = null; act.toast(`${c.name} is away in the Long Descent. Enter the world and walk out of the run first.`); }   // descentfix1 (SCOTT: draft words)
+    else if (confirm) { st.confirm = null; st.selId = null; act.toast(`${c.name} was deleted.`); if (!act.store.list().length) act.go('title'); }
     else st.confirm = `delete:${c.id}`;
   }, { scheme: confirm ? 'crimson' : 'slate', color: confirm ? 'orange' : 'gray', tag: confirm ? 'Press again' : 'Delete' });
 }

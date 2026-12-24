@@ -37,6 +37,7 @@ import { composeWorld } from './compose.js';
 import { withDoors } from './doors.js';
 import { withCopies, zoneBase, addZoneMaker } from './copies.js';   // wave 10 drift: + addZoneMaker
 import { riftZoneMaker, RIFT_RULES, RIFT_TEXT, weekWord, riftBook, riftPlace, parseRiftId } from '../rift.js';   // wave 10 drift
+import { descentZoneMaker, descentPlace, descentDoor, parseDescentId, runRng, floorId, landingId, isBossFloor, DESCENT_RULES, DESCENT_TEXT, DESCENT_VERSION, KEEPSAKES, keepOrder, deepLevels, LANDING_FLOORS } from '../descent.js';   // BACKLOG 219: the Long Descent
 import { DUNGEONS, DUNGEON_RULES } from '../dungeons.js';
 import { DUNGEON_QUESTS, DUNGEON_QUEST_ORDER } from '../dungeon_quests.js';
 import { REGION_AT, WORLD_ID, isRegion, toWorld, toWorldPx } from './layout.js';
@@ -123,6 +124,7 @@ export const ZONES = withCopies({ [WORLD_ID]: WORLD, ...OUTDOOR, ...PLACES });
 // Rift Stone, Lantern Square's post in Willowmere (src/data/rift.js, src/sim/rift.js)   (wave 10 drift)
 const RIFT_STONE = (() => { const l = WORLD.lanterns.find((x) => x.region === 'willowmere'); const p = l.post || [l.x, l.y]; return { x: p[0], y: p[1], out: [l.x, l.y] }; })();   // wave 10 drift
 addZoneMaker(ZONES, riftZoneMaker(RIFT_STONE.out));   // wave 10 drift
+addZoneMaker(ZONES, descentZoneMaker());   // BACKLOG 219: a Long Descent floor or landing is made on first use (src/data/descent.js)
 export { zoneBase };
 /** Is this zone id a dungeon or a cave (or a copy of one)? */
 export const isPlace = (id) => !!PLACES[zoneBase(id)];
@@ -130,6 +132,7 @@ export const isPlace = (id) => !!PLACES[zoneBase(id)];
 // Display names: the world, and each area (the HUD names the area you stand in; quests keep their area as `zone`).
 export const ZONE_NAMES = Object.fromEntries([[WORLD.id, WORLD.name], ...Object.values(REGIONS).map((z) => [z.id, z.name]), ...Object.values(OUTDOOR).map((z) => [z.id, z.name]), ...Object.values(PLACES).map((z) => [z.id, z.name])]);
 addZoneMaker(ZONE_NAMES, (id) => { const r = parseRiftId(id); return r ? RIFT_TEXT.name(r.word) : null; });   // wave 10 drift: a rift's name in the log and the HUD
+addZoneMaker(ZONE_NAMES, (id) => { const d = parseDescentId(id); return d ? (d.landing ? DESCENT_TEXT.landing : DESCENT_TEXT.floorName(d.floor)) : null; });   // BACKLOG 219
 
 // ---------------------------------------------------------------- area-local data -> the world
 // Everything authored as { zone: <area>, x, y } in TILES (named spawns, chests, the escort's from/to) or as a where
@@ -222,6 +225,9 @@ export function buildContent() {
   applyRealms2(out);                           // wave 3: Emberpeak and Valewyn (src/data/start_realms2.js)
   // the 20 to 30 band: Larchhill, the Larch Mine, Drovers' Reach (src/data/band_content.js); then the Moor band (moor_band.js)
   out.rift = { rules: RIFT_RULES, text: RIFT_TEXT, stone: { zone: WORLD_ID, ...RIFT_STONE }, weekWord, book: riftBook, place: riftPlace, parse: parseRiftId };   // wave 10 drift
+  // BACKLOG 219, the Long Descent (src/data/descent.js, src/sim/descent.js): floors made on first use from the run seed
+  out.descent = { rules: DESCENT_RULES, text: DESCENT_TEXT, version: DESCENT_VERSION, door: descentDoor(WORLD, WORLD_ID), parse: parseDescentId, place: descentPlace,
+    rng: runRng, floorId, landingId, isBossFloor, keepsakes: KEEPSAKES, keepOrder, deepLevels, landings: LANDING_FLOORS };   // slice 2: keepsakes, Deepfound
   // cap 35 stage 1: the Millrace's foes, quests, mill board and named drops (src/data/millrace_quests.js)
   // cap 40 stage 2: Keepers' Terrace (src/data/terrace_quests.js) and the Sealed Stacks under it (src/data/sealed_stacks.js)
   // cap 45 stage 3: Lampfall (src/data/lampfall_quests.js) and the Lampblack Mine under it (src/data/lampblack_mine.js)

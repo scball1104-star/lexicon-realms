@@ -92,6 +92,9 @@ export function itemTooltip(it, extra, worn) {
   if (i.text) body.push(i.text);
   if (i.q != null) body.push(`Quality ${Math.round(i.q * 100)} of 100${i.illum ? '. Illuminated: every line at its best, and one more' : ''}`);   // wave 10 dloot (only pieces dropped since the build carry q)
   if (i.kind === 'quest') body.push('Quest item.');
+  // BACKLOG 219: a Deepfound piece (the Long Descent): where it was found, and that it is this hero's own
+  if (i.deep) body.push(i.deep.carried ? 'Deepfound, carried into the Long Descent: it grows with you here and leaves unchanged'
+    : `Deepfound on floor ${i.deep.floor} of the Long Descent. Bound to this hero; it can be carried back in`);
   // class set progress (Watchtower 2/3, Endmarket 2/4/5): worn count and each threshold, live or grey
   const sid = itemSetId(i);
   const set = sid ? setInfo(sid) : null;

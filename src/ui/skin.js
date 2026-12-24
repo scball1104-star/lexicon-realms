@@ -167,7 +167,7 @@ function createSkin(g, art) {
   const cols0 = (col) => ({ o: C.ink, k: col });
   /** Quality border on an item box: colour and shape per rarity. */
   function quality(ctx, x, y, w, h, rarity) {
-    const R = { junk: '#8e8997', common: '#b9ad94', magic: '#6f8cff', uncommon: '#6f8cff', rare: '#ffd34d', epic: '#b45cff', legendary: '#ff8a2a', set: '#3cdc6a' };
+    const R = { junk: '#8e8997', common: '#b9ad94', magic: '#6f8cff', uncommon: '#6f8cff', rare: '#ffd34d', epic: '#b45cff', legendary: '#ff8a2a', set: '#3cdc6a', deepfound: '#4fd8c4' };   // deepfound: BACKLOG 219
     const col = R[rarity] || R.common, dark = rgba(mix(hex(col), [0, 0, 0], 0.55));
     const f = (a, b, c2, d2, k) => { ctx.fillStyle = k; ctx.fillRect(a, b, c2, d2); };
     const ring = (i, k) => { f(x + i, y + i, w - 2 * i, 1, k); f(x + i, y + h - 1 - i, w - 2 * i, 1, k); f(x + i, y + i, 1, h - 2 * i, k); f(x + w - 1 - i, y + i, 1, h - 2 * i, k); };

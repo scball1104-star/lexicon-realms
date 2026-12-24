@@ -416,8 +416,9 @@ export function itemInfo(ref) {
 // The sim's rarity ids (src/data/items.js RARITY) on Lexicon Quest's rarity colours (assets/ui/ui.json "rarity"): common,
 // magic (blue), rare (gold), epic (purple, 2026-11-22), legendary (orange), set (green). `uncommon` stays as an alias of
 // magic for older UI placeholders.
-export const RARITY_COLOR = { junk: '#8e8997', common: '#e8e8e8', magic: '#6f8cff', uncommon: '#6f8cff', rare: '#ffd34d', epic: '#a335ee', legendary: '#ff8a2a', set: '#3cdc6a' };
-export const RARITY_NAME = { junk: 'Junk', common: 'Common', magic: 'Magic', uncommon: 'Magic', rare: 'Rare', epic: 'Epic', legendary: 'Legendary', set: 'Set' };
+export const RARITY_COLOR = { junk: '#8e8997', common: '#e8e8e8', magic: '#6f8cff', uncommon: '#6f8cff', rare: '#ffd34d', epic: '#a335ee', legendary: '#ff8a2a', set: '#3cdc6a',
+  deepfound: '#4fd8c4' };   // BACKLOG 219: a Long Descent Deepfound piece (src/sim/hud.js itemView; a view colour, the sim's rarity stays)
+export const RARITY_NAME = { junk: 'Junk', common: 'Common', magic: 'Magic', uncommon: 'Magic', rare: 'Rare', epic: 'Epic', legendary: 'Legendary', set: 'Set', deepfound: 'Deepfound' };
 
 /** PLACEHOLDER base stats at a level from CLASSES.md (floor(base + growth * (L - 1))) until the snapshot has `stats`. */
 export function statsAt(cls, level) {

@@ -192,13 +192,14 @@ function makeHero(w, build, level) {
 }
 
 /** One clear: { place, cls, build, level, cleared, minutes, deaths, xpKills, bosses: { id: s } }. */
-export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 75, trace = false, depth = 0, withContent = null, probe = null } = {}) {   // wave 10 dtiers: depth
+export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 75, trace = false, depth = 0, withContent = null, probe = null, prep = null, until = null } = {}) {   // wave 10 dtiers: depth; BACKLOG 219: prep, until
   // withContent: a test's own copy of the content (cap 40: qa/world/sealed_stacks.test.mjs plays the Stacks at 40 on a copy)
   const C0 = withContent || content();
   const w = createWorld({ seed: 7000 + seed, content: C0, day: 1 });
   const b = build || NAMED_ALL[cls][0];
   const pid = makeHero(w, { ...b, cls }, level);
   const p = w.get(pid);
+  if (prep) prep(w, p);   // BACKLOG 219 (the Long Descent's class sample): the run hero's own gear instead of design gear
   const K = w.internals.combat;
   // into the hero's copy, at the entry
   if (depth > 0) { p.depths = { open: { [place]: depth }, runs: [], best: {}, coffer: null }; p.depthPick = { place, depth, candle: false }; }   // wave 10 dtiers: a depth run
@@ -440,6 +441,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
     if (Object.keys(bossStart).length) for (const m of Object.keys(bossStart)) { const ent = w.state.ents.find((e) => e.zone === zid && e.template === m); if (ent && !ent.dead && R.bosses[m] == null) delete bossStart[m]; }
     const lastBoss = w.state.ents.find((e) => e.zone === zid && e.template === last);
     if (lastBoss && lastBoss.dead) { R.cleared = true; break; }
+    if (until && until(w, zid)) { R.cleared = true; break; }   // BACKLOG 219: a place with no last boss (a Long Descent floor) is clear when its foes are
     // careful play: eat and sit to full between pulls
     const hpF = p.hp / p.hpMax, resF = p.res.kind === 'mana' ? p.res.cur / p.res.max : 1;
     if ((hpF < 0.95 || resF < 0.9) && p.inCombat) { stop(); w.step(); continue; }   // wait for the fight to end, then rest

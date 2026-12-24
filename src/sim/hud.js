@@ -161,6 +161,7 @@ export function createHud(C) {
     const bind = C.trade ? C.trade.bindOf(slot) : null;
     if (bind) v.bind = bind;
     if (slot.inst && slot.inst.soulbound) v.soulbound = true;
+    if (it.deep) { v.deep = { ...it.deep }; v.rarity = 'deepfound'; }   // BACKLOG 219: a Deepfound piece shows in its own colour
     return v;
   }
   function bagView(e) {

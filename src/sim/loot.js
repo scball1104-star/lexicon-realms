@@ -313,6 +313,14 @@ export function resolveItem(content, entry, cls) {
   // a rolled minor power: its line on the tooltip (src/sim/affixes.js)
   const mn = inst && inst.minor ? minorDef(content, inst.minor) : null;
   if (mn) { out.minor = mn.id; out.text = out.text ? `${out.text} ${mn.text}` : mn.text; }
+  // BACKLOG 219, the Long Descent: a Deepfound piece is made a few levels above its hero but worn at once (its own wear
+  // level, inst.deep.req), is bound (inst.bind) and sells for little (src/data/descent.js DESCENT_RULES.deep.sellMul)
+  if (inst && inst.deep && typeof inst.deep === 'object') {
+    if (inst.deep.req > 0) out.reqLevel = Math.max(1, Math.min(out.reqLevel, inst.deep.req | 0));
+    const dm = content.descent && content.descent.rules && content.descent.rules.deep ? content.descent.rules.deep.sellMul : 0.1;
+    if (out.value) out.value = Math.max(1, Math.round(out.value * dm));
+    out.deep = { floor: inst.deep.floor | 0, carried: !!inst.carried };
+  }
   out.name = itemName(content, { item: id, inst });
   return out;
 }
