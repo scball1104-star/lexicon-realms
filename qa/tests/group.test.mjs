@@ -46,7 +46,7 @@ export const tests = [
         groupEvent({ type: 'trade', kind: 'done', id: 1, with: 2, gave: [{ item: 'potion', qty: 3 }], got: [], goldGave: 0, goldGot: 10 }, 1, nameOf),
         groupEvent({ type: 'rez', kind: 'done', src: 2, id: 1 }, 1, nameOf),
         groupEvent({ type: 'quest_share', kind: 'sent', id: 1, quest: 'q', results: [{ id: 2, name: 'Wren', ok: false, reason: 'range' }] }, 1, nameOf),
-        groupEvent({ type: 'group_fail', id: 1, reason: 'no_item' }, 1, nameOf),
+        groupEvent({ type: 'group_fail', id: 1, reason: 'zone' }, 1, nameOf),
       ];
       eq(lines[0].toast, "Reeve's Tally Ring binds when picked up: it cannot be traded.");
       eq(lines[1].say[1], 'Trade with Wren: you gave Potion x3; you got 10 gold.');
@@ -168,7 +168,7 @@ export const tests = [
     },
   },
   {
-    name: 'rez: the Mender rekindles a dead friend in 10 s at 35% health where they fell; moving breaks it; not in combat; lantern-ash for others',
+    name: 'rez: the Mender rekindles a dead friend in 5 s at 60% health where they fell; moving breaks it; not in combat; lantern-ash halves it for others',
     fn() {
       const { w, P } = party(3);
       const [war, men, scr] = P;
@@ -188,17 +188,15 @@ export const tests = [
       w.enqueue(men.id, { t: 'stop' }); w.step();
       // the full cast
       w.enqueue(men.id, { t: 'rez', id: war.id }); w.step();
-      run(w, T(R.rez.castSec) - 2);
+      run(w, T(R.rez.ways.spell.castSec) - 2);
       assert(war.dead, 'not yet');
       ev = run(w, 3);
       assert(!war.dead, 'rezzed');
-      eq(war.hp, Math.round(war.hpMax * R.rez.hpPct), '35% health');
+      eq(war.hp, Math.round(war.hpMax * R.rez.ways.spell.hpPct), '60% health');
       eq(war.x, at.x, 'where they fell'); eq(war.y, at.y);
       assert(ev.some((e) => e.type === 'rez' && e.kind === 'done' && e.id === war.id && e.src === men.id));
-      // the Scribe needs lantern-ash
+      // the Scribe with lantern-ash
       killHero(w, men); w.step();
-      ev = (w.enqueue(scr.id, { t: 'rez', id: men.id }), w.step());
-      assert(ev.some((e) => e.type === 'group_fail' && e.reason === 'no_item'), 'no ash, no rez');
       // buy it at Pell for 1 gold
       const pell = w.state.ents.find((e) => e.kind === 'npc' && e.template === 'pell');
       scr.zone = pell.zone; scr.x = pell.x + 16 * 16; scr.y = pell.y;
@@ -208,7 +206,7 @@ export const tests = [
       eq(scr.gold, g0 - 2, '1 gold each');
       w.enqueue(scr.id, { t: 'rez', id: men.id }); w.step();
       assert(scr.rezCast && scr.rezCast.item, 'the ash rez');
-      run(w, T(R.rez.castSec) + 1);
+      run(w, T(R.rez.ways.ash.castSec) + 1);
       assert(!men.dead, 'the Mender is back');
       eq(scr.bag.filter((s) => s.item === 'lantern_ash').reduce((n, s) => n + s.qty, 0), 1, 'one ash used');
     },

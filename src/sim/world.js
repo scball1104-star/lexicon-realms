@@ -846,7 +846,7 @@ function wrap(state, content0, rng, systems) {
       case 'b2_suggest': if (combatOn) C.b2.spendSuggested(e); return;
       case 'chest_store': case 'chest_take': case 'chest_move': case 'chest_row': case 'chest_sort': if (ST) ST.command(e, cmd); return;
       case 'glyph_socket': case 'glyph_remove': if (GL) GL.command(e, cmd); return;
-      case 'prof_train': case 'prof_recipe': case 'prof_unlearn': case 'prof_craft': case 'prof_cancel': case 'prof_fish': if (PF) PF.command(e, cmd); return;
+      case 'prof_train': case 'prof_recipe': case 'prof_unlearn': case 'prof_pickup': case 'prof_craft': case 'prof_cancel': case 'prof_fish': if (PF) PF.command(e, cmd); return;
       case 'set_home': case 'fly': case 'ride': if (TV) TV.command(e, cmd); return;     // travel: an innkeeper's home, a flight master's route
       case 'mount': if (MT) MT.command(e, cmd); return;                  // mounts: Z / the horseshoe (summon, or get off)
       case 'renown_pick': if (C.renown) C.renown.command(e, cmd); return; // Renown reward on the character panel

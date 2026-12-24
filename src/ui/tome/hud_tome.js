@@ -15,6 +15,7 @@ import { PAL, font, makeCanvas, rr, gilt, giltDiag, parchment, leather, giltEdge
 import { createTomeArt } from './art.js';
 import { cleanZoom, canStep, tomeZoomBoxes, zoomRegion } from '../minizoom.js';   // minizoom (row 230): zoom the round map in and out
 import { debuffList, debuffIcon, debuffText } from '../debuffs.js';
+import { rezButton, fallenText } from '../group_ui.js';
 import { abilityInfo, resourceWord, itemInfo } from '../gamedata.js';
 
 const TAU = Math.PI * 2;
@@ -93,13 +94,11 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     sc.rez = [];
     const grp = m.group;
     sc.party.forEach(({ u, r }) => {
-      if (!u.dead || !act || !grp) return;
-      const p = (grp.party || []).find((x) => x.id === u.id) || null;
-      if (!((grp.canRez || grp.ash > 0) && p && !p.released && !p.rezBy)) return;
+      const rez = rezButton(grp, u, act);
+      if (!rez) return;
       const b = T.phone ? { x: r.x + r.w - 46, y: r.y + (r.h - 30) / 2, w: 44, h: 30 } : { x: r.x + r.w - 62, y: r.y + r.h / 2 - 2, w: 52, h: 22 };
-      sc.rez.push(b);
-      regions.push({ rect: Hy(T.phone ? { ...b, y: b.y - 7, h: 44 } : b), kind: 'button', label: `grp:rez:${u.id}`, on: () => act.send({ t: 'rez', id: u.id, item: !grp.canRez }),
-        tip: { title: grp.canRez ? 'Rekindle' : 'Lantern-ash', sub: grp.canRez ? '10 sec cast, out of combat' : `Uses 1 lantern-ash (${grp.ash} left), 10 sec`, body: `Wake ${u.name} where they fell at 35% health.` } });
+      sc.rez.push({ ...b, ok: rez.ok });
+      regions.push({ rect: Hy(T.phone ? { ...b, y: b.y - 7, h: 44 } : b), kind: 'button', label: `grp:rez:${u.id}`, on: rez.on, tip: rez.tip });
     });
     // ---- you
     regions.push({ rect: at('player')(d.player), kind: 'player' });
@@ -388,7 +387,7 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       const on = (id, fn) => pieceAt(ctx, P, sc, rl, id, fn);   // hudmove: fn(P) with the piece's own scale and place
       T('corners', () => corners(ctx, P, sc));
       if (sc.phone && sc.chat) T('chat', () => on('chat', (P) => chatPanel(ctx, P, sc)));
-      T('party', () => on('party', (P) => { sc.party.forEach((p) => partyFrame(ctx, P, sc, p)); for (const b of sc.rez) pill(ctx, P, b, 'Rez'); }));
+      T('party', () => on('party', (P) => { sc.party.forEach((p) => partyFrame(ctx, P, sc, p)); for (const b of sc.rez) pill(ctx, P, b, 'Rez', b.ok); }));
       T('player', () => on('player', (P) => playerFrame(ctx, P, sc)));
       T('buffs', () => on('buffs', (P) => auras(ctx, P, sc.buffs, sc.phone ? 9.5 : 12)));
       if (sc.m.target) T('target', () => on('target', (P) => targetBanner(ctx, P, sc)));
@@ -514,7 +513,7 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     const bx = r.x + pp - (phone ? 6 : 10), bw = r.w - pp + (phone ? 6 : 10), bh = phone ? 30 : 46, by = r.y + (r.h - bh) / 2;
     const p = ((sc.m.group && sc.m.group.party) || []).find((x) => x.id === u.id) || null;
     ctx.save();
-    if ((p && p.far) || u.dead) ctx.globalAlpha = 0.6;
+    if (p && p.far && !u.dead) ctx.globalAlpha = 0.6;
     const e = chrome(`pt|${u.name}|${u.clsName}|${phone}|${bw}`, bw, bh, 10, P.u, (c) => {
       shadowed(c, (cc) => { rr(cc, 0, 0, bw, bh, [0, 8, 8, 0]); cc.fillStyle = '#cfb685'; cc.fill(); }, { blur: 10, dy: 4, scale: P.u });
       parchment(c, 0, 0, bw, bh, [0, 8, 8, 0], { top: '#ecdcb4', mid: '#dcc79a', bottom: '#cfb685', burn: 10 });
@@ -528,10 +527,11 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     });
     blit(ctx, P, e, bx, by);
     const px = bx + (phone ? 14 : 18), w = bw - (phone ? 14 : 18) - (phone ? 6 : 10);
-    bar(ctx, px, by + (phone ? 16 : 23), w, phone ? 5 : 8, u.hpFrac || 0, PAL.hp, { edge: 'rgba(60,30,10,0.6)' });
-    if (u.res) bar(ctx, px, by + (phone ? 23 : 34), w, phone ? 3 : 5, u.res.frac || 0, PAL.res[u.res.kind] || PAL.res.default, { edge: 'rgba(60,30,10,0.5)' });
+    // a fallen friend has no bars: the words that say so (and why Rez is grey) take their place
+    if (!u.dead) bar(ctx, px, by + (phone ? 16 : 23), w, phone ? 5 : 8, u.hpFrac || 0, PAL.hp, { edge: 'rgba(60,30,10,0.6)' });
+    if (u.res && !u.dead) bar(ctx, px, by + (phone ? 23 : 34), w, phone ? 3 : 5, u.res.frac || 0, PAL.res[u.res.kind] || PAL.res.default, { edge: 'rgba(60,30,10,0.5)' });
     portrait(ctx, P, u.name, u.cls, r.x, r.y + (r.h - pp) / 2, pp, false);
-    if (u.dead) { ctx.font = font(phone ? 9 : 12, { serif: true, italic: true }); shadowText(ctx, p && p.rezBy ? `Rez ${Math.ceil(p.rezLeft || 0)}s` : p && p.released ? 'Released' : 'Dead', px, by + (phone ? 27 : 40), { fill: p && p.rezBy ? '#1d6a1d' : '#a01010', blur: 0, dy: 0 }); }
+    if (u.dead) { ctx.font = font(phone ? 10 : 14, { serif: true, italic: true }); shadowText(ctx, fallenText(p, rezButton(sc.m.group, u, DRAW)), px, by + (phone ? 24 : 36), { fill: p && p.rezBy ? '#1d6a1d' : '#a01010', blur: 0, dy: 0 }); }
     ctx.restore();
     debs.forEach((a, j) => auraIcon(ctx, P, { a, r: { x: r.x + r.w + 6 + j * (sz + 4), y: r.y + (r.h - sz) / 2, w: sz, h: sz }, bad: true, icon: debuffIcon(g, a) }, 0));
   }
@@ -1004,13 +1004,14 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       if (ic) { c.save(); c.setTransform(1, 0, 0, 1, (10 + b.w * 0.25) * P.u, (10 + b.w * 0.25) * P.u); c.drawImage(ic, 0, 0); c.restore(); }
     });
   }
-  function pill(ctx, P, b, label) {
+  const DRAW = { send() {} };   // the painter only asks rezButton for its words
+  function pill(ctx, P, b, label, ok = true) {
     ctx.save();
-    shadowed(ctx, (c) => { rr(c, b.x, b.y, b.w, b.h, b.h / 2); c.fillStyle = '#123a0c'; c.fill(); }, { blur: 5, dy: 2, scale: P.u });
+    shadowed(ctx, (c) => { rr(c, b.x, b.y, b.w, b.h, b.h / 2); c.fillStyle = ok ? '#123a0c' : '#2c2c30'; c.fill(); }, { blur: 5, dy: 2, scale: P.u });
     rr(ctx, b.x, b.y, b.w, b.h, b.h / 2);
-    const gr = ctx.createLinearGradient(0, b.y, 0, b.y + b.h); gr.addColorStop(0, '#4aa82c'); gr.addColorStop(1, '#123a0c');
-    ctx.fillStyle = gr; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = PAL.gilt; ctx.stroke();
-    ctx.font = font(b.h * 0.55, { serif: true }); shadowText(ctx, label, b.x + b.w / 2, b.y + b.h * 0.68, { fill: '#fff6d0', align: 'center', scale: P.u });
+    const gr = ctx.createLinearGradient(0, b.y, 0, b.y + b.h); gr.addColorStop(0, ok ? '#4aa82c' : '#77757c'); gr.addColorStop(1, ok ? '#123a0c' : '#3a393f');
+    ctx.fillStyle = gr; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = ok ? PAL.gilt : '#9a98a0'; ctx.stroke();
+    ctx.font = font(b.h * 0.55, { serif: true }); shadowText(ctx, label, b.x + b.w / 2, b.y + b.h * 0.68, { fill: ok ? '#fff6d0' : '#c9c7cf', align: 'center', scale: P.u });
     ctx.restore();
   }
   function phoneButtons(ctx, P, sc) {

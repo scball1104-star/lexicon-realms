@@ -200,7 +200,7 @@ export const tests = [
     },
   },
   {
-    name: 'trainers: two primary professions, Cooking and First Aid on top; ranks need level and gold; drop one, its skill goes',
+    name: 'trainers: two primary professions, Cooking and First Aid on top; ranks need level and gold; set one aside for a third',
     fn() {
       const w = world(13);
       const p = hero(w, { gold: 20 });
@@ -227,7 +227,7 @@ export const tests = [
       w.enqueue(p.id, { t: 'prof_train', npc: npcEnt(w, 'garrick').id, prof: 'smithing' });
       assert(ofType(run(w, 1), 'prof_fail').some((e) => e.reason === 'range'), 'too far');
       w.enqueue(p.id, { t: 'prof_unlearn', prof: 'smithing' }); run(w, 1);
-      assert(!p.prof.skills.smithing && !p.prof.recipes.includes('smelt_tin'), 'Smithing dropped');
+      assert(!p.prof.skills.smithing && !p.prof.recipes.includes('smelt_tin'), 'Smithing set aside');
       p.gold = 10;
       ev = learn(w, p, 'alchemy', 'pell');
       assert(p.prof.skills.alchemy, 'room for Alchemy now');

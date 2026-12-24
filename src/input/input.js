@@ -22,6 +22,9 @@ export const INTERACT_REACH_PX = 48;   // HUD AGENT EDIT: nearest-NPC search for
 export const GCD_QUEUE_S = 0.4;        // a press in the last 0.4 s of the global cooldown waits for it (CRITIQUE_1 item 19)
 export const TALK_REACH_PX = 34;       // walking to an npc to talk stops this close (the sim's reach is 40)
 const DIR8 = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
+/** A fallen party friend (rez, src/sim/party.js): right-click, tap or Interact on the body starts waking them. */
+export const fallenFriend = (o, me) => !!(o && me && o.kind === 'player' && o.dead && o.id !== me.id && !me.dead && me.party != null && o.party === me.party && o.zone === me.zone);
+const REZ_WALK_PX = 48;
 /** An object a tap, a right-click, the Interact key or Talk uses: a node or chest, the mirror, and (wdoorux, Scott
  *  2026-11-29) a word door's slab, a found letter and a riddle stone, which the sim always took but no input sent. */
 export const usable = (o) => !!(o && o.kind === 'object' && (o.node || o.chest || o.mirror || o.wdoor || o.wstone || o.rstone));
@@ -189,6 +192,11 @@ export function createInput(keyTarget, canvas, { abilities = {}, classes = {} } 
           const e = snap.entities.find((o) => o.id === id);
           if (it.k === 'rclick' && e && e.kind === 'mob' && e.faction === 'hostile' && !e.dead) { target = id; out.push({ t: 'attack', id }); continue; }
           if (id !== target && !usable(e)) { target = id; out.push({ t: 'target', id }); }
+          if ((it.k === 'rclick' || it.k === 'tap') && fallenFriend(e, me)) {
+            if (Math.hypot(e.x - me.x, e.y - me.y) > INTERACT_REACH_PX * 2) walkTo(e.x, e.y, REZ_WALK_PX, { t: 'rez', id });
+            else out.push({ t: 'rez', id });
+            continue;
+          }
           // professions: a dead beast that can be skinned (snapshot `skin`) is used like a node
           if ((it.k === 'rclick' || it.k === 'tap') && e && (e.kind === 'npc' || usable(e) || (e.kind === 'mob' && e.dead && e.skin))) {
             const d = Math.hypot(e.x - me.x, e.y - me.y);
@@ -231,6 +239,8 @@ export function createInput(keyTarget, canvas, { abilities = {}, classes = {} } 
         } else if (it.k === 'interact') {
           // The Interact key (F) and the phone Talk button: the nearest NPC with a quest mark (! or ?) within reach first
           // (CRITIQUE_1 item 21), then the current target when it is an NPC within reach, else the nearest NPC or node.
+          const down = snap.entities.find((o) => fallenFriend(o, me) && Math.hypot(o.x - me.x, o.y - me.y) <= INTERACT_REACH_PX);
+          if (down) { out.push({ t: 'rez', id: down.id }); continue; }      // a fallen friend at your feet comes first
           let npcId = null;
           const marks = (hud && hud.npcMarkers) || {};
           let bestMark = INTERACT_REACH_PX + 1;

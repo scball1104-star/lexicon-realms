@@ -104,19 +104,40 @@ export function buffRow(g, ctx, x, y, auras, regions, max = 12, size = 14) {
   return { x, y, w: cx - x, h: list.length ? size + 9 : 0 };
 }
 
-/** A party frame's extras: a dead friend (grey name, "Dead"), the Rez button when you can rez them, a rez on its way. */
+const REZ_WHY = { combat: 'in combat', range: 'too far', zone: 'elsewhere', taken: 'being woken', busy: 'busy' };
+/**
+ * The Rez button for a party friend `u`, the same on every HUD style, or null (they are up, you are down, or you are
+ * the one waking them). Always there for a fallen friend: { ok, why (short words), on, tip }. A grey one (ok false) can
+ * still be pressed: the sim answers with the reason (group_fail).
+ */
+export function rezButton(grp, u, act) {
+  const p = ((grp && grp.party) || []).find((x) => x.id === u.id);
+  if (!u.dead || !p || p.rezWhy === undefined || !act || (grp.rezCast && grp.rezCast.target === u.id)) return null;
+  const why = p.rezWhy ? REZ_WHY[p.rezWhy] || 'not now' : null;
+  const z = grp.rez || { way: 'hand', sec: 10, pct: 35 };
+  const title = { spell: 'Rekindle', ash: 'Wake with lantern-ash', hand: 'Wake your friend' }[z.way];
+  const more = z.way === 'ash' ? ` Uses 1 lantern-ash (you have ${grp.ash}).` : z.way === 'hand' ? ' Lantern-ash (Pell or Penny, 1 gold) makes it 5 sec.' : '';
+  return { ok: !why, why, on: () => act.send({ t: 'rez', id: u.id }),
+    tip: { title, sub: why ? `Not now: ${why}` : `${z.sec} sec, out of combat, stand still`, body: `Wake ${u.name} where they fell at ${z.pct}% health.${more}` } };
+}
+/** The words on a fallen friend's frame. */
+export function fallenText(p, btn, short = false) {
+  if (p && p.rezBy) return `Rez ${Math.ceil(p.rezLeft || 0)}s`;
+  return btn && btn.why ? (short ? btn.why : `Dead, ${btn.why}`) : 'Dead';
+}
+
+/** A party frame's extras: a dead friend (grey name, "Dead" and why not), the Rez button, a rez on its way. */
 export function partyExtras(g, ctx, r, u, grp, regions, act, touch = false) {
   const p = ((grp && grp.party) || []).find((x) => x.id === u.id) || null;
   if (p && p.far && !u.dead) { g.scrim(ctx, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 120); }
   if (!u.dead) return;
   g.scrim(ctx, r.x + 20, r.y + (touch ? 12 : 13), r.w - 26, touch ? 7 : 12, 200);
-  g.text(ctx, p && p.rezBy ? `Rez ${Math.ceil(p.rezLeft || 0)}s` : p && p.released ? 'Released' : 'Dead', r.x + 22, r.y + (touch ? 9 : 12), p && p.rezBy ? 'green' : 'red');
-  const can = grp && (grp.canRez || grp.ash > 0) && p && !p.released && !p.rezBy;
-  if (can && act) {
-    const bw = 34, bh = Math.max(14, touch ? r.h - 2 : 14);
+  const rez = rezButton(grp, u, act), bw = 34;
+  g.text(ctx, g.clip(fallenText(p, rez, touch), r.w - 24 - (rez ? bw + 4 : 0)), r.x + 22, r.y + (touch ? 9 : 12), p && p.rezBy ? 'green' : 'red');
+  if (rez) {
+    const bh = Math.max(14, touch ? r.h - 2 : 14);
     const bx = r.x + r.w - bw - 4, by = touch ? r.y + 1 : r.y + 14;
-    button(g, ctx, regions, bx, by, bw, bh, 'Rez', 'forest', () => act.send({ t: 'rez', id: u.id, item: !grp.canRez }), { label: `grp:rez:${u.id}`,
-      tip: { title: grp.canRez ? 'Rekindle' : 'Lantern-ash', sub: grp.canRez ? '10 sec cast, out of combat' : `Uses 1 lantern-ash (${grp.ash} left), 10 sec`, body: `Wake ${u.name} where they fell at 35% health.` } });
+    button(g, ctx, regions, bx, by, bw, bh, 'Rez', rez.ok ? 'forest' : 'slate', rez.on, { label: `grp:rez:${u.id}`, color: rez.ok ? 'cream' : 'gray', tip: rez.tip });
   }
 }
 
@@ -317,8 +338,8 @@ const NO_TRADE = { pickup: 'binds when picked up: it cannot be traded.', soulbou
 /** Why a bag item cannot be offered, in words (the sim sends a code). */
 export function noTradeText(code, name) { return code && NO_TRADE[code] ? `${name} ${NO_TRADE[code]}` : null; }
 const GROUP_FAIL = {
-  combat: 'Not while in combat.', range: 'Too far away. Walk closer.', not_party: 'Only with someone in your party.', not_dead: 'They are not dead.',
-  no_item: 'You need lantern-ash (1 gold at Pell or Penny).', busy: 'Busy right now.', taken: 'Someone is already waking them.', dead: 'Not while dead.',
+  combat: 'Not while in combat.', range: 'Too far away. Walk closer.', not_party: 'Only with someone in your party.', not_dead: 'They are already up.',
+  zone: 'They are in another place. Go to them.', busy: 'Busy right now.', taken: 'Someone is already waking them.', dead: 'Not while dead.',
   no_party: 'You are not in a party.', no_check: 'No ready check is open.', not_active: 'You do not have that quest.', no_share: 'That quest cannot be shared.',
   no_offer: 'That offer is gone.', bad_target: 'Pick a friend first.',
 };
@@ -342,7 +363,7 @@ export function tradeNoteText(note, nameOf, me) {
 export function groupEvent(ev, me, nameOf) {
   const U = (id) => nameOf.unit(id), I = (id) => nameOf.item(id);
   switch (ev.type) {
-    case 'group_fail': return ev.id === me && GROUP_FAIL[ev.reason] ? { toast: GROUP_FAIL[ev.reason] } : null;
+    case 'group_fail': return ev.id === me && GROUP_FAIL[ev.reason] ? { toast: GROUP_FAIL[ev.reason], ...(ev.cmd === 'rez' ? { say: ['error', GROUP_FAIL[ev.reason]] } : {}) } : null;
     case 'trade_fail': {
       if (ev.id !== me) return null;
       const t = tradeNoteText({ reason: ev.reason, item: ev.item, who: ev.who }, nameOf, me);
@@ -361,10 +382,10 @@ export function groupEvent(ev, me, nameOf) {
       if (ev.kind === 'start' && ev.id === me) return { toast: `${U(ev.src)} is waking you.` };
       if (ev.kind === 'done' && ev.id === me) return { toast: 'You wake where you fell.', say: ['system', `${U(ev.src)} woke you where you fell.`] };
       if (ev.kind === 'done' && ev.src === me) return { say: ['system', `You woke ${U(ev.id)}.`] };
-      if (ev.kind === 'stop' && ev.src === me && ev.reason !== 'cancel') return { toast: ev.reason === 'move' ? 'Rez stopped: you moved.' : ev.reason === 'combat' ? 'Rez stopped: you are in combat.' : 'Rez stopped.' };
+      if (ev.kind === 'stop' && ev.src === me && ev.reason !== 'cancel') return { toast: ev.reason === 'move' ? 'Rez stopped: you moved.' : ev.reason === 'combat' ? 'Rez stopped: you are in combat.' : ev.reason === 'released' ? 'Rez stopped: they woke at the lantern.' : ev.reason === 'target' ? 'Rez stopped: they are too far away.' : 'Rez stopped.' };
       return null;
     case 'death_wait':
-      if (ev.id !== me) return null;
+      if (ev.id !== me) return ev.kind === 'release' || ev.kind === 'expired' ? { say: ['party', `${U(ev.id)} woke at the lantern.`] } : null;
       return ev.kind === 'expired' ? { say: ['system', 'No rez came. You wake at the lantern.'] } : null;
     case 'quest_share':
       if (ev.id !== me) return null;
