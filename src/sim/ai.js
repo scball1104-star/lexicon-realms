@@ -121,6 +121,7 @@ export function createAi(C) {
 
   function engage(m, p, social = true) {
     if (m.dead || !m.ai) return;
+    if (m.spawn && m.spawn.waits) return;           // knock2: a boss waiting in the mist for its packs is not pulled, not even by a packmate's call
     if (m.ai.mode === 'reset') return;
     if (!m.threat[p.id]) m.threat[p.id] = m.threat[p.id] || 0.001;
     if (m.ai.mode === 'combat' || m.ai.mode === 'flee') return;
@@ -627,7 +628,7 @@ export function createAi(C) {
 
   function scan(m) {
     if (behavior(m) !== 'aggressive') return;
-    if (m.spawn && m.spawn.held) return;            // wave 10 drift: a rift's held room waits (src/sim/rift.js wakes it)
+    if (m.spawn && (m.spawn.held || m.spawn.calm)) return;   // wave 10 drift: a rift's held room waits (src/sim/rift.js wakes it); knock2: a boss that fights only when struck (src/sim/dungeons.js waits)
     if ((now() + m.id) % 4 !== 0) return;
     let best = null, bd = Infinity;
     for (const p of entsOfKind(state.ents, 'player')) {

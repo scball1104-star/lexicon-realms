@@ -391,7 +391,9 @@ object: {
   `chance`, `icd`, `when`. An aura effect with `proc: 'trapRoot'` fires that proc for its caster.
 - Effects added: `summon` with `mob` (mob adds: `mob`, `level`, `count`, `from` = a zone script spot); `move` kinds
   `leap` (`dir: 'back' | 'moving'`, else toward the target), `charge`, `blink_behind`, `blink`, `knockback`
-  (`distance`, `time` or `speed`); placed objects take `pulse` + `period` + `maxTargets`, `inside` / `insideAllies`
+  (`distance`, `time` or `speed`). A foe's shove of a hero (a `leap` that moves her, `knockback`, `pull`) draws on one
+  budget, 64 px in 5 s from the first (combat.js `shoveHero`, knock2): a pack can no longer pass her along. Every forced
+  move stops at a wall and, for a hero, at a zone join; placed objects take `pulse` + `period` + `maxTargets`, `inside` / `insideAllies`
   (applied every tick to units inside), `blocks` (mobs cannot walk in), `at: 'here'` (the trap's own spot).
 
 ### 5.9 Talent scripts (play rules in `src/sim/scripts.js`, listed for review)
