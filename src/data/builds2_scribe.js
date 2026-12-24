@@ -75,7 +75,7 @@ export const SCRIBE_ABILITIES = {
   scribe_living_words: {
     id: 'scribe_living_words', name: 'Living Words', icon: 'icon_letter', cls: 'scribe', learnLevel: 10, school: 'ink',
     cost: { kind: 'mana', amount: lv(20, 3) }, castTime: 2.5, cooldown: 6, gcd: true, range: null, target: 'none', threatMult: 0,
-    effects: [{ type: 'summon', key: 'hound', object: { id: 'scribe_ink_hound', name: 'Ink Hound', sprite: 'ink_double', at: 'self', armTime: 0, stays: true, dismiss: 'full', max: 2,   // stays (2026-12-17 night, stayall): see src/sim/combat.js keepPet and sendAway
+    effects: [{ type: 'summon', key: 'hound', object: { id: 'scribe_ink_hound', name: 'Ink Hound', sprite: 'summon_hound', at: 'self', armTime: 0, stays: true, dismiss: 'full', max: 2,   // stays (2026-12-17 night, stayall): see src/sim/combat.js keepPet and sendAway
       hpPct: 0.35, holdThreat: true, pet: { period: 2, range: 24, speed: 88, effects: [{ type: 'damage', amount: lv(4, 1.8), coef: { stat: 'sp', k: 0.3 }, school: 'ink' }] } } }],
     text: 'Write an Ink Hound into being (up to 2). It stays with you until it falls, has 35% of your health and rests back to full out of combat, bites for {dmg} every 2 s and holds the foe\'s eye. With every hound out, write again out of combat with no foe targeted to send them away.',
   },

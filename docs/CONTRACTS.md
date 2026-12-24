@@ -1141,7 +1141,7 @@ fixture flag off).
 - **Grapple points** in zone maps (`grapple: true` objects) for Grapple Line's "pull yourself to a point"; today it targets
   foes only.
 - **Furnace Form's size +30%** and every signature's own look: the renderers draw them with existing fx (projectile, leap,
-  aura and object looks; pets and doubles use the `ink_double` object look, the Ellipsis dots the trap look, the Paragraph
+  aura and object looks; doubles and the Ashsworn use the `ink_double` object look, pets `summon_kestrel`, `summon_hound`, `summon_light` (`src/render3d/summons3d.js`, `src/render/summons2d.js`), the Ellipsis dots the trap look, the Paragraph
   the hedge look, the dust cloud `zone_peal`). No new renderer event types were needed; `b2_proc`, `b2_grant` are ignored
   by the renderers.
 - **Level 25 picks** (BUILDS_2_PLAY 1.3: Slag Brand / Hammerfall, Run-On Sentence / Full Caps, Tanglewire / Broadhead, Gall

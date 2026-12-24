@@ -216,7 +216,7 @@ export const tests = [
     fn() {
       eq(objectLook('zone_letters'), 'ground'); eq(objectLook('zone_peal'), 'ground'); eq(objectLook('zone_semicolon'), 'ground');
       eq(objectLook('zone_bramble'), 'ground'); eq(objectLook('zone_ink'), 'ground'); eq(objectLook('trap_briar'), 'trap');
-      eq(objectLook('hedge'), 'hedge'); eq(objectLook('ink_double'), 'double'); eq(objectLook('node'), 'node');
+      eq(objectLook('hedge'), 'hedge'); eq(objectLook('ink_double'), 'double'); for (const k of ['kestrel', 'hound', 'light']) eq(objectLook('summon_' + k), 'summon'); eq(objectLook('node'), 'node');
       eq(objectLook('zone_future'), 'ground'); eq(objectLook('mystery', 20), 'ground'); eq(objectLook('mystery'), 'unknown');
       const src = ['src/data/abilities.js', 'src/data/talents.js', 'src/sim/scripts.js'].map((p) => fs.readFileSync(path.join(ROOT, p), 'utf8')).join('\n');
       for (const m of src.matchAll(/sprite: '([a-z_]+)'/g)) assert(objectLook(m[1]) !== 'unknown', `summon sprite ${m[1]} has a look`);

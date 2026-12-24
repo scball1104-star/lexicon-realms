@@ -129,7 +129,7 @@ const MENDER_SIGNATURE_ABILITIES = {
   mender_kindred_light: {
     id: 'mender_kindred_light', name: 'Kindred Light', icon: 'icon_phoenix', cls: 'mender', learnLevel: 10, school: 'light',
     cost: { kind: 'mana', amount: lv(15, 2) }, castTime: 1.5, cooldown: 10, gcd: true, range: null, target: 'none', threatMult: 0,
-    effects: [{ type: 'summon', key: 'spirit', object: { id: 'mender_kindred_light', name: 'Kindred Light', sprite: 'ink_double', at: 'self', armTime: 0, stays: true, dismiss: 'out', max: 1,   // stays (2026-12-17 night, stayall): no end, see src/sim/combat.js keepPet and sendAway
+    effects: [{ type: 'summon', key: 'spirit', object: { id: 'mender_kindred_light', name: 'Kindred Light', sprite: 'summon_light', at: 'self', armTime: 0, stays: true, dismiss: 'out', max: 1,   // stays (2026-12-17 night, stayall): no end, see src/sim/combat.js keepPet and sendAway
       // Scott 2026-11-27 "Weaker in melee": a foe the Mender is swinging at within `range` px is never guarded by the
       // spirit, and the spirit's hits on it deal `hit` of their damage (src/sim/combat.js holdThreat, petTick). `hit` is set
       // by the qa/sim/builds2.mjs gate: the Battle Mender at 35 near 10 s; ranged Menders unchanged.

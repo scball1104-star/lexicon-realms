@@ -621,6 +621,7 @@ function lamp(fam) {
   };
 }
 
+export { beast as beastBody };   // the Ink Hound wears it (summons3d.js)
 export async function createCreature(L, template, sprite, { elite = false, rank = 'normal', kit = true } = {}) {
   // the creature kit (2026-11-23): every foe with a recipe is built from it; its size already says elite or rare
   const recipe = kit ? RECIPES[template] : null;

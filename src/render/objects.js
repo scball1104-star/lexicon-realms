@@ -12,6 +12,7 @@ import { BAYER4 } from './lighting.js';
 import { gatherItems } from './gather2d.js';
 import { wordDoorItems } from './worddoor2d.js';   // wave 8 glyphdoor: word doors
 import { riddleItems } from './riddle2d.js';   // wave 9 riddles
+import { summonItem } from './summons2d.js';   // the falcon, the hound, the light (playtest 12/22)
 import { mirrorItems } from './mirror2d.js';   // wave 6: the free mirror (customization kit)
 
 export const GROUND_LOOKS = {
@@ -21,7 +22,8 @@ export const GROUND_LOOKS = {
   zone_bramble: { color: '#8fd060', fill: '#2f5a24', density: 0.3, deco: 'thorns' },         // Wayfinder Bramble Patch (nature)
   zone_ink: { color: '#4a3490', fill: '#140c2a', density: 0.55, deco: null },                // Inkblade ink trail
 };
-const SPRITE_LOOKS = { trap_briar: 'trap', trap_snare: 'trap', hedge: 'hedge', ink_double: 'double', node: 'node' };
+const SPRITE_LOOKS = { trap_briar: 'trap', trap_snare: 'trap', hedge: 'hedge', ink_double: 'double', node: 'node',
+  summon_kestrel: 'summon', summon_hound: 'summon', summon_light: 'summon' };
 
 /** 'ground' | 'trap' | 'hedge' | 'double' | 'node' | 'unknown' for a sprite key (pure). */
 export function objectLook(sprite, radius = 0) {
@@ -226,6 +228,7 @@ export function createObjectArt({ tiles, propsDb, img, book, silhouette }) {
       }
       return out;
     }
+    if (look === 'summon') { out.push(summonItem(e, x, y, now)); return out; }
     if (look === 'double') {
       // the Inkblade's ink double: the owner's pose as an ink silhouette, flickering
       const f = owner ? book.frameFor({ ...owner, moving: false, cast: null, dead: false }, t) : null;

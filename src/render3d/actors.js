@@ -27,6 +27,8 @@ import { createEmoteKit } from './emote_kit.js';   // wave 7 anim: jump, emotes,
 import { bodyWalk } from './lod_kit.js';   // perf60: hidden bodies stay out of the matrix walk
 import { tollingHammersLook, wearsLegend } from './legend_kit.js';   // the skill legendaries (2026-11-27): Tolling Hammers
 
+import { isSummon3d, summonBody, inkOver, groundSummon } from './summons3d.js';   // the heroes' summons (playtest 12/22)
+
 const PX = 16;
 const CORPSE_SECS = 4, CORPSE_FADE = 1.5;
 const GLINT = { geo: null, mat: null, heavy: null };   // the shared wind-up glint mesh parts (one geometry and material for every foe; heavy: feel2's warning orange)
@@ -198,6 +200,7 @@ function objectLook(e, low = false) {
   const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 28), new THREE.MeshBasicMaterial({ map: radial('rgba(255,255,255,0.9)', 'rgba(255,255,255,0.35)'), color: colr, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
   disc.rotation.x = -Math.PI / 2; disc.position.y = 0.05; g.add(disc);
   g.userData.h = 0.4; g.userData.ground = true;
+  const gs = groundSummon(e); if (gs) { g.add(gs); g.userData.summonTick = gs.userData.summonTick; }   // a bell, a well
   return g;
 }
 
@@ -205,7 +208,9 @@ function objectLook(e, low = false) {
  *  who wave for help; they were wooden crates. Drawing only: the snapshot entity stays a node, so using one is unchanged. */
 export const strandedLook = (e) => (e.kind === 'object' && /^vw_stranded_/.test(e.template || '') ? { ...e, kind: 'npc', stranded: true }
   // wardencall: the Warden's Ashsworn (Iron Muster) are summons drawn as armed townsfolk in Warden colours (gear.js NPC_LOOKS)
-  : e.kind === 'object' && e.template === 'warden_ashsworn' ? { ...e, kind: 'npc', summoned: true } : e);
+  : e.kind === 'object' && e.template === 'warden_ashsworn' ? { ...e, kind: 'npc', summoned: true }
+  // the ink doubles (Mirrorshade, Afterimage, Mirage, Inkdouble): their owner's own body, in ink (summons3d.js inkOver)
+  : e.kind === 'object' && e.sprite === 'ink_double' ? { ...e, kind: 'npc', summoned: true, double: true } : e);
 
 export function createActors(scene, L, { items = null, quality = {}, compile = null } = {}) {
   const layer = new THREE.Group(); layer.name = 'actors'; scene.add(layer);
@@ -218,13 +223,14 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
 
   async function buildBody(a, e) {
     if (e.kind === 'player' || e.kind === 'npc') {
-      const spec = e.kind === 'player' ? heroSpec(e.cls, e.look, e.equip, items, e.app) : npcSpec(e.template, e.sprite);
+      const spec = e.kind === 'player' ? heroSpec(e.cls, e.look, e.equip, items, e.app) : e.double && actors.get(e.owner) ? ((o) => heroSpec(o.cls, o.look, o.equip, items, o.app))(actors.get(e.owner).e) : npcSpec(e.template, e.sprite);
       const ch = await assemble(L, spec);
       if (e.kind === 'player') { ch.anim = createAnimKit(THREE, ch, { cls: spec.cls }); ch.lr = createClipLayer(THREE, ch); }   // before anything moves the bones
       else if (emotes.npcKit(e)) ch.npcKit = createAnimKit(THREE, ch, { cls: 'warden' });   // wave 7 anim: work loops, a look round
       const local = new THREE.Group();   // per-body world-space extras (cape, trails)
       const dressed = await dress(L, ch, spec, local, { low: !!quality.low });
       await finishApp(L, ch, spec);      // no app: nothing (today's look)
+      if (e.double) inkOver(ch);
       ch.o.scale.multiplyScalar(spec.scale || 1);
       ch.o.traverse((m) => { if (m.isMesh) m.castShadow = !!quality.shadows; });
       return { type: 'hero', ch, spec, local, lights: dressed.lights, gearMats: dressed.gearMats || [], anim: makeAnimator(ch), height: 1.82 * (spec.scale || 1), sig: spec.sig };
@@ -234,6 +240,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       if (!quality.shadows) c.o.traverse((m) => { if (m.isMesh) m.castShadow = false; });
       return { type: 'creature', c, lights: c.lights, height: c.height, sig: 'mob' };
     }
+    if (isSummon3d(e)) return summonBody(L, e);
     const o = objectLook(e, !!quality.low);
     return { type: 'object', o, lights: o.userData.lights || [], height: o.userData.h || 0.6, sig: 'obj' };
   }
@@ -470,7 +477,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       let want = a.yaw;
       if (moving && Math.hypot(mvx, mvz) > 1e-4) want = Math.atan2(mvx, mvz);
       else if (!e.dead) {
-        const tid = e.kind === 'mob' ? (e.aggro ?? e.target) : (e.cast || e.inCombat || e.autoOn) ? e.target : null;
+        const tid = e.kind === 'mob' ? (e.aggro ?? e.target) : isSummon3d(e) || e.summoned ? e.target : (e.cast || e.inCombat || e.autoOn) ? e.target : null;
         const t = tid != null ? actors.get(tid) : null;
         if (t && t !== a) want = Math.atan2(t.root.position.x - nx, t.root.position.z - nz);
         else if (!moving && DIR_YAW[e.dir] != null && a.lastDir !== e.dir) { want = DIR_YAW[e.dir]; }
@@ -522,6 +529,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       } else if (b && b.type === 'creature') {
         const h = st.hints || {};
         st.attackT = h.attackT0; st.hurtT = h.hurtT0; st.deadT = e.dead ? (corpses.get(e.id) >= 0 ? corpses.get(e.id) : now - 1) : null;
+        if (a.kind === 'object') { const o = actors.get(e.owner), t = e.target != null ? actors.get(e.target) : null; st.root = a.root; st.target = t ? t.root.position : null; st.busy = !!(t || (o && o.e.inCombat)); }   // summons3d.js
         b.c.update(fdt, st);
         // the wind-up tell (sim ai.js windup): a gold glint over a foe before its blow lands (Ring Block and dodging read it)
         const wu = !e.dead && e.windup && e.windup.kind !== 'cast';
@@ -544,6 +552,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
           const own = snap.entities.find((x) => x.id === e.owner);
           b.o.userData.spiralUpdate(e.spiral, e.until, snap.tick + alpha, now, fdt, wearsLegend(own, 'the_tolling_rod'), a.root);
         }
+        if (b.o.userData.summonTick) b.o.userData.summonTick(now);
         if (b.o.userData.wdUpdate) b.o.userData.wdUpdate(e, now);   // word doors: lit cuts, the slab sinking
         if (b.o.userData.chicken) { b.o.children[0].position.y = moving ? Math.abs(Math.sin(now * 14)) * 0.05 : 0; }
         if (b.o.userData.secretLid) {

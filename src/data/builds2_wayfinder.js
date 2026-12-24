@@ -63,7 +63,7 @@ export const WAYFINDER_ABILITIES = {
   wayfinder_sand_kestrel: {
     id: 'wayfinder_sand_kestrel', name: 'Sand Kestrel', icon: 'icon_feather', cls: 'wayfinder', learnLevel: 10, school: 'physical',
     cost: null, castTime: 0, cooldown: 1, gcd: true, range: null, target: 'none', threatMult: 0,
-    effects: [{ type: 'summon', key: 'bird', object: { id: 'wayfinder_kestrel', name: 'Sand Kestrel', sprite: 'ink_double', at: 'self', armTime: 0, stays: true, max: 1,   // stays (2026-12-17): no end, see src/sim/combat.js keepPet
+    effects: [{ type: 'summon', key: 'bird', object: { id: 'wayfinder_kestrel', name: 'Sand Kestrel', sprite: 'summon_kestrel', at: 'self', armTime: 0, stays: true, max: 1,   // stays (2026-12-17): no end, see src/sim/combat.js keepPet
       // tuned 2026-11-19 (qa/sim/builds2.mjs spread): it strikes every 2 s (BUILDS_2 4.4: 1.5 s)
       pet: { period: 2, range: 144, speed: 160, fly: true, interrupt: { every: 10, lockout: 2 }, effects: [{ type: 'damage', amount: lv(3, 1.4), school: 'physical' }] } } }],
     text: 'Call a falcon. It hits your target for {dmg} every 2 s and breaks a cast once per 10 s. It stays until you send it away. Use it again on a foe: Dive, a 1 s stun (15 s). Use it again out of combat with no foe targeted: it leaves.',
