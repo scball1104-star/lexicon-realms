@@ -58,11 +58,13 @@ export function tomeLayout({ touch = false, W = 640, H = 360, cssPerHud = 1, min
     L.menuBar = d.menu.map((b) => ({ id: b.id, ...R(b) }));
     L.mapBtns = d.mapBtns.map((b) => ({ id: b.id, ...R(b) }));
     L.mountBtn = { id: 'mount', ...R(d.mount) };
+    L.dashBtn = { id: 'dash', ...R(d.dash) };     // peydoor
     L.chatBtn = R(d.chatBtn);
   } else {
     L.menuBar = null;
     L.micro = d.micro.map((b) => ({ id: b.id, ...R(b) }));
   }
+  L.leaveBtn = { id: 'leave', ...R(d.leave) };   // peydoor: the Leave dungeon plate
   L.tome = { k, s, DW, DH, phone: !!touch, portrait: !!d.portrait, d };
   return L;
 }
@@ -122,6 +124,9 @@ function pcBoxes(DW, DH, chatLines) {
   d.loot = { x: DW - 18 - 214, y: DH - liftR - 38 - 10 - 62, w: 214, h: 62 };
   d.lootItems = [0, 1].map((i) => ({ x: d.loot.x + 214 - 10 - 46 - (1 - i) * 56, y: d.loot.y + 8, w: 46, h: 46 }));
   d.questLines = Math.max(4, Math.floor((Math.min(d.loot.y, d.act.y) - 12 - d.quest.y - 60) / 19));
+  // peydoor: the Leave dungeon plate, left of the place's ribbon, clear of the book and glyph buttons over it (shown only
+  // in a dungeon or cave)
+  d.leave = { x: d.ribbon.x - 24 - 180, y: d.ribbon.y + 4, w: 180, h: 32 };
   d.promptY = d.cast.y - 12;
   d.corner = 190;
   return d;
@@ -178,6 +183,8 @@ function phoneBoxes(DW, DH, grown = false) {
     d.mount = { x: cx, y: DH - 12 - 4 * B - 3 * bg, w: B, h: B };
   }
   d.acts = acts;
+  // peydoor: Dash, a round thumb button beside the horseshoe (on the side away from the orbs), with its cooldown sweep
+  d.dash = { x: d.mount.x - bg - B, y: d.mount.y, w: B, h: B };
   d.cluster = [...d.slots.map((r, i) => ({ id: `slot${i + 1}`, slot: i + 1, ...r })), ...acts.map((a) => ({ ...a, slot: null }))];
   // quest page: upright under the target banner, left column; landscape under the minimap ribbon
   d.quest = port ? { x: 10, y: d.tcast.y + d.tcast.h + 8, w: Math.min(236, acts[0].x - 18) } : { x: DW - 10 - 250, y: 133, w: 250 };
@@ -195,10 +202,13 @@ function phoneBoxes(DW, DH, grown = false) {
   d.mapBtns = ['prof_book', 'glyph_book', 'prof_track'].map((id, i) => (port
     ? { id, x: DW - 10 - (i + 1) * sb - i * 4, y: d.ribbon.y + d.ribbon.h + 4, w: sb, h: sb }
     : { id, x: side[i][0], y: side[i][1], w: sb, h: sb }));
+  // peydoor: the Leave dungeon plate (only in a dungeon or cave). Upright: under the map buttons' row, right edge with
+  // the ribbon; on its side: the free square left of the glyph stone (a door and the word, 44 css square)
+  d.leave = port ? { x: DW - 10 - 128, y: d.ribbon.y + d.ribbon.h + 4 + sb + 4, w: 128, h: sb } : { x: mmx - 6 - 2 * sb - 4, y: 8 + sb + 4, w: sb, h: sb };
   // chat (shown from its button): a panel over the joystick corner
   d.chatLines = port ? 5 : 4;
   const logH = Math.round(d.chatLines * 15);
-  const cw = port ? Math.min(260, d.acts[0].x - 18) : Math.min(300, d.acts[0].x - 18);
+  const cw = port ? Math.min(260, d.acts[0].x - 18) : Math.min(300, Math.min(d.acts[0].x, d.dash.x) - 18);
   const cy = port ? d.tray.y - 8 - (24 + 8 + logH + 8) : DH - 14 - M - 8 - (24 + 8 + logH + 8);
   d.chat = { x: 10, y: cy, w: cw, h: 24 + 8 + logH + 8 };
   d.chatTabs = { x: 20, y: cy, h: 24 };

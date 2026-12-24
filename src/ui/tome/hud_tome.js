@@ -37,6 +37,7 @@ const COMBAT_CH = new Set(['combat', 'damage_in', 'damage_out', 'heal', 'xp', 'l
 const PARTY_CH = new Set(['party', 'say']);
 const TABS = [['all', 'General'], ['party', 'Party'], ['combat', 'Combat']];
 const MICRO_TIP = { character: 'Character', talents: 'Talents', bags: 'Bags', quests: 'Quest log', map: 'World map', menu: 'Settings', help: 'Help' };
+const DASH_CD_TICKS = 120;   // peydoor: the sim's dash cooldown (world.js DASH.cd), for the sweep
 const TITLE_INK = { gold: PAL.inkTitle, red: '#8a1010', green: '#1d6a1d', blue: '#1f3d9a', violet: '#6a2aa0', white: PAL.inkTitle, cream: PAL.inkTitle, gray: PAL.inkSub, orange: '#a04a00' };
 
 export function createTomeHud({ g, mapBook = null, mapPass = null }) {
@@ -45,7 +46,7 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
   // every piece the HUD shows, asked for at once (one cache rebuild when they land)
   art.preload([['corner'], ['orbRim'], ['mmRim'], ...['cyan', 'amber', 'red', 'violet'].map((k) => ['foeEye', k]),
     ...['blue', 'green', 'red', 'violet', 'teal'].flatMap((t) => [['initialBg', t, false], ['initialBg', t, true]]),
-    ...['character', 'talents', 'bags', 'quests', 'map', 'menu', 'help', 'chat', 'tray', 'attack', 'interact', 'next_target', 'mount'].flatMap((n) => [['micro', n, '#f3d68a'], ['micro', n, '#fff6d0']])]);
+    ...['character', 'talents', 'bags', 'quests', 'map', 'menu', 'help', 'chat', 'tray', 'attack', 'interact', 'next_target', 'mount', 'dash', 'leave'].flatMap((n) => [['micro', n, '#f3d68a'], ['micro', n, '#fff6d0']])]);
   let scene = null, tipQ = null, overQ = null;
   // ---- text measuring (design px) with the same fonts the painter uses
   // (a stand-in canvas, as some Node tests install, that cannot measure falls back to an estimate)
@@ -140,6 +141,9 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       for (const b of d.acts) regions.push({ rect: Ha(b), kind: b.id, slot: null });
       const p = m.player;
       if (p && p.mounts && p.mounts.length) { sc.mountOn = true; regions.push({ rect: Ha(d.mount), kind: 'mount', tip: { title: p.mount ? 'Get off' : 'Ride', body: 'Summon your mount, or get off.' } }); }
+      // peydoor: Dash (every class; the sim says no while rooted, riding or sitting), with its cooldown sweep
+      sc.dash = dashState(m);
+      regions.push({ rect: at('dash')(d.dash), kind: 'dash', tip: { title: 'Dash', body: 'A short burst the way you are moving. Every 6 s.' } });
       if (opts.chatToggle) regions.push({ rect: at('chatbtn')(d.chatBtn), kind: 'button', id: 'chat-toggle', label: 'chat_toggle', on: () => opts.chatToggle(), tip: { title: 'Chat', body: 'Tap to show or hide chat.' } });
     } else {
       sc.chat = chatLayout(d, opts.log || [], st, false, opts, Hc);
@@ -147,6 +151,14 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       TABS.forEach(([id, label], i) => { const r = sc.chat.tabs[i]; if (r) regions.push({ rect: Hc(r), kind: 'button', label: `chat_tab:${id}`, on: () => { st.chatTab = id; st.chatScroll = 0; }, tip: { title: label, body: id === 'all' ? 'Every line.' : id === 'party' ? 'Your party and what is said near you.' : 'Hits, heals, loot and experience.' } }); });
       sc.loot = lootLayout(m, d, st, now, regions, at('menu'), opts);
       for (const b of d.micro) regions.push({ rect: at('menu')(b), kind: 'menu_button', id: b.id, tip: { title: MICRO_TIP[b.id] || b.id, sub: opts.menuKeys && opts.menuKeys[b.id] ? `Key: ${opts.menuKeys[b.id]}` : undefined } });
+    }
+    // ---- peydoor: Leave dungeon (only in a dungeon or cave). In a fight the 3 s channel fills the plate; a press cancels it
+    sc.leave = leaveState(m);
+    if (sc.leave) {
+      const lb = d.leave;
+      const tip = sc.leave.going ? { title: 'Cancel', body: 'Stay in this place.' } : { title: sc.leave.label, body: 'Go back outside, to the door you came in by. In a fight it takes 3 s, and moving or being hurt stops it.', sub: opts.leaveKey ? `Key: ${opts.leaveKey}` : undefined };
+      regions.push({ rect: at('leave')(lb), kind: 'button', id: 'leave', label: sc.leave.going ? 'leave_cancel' : 'leave_zone', tip,
+        ...(act && act.leaveZone ? { on: () => act.leaveZone(!!sc.leave.going) } : {}) });
     }
     // ---- your cast and the XP bar
     sc.cast = m.castBar || null;
@@ -157,6 +169,21 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     return regions;
   }
 
+  /** peydoor: the hero's dash cooldown ({ frac } with frac the part still to run, 0 = ready). */
+  function dashState(m) {
+    const p = m.player, until = (p && p.dashAt) || 0, left = until - (m.tick || 0);
+    return { frac: left > 0 ? Math.min(1, left / DASH_CD_TICKS) : 0, left: Math.max(0, left / 20) };
+  }
+  /** peydoor: the Leave plate's state, or null outside a dungeon or cave. */
+  function leaveState(m) {
+    const z = m.zone, p = m.player;
+    if (!p || p.dead || !z || (z.kind !== 'dungeon' && z.kind !== 'cave')) return null;
+    const label = z.kind === 'cave' ? 'Leave cave' : 'Leave dungeon';
+    const L = p.leaving;
+    if (!L) return { label, going: false };
+    const t = m.tick || 0;
+    return { label, going: true, frac: Math.max(0, Math.min(1, (t - L.start) / Math.max(1, L.end - L.start))), left: Math.max(0, (L.end - t) / 20) };
+  }
   function debTip(a) {
     return { title: a.name || 'Debuff', titleColor: 'red', sub: `Debuff${a.mine ? ', yours' : ''}${a.stacks > 1 ? `, ${a.stacks} stacks` : ''}`, body: `${debuffText(a)}${a.left != null ? ` ${Math.ceil(a.left)} sec left.` : ''}` };
   }
@@ -371,6 +398,8 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       T('orbs', () => on(sc.phone ? 'orbs' : 'bar', (P) => { orb(ctx, P, sc, d.orbL, 'hp'); orb(ctx, P, sc, d.orbR, 'res'); }));
       if (!sc.phone) T('chat', () => { on('chat', (P) => { chatPanel(ctx, P, sc); chatToggle(ctx, P, sc); }); on('menu', (P) => lootAndMenu(ctx, P, sc)); });
       else T('buttons', () => { on('acts', (P) => phoneButtons(ctx, P, sc)); on('chatbtn', (P) => microBtn(ctx, P, d.chatBtn, 'chat', !!(sc.chat && !sc.chat.hidden))); });
+      if (sc.phone) T('buttons', () => on('dash', (P) => dashButton(ctx, P, sc)));        // peydoor
+      if (sc.leave) T('buttons', () => on('leave', (P) => leavePlate(ctx, P, sc)));     // peydoor
       if (sc.cast) T('cast', () => on('cast', (P) => castBar(ctx, P, sc)));
       T('xp', () => on('xp', (P) => xpBar(ctx, P, sc)));
       if (sc.joy) joystick(ctx, P, sc);
@@ -988,6 +1017,45 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     const d = sc.d, pr = sc.pressed;
     for (const b of d.acts) microBtn(ctx, P, b, b.id, false, pr === b.id);
     if (sc.mountOn) microBtn(ctx, P, d.mount, 'mount', !!(sc.m.player && sc.m.player.mount), pr === 'mount');
+  }
+
+  // peydoor: the Dash thumb button (the horseshoe's look) and its cooldown sweep
+  function dashButton(ctx, P, sc) {
+    const b = sc.d.dash, ds = sc.dash || { frac: 0 };
+    microBtn(ctx, P, b, 'dash', false, sc.pressed === 'dash');
+    if (ds.frac > 0) {
+      ctx.save(); ctx.beginPath(); ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w / 2 - 2, 0, TAU); ctx.clip();
+      sweep(ctx, b.x + b.w / 2, b.y + b.h / 2, b.w / 2, ds.frac, 0.62, true);
+      ctx.restore();
+    }
+  }
+  // peydoor: the Leave dungeon plate (a door and the words), the channel filling it in a fight with Cancel on it
+  function leavePlate(ctx, P, sc) {
+    const b = sc.d.leave, lv = sc.leave, small = b.w < 80, r = Math.min(b.h / 2, 10);
+    ctx.save();
+    shadowed(ctx, (c) => { rr(c, b.x, b.y, b.w, b.h, r); c.fillStyle = '#2a0c06'; c.fill(); }, { blur: 6, dy: 3, color: 'rgba(0,0,0,0.6)', scale: P.u });
+    rr(ctx, b.x, b.y, b.w, b.h, r);
+    const gr = ctx.createLinearGradient(0, b.y, 0, b.y + b.h); gr.addColorStop(0, sc.pressed === 'leave' ? '#a04a1c' : '#6a2a16'); gr.addColorStop(1, '#2a0c06');
+    ctx.fillStyle = gr; ctx.fill();
+    if (lv.going) {   // the channel: a gold fill from the left
+      ctx.save(); rr(ctx, b.x, b.y, b.w, b.h, r); ctx.clip();
+      const fg = ctx.createLinearGradient(0, b.y, 0, b.y + b.h); fg.addColorStop(0, 'rgba(249,215,122,0.55)'); fg.addColorStop(1, 'rgba(160,110,30,0.55)');
+      ctx.fillStyle = fg; ctx.fillRect(b.x, b.y, b.w * lv.frac, b.h); ctx.restore();
+    }
+    ctx.lineWidth = 1.5; ctx.strokeStyle = PAL.gilt; rr(ctx, b.x + 0.75, b.y + 0.75, b.w - 1.5, b.h - 1.5, r); ctx.stroke();
+    const isz = small ? b.h * 0.46 : b.h * 0.62;
+    const ix = small ? b.x + (b.w - isz) / 2 : b.x + 6, iy = small ? b.y + 3 : b.y + (b.h - isz) / 2;
+    const ic = art.get('micro', isz * P.u, isz * P.u, 'leave', '#f3d68a');
+    if (ic) { ctx.save(); ctx.translate(ix, iy); ctx.scale(1 / P.u, 1 / P.u); ctx.drawImage(ic, 0, 0); ctx.restore(); }
+    const words = lv.going ? (small ? 'Cancel' : `Cancel  ${lv.left.toFixed(1)}s`) : small ? 'Leave' : lv.label;
+    if (small) { ctx.font = font(9.5, { serif: true }); shadowText(ctx, words, b.x + b.w / 2, b.y + b.h - 6, { fill: '#fff1c8', align: 'center', scale: P.u }); }
+    else {
+      ctx.font = font(b.h * 0.42, { serif: true });
+      const room = b.w - isz - 16;   // a narrow plate (the phone's) says "Cancel 3s", then "Cancel", before it would cut a word
+      const say = [words, ...(lv.going ? [`Cancel ${Math.ceil(lv.left)}s`, 'Cancel'] : [])].find((t) => ctx.measureText(t).width <= room) || words;
+      shadowText(ctx, fit(ctx, say, room), b.x + isz + 11, b.y + b.h / 2 + b.h * 0.15, { fill: '#fff1c8', scale: P.u });
+    }
+    ctx.restore();
   }
 
   function castBar(ctx, P, sc) {

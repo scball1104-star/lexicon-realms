@@ -265,7 +265,8 @@ function fromSimHud(vm, snap, ctx) {
       xp: xp.cap && xp.renown ? xp.renown.xp : xp.cur || 0, xpToLevel: xp.cap ? (xp.renown ? xp.renown.need : 0) : xp.need || 0, renown: xp.renown && !xp.renown.titlesOnly ? xp.renown : null, derived: h.derived, inCombat: h.inCombat, sitting: h.sitting, respawnIn: h.respawnIn,
       rest: h.rest || null,                      // rest XP (src/sim/worldlife.js): { banked, cap, resting, killMult }
       titles: (xp.renown && xp.renown.titles) || null,   // cap 50: owned titles and the one shown (src/sim/titles.js via the Renown view)
-      mount: (meE && meE.mount) || null, mounts: (meE && meE.mounts) || [] },   // mounts (src/sim/mounts.js): riding, owned
+      mount: (meE && meE.mount) || null, mounts: (meE && meE.mounts) || [],   // mounts (src/sim/mounts.js): riding, owned
+      dashAt: (meE && meE.cd && meE.cd.dash) || 0, leaving: (meE && meE.leaving) || null },   // peydoor: the dash cooldown, the leave channel
     target, party: partyRows(vm.party), zone: vm.zone, log: vm.log || [],
     bar, castBar, quests, questNodes: needed, tracked, selectedQuest: places.selected, nav: places.nav,
     minimap: meE ? { zone: meE.zone, x: meE.x, y: meE.y, markers, areas: places.areas, goal: places.goal,

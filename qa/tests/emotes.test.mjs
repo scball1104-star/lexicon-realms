@@ -121,13 +121,14 @@ export const tests = [
     const coop = fs.readFileSync(new URL('../../src/net/coop.js', import.meta.url), 'utf8') + fs.readFileSync(new URL('../../src/net/talk_coop.js', import.meta.url), 'utf8');
     assert(/emoteFromChat\(text\)/.test(coop), 'the party chat box checks it before sending');
   } },
-  { name: 'keys: Space jumps and G opens the ring, rebindable, no default key shared; Space still shows talk text first', fn() {
-    eq(ACTION_BY_ID.jump.key, 'Space', 'Space');
+  // peydoor 2026-12-23 (BACKLOG 227, Peyton): Space is a dash now; the jump is the ring's and /jump's
+  { name: 'keys: Space dashes and G opens the ring, rebindable, no default key shared; Space still shows talk text first', fn() {
+    eq(ACTION_BY_ID.dash.key, 'Space', 'Space');
     eq(ACTION_BY_ID.emotes.key, 'KeyG', 'G');
     const defaults = ACTIONS.map((a) => a.key);
     eq(new Set(defaults).size, defaults.length, 'every default key is its own');
     const b = effectiveBinds({});
-    eq(actionFor('Space', b), 'jump', 'Space is only the jump');
+    eq(actionFor('Space', b), 'dash', 'Space is only the dash');
     eq(actionFor('KeyG', b), 'emotes', 'G is only the ring');
     eq(routeKey('Space', true, {}).kind, 'pass', 'Space reaches no other key route');
     // the talk panel's "Space: show it all" is asked first, so it never jumps while the words come in
@@ -135,9 +136,9 @@ export const tests = [
     const talk = ui.indexOf('talkUi.key(ev'), em = ui.indexOf('emoteUi.key(ev');
     assert(talk > 0 && em > talk, 'talkUi.key runs before emoteUi.key');
     const rows = helpSections({}).flatMap((s) => s.rows.map((r) => r[0]));
-    assert(rows.includes('Jump') && rows.includes('Emotes'), 'Help lists them');
+    assert(rows.includes('Jump') && rows.includes('Dash') && rows.includes('Emotes'), 'Help lists them');
   } },
-  { name: 'ring: G toggles, 1 to 5 pick, Space jumps, an open npc window keeps Space quiet, combat greys all but Jump', fn() {
+  { name: 'ring: G toggles, 1 to 5 pick, Space dashes (peydoor), an open npc window keeps Space quiet, combat greys all but Jump', fn() {
     const sent = [], said = [];
     const st = { mode: 'game', now: 0, dialog: null, mirror: null, emoteRing: null };
     const E = createEmoteUI({ g: null, st, send: (c) => sent.push(c), say: (ch, t) => said.push(t) });
@@ -149,7 +150,8 @@ export const tests = [
     eq(JSON.stringify(sent.pop()), JSON.stringify({ t: 'sit' }), 'Sit is the real sit command');
     key('KeyG'); assert(key('Escape') && !st.emoteRing, 'Esc closes');
     key('KeyG'); key('KeyG'); assert(!st.emoteRing, 'G again closes');
-    key('Space'); eq(JSON.stringify(sent.pop()), JSON.stringify({ t: 'emote', id: 'jump' }), 'Space jumps');
+    key('Space'); eq(JSON.stringify(sent.pop()), JSON.stringify({ t: 'dash' }), 'Space dashes');
+    key('KeyG'); key('Digit5'); eq(JSON.stringify(sent.pop()), JSON.stringify({ t: 'emote', id: 'jump' }), 'the ring still jumps');
     st.dialog = { ent: 1 }; const n = sent.length;
     assert(key('Space') && sent.length === n, 'with an npc window open Space does nothing (and is used)');
     st.dialog = null;

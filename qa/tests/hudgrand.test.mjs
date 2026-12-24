@@ -28,9 +28,10 @@ function pieces(L) {
     ['quest', { ...d.quest, h: 40 }]];
   if (L.touch) {
     out.push(['skills', d.skills], ['tray', d.tray], ['chatBtn', d.chatBtn], ['mount', d.mount], ...d.acts.map((b) => [b.id, b]), ...d.mapBtns.map((b) => [b.id, b]));
+    out.push(['dash', d.dash], ['leave', d.leave]);   // peydoor 2026-12-23: the Dash button and the Leave dungeon plate
     for (let i = 0; i < 3; i++) out.push([`party${i}`, d.party(i)]);
   } else {
-    out.push(['book', d.book], ['chat', d.chat], ['loot', d.loot], ...d.micro.map((b) => [`micro:${b.id}`, b]));
+    out.push(['book', d.book], ['chat', d.chat], ['loot', d.loot], ...d.micro.map((b) => [`micro:${b.id}`, b]), ['leave', d.leave]);   // leave: peydoor
     for (let i = 0; i < 3; i++) out.push([`party${i}`, d.party(i)]);
   }
   return out;
@@ -94,7 +95,7 @@ export const tests = [
     fn() {
       for (const [name, a] of SIZES.filter(([, x]) => x.touch)) {
         const L = tomeLayout(a), css = (r) => ({ w: r.w * a.cssPerHud, h: r.h * a.cssPerHud });
-        const all = [...L.cluster, L.menuTray, ...L.menuBar, L.chatBtn, L.mountBtn, ...L.mapBtns];
+        const all = [...L.cluster, L.menuTray, ...L.menuBar, L.chatBtn, L.mountBtn, ...L.mapBtns, L.dashBtn, L.leaveBtn];   // dash, leave: peydoor
         for (const r of all) { const c = css(r); assert(c.w >= 43.9 && c.h >= 43.9, `${name}: ${r.id} is ${c.w.toFixed(1)}x${c.h.toFixed(1)} css`); }
         // the open menu stays on screen and clear of the skills, orbs and buttons
         const d = L.tome.d;

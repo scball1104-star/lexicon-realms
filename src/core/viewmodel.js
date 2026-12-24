@@ -13,6 +13,12 @@ const unit = (e, tick, tickHz) => e && {
   gcdLeft: Math.max(0, e.gcdUntil - tick) / tickHz,
 };
 
+/** peydoor: 'dungeon' or 'cave' when the hero stands in one (the HUD block a co-op guest gets too, else the host's places). */
+function placeKind(snap, playerId, zone) {
+  const h = snap.hud && playerId != null ? snap.hud[playerId] : null;
+  const k = (h && h.zone && h.zone.kind) || (snap.places && snap.places[zone] && snap.places[zone].kind) || null;
+  return k === 'dungeon' || k === 'cave' ? { kind: k } : {};
+}
 export function buildViewModel(snap, playerId, { zoneNames = {}, log = [], tickHz = 20, place = null } = {}) {
   const byId = new Map(snap.entities.map((e) => [e.id, e]));
   const me = byId.get(playerId) || null;
@@ -27,7 +33,7 @@ export function buildViewModel(snap, playerId, { zoneNames = {}, log = [], tickH
         // partyfix: seconds left, and whose, for the debuffs beside a party frame (src/ui/debuffs.js)
         auras: e.auras.map((a) => ({ ...a, left: a.until == null ? null : Math.max(0, a.until - snap.tick) / tickHz, mine: a.src === me.id })) })) : [],
     // one world: `place` (src/data/maps/compose.js placeAt) names the area you stand in; area is its id
-    zone: me ? { id: me.zone, name: (place && place.name) || zoneNames[me.zone] || me.zone, area: place ? place.id : null } : null,
+    zone: me ? { id: me.zone, name: (place && place.name) || zoneNames[me.zone] || me.zone, area: place ? place.id : null, ...placeKind(snap, playerId, me.zone) } : null,   // kind: peydoor (a dungeon or cave: the Leave plate)
     cooldowns: me ? Object.fromEntries(Object.entries(me.cd).map(([k, until]) => [k, Math.max(0, until - snap.tick) / tickHz])) : {},
     log: log.slice(-50),
     // the sim's rule-derived HUD block (CONTRACTS 10.1): bar, cast, xp, talents, gold, bag, equip, quests, markers

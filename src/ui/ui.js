@@ -258,6 +258,14 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (p && !p.mount && p.inCombat) { quietSay("You can't summon a mount in combat."); return; }
       send({ t: 'mount' });
     },
+    /** peydoor (BACKLOG 226): leave a dungeon or cave (the sim says no elsewhere); cancel: stop the 3 s channel. */
+    leaveZone(cancel = false) {
+      const p = lastModel && lastModel.player, z = lastModel && lastModel.zone;
+      if (!cancel && !(z && (z.kind === 'dungeon' || z.kind === 'cave'))) { quietSay('You are not in a dungeon or cave.'); return; }
+      send(cancel || (p && p.leaving) ? { t: 'leave_zone', cancel: true } : { t: 'leave_zone' });
+    },
+    /** peydoor (BACKLOG 227): Space, or the phone's Dash button. */
+    dash() { send({ t: 'dash' }); },
     openVendor() { if (!st.dialog) return; st.dialog.page = 'vendor'; st.dialog.scroll = 0; st.open.add('bags'); },
     sellJunk() {
       if (!st.dialog || !lastModel) return;
@@ -684,7 +692,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       regions.push(...hud.draw(ctx, m, L, st, { log: chatUi.active || !chatUi.shown ? [] : log, fade, act, layer: L.custom ? pieceLayer : null, keyLabels: Array.from({ length: BAR.n }, (_, i) => keyLabel(effectiveBinds(options.binds)[`slot${i + 1}`])),
         // hudgrand (Grand tome only): chat shown or not, its button, item cards for new loot, the menu keys
         chatShown: !chatUi.active && chatUi.shown, chatToggle: () => chatUi.toggle(), itemTip: (it) => itemTooltip(it, null),
-        menuKeys: L.tome ? Object.fromEntries(['character', 'bags', 'quests', 'talents', 'map'].map((k) => [k, keyLabel(effectiveBinds(options.binds)[k])]).concat([['menu', 'Esc']])) : null }));
+        leaveKey: keyLabel(effectiveBinds(options.binds).leave), menuKeys: L.tome ? Object.fromEntries(['character', 'bags', 'quests', 'talents', 'map'].map((k) => [k, keyLabel(effectiveBinds(options.binds)[k])]).concat([['menu', 'Esc']])) : null }));
       st.bossUp = !!(m.player && bossCardDraw && bossCardDraw(ctx, g, L, t));   // wave 6: the boss intro card (boss_card.js, set by main.js); toasts wait under it
       if (m.player) prof.drawHud(ctx, env, m, L, regions);     // professions: the gather / craft bar, the node card, tracking
       if (m.player) glyphs.drawHud(ctx, env, m, L, regions);   // Inscriptions: the Margins button
@@ -1119,6 +1127,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       case 'next_target': hooks.input && hooks.input.inject({ k: 'tab', back: false }); st.pressed = 'next_target'; return true;
       case 'attack': hooks.input && hooks.input.inject({ k: 'attack' }); st.pressed = 'attack'; return true;
       case 'mount': act.mount(); st.pressed = 'mount'; return true;     // mounts: the phone's horseshoe
+      case 'dash': act.dash(); st.pressed = 'dash'; return true;        // peydoor: the phone's Dash
       case 'menu_button': st.trayOpen = false; act.toggle(r.id); return true;
       case 'menu_tray': st.trayOpen = !st.trayOpen; return true;
       case 'minimap': act.toggle('map'); return true;
@@ -1324,6 +1333,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     }
     if (route.action === 'interact') { hooks.input && hooks.input.inject({ k: 'interact' }); return; }
     if (route.action === 'mount') { act.mount(); return; }      // mounts: summon, or get off (src/sim/mounts.js)
+    if (route.action === 'leave') { act.leaveZone(); return; }  // peydoor: leave a dungeon or cave (a second press cancels the channel)
     if (route.action === 'sit') {
       // the sim ignores sit in combat: say so instead of failing silently (CRITIQUE_1 item 18)
       if (lastModel && lastModel.player && lastModel.player.inCombat) quietSay("You can't rest in combat.");

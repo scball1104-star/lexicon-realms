@@ -110,7 +110,7 @@ export function bookmarkFor(all, place, today) {
 const RAR = { epic: 'violet', rare: 'blue', legendary: 'orange', magic: 'green', set: 'green', illum: 'gold' };   // illum: wave 10 integrate
 
 export function createDelveUI({ g, st, send, toast, act, storage = globalThis.localStorage }) {
-  const S = { notNow: null, lastMark: '', big: false };
+  const S = { notNow: null, lastMark: '', big: false, zone: null };   // zone: peydoor, the zone of the last frame
   const store = storage || { getItem: () => null, setItem: () => {} };
   const bh = (L) => Math.max(g.ls(15), L.touch ? L.minHit || 0 : 0);
   const btn = (ctx, regions, x, y, w, h, label, scheme, on) => {
@@ -287,6 +287,11 @@ export function createDelveUI({ g, st, send, toast, act, storage = globalThis.lo
     keepBookmark(hud);
     const dv = hud.delve || {};
     const grp = hud.group || null;
+    // peydoor (BACKLOG 226): a hero who just came out of a dungeon or cave stands a tile from its door, inside the card's
+    // 3 tiles. On a phone the card fills the screen and the stick cannot start under it, so she was stuck at the door she
+    // had just left. The first frame in a new zone counts as Not now for a door she lands beside; walking 3 tiles off
+    // clears it as before, and a door she walks up to later shows the card.
+    if (me.zone !== S.zone) { const first = S.zone == null; S.zone = me.zone; if (!first && dv.door) S.notNow = dv.door.id; }
     if (!dv.door) S.notNow = null;
     if (dv.summary && !hold.summary) { summaryPanel(ctx, L, regions, dv.summary, content, me.id); S.big = true; return true; }
     if (hold.chip !== false) chip(ctx, L, dv.sync, grp && !grp.ready ? grp.seats : null);

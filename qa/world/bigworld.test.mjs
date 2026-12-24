@@ -41,7 +41,9 @@ export const tests = [
       eq(`${ev.from}>${ev.to}`, 'world>rootbound');
       eq(w.get(id).zone, 'rootbound');
       eq(tile(w.get(id)).join(','), `${up.tx},${up.ty}`, 'lands where the pass says');
-      // and back up the stair
+      // and back up the stair: peydoor (BACKLOG 226) holds a way straight back on the key still held from the step in
+      // (it bounced her world, Rootbound, world), so she lets go and presses north again, as a player turning back does
+      w.enqueue(id, { t: 'stop' }); w.step();
       w.enqueue(id, { t: 'move', dx: 0, dy: -1 });
       ev = run(w, 80, (e) => e.type === 'zone' && e.id === id).find((e) => e.type === 'zone');
       assert(ev && ev.to === 'world', 'walking north up the stair returns to the world');
