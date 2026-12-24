@@ -226,6 +226,7 @@ async function boot() {
       world.$swap(next);
       world.setShared(loadShared(storage));
       world.setDay(bountyDay());
+      if (descentOn && world.descent) world.descent.doorLive(true);   // descentfix1: the adopted world's door ring too
       prev = snap = world.snapshot();
       return true;
     } });
@@ -237,6 +238,7 @@ async function boot() {
   // the first piece is finished: without it the door is hidden and nothing here runs. The flow is the only code that swaps
   // the hero in the world; the real hero is saved at the door, then locked in its slot while the run hero plays.
   descentOn = q.get('descent') === '1' && !!content.descent;
+  if (descentOn && world.descent) world.descent.doorLive(true);   // descentfix1: plain foes leave the door spot be (src/sim/descent.js)
   descent = createDescentFlow({ storage, store: ui.act.store, world, door: content.descent && content.descent.door, specFor,
     heroSave: (id, o) => saveState(id, o || {}),
     addHero: (spec) => { const id = addHero(spec); ui.attach(id); return id; },

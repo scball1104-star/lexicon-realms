@@ -21,6 +21,7 @@
 import { buildFromV1 } from '../data/builds2.js';
 import { clampApp } from '../data/appearance.js';   // wave 6: a new hero's own look (optional `app`; none = today's look)
 import { cleanTitles, TITLES } from '../data/titles.js';   // cap 50: titles are account-wide (mirrorTitles below)
+import { storedLiveRun } from '../descent/run_store.js';   // descentfix1: a hero away in the Long Descent, read from storage
 
 export const CHAR_KEY = 'lexicon_realms.chars';
 export const OPTIONS_KEY = 'lexicon_realms.options';
@@ -132,6 +133,8 @@ export function mirrorTitles(data, skip = null) {
 // The run hero is a different entity; the store never sees it. writeLocked() is the ONLY way to change a locked hero, and
 // only with the lock's own token: it is reserved for the Deepfound drop writer (src/descent/drop_writer.js, row 219 piece 1
 // slice 2). Locks live in memory: a reload starts unlocked, and the flow locks again when it puts the run hero back.
+// descentfix1: remove() and importChar({ as: 'replace' }) also read the stored run record (src/descent/run_store.js
+// storedLiveRun), so right after a reload, before the run hero is back and the lock is taken again, they still refuse.
 // A locked write is guarded by a write-ahead copy (WAL_KEY): the hero list as it was is put aside first, then the new
 // list is written, then the copy goes. A load that finds the copy keeps the list if it reads whole, and puts the copy back
 // if the list was torn: so a tab that dies anywhere in a locked write leaves the old list or the new one, never a broken one.
@@ -173,6 +176,10 @@ export function createCharStore(storage) {
   };
   let data = read();
   let lockSeq = 0;
+  // descentfix1: away = locked in memory, or a live Descent run stored for this very hero (a reload starts with no locks, and
+  // the Heroes screen comes before the run is put back: a delete or a restore over the hero then would leave the run to
+  // resume against another hero). A stored run whose hero has since changed (its fingerprint) holds nothing back.
+  const away = (id) => locks.has(id) || !!storedLiveRun(storage, data.chars.find((c) => c.id === id));
   const write = () => { try { if (storage) storage.setItem(CHAR_KEY, JSON.stringify(data)); return true; } catch { return false; } };
   return {
     get data() { return data; },
@@ -194,7 +201,7 @@ export function createCharStore(storage) {
       write();
       return { ok: true, char: c };
     },
-    remove(id) { if (locks.has(id)) return false; const n = data.chars.length; data.chars = data.chars.filter((c) => c.id !== id); write(); return data.chars.length < n; },
+    remove(id) { if (away(id)) return false; const n = data.chars.length; data.chars = data.chars.filter((c) => c.id !== id); write(); return data.chars.length < n; },
     update(id, patch) {
       const c = data.chars.find((o) => o.id === id); if (!c) return null;
       if (locks.has(id) && isObj(patch) && HERO_FIELDS.some((k) => own(patch, k))) return null;   // BACKLOG 219: put away for a run
@@ -229,7 +236,7 @@ export function createCharStore(storage) {
       if (!validChar(hero)) return { ok: false, reason: 'That is not a hero.' };
       const c = JSON.parse(JSON.stringify(hero));
       if (as === 'replace') {
-        if (locks.has(id)) return { ok: false, reason: 'That hero is away in the Long Descent.' };   // BACKLOG 219
+        if (away(id)) return { ok: false, reason: 'That hero is away in the Long Descent.' };   // BACKLOG 219 (descentfix1: also right after a reload)
         const old = data.chars.find((o) => o.id === id);
         if (!old) return { ok: false, reason: 'That hero is not on this device.' };
         const v = validateName(name || c.name, data.chars.filter((o) => o.id !== id));

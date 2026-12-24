@@ -678,6 +678,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (m.player && hooks.toHud) dlootUi.drawUnder(ctx, env, hooks.toHud, t, !!(hooks.scenes && hooks.scenes()), snap.entities.find((e) => e.id === playerId), regions, L);   // wave 10 dloot
       env.mapByPass = hud.mapByPass(L, m.minimap);
       const fade = m.player && hooks.unitRects ? hooks.unitRects() : [];
+      st.hudFrom = regions.length;   // descentfix1: the HUD's own regions start here (the Descent cards keep clear of them)
       regions.push(...hud.draw(ctx, m, L, st, { log: chatUi.active || !chatUi.shown ? [] : log, fade, act, layer: L.custom ? pieceLayer : null, keyLabels: Array.from({ length: BAR.n }, (_, i) => keyLabel(effectiveBinds(options.binds)[`slot${i + 1}`])),
         // hudgrand (Grand tome only): chat shown or not, its button, item cards for new loot, the menu keys
         chatShown: !chatUi.active && chatUi.shown, chatToggle: () => chatUi.toggle(), itemTip: (it) => itemTooltip(it, null),
@@ -772,7 +773,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
           // wave 10 integrate: the summary waits for dloot's banner and drop card; the chip steps aside for a target or boss frame and the card
           { summary: !!(dlootUi.S.card || (dlootUi.S.banner && t - dlootUi.S.banner.t0 < 5)), chip: !(m.target || dlootUi.S.card) }); }));
 
-        if (m.player && !st.mirror && !st.delveUp) onTome('descent', (c) => sizeScope(() => { st.descentUp = descentUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing), t); }));   // BACKLOG 219
+        if (m.player && !st.mirror && !st.delveUp) onTome('descent', (c) => sizeScope(() => { st.descentUp = descentUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing), t, st.hudFrom); }));   // BACKLOG 219
         if (m.player && !st.mirror && !st.delveUp) onTome('rift', (c) => sizeScope(() => { st.riftUp = riftUi.draw(c, L, regions, snap.hud && snap.hud[playerId], !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // wave 10 drift
         if (m.player && !st.mirror) onTome('depth', (c) => sizeScope(() => { st.depthUp = depthUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // wave 10 dtiers: drawn over the door card (the board opens from its row)
       }
@@ -817,6 +818,9 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (L.touch && lastModel && lastModel.target && lastModel.target.bossFight) { const bf = bossFrameRect(L); ty = Math.max(ty, bf.y + bf.h + 4); }   // wave 10 integrate: under the boss frame
       if (L.touch && st.trayOpen && L.menuBar && L.menuBar.length) ty = Math.max(ty, Math.max(...L.menuBar.map((b) => b.y + b.h)) + 4);   // uiwin: under the open menu tray
       if (st.dialog) { const dr = dialogRect(L); cx = Math.floor((dr.x + dr.w + L.W) / 2); ty = L.touch ? Math.floor(L.H / 2) - 30 : dOrg(L).y + 92; }
+      // descentfix1: a Descent chest card stays readable: a toast that would cross it goes just under it (or over it, near the bottom)
+      const dc = st.mode === 'game' ? descentUi.cardRect() : null;
+      if (dc) { const tx0 = Math.max(2, Math.min(L.W - w - 2, cx - Math.floor(w / 2))); if (tx0 < dc.x + dc.w && dc.x < tx0 + w && ty < dc.y + dc.h && dc.y < ty + 18) ty = dc.y + dc.h + 22 <= L.H ? dc.y + dc.h + 4 : Math.max(2, dc.y - 22); }
       const tx = Math.max(2, Math.min(L.W - w - 2, cx - Math.floor(w / 2)));
       g.window(ctx, tx, ty, w, 18, 'thin', 'slate', 0.95);
       g.text(ctx, st.toast.text, tx + Math.floor(w / 2), ty + 3, 'cream', { align: 'center' });

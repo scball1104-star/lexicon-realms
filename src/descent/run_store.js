@@ -10,7 +10,8 @@
 //               hero: null | <the run hero's save at its last landing>, door: { zone, x, y },
 //               rid?, carry?: [{ item, inst }] (slice 2: up to 2 Deepfound pieces carried in, copies; the real ones never
 //               leave the hero's slot), keeps?: [keepsake ids] (taken by the last landing), owed?: [awards a full device
-//               refused, tried again on the next write chance] }
+//               refused, tried again on the next write chance], fp?: heroFp of the real hero as saved at the door
+//               (descentfix1: the run resumes only for that hero) }
 //     A run record is never written over the hero slot, and the hero slot is never written from it. The run hero is a
 //     separate entity built from this record (landing 1: a fresh level 1 hero of the class; landing 5: `hero`).
 //   - One setItem per change (the whole blob), so a tab that dies between writes leaves the last whole record. A torn or
@@ -25,12 +26,32 @@ export const CARRY_MAX = 2;
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 export const hidOf = (c) => `${c.id | 0}:${String(c.name || '').toLowerCase()}`;
+/** descentfix1: which stored hero a run started from. The slot is locked and byte-identical through a live run (the drop
+ *  writer adds only state.deep, Deepfound pieces waiting and the depth title, none of these), so a hero with another level,
+ *  XP or save stamp in the same slot is another hero: a delete and a new hero, or a backup restored over it after a
+ *  reload. A run record (field `fp`) resumes only for the hero whose fingerprint it holds. */
+export function heroFp(c) {
+  if (!c || typeof c !== 'object') return null;
+  const s = c.state && typeof c.state === 'object' ? c.state : {};
+  return `${hidOf(c)}|${c.cls}|${s.level | 0}|${s.xp | 0}|${Number.isFinite(s.savedAt) ? s.savedAt : 0}`;
+}
+/** descentfix1: a live run stored for hero `c` (read from storage, not memory: right after a reload nothing is locked yet),
+ *  that is still that hero's (its fingerprint matches, or the record has none). Read only: never writes. */
+export function storedLiveRun(storage, c) {
+  if (!storage || !c) return null;
+  let o = null;
+  try { o = JSON.parse(storage.getItem(RUN_KEY) || 'null'); } catch { return null; }
+  const r = isObj(o) && isObj(o.runs) ? o.runs[hidOf(c)] : null;
+  if (!isObj(r) || r.phase !== 'live' || (r.charId != null && r.charId !== c.id)) return null;
+  return r.fp == null || r.fp === heroFp(c) ? r : null;
+}
 
 /** A run record that can be resumed. The landing hero (when there is one) must be a hero save of the run's class. */
 export function validRun(r) {
   if (!isObj(r) || r.v !== RUN_VERSION || typeof r.hid !== 'string' || !Number.isInteger(r.seed) || r.seed < 0 || r.seed > 0xffffffff) return false;
   if (!LANDINGS.includes(r.landing) || !['live', 'paused'].includes(r.phase) || typeof r.cls !== 'string' || typeof r.name !== 'string') return false;
   if (r.rid != null && typeof r.rid !== 'string') return false;
+  if (r.fp != null && typeof r.fp !== 'string') return false;
   if (r.carry != null && !(Array.isArray(r.carry) && r.carry.length <= CARRY_MAX && r.carry.every((x) => isObj(x) && typeof x.item === 'string' && isObj(x.inst) && isObj(x.inst.deep)))) return false;
   if (r.keeps != null && !(Array.isArray(r.keeps) && r.keeps.length <= 20 && r.keeps.every((x) => typeof x === 'string'))) return false;
   if (r.owed != null && !(Array.isArray(r.owed) && r.owed.length <= 4 && r.owed.every((x) => isObj(x) && typeof x.id === 'string'))) return false;

@@ -17,6 +17,10 @@
 //   DS.onKill(mob, p)             world.js killCreditFor: a foe in a run drops nothing from the world's stream
 //   DS.hudOf(e)                   the HUD block's `descent` part: floor, deepest, the nearest chest's find, the landing
 //   DS.planOf(seed, cls, floor)   what a seed puts on a floor for a class: { layout, foes, finds } (tests, row 221)
+//   DS.doorLive(on)               descentfix1: the door is open (main.js, ?descent=1): from then on plain foes keep off a small
+//                                 ring round the door spot (rules.doorKeep tiles) and do not notice a hero standing at the door
+//   DS.doorShut(m) / DS.sense(m, p, r)   world.js moveEntity / ai.js aggroRadius hooks for that ring, as a lit lamp's
+//                                 (src/sim/lamps.js): null or the shut cells; -1 when foe m may not notice hero p
 //
 // Events: descent { kind: 'start' | 'resume' | 'floor' | 'landing' | 'end' | 'find' | 'boss' | 'deep', id, floor, ... } ;
 //         descent_fail { id, reason }. 'deep' carries the award for the REAL hero ({ id, floor, item?, inst?, mark? }): the
@@ -381,5 +385,39 @@ export function createDescent(D) {
     return { layout: z.collision.join('|'), foes: z.spawns.map((s) => `${s.mob}:${s.level}:${s.x},${s.y}${s.boss ? ':boss' : ''}`), finds: findsOf(seed, f, cls) };
   }
 
-  return { start, down, tick, observe, interact, onKill, hudOf, planOf, findsOf, isRunZone, isRunHero, ensure, award, deepPiece, carriedOf };
+  // ---------------------------------------------------------------- the door spot (descentfix1)
+  // Barrow Shades wandering by the door started a fight there, so the door card said "Not while you are fighting". With the
+  // door open, a plain foe (not an elite or a boss) keeps off a ring of rules.doorKeep tiles round the door spot (its cells are
+  // shut to it, the word-door way) and does not notice a hero standing within rules.doorTiles of the spot. A foe already in a
+  // fight may still follow the hero in: a breather at the door, not a wall. Nothing changes while the door is hidden.
+  let doorOn = false, doorCells = null;
+  const door = DX.door || null;
+  const plainFoe = (m) => { const t = (content.mobs && content.mobs[m.template]) || {}; return !(t.elite || t.boss || (m.mob && m.mob.elite) || (m.spawn && m.spawn.boss)); };
+  function doorLive(on) {
+    doorOn = !!on && !!door;
+    doorCells = null;
+    if (!doorOn) return false;
+    const r = R.doorKeep | 0;
+    doorCells = new Set();
+    for (let y = door.y - r; y <= door.y + r; y++) for (let x = door.x - r; x <= door.x + r; x++) if (x >= 0 && y >= 0) doorCells.add(x + y * 4096);
+    return true;
+  }
+  const atDoor = (e, r) => { const [tx, ty] = tileOf(e); return Math.max(Math.abs(tx - door.x), Math.abs(ty - door.y)) <= r; };
+  function doorShut(m) {
+    if (!doorOn || !m || m.zone !== door.zone || (m.ai && m.ai.mode === 'combat') || !plainFoe(m)) return null;
+    if (!atDoor(m, R.doorKeep | 0)) return doorCells;
+    // a foe already inside the ring (it spawned or was standing there when the door opened) may walk out of it
+    const set = new Set(doorCells);
+    const [tx, ty] = tileOf(m);
+    for (let y = ty - 1; y <= ty + 1; y++) for (let x = tx - 1; x <= tx + 1; x++) set.delete(x + y * 4096);
+    return set;
+  }
+  function sense(m, p, r) {
+    if (!doorOn || !p || p.zone !== door.zone || m.zone !== door.zone) return r;
+    if (!atDoor(p, R.doorTiles | 0) || !plainFoe(m)) return r;
+    return m.threat && m.threat[p.id] ? r : -1;   // a foe already fighting this hero still sees it
+  }
+
+  return { start, down, tick, observe, interact, onKill, hudOf, planOf, findsOf, isRunZone, isRunHero, ensure, award, deepPiece, carriedOf, doorLive, doorShut, sense,
+    get doorOn() { return doorOn; } };
 }

@@ -1141,6 +1141,8 @@ function wrap(state, content0, rng, systems) {
     if (roots) shut = shut ? new Set([...shut, ...roots]) : roots;
     const rings = LP && e.kind === 'mob' ? LP.shutFor(e) : null;   // cap 45: a lit lamp's ring keeps plain foes out (src/sim/lamps.js)
     if (rings) shut = shut ? new Set([...shut, ...rings]) : rings;
+    const keep = DS && e.kind === 'mob' ? DS.doorShut(e) : null;   // descentfix1: the Long Descent's door ring keeps plain foes out (src/sim/descent.js)
+    if (keep) shut = shut ? new Set([...shut, ...keep]) : keep;
     if (shut) opts = { ...(opts || {}), shut };
     let vx = 0, vy = 0, dx = 0, dy = 0;
     if (e.forced) {

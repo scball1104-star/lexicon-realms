@@ -63,6 +63,8 @@ export const DESCENT_RULES = Object.freeze({
   // depth marks (the brief, item 8): the best floor sets a lantern mark by the name, with a title at each
   marks: Object.freeze({ 10: 'deep_tenth' }),
   doorTiles: 2,              // the door card shows within this many tiles of the door spot
+  doorKeep: 3,               // descentfix1: with the door open, plain foes keep this many tiles off the door spot and leave a hero
+                             // standing within doorTiles of it be (src/sim/descent.js doorShut / sense, the lit-lamp way)
   stairTiles: 1,             // standing this close to the stair's tile takes it
   chestTiles: 2,             // the nearest chest's card shows within this many tiles
 });

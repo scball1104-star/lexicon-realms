@@ -30,8 +30,11 @@
 //            untouched (but for an award already written)
 //   end:     the run record without the run (the best floor) -> died before it: the run resumes at its landing
 //            then unlock, and the real hero comes back from its slot exactly as stored
-import { createRunStore, hidOf, CARRY_MAX } from './run_store.js';
+import { createRunStore, hidOf, heroFp, CARRY_MAX } from './run_store.js';
 import { writeDeepfound, deepOf } from './drop_writer.js';
+
+// SCOTT: a draft line (descentfix1): a stored run whose hero is no longer the same (deleted and made again, or restored over)
+export const W_GONE = 'That Descent run was for a hero who is not here now, so the run has ended. No hero was changed.';
 
 export function createDescentFlow(H) {
   const runs = createRunStore(H.storage);
@@ -41,6 +44,8 @@ export function createDescentFlow(H) {
   const say = (t) => { if (H.toast) H.toast(t); };
   const charNow = () => { const id = H.charId(); return id != null ? H.store.get(id) : null; };
   const door = () => H.door || null;
+  // descentfix1: is the stored hero still the one the run started from? (run_store.js heroFp; a record without one is older)
+  const sameHero = (rec, c) => !!c && hidOf(c) === rec.hid && c.cls === rec.cls && (rec.fp == null || rec.fp === heroFp(c));
 
   function runSpec(rec) {
     const d = rec.door || {};
@@ -86,6 +91,7 @@ export function createDescentFlow(H) {
         && !deepOf(H.store.get(active.charId).state).taken.includes(d.award.id)) active.owed.push(d.award);
     }
     if (!active.owed.length) return true;
+    if (!sameHero(active.rec, H.store.get(active.charId))) return false;   // descentfix1: never write to another hero
     const left = [];
     for (const a of active.owed) { const r = writeDeepfound(H.store, active.charId, active.token, a); if (r === 'refused') left.push(a); else if (r === 'written') say(deepLine(a)); }
     active.owed = left;
@@ -95,6 +101,7 @@ export function createDescentFlow(H) {
     a.mark ? `Floor ${a.mark}: your hero now bears its depth mark and title.` : ''].filter(Boolean).join(' ');
   function doDeep(a) {
     if (!active || !a) return false;
+    if (!sameHero(active.rec, H.store.get(active.charId))) { active.owed.push(a); return false; }   // descentfix1: never another hero
     const r = writeDeepfound(H.store, active.charId, active.token, a);
     if (r === 'written') say(deepLine(a));
     else if (r === 'refused') { active.owed.push(a); say('Your Deepfound piece could not be saved yet. It will be tried again at the landing.'); }
@@ -142,7 +149,7 @@ export function createDescentFlow(H) {
     const seed = H.newSeed() >>> 0;
     const carry = carryOf(c, opts.carry);
     const rec = { v: 1, hid: hidOf(c), charId: c.id, name: c.name, cls: c.cls, look: c.look | 0, ...(c.app || (c.state && c.state.app) ? { app: c.app || c.state.app } : {}),
-      seed, rid: String(seed), phase: 'live', landing: 1, deepest: 1, hero: null, door: d ? { zone: d.zone, x: d.x, y: d.y } : null,
+      seed, rid: String(seed), phase: 'live', landing: 1, deepest: 1, hero: null, door: d ? { zone: d.zone, x: d.x, y: d.y } : null, fp: heroFp(c),
       ...(carry.length ? { carry } : {}) };
     if (!runs.put(rec)) { say('There is no room to save a run on this device.'); return false; }   // 2. the run record
     return swapIn(rec, false);                                                                        // 3. lock, swap
@@ -153,8 +160,10 @@ export function createDescentFlow(H) {
     const rec = c && runs.get(hidOf(c));
     if (!rec) return false;
     if (H.solo && !H.solo()) { say('The Descent is for one hero for now. Leave the group first.'); return false; }
+    if (rec.cls !== c.cls) { runs.drop(rec.hid); say(W_GONE); return false; }   // descentfix1: a stopped run of another class: not this hero's
     H.saveReal();
     rec.phase = 'live';
+    rec.fp = heroFp(charNow());   // descentfix1: the hero as it goes back in (it played since it stopped)
     if (!runs.put(rec)) { say('There is no room to save a run on this device.'); return false; }
     return swapIn(rec, true);
   }
@@ -211,6 +220,9 @@ export function createDescentFlow(H) {
     if (runs.bad) say('A Descent run could not be read, so it has ended. Your hero is safe.');
     const rec = runs.get(hidOf(c));
     if (!rec || rec.phase !== 'live') return false;
+    // descentfix1: the run resumes only for the hero it started from. A hero deleted and made again, or a backup restored over
+    // it after a reload, is another hero: the run ends here, nothing is written to any hero, and the player is told
+    if (!sameHero(rec, c)) { runs.drop(rec.hid); say(W_GONE); return false; }
     if (H.solo && !H.solo()) return false;
     const ok = swapIn(rec, true);
     if (ok) say(rec.landing > 1 ? `Back at the floor ${rec.landing} landing.` : 'Back at the start of floor 1.');
