@@ -17,7 +17,7 @@ const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.
 const keyOf = (pre, re) => [...book.keys()].find((k) => k.startsWith(pre) && re.test(book.get(k).text));
 const SQ = 'world:square', BOAR = keyOf('m:', /^Gorse Boars$/), INN = keyOf('h:', /Lantern Inn/);
 const LOC = { origin: 'https://example.github.io', pathname: '/lexicon-realms/', search: '' };
-const ashNote = () => makeNote({ from: 'Ash', at: SQ, parts: [['beware', BOAR], ['meet', INN]], day: '2026-11-23' }, book);
+const ashNote = (day = '2026-11-23') => makeNote({ from: 'Ash', at: SQ, parts: [['beware', BOAR], ['meet', INN]], day }, book);
 
 function pair() {
   const mk = () => ({ h: { message: [], close: [] }, early: [], open: true, stats: { out: 0 } });
@@ -152,7 +152,7 @@ export const tests = [
       const bus = { on: (_, f) => handlers.push(f) };
       const store = mem();
       store.setItem(CHAR_KEY, JSON.stringify({ v: 2, chars: [{ id: 1, name: 'Bryn', cls: 'mender' }] }));
-      const n = ashNote();
+      const n = ashNote(localDay());   // today: notes older than keepDays (30) are hidden, so a fixed day expired on 2026-12-24
       const url = encodeLink(LOC, n);
       let replaced = null, opened = null, model = null;
       const notified = [];
