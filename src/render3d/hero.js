@@ -419,6 +419,7 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
           if (d2 < rr * rr) {
             const dd = Math.sqrt(d2); tmp.set(dx, dy, dz); c.set(A.x + s.x * h, A.y + s.y * h, A.z + s.z * h); if (dd < 1e-4) tmp.copy(back); else tmp.multiplyScalar(1 / dd); p.copy(c).addScaledVector(tmp, rr); }
         }
+        if (state.floor != null && p.y < state.floor) p.y = state.floor;
         if (skirts) skirtPush(p);   // a robe or coat under it: hang just clear of its own outline
       }
     }

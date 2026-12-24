@@ -57,7 +57,7 @@ import { isTouchDevice } from '../input/touch.js';
 import { BitmapFont } from '../core/font.js';
 import { createLoader, WINDOW_LIT } from './loader.js';
 import { buildZone, BLD_CUT, flushBuildingFade, LAMP_GLASS, SEE, setBuildingFade, tickWater } from './zone3d.js';
-import { tickRealm3d, makeVehicle, rideAshore, tickMoored } from './realm3d.js';   // wave 3: lava glow, tide water, ride vehicles
+import { tickRealm3d, makeVehicle, rideAshore, boarded, bridgeLift, tickMoored } from './realm3d.js';   // wave 3: lava glow, tide water, ride vehicles
 // cap 35 the Millrace's wheel turns, cap 40 Keepers' Terrace's root knots follow the root clock: zone3d.js passes these on
 // to mill3d.js and terrace3d.js once a zone that needs them has loaded them (lazy3d lane, 2026-11-29)
 import { tickMill3d, tickTerrace3d } from './zone3d.js';
@@ -584,9 +584,11 @@ export function createRenderer3D(canvas, assets, opts = {}) {
         if (b.parent !== a.root) a.root.add(b);
         // propfix: a boat floats where it is drawn (its floorboards at the hero's feet) and is not drawn on dry land
         const boat = e.flight.ride === 'ferry'; a.rideAshore = rideAshore(zones[view.zone], e.x, e.y, e.flight.ride);
-        b.position.set(0, boat ? 0 : -0.3, 0); b.rotation.z = boat ? Math.sin(now * 1.4) * 0.018 : 0;
-        b.visible = a.root.visible && !a.rideAshore;
-        if (boat && !a.rideAshore) afloat.push([e.x / PX, e.y / PX]);
+        const afoot = a.rideAshore || !!e.flight.wait;
+        b.rotation.z = boat ? Math.sin(now * 1.4) * 0.018 : 0;
+        a.rideY = boat && !afoot ? bridgeLift(zones[view.zone], a.root.position.x, a.root.position.z) : null;   // on the water, and over a bridge's deck, not through it (actors.js sets it)
+        b.visible = a.root.visible && !afoot;
+        if (!afoot) afloat.push([e.x / PX, e.y / PX]);
         continue;
       }
       if (b && b.userData.vehicle) { if (b.parent) b.parent.remove(b); b = null; kites.delete(e.id); }
@@ -854,7 +856,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     const meE = view.followId != null ? snap.entities.find((e) => e.id === view.followId) : null;
     if (meE && meE.zone === view.zone) {
       const pe = prevSnap && prevSnap.entities.find((e) => e.id === view.followId);
-      const k = pe && pe.zone === meE.zone ? alpha : 1;
+      const k = pe && pe.zone === meE.zone && !boarded(pe, meE) ? alpha : 1;
       focus.set(((pe ? pe.x : meE.x) + (meE.x - (pe ? pe.x : meE.x)) * k) / PX, 0, ((pe ? pe.y : meE.y) + (meE.y - (pe ? pe.y : meE.y)) * k) / PX);
     } else if (view.sceneAt) focus.set(view.sceneAt.x / PX, 0, view.sceneAt.y / PX);   // the welcome screen's scene
     else if (zone) { const ar = zone.arrival || [zone.w / 2, zone.h / 2]; focus.set(ar[0] + 0.5, 0, ar[1] + 0.5); }

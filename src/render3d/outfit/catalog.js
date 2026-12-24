@@ -138,7 +138,7 @@ const FAMILY = {
     chest(t, r) {
       const n = tierN(t);
       if (t === 'bare') return bareTop({ sleeve: 0.45 });
-      if (n === 0) return [{ shape: 'torso', mat: 'quilt', sleeve: 0.92, hem: 0.12, off: 0.012, neck: 'crew' }, { shape: 'skirt', mat: 'quilt', len: 0.36, flare: 0.05, open: 'split', off: 0.018 },
+      if (n === 0) return [{ shape: 'torso', mat: 'quilt', sleeve: 0.92, hem: 0.12, off: 0.012, neck: 'crew' }, { shape: 'skirt', mat: 'quilt', len: 0.36, flare: 0.05, open: 'sides', off: 0.018 },   // rideknock: slit at the hips, whole in front (it gaped open there in a wide stance)
         // bodyfit (playtest 12/21, "warden heavy"): iron on the shoulders and a small breastplate from the first jerkin on
         { shape: 'cuirass', mat: 'plate', ch: 'metal', low: 1.1, off: 0.024, trim: 0.014, stitch: false, neck: 'scoop' },
         { shape: 'pauldron', mat: 'plate', ch: 'metal', r: 0.115, lames: 2, off: 0.042, trim: 0.012, stitch: false }, ...belt({ n })];

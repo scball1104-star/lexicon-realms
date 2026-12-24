@@ -24,6 +24,7 @@ import { groundY } from './ground_plan.js';   // wave 5 ground kit: the visible 
 import { wordDoorLook, letterStoneLook } from './worddoor3d.js';   // wave 8 glyphdoor: word doors
 import { riddleStoneLook } from './riddle3d.js';   // wave 9 riddles
 import { createEmoteKit } from './emote_kit.js';   // wave 7 anim: jump, emotes, NPC work loops (approved 2026-11-24)
+import { rideFloor, boarded } from './realm3d.js';   // the ore cart and the ferry
 import { bodyWalk } from './lod_kit.js';   // perf60: hidden bodies stay out of the matrix walk
 import { tollingHammersLook, wearsLegend } from './legend_kit.js';   // the skill legendaries (2026-11-27): Tolling Hammers
 
@@ -404,7 +405,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     if (e.dead) { if (an.name !== 'Death01') an.play('Death01', { clamp: true, now, fade: 0.12 }); return; }
     if (an.name === 'Death01') an.endOne();
     const stealth = (e.auras || []).some((x) => /stealth|fade/.test(String(x.id)));
-    if (e.flight && !(e.flight.ride && a.rideAshore)) { an.endOne(); an.play('Sitting_Idle_Loop', { now }); return; }   // big world: riding the Lantern Kite
+    if (e.flight && !(e.flight.ride && (a.rideAshore || e.flight.wait))) { an.endOne(); an.play('Sitting_Idle_Loop', { now }); return; }   // big world: riding the Lantern Kite
     if (rider.riding(a)) { an.endOne(); if (!(kit && an.play(LR_RIDE, { now, fade: 0.25 }))) an.play('Sitting_Idle_Loop', { now, fade: 0.25 }); return; }   // mounts: in the saddle (animforge seat, else the chair sit)
     if (st.moving) {
       an.endOne();
@@ -464,7 +465,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       a.e = e;
       if (a.body && a.body.type === 'hero' && e.kind === 'player') rebuild(a, e);
       const p = prevById.get(e.id);
-      const same = p && p.zone === e.zone;
+      const same = p && p.zone === e.zone && !boarded(p, e);
       const x = same ? p.x + (e.x - p.x) * alpha : e.x, y = same ? p.y + (e.y - p.y) * alpha : e.y;
       const nx = x / PX, nz = y / PX;
       const mvx = nx - a.root.position.x, mvz = nz - a.root.position.z;
@@ -472,7 +473,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       a.speed = a.speed == null ? tickV : a.speed + (tickV - a.speed) * Math.min(1, dt * 10);
       const moving = !e.dead && (e.moving || tickV > 0.2);
       // big world: a hero on a Lantern Kite flies FLY_H m up (eased at take-off and landing, snapshot flight.up)
-      a.root.position.set(nx, e.flight ? FLY_H * smooth01(e.flight.up) : groundY(nx, nz), nz);   // groundY: the ground kit's gentle hills (0 when off)
+      a.root.position.set(nx, e.flight && !e.flight.ride ? FLY_H * smooth01(e.flight.up) : e.flight && a.rideY != null ? a.rideY : groundY(nx, nz), nz);   // groundY: the ground kit's gentle hills (0 when off)
       // facing: the way it moves, else its target while fighting or casting, else the snapshot's direction
       let want = a.yaw;
       if (moving && Math.hypot(mvx, mvz) > 1e-4) want = Math.atan2(mvx, mvz);
@@ -505,12 +506,12 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         if (e.kind === 'player') reportFeet(e.id, em ? null : b.anim.name, b.anim.time, b.anim.weight);   // src/core/footfall.js
         if (b.ch.anim) kitOverlay(a, e, st, snap, alpha, fdt, moving);
         // the library's sit is a chair sit: on open ground the body drops to sit on the grass
-        const sy = b.anim.name === 'Sitting_Idle_Loop' ? -0.42 * (b.spec.scale || 1) : 0;
+        const sy = b.anim.name !== 'Sitting_Idle_Loop' ? 0 : e.flight && e.flight.ride ? rideFloor(e.flight.ride) : -0.42 * (b.spec.scale || 1);   // a ride has a bench: feet on its floorboards
         b.ch.o.position.y += (sy - b.ch.o.position.y) * Math.min(1, dt * 8);
         seatStow(b.ch, seatStowWanted(b.anim.name, e));   // outfit6: the off-hand away in the chair sit (kite, chair fallback)
         emotes.pose(a, e, b, now, fdt);    // wave 7 anim: wave, cheer, the hop, weapons away, the townsfolk at work
         if (rider.pose(a, now) == null && b.ch.o.rotation.x) b.ch.o.rotation.x = 0;   // mounts: seat, legs, reins, the bounce
-        if (b.ch.cape) b.ch.cape.state.flare = moving ? 0.55 : 0.15;
+        if (b.ch.cape) { const S = b.ch.cape.state, seat = !!(e.flight && e.flight.ride && b.anim.name === 'Sitting_Idle_Loop'); S.flare = seat ? 0.3 : moving ? 0.55 : 0.15; S.floor = seat ? a.root.position.y + rideFloor(e.flight.ride) + 0.03 : null; }   // on a ride it lies on the boards, not through them
         if (b.ch.twoHand) b.ch.oneHand = !!(e.dead || e.sitting || e.flight || e.work || rider.riding(a));   // greatbag: when the left hand lets go of the sword
         b.ch.applyPost();
         // Inkwalk (its aura id has no "stealth" in it) fades her like Fade does; with the Cowl of the Unwritten Step she

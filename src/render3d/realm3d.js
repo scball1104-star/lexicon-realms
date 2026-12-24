@@ -11,7 +11,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { lavaAt, tideAt } from '../data/realm_cycles.js';
-import { ferryBoat, skiff, sandShip, pierPosts } from './boats.js';   // propfix: lofted hulls, pier piles
+import { ferryBoat, oreCart, CART_FLOOR, skiff, sandShip, pierPosts } from './boats.js';   // propfix: lofted hulls, pier piles
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
 const M = {
@@ -55,9 +55,8 @@ export function propOf(p) {
       break;
     }
     case 'ep_ore_cart': {
-      g.add(box(1.4, 0.8, 1.0, M.iron, 0, 0.75, 0));
-      for (const [dx, dz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) { const w = cyl(0.25, 0.25, 0.1, M.basalt, dx, 0.25, dz); w.rotation.x = Math.PI / 2; g.add(w); }
-      g.add(box(1.2, 0.3, 0.8, M.ember, 0, 1.15, 0));
+      // the same open cart a rider sits in (rideknock), loaded with hot ore; away while a ride stands at the station
+      g.add(oreCart(), box(1.16, 0.3, 1.74, M.ember, 0, 0.66, 0)); g.userData.moored = true;
       break;
     }
     case 'vw_keep': {
@@ -102,11 +101,30 @@ export function makeVehicle(kind) {
   if (kind === 'ferry') {
     g.add(ferryBoat());      // boats.js: the rider's bench is amidships, bow the way they face
   } else {
-    g.add(box(1.3, 0.7, 1.6, M.iron, 0, 0.55, 0), box(1.36, 0.08, 1.66, M.brass, 0, 0.92, 0));
-    for (const [dx, dz] of [[-0.6, -0.55], [0.6, -0.55], [-0.6, 0.55], [0.6, 0.55]]) { const w = cyl(0.22, 0.22, 0.1, M.basalt, dx, 0.22, dz); w.rotation.z = Math.PI / 2; g.add(w); }
+    g.add(oreCart());        // boats.js: an open tub on wheels, the same bench on its floor (rideknock: it was a solid box)
   }
   g.userData.vehicle = kind;
   return g;
+}
+
+/** How high the floor a rider's feet rest on is over the ground (m): actors.js lifts the seated body by it. */
+export const rideFloor = (kind) => (kind === 'cart' ? CART_FLOOR : 0);
+/** Stepping aboard or ashore moves a hero some tiles in one tick: drawn as a step, not as a dart across the ground. */
+export const boarded = (p, e) => !!(p.flight || e.flight) && Math.hypot(e.x - p.x, e.y - p.y) > 32;
+/** A ferry's height (m) at x, z (metres): 0 on the water, up over a bridge's deck and down again a boat's length either side. */
+const DECKS = new WeakMap();       // zone -> its bridge planks as 'x,y' (a pier is moored at, never crossed)
+export function bridgeLift(zone, x, z) {
+  if (!zone) return 0;
+  let decks = DECKS.get(zone);
+  if (!decks) {
+    const piers = (zone.realmProps || []).filter((p) => p.t === 'pier_posts');
+    decks = new Set((zone.overlays || []).filter((o) => /^bridge_/.test(o.t) && !/piles|arch/.test(o.t) && !piers.some((p) => o.x >= p.x && o.x < p.x + p.w && o.y >= p.y && o.y < p.y + p.h)).map((o) => `${o.x},${o.y}`));
+    DECKS.set(zone, decks);
+  }
+  let d = 9;
+  for (let k = -3; k <= 3; k += 0.1) if (Math.abs(k) < d && (decks.has(`${Math.floor(x)},${Math.floor(z + k)}`) || decks.has(`${Math.floor(x + k)},${Math.floor(z)}`))) d = Math.abs(k);
+  const k = Math.max(0, Math.min(1, (3 - d) / 1.2));
+  return 0.46 * k * k * (3 - 2 * k);
 }
 
 const WET = new Set(['water', 'shallow']);

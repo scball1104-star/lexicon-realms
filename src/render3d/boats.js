@@ -3,6 +3,7 @@
 // stern post, a gunwale, floorboards and benches, so a hero sits IN the boat and not inside a log.
 //
 //   ferryBoat()              Maren's river ferry: 4.4 m, one mast with the sail furled on its yard, a steering oar
+//   oreCart()                Emberpeak's ore cart: an open tub on wheels, the ferry's bench on its floor
 //   skiff()                  a 2.8 m rowing boat, two oars shipped
 //   sandShip()               Saffron Haven's sand-ship: 12.5 m on ash runners, two furled sails, a gangplank to the east
 //   pierPosts(x0, z0, x1, z1, open)   piles and edge beams round a deck (metres; open: sides left clear, of 'nesw')
@@ -124,6 +125,44 @@ export function ferryBoat() {
     ferryGeo = b.mesh('ferry').geometry;
   }
   return named(ferryGeo, 'ferry');
+}
+/** The ore cart: an open tub of planks and iron on four wheels, 1.9 m long, CART_FLOOR over the rails; the bench is the ferry's. */
+export const CART_FLOOR = 0.3;
+let cartGeo = null;
+export function oreCart() {
+  if (!cartGeo) {
+    const b = bench(), F = CART_FLOOR, W = 0.56, L = 0.86, top = F + 0.6, flare = 0.09, iron = '#4b4a4e', dark = '#2f2d30';
+    b.box(C.dark, W * 2 + 0.06, 0.06, L * 2 + 0.06, 0, F - 0.035, 0);
+    for (let i = 0; i < 5; i++) b.box(i % 2 ? C.floor : C.plank, W * 0.38, 0.02, L * 2, (i - 2) * W * 0.4, F - 0.004, 0);
+    // the walls: three planks a side, leaning out a little, with a gap of shadow between them
+    const h = (top - F) / 3;
+    for (let k = 0; k < 3; k++) {
+      const y = F + h * (k + 0.5), o = flare * (k + 0.5) / 3, c = [C.plank2, C.plank, C.plank2][k];
+      for (const s of [-1, 1]) {
+        b.box(c, 0.05, h * 0.95, (L + o) * 2 + 0.04, s * (W + o + 0.02), y, 0, 0, 0, -s * 0.15);
+        b.box(c, (W + o) * 2 + 0.04, h * 0.95, 0.05, 0, y, s * (L + o + 0.02), s * 0.15);
+      }
+    }
+    const RW = W + flare + 0.03, RL = L + flare + 0.03;
+    for (const s of [-1, 1]) {       // the rim: four bars, open in the middle
+      b.box(iron, 0.09, 0.05, RL * 2 + 0.09, s * RW, top, 0); b.box(iron, RW * 2 + 0.09, 0.05, 0.09, 0, top, s * RL);
+      for (const z of [-0.55, 0.55]) b.box(iron, 0.03, top - F + 0.08, 0.09, s * (W + flare / 2 + 0.055), (top + F) / 2 - 0.02, z, 0, 0, -s * 0.15);
+      for (const x of [-0.42, 0.42]) b.box(iron, 0.09, top - F + 0.08, 0.03, x, (top + F) / 2 - 0.02, s * (L + flare / 2 + 0.055), s * 0.15);
+      b.bar(dark, [-W - 0.12, 0.23, s * 0.52], [W + 0.12, 0.23, s * 0.52], 0.035, 0.035);
+      b.box(dark, 0.1, 0.1, L * 2 + 0.3, s * 0.3, F - 0.11, 0);
+      for (const z of [-0.52, 0.52]) {   // a spoked wheel: tyre, hub, spokes
+        const x = s * (W + 0.1);
+        b.add(new THREE.TorusGeometry(0.2, 0.035, 6, 16).rotateY(Math.PI / 2).translate(x, 0.235, z), dark);
+        b.bar(iron, [x - 0.05, 0.235, z], [x + 0.05, 0.235, z], 0.06, 0.06, 8);
+        for (let i = 0; i < 4; i++) b.box(iron, 0.03, 0.4, 0.03, x, 0.235, z, i * Math.PI / 4);
+      }
+      b.bar(iron, [0, F - 0.1, s * L], [0, F - 0.1, s * (L + 0.3)], 0.035, 0.035);     // couplings
+    }
+    b.box(C.floor, W * 2 + 0.05, 0.045, 0.34, 0, F + SEAT_Y - 0.0225, -0.12);
+    b.bar(iron, [RW, top, RL], [RW, top + 0.34, RL], 0.018, 0.018); b.box('#ffd890', 0.09, 0.12, 0.09, RW, top + 0.36, RL); b.box(iron, 0.12, 0.03, 0.12, RW, top + 0.435, RL);   // a lamp on the front corner
+    cartGeo = b.mesh('ore_cart').geometry;
+  }
+  return named(cartGeo, 'ore_cart');
 }
 export function skiff() {
   if (!skiffGeo) {

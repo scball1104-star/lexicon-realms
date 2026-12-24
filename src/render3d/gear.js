@@ -575,6 +575,7 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
       const sh = await propMesh(L, 'Shield_Wooden', off.rank === 0 ? {} : off.rank === 1 ? { dye: { hue: 0.03, sat: 0.45, val: 0.7 } } : { dye: { hue: 0.0, sat: 0.85, val: 0.72, ...edge(gc, 0.22) } });
       sh.scale.setScalar(off.rank === 0 ? 1.0 : 1.18);
       os = ch.socket('lowerarm_l', { pos: [0.0, 0.16, 0.0] }); os.add(sh); onForearm(ch, os, sh, 'l'); shieldArm(ch, os);   // gearfit: off the arm; bodyfit: the arm carries it
+      holdInHand(ch, os, sh, 'l', { seat: false });   // rideknock: the hand closes on the strap (it hung open, thumb up); the shield stays where the forearm has it
     } else if (off.kind === 'dagger') {
       os = wield(ch, dagger({ glow: gc }), 'L');
     } else if (off.kind === 'book') {
