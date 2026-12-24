@@ -17,6 +17,7 @@ if (!TILE) throw new Error('_hero_io: main.js TILE not found');
 export function heroIO(world, content, now) {
   const clock = { now: () => now };
   // eslint-disable-next-line no-new-func
-  const make = new Function('world', 'content', 'padBar', 'TILE', 'Date', `${HERO_IO_SOURCE}\nreturn { specFor, saveState };`);
-  return make(world, content, padBar, TILE, clock);
+  // UNDERWATER: main.js's ?underwater=1 flag, read by the save block (Under the Water keeps a flag-off hero's swim record); off here
+  const make = new Function('world', 'content', 'padBar', 'TILE', 'Date', 'UNDERWATER', `${HERO_IO_SOURCE}\nreturn { specFor, saveState };`);
+  return make(world, content, padBar, TILE, clock, false);
 }
