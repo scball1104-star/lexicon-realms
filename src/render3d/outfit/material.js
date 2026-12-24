@@ -100,6 +100,10 @@ export function outfitMaterial(kind, { dyes = {}, metal = '#b9c0c8', rim = null 
     // index.js buildOutfit sets them)
     uPushB: { value: new THREE.Vector4(0, 0, 0, 0) }, uPushH: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uPushU: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, -1, 0)) },
     uPushL: { value: new THREE.Vector4() }, uPushS0: { value: new THREE.Vector4() }, uPushS1: { value: new THREE.Vector4(1, 1, 1, 1) },
+    // the upper arm push (push.js, fit4): upper arm bones, joints, axes, lengths, fade; the chest bone and its trunk
+    // ellipse (a, b, centre z), the gate's fade (e0, e1) and its heights (y0, y1)
+    uArmB: { value: new THREE.Vector2(0, 0) }, uArmH: { value: [0, 1].map(() => new THREE.Vector3()) }, uArmU: { value: [0, 1].map(() => new THREE.Vector3(1, 0, 0)) },
+    uArmL: { value: new THREE.Vector2() }, uArmS: { value: new THREE.Vector3(0, 1, 0.025) }, uTrB: { value: 0 }, uTrE: { value: new THREE.Vector3(1, 1, 0) }, uTrK: { value: new THREE.Vector4(0, 1, 9, 10) },
   };
   mat.userData.outfit = U;
   mat.userData.kind = kind;

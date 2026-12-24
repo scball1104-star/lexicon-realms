@@ -386,6 +386,13 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
   const tw = new THREE.Vector3(), f1 = new THREE.Vector3(), hk = new Float32Array(rows + 1), q0 = new THREE.Quaternion(), qT = new THREE.Quaternion(), qk = new THREE.Quaternion();
   const sm = (a, b, x) => { const q = Math.max(0, Math.min(1, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
   const CAPE_TWIST = [25 * Math.PI / 180, 45 * Math.PI / 180];
+  // fit4: the seat. In a deep crouch or a lunge the hips go back behind the shoulders, and the cape, hanging from the
+  // shoulders, fell in front of the seat: the thigh bars pushed it down between the legs and its hem showed between the
+  // knees from the front (Inkblade crouch, 289 mm through the body on the male Stout after fit3). Below the hips the
+  // cape is kept behind the seat (the hips' back made level, the hip bar's own radius) as far as the hips sit behind
+  // the neck (CAPE_SEAT lean: nothing standing, all of it from a crouch's lean).
+  const CAPE_SEAT = { lean: [0.05, 0.14], k: 0.9, top: 0.06, full: -0.08, back: [0.2, 0.55] };   // back: from where down the neck-to-hips line
+  const seatB = new THREE.Vector3(); let seatK = 0, seatR = 0;
   const reshape = () => {
     for (const n of names) wp[n].setFromMatrixPosition(B[n].matrixWorld);   // applyPost has just brought them up to date
     right.copy(wp.upperarm_r).sub(wp.upperarm_l); const shoulderW = right.length() * 0.75; right.normalize();
@@ -393,13 +400,17 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
     back.crossVectors(right, up).normalize();
     mid.copy(wp.upperarm_l).add(wp.upperarm_r).multiplyScalar(0.5); mid.y = wp.neck_01.y - 0.02;
     hipR.copy(wp.thigh_r).sub(wp.thigh_l).normalize(); hipU.copy(wp.spine_01).sub(wp.pelvis).normalize(); hipB.crossVectors(hipR, hipU).normalize(); hipU.crossVectors(hipB, hipR);
-    if (skirts) { pv.copy(wp.pelvis); ch.o.getWorldScale(ws); scl = ws.y || 1; }
+    ch.o.getWorldScale(ws); scl = ws.y || 1;   // (fit4: always; the seat uses it too)
+    if (skirts) pv.copy(wp.pelvis);
     // gearfit: the capsules are as thick as the wearer (height and build: custom_kit.js applyBuild scales a bone across
     // its thickness), measured from the live bones, so a Strong or Stout trunk and thighs never show through the cape
     for (let q = 0; q < caps.length; q++) thick[q] = Math.max(1, boneThick(B[caps[q][0]]), boneThick(B[caps[q][1]]));   // never thinner than tuned
     for (let q = 0; q < caps.length; q++) { capA[q] = wp[caps[q][0]]; capV[q].copy(wp[caps[q][1]]).sub(capA[q]); capL[q] = 1 / (capV[q].lengthSq() || 1); capR[q] = caps[q][2] * thick[q] + 0.03; }
     kb = Math.max(1, Math.max(boneThick(B.thigh_l), boneThick(B.thigh_r), boneThick(B.spine_01)) / scl);
     tmp.copy(wp.spine_03).sub(mid); mid.addScaledVector(back, Math.max(0.1, tmp.dot(back) + backing));
+    seatB.copy(hipB); seatB.y = 0;
+    if (seatB.lengthSq() > 1e-6) { seatB.normalize(); tmp.copy(wp.pelvis).sub(wp.neck_01); seatK = sm(CAPE_SEAT.lean[0] * scl, CAPE_SEAT.lean[1] * scl, tmp.dot(seatB)); } else seatK = 0;
+    seatR = capR[1] * CAPE_SEAT.k;
     const segLen = len / rows;
     // the turn from the shoulders' frame to the hips' (about the vertical only: a lean is the shoulders')
     tw.copy(back); tw.y = 0; f1.copy(hipB); f1.y = 0;
@@ -438,6 +449,17 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
             // the cape fell inside the trunk, so it was pushed out the front and the hips stood 40 cm out through it
             const fb = tmp.dot(back); if (fb < 0) tmp.addScaledVector(back, -2 * fb);
             p.copy(c).addScaledVector(tmp, rr); }
+        }
+        if (seatK > 0) {   // fit4: behind the back and the seat in a crouch or a lunge
+          // the nearest point of the line from the neck to the hips: down the back (past the shoulders' rows) the cape
+          // keeps behind it, below the hips behind the seat (a deep crouch's trunk lies forward over the knees, and the
+          // cape, hanging straight down from the shoulders, went through the chest and out between the knees)
+          const vx = wp.pelvis.x - wp.neck_01.x, vy = wp.pelvis.y - wp.neck_01.y, vz = wp.pelvis.z - wp.neck_01.z;
+          let h = ((p.x - wp.neck_01.x) * vx + (p.y - wp.neck_01.y) * vy + (p.z - wp.neck_01.z) * vz) / (vx * vx + vy * vy + vz * vz || 1);
+          h = h < 0 ? 0 : h > 1 ? 1 : h;
+          const fy = h < 1 ? sm(CAPE_SEAT.back[0], CAPE_SEAT.back[1], h) : sm(wp.pelvis.y + CAPE_SEAT.top * scl, wp.pelvis.y + CAPE_SEAT.full * scl, p.y);
+          const dz = (p.x - wp.neck_01.x - vx * h) * seatB.x + (p.z - wp.neck_01.z - vz * h) * seatB.z;
+          if (fy > 0 && dz < seatR) p.addScaledVector(seatB, (seatR - dz) * seatK * fy);
         }
         if (state.floor != null && p.y < state.floor) p.y = state.floor;
         if (skirts) skirtPush(p);   // a robe or coat under it: hang just clear of its own outline

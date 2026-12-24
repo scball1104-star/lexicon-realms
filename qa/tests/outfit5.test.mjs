@@ -71,7 +71,10 @@ export const tests = [
       const { PUSH_VERT_PARS, PUSH_VERT_MAIN, PUSH_NORMAL_MAIN } = await import('../../src/render3d/outfit/push.js');
       assert(PUSH_VERT_PARS.includes('attribute vec2 aDrape') && !/attribute vec4 a(Push|Drape)/.test(PUSH_VERT_PARS), 'aDrape vec2, no vec4');
       const reads = (s) => (s.match(/getBoneMatrix\(/g) || []).length;
-      assert(reads(PUSH_NORMAL_MAIN) + reads(PUSH_VERT_MAIN) <= 5, `leg bone reads ${reads(PUSH_NORMAL_MAIN) + reads(PUSH_VERT_MAIN)} (outfit4: 14)`);
+      // (fit4: the upper arm push has its own block, read only by the shoulder pieces: its three bones are counted apart)
+      const armAt = PUSH_VERT_MAIN.indexOf('if (aPushA.x'), legMain = armAt >= 0 ? PUSH_VERT_MAIN.slice(0, armAt) : PUSH_VERT_MAIN;
+      assert(reads(PUSH_NORMAL_MAIN) + reads(legMain) <= 5, `leg bone reads ${reads(PUSH_NORMAL_MAIN) + reads(legMain)} (outfit4: 14)`);
+      if (armAt >= 0) assert(reads(PUSH_VERT_MAIN.slice(armAt)) <= 3, 'the arm push reads its two upper arms and the chest once each');
       assert(PUSH_NORMAL_MAIN.includes('aDrape') && !PUSH_VERT_MAIN.includes('skinWeight'), 'the shares come from the attribute');
       const { outfitGeometry } = await import('../../src/render3d/outfit/index.js');
       const { body } = await import('../../tools/outfitforge/hemcheck.mjs');

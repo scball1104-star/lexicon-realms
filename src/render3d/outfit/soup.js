@@ -221,6 +221,8 @@ export function joinPieces(list, hidden = []) {
   if (push) out.R = [];
   const drape = list.some((q) => q.K);   // outfit5: the knee drape's shares (push.js drapeShares), 2 per vertex, zeros elsewhere
   if (drape) out.K = [];
+  const arm = list.some((q) => q.RA);   // fit4: the upper arm push floors (push.js armRadii), 2 per vertex, zeros elsewhere
+  if (arm) out.RA = [];
   list.forEach((q, qi) => {
     const hid = hidden[qi];
     const remap = new Int32Array(q.P.length / 3).fill(-1);   // only the vertices the kept triangles use are copied
@@ -236,6 +238,7 @@ export function joinPieces(list, hidden = []) {
           if (lap) { if (q.Q) for (let k = 0; k < 7; k++) out.Q.push(q.Q[i * 7 + k]); else out.Q.push(0, 0, 0, 0, 0, 0, 0); }
           if (push) { if (q.R) out.R.push(q.R[i * 4], q.R[i * 4 + 1], q.R[i * 4 + 2], q.R[i * 4 + 3]); else out.R.push(0, 0, 0, 0); }
           if (drape) { if (q.K) out.K.push(q.K[i * 2], q.K[i * 2 + 1]); else out.K.push(0, 0); }
+          if (arm) { if (q.RA) out.RA.push(q.RA[i * 2], q.RA[i * 2 + 1]); else out.RA.push(0, 0); }
         }
         out.I.push(remap[i]);
       }

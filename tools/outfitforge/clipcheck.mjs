@@ -21,7 +21,7 @@ import { loadGltf } from './node_gltf.mjs';
 import { analyseBody } from '../../src/render3d/outfit/body.js';
 import { buildPiece } from '../../src/render3d/outfit/shapes.js';
 import { applyLap, lapRig } from '../../src/render3d/outfit/lap.js';
-import { applyPush, applyDrape, pushRig } from '../../src/render3d/outfit/push.js';
+import { applyPush, applyDrape, pushRig, applyArmPush, armRig } from '../../src/render3d/outfit/push.js';
 import { outfitFor } from '../../src/render3d/outfit/catalog.js';
 import { clipFor } from '../../src/render3d/hero.js';
 import { equipFor, TOOL_TIERS, CLASSES } from './looks.js';
@@ -166,6 +166,7 @@ export async function checkOutfit(base, outfit, { clips = CLIPS, samples = 4, on
           skin(D.P, D.J, D.W, M, i, t);
           if (D.Q) applyLap(t, M, D.Q, i, rig, D.P, D.J, D.W);   // the lap fold, as the vertex shader does it (lap.js)
           if (D.R) { applyDrape(t, M, i, D.P, D.J, D.W, pushRig(A), rig, D.K || null); applyPush(t, M, D.R, i, pushRig(A)); }   // the leg push-out, as the vertex shader does it (push.js, outfit4)
+          if (D.RA) applyArmPush(t, M, D.RA, i, armRig(A), D.P);   // the upper arm push (push.js, fit4)
           const sd = pb.signed(t[0], t[1], t[2]);
           if (sd < -DEPTH) { if (onSunk) onSunk(p.d, p.data, i, name, -sd, { bodyVertex: pb.last.v, bodyBone: pb.last.v >= 0 ? A.names[A.j[pb.last.v * 4]] : null, at: t.slice() }); p.sunk[i] = 1; p.byGroup[groupOf(name)][i] = 1; if (-sd > p.worst) { p.worst = -sd; p.worstClip = name; } }
         }

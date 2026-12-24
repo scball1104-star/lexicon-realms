@@ -16,7 +16,7 @@ import { SECT } from './body.js';
 import { bodySoup, clip, slice, paint, exportPiece, newId } from './soup.js';
 import { channelOf } from './material.js';
 import { lapOffsets } from './lap.js';
-import { pushRadii, drapeShares } from './push.js';
+import { pushRadii, drapeShares, armRadii } from './push.js';
 
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -51,6 +51,15 @@ function neckField(A, neck = 'crew') {
 }
 /** Clear of the arms: the shoulder-joint width only near arm height (wide hips below stay in). */
 const noArms = (L, k = 0.8) => (c) => Math.max(L.shoulderX * k - Math.abs(c.p[0]), (L.armY - 0.1) - c.p[1]);
+// fit4: clear of the armpit. A mantle or a hood's drape built on the T-pose body ran down the side of the chest under
+// the arm, and when the arms come down (idle, the run) or forward (aim, cast) the arm closes over it: the armpit was
+// where 85% of a mantle's sunk vertices were (male Mender Stout; a hood's drape the same). Keep where the piece is
+// inside the shoulder's width or above the arm's underside, the corner between rounded (r).
+export const ARMPIT = { on: true, x: 0.05, y: 0.035, r: 0.025 };
+const noArmpit = (L) => (c) => {
+  const a = L.shoulderX - ARMPIT.x - Math.abs(c.p[0]), b = c.p[1] - (L.armY - ARMPIT.y), r = ARMPIT.r;
+  return Math.hypot(Math.max(0, a + r), Math.max(0, b + r)) - r;
+};
 // ---------------------------------------------------------------- cloth that hangs (bodyfit, 2026-12-21)
 // A shell follows the skin at a fixed distance, so a robe showed the belly's muscles, the breasts and the seat, and a
 // breastplate looked like silver paint ("clothing not where it's supposed to be", playtest 12/21). `loose` (0 to 1, the
@@ -257,7 +266,7 @@ const SHELL = {
       const R = (rAt(th) + bag) * (1 - 0.22 * front) * (1 + (coif ? 0.05 : 0.1) * sm(chinY, L.armY, c.p[1]));
       return Math.max(0, R - rho) * sm(fill0, fill1, c.p[1]);
     };
-    return { fields: [{ f: F.union(head, shoulders), trim: true }, { f: face, trim: true }],
+    return { fields: [{ f: F.union(head, shoulders), trim: true }, { f: face, trim: true }, ...(ARMPIT.on ? [{ f: noArmpit(L), trim: true }] : [])],
       // the volume over the skull, and under it the larger of that and the fall to the hull (never both)
       off: (c) => {
         const v = vol * k * (0.036 * sm(0.0, -0.09, c.p[2]) * sm(L.neck - 0.02, L.head + 0.1, c.p[1]) + 0.016 * sm(L.head + 0.04, L.top, c.p[1]) + 0.012 * sm(0.05, 0.13, Math.abs(c.p[0])) * (c.p[1] > L.head ? 1 : 0))
@@ -279,7 +288,8 @@ const SHELL = {
   mantle(A, d) {
     const L = A.L;
     const low = L.armY - (d.drop == null ? 0.12 : d.drop);
-    return { fields: [{ f: F.above(low), trim: true }, { f: F.axBelow(L.shoulderX + Math.min(0.03, d.wide == null ? 0.03 : d.wide)), trim: true }, { f: neckField(A, 'high'), trim: true }],
+    return { fields: [{ f: F.above(low), trim: true }, { f: F.axBelow(L.shoulderX + Math.min(0.03, d.wide == null ? 0.03 : d.wide)), trim: true }, { f: neckField(A, 'high'), trim: true },
+      ...(ARMPIT.on ? [{ f: noArmpit(L), trim: true }] : [])],
       off: (c) => (d.off || 0.03) + 0.015 * sm(low, low + 0.08, c.p[1]) };
   },
   // a band across the torso: belt (level), sash and strap (diagonal), bandolier
@@ -303,6 +313,10 @@ const SHELL = {
   },
 };
 
+// fit4: the shoulder pieces that take the upper arm push, with the offset each defaults to
+// (not the hood: pushed off the arm, its drape sank up to 20 mm deeper at the chest in the bow's aiming pose on the male
+// body, at either floor tried (its offset, or skin and a centimetre); it keeps the armpit cut only. fit4, 2026-12-23)
+const ARM_SHAPES = { pauldron: 0.04, mantle: 0.03 };
 function shellPiece(A, d) {
   const sh = SHELL[d.shape](A, d);
   // each field on every body vertex once: a triangle wholly outside any field never enters the soup
@@ -362,6 +376,10 @@ function shellPiece(A, d) {
       data.J.splice(i * 4, 4, ua, cl, 0, 0); data.W.splice(i * 4, 4, k, 1 - k, 0, 0);
     }
   }
+  // fit4: the shoulder pieces are pushed out of the upper arms after skinning (push.js armRadii), so the deltoid never
+  // comes up through them when the arm leaves the T-pose
+  const AS = ARM_SHAPES[d.shape];
+  if (AS) { const RA = armRadii(A, data, { off: AS.off || d.off || AS }); if (RA) data.RA = Array.from(RA); }
   // the body under this piece (all its fields well inside) is hidden: cut from the body mesh, less to draw and no skin
   // poking through
   const cover = new Set();

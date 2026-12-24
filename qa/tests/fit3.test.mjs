@@ -62,7 +62,9 @@ export const tests = [
         if (style === 'sallet') assert(m.band != null && m.band <= 20, `${at}: band ${m.band} mm off the steel`);
         // the dome's profile is drawn in only, never out, and the brim ring is the fit's own
         assert(f.prof && f.prof.s.every((x) => x <= 1 && x >= 0.6), `${at}: profile within [0.6, 1]`);
-        assert(f.prof.s.slice(0, f.prof.m).every((x) => x === 1), `${at}: the brim ring untouched`);
+        // (fit4: the brim ring is drawn in at the temples and back too, never under BRIM_RING.floor; whole in front)
+        assert(f.prof.s.slice(0, f.prof.m).every((x) => x >= 0.9 - 1e-9), `${at}: the brim ring at least 0.9`);
+        assert(f.prof.s[0] === 1, `${at}: the brim ring whole straight ahead`);
         if (style === 'nasal') assert(m.eyes.every((e) => e.ahead === 'open'), `${at}: eyes open`);
         else assert(m.eyes.every((e) => e.ahead === 'slit'), `${at}: eyes at the slit`);
       }
@@ -132,7 +134,7 @@ export const tests = [
     },
   },
   {
-    name: 'fit3 guard: the male body has the top of the back (the stab\'s lunge), the female keeps the base capsules; the shoulder helps on the male only',
+    name: 'fit3 guard: the male body has the top of the back (the stab\'s lunge), the female keeps the base capsules; the shoulder helps on both (fit4)',
     async fn() {
       const { guardProps, ASSIST } = await import('../../src/render3d/body_guard.js');
       for (const base of ['male', 'female']) {
@@ -152,8 +154,9 @@ export const tests = [
         }
         // (they guard the two-hand grip only: a one-hand weapon, a bow or a shield keeps the base's thigh)
         assert(!g.items[0].caps.some((c) => /^hip_/.test(c.name)), `${base}: a one-hand grip is not guarded by the thigh's top`);
-        eq(ASSIST.bodies.has(base), base === 'male', `${base}: the shoulder's help`);
-        eq(!!g.items[0].assist, base === 'male', `${base}: the held thing has it`);
+        // (fit4: the female body takes the shoulder's help too: Inkblade off hand stab 48 -> 38 mm, combo2 46 -> 31, pen.py)
+        eq(ASSIST.bodies.has(base), true, `${base}: the shoulder's help`);
+        eq(!!g.items[0].assist, true, `${base}: the held thing has it`);
       }
     },
   },

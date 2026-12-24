@@ -176,6 +176,7 @@ export function fitFromPoints(hp, style = 'nasal') {
  *  under the floor. A skull is narrow at the temples and wide behind them, so a single rounded square stood 25 to 39
  *  mm off the temples (verify_helmfit). */
 export const PROFILE = { n: 10, m: 36, slack: 0.7, floor: 0.6, reach: 0.75, reachDir: 1 };
+export const BRIM_RING = { on: true, front: 40, floor: 0.9 };   // fit4: degrees either side of straight ahead kept whole; least share
 const authR = (t) => (0.128 * Math.sqrt(Math.max(0, 1 - t * t)) + 0.001) / AUTH.r;   // the authored dome's plan radius at t, as a share of its base
 const dirOf = (u, v) => ((Math.atan2(u, v) / (Math.PI * 2)) % 1 + 1) % 1;   // 0..1 round the head, 0 straight ahead
 export function domeProfile(up, A, Bf, Bb, H, P = PROFILE) {
@@ -199,9 +200,15 @@ export function domeProfile(up, A, Bf, Bb, H, P = PROFILE) {
     S[c] = Math.min(1, Math.max(S[c], P.slack * mean + (1 - P.slack) * S[c]));
   }
   for (let j = 0; j < m; j++) S[n * m + j] = Math.max(...Array.from({ length: m }, (_, q) => at(n, q)));   // the crown is one point
-  // the brim ring stays as it was: the guards, visor and face plate hang from it as single tall pieces (a draw-in there
-  // pulled a face plate's whole upper half in onto the nose)
-  for (let j = 0; j < m; j++) S[j] = 1;
+  // the brim ring stays as it was in front: the visor, nose bar and face plate's middle hang from it as single tall pieces
+  // (a draw-in there pulled a face plate's whole upper half in onto the nose). fit4: at the temples and the back it is
+  // drawn in like the rings over it, never under BRIM_RING.floor, and the steel just under the brim follows over 3 cm
+  // (shapeHelm): it stood 33 to 38 mm off the temples at rest (helm_measure, the brim ring was the widest point, set by
+  // the ears behind)
+  for (let j = 0; j < m; j++) {
+    const d = Math.min(j, m - j) / m * 360, lock = 1 - sm(BRIM_RING.front, BRIM_RING.front + 20, d);
+    S[j] = BRIM_RING.on ? Math.max(lock, BRIM_RING.floor, S[j]) : 1;
+  }
   return { n, m, s: S.map((x) => +x.toFixed(4)) };
 }
 /** the profile's share at height t (0..1 of H) and plan direction (u, v) */
@@ -242,7 +249,7 @@ function mapper(f) {
   // fit3: above the brim the plan is drawn in by the dome's profile at that height and direction (f.prof)
   const smooth = (x, y, z, o) => {
     const s = fac(y), u = x / R, v = z / RZ, r = Math.hypot(u, v), g = r > 1e-6 ? r / sq(u, v) : 1;
-    const p = f.prof && y > 0 ? profAt(f.prof, y / AUTH.h, u, v) : 1;
+    const p = !f.prof ? 1 : y > 0 ? profAt(f.prof, y / AUTH.h, u, v) : 1 + (profAt(f.prof, 0, u, v) - 1) * (1 - sm(0, -0.03, y));
     o[0] = x * s.x * g * p; o[1] = y * s.y; o[2] = z * (z >= 0 ? s.zf : s.zb) * g * p;
     return s;
   };

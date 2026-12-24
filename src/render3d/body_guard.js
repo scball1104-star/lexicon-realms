@@ -19,7 +19,9 @@ export const GUARD = { skin: 0.026, passes: 3, settle: 10, retry: 20, pace: 0.12
 // its combo hits: the blade stayed 3 to 5 cm in the ribs, stuck however the wrist turned), the shoulder takes the arm
 // out instead: the deepest point still in moves out by its depth (and `skin`), the arm turning about the shoulder by
 // at most `max` radians. Only then, so a thing the wrist can clear keeps the clip's arm.
-export const ASSIST = { max: 0.9, passes: 3, from: 0.004, bodies: new Set(['male']) };
+// fit4: the female body takes the shoulder's help too (without fit3's upper back capsules, which it keeps off): the
+// off hand dagger in the ribs (stab 48 mm) and the bow on the thigh in the walk (28 mm) were left from fit3
+export const ASSIST = { max: 0.9, passes: 3, from: 0.004, bodies: new Set(['male', 'female']) };
 // [name, from bone, to bone, sideways offset (share of the shoulder's half width), bones whose skin it covers, radius cap,
 //  fit3: and the one base body it is for, if only one]
 const CAPS = [
