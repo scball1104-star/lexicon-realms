@@ -16,7 +16,8 @@ import { createCreature } from './creatures.js';
 import { radial } from './textures.js';
 import { gatherLook, animateGather, gatherPick, workClip } from './gather3d.js';
 import { createRider, createYard } from './mount3d.js';
-import { gaitFor, reportFeet } from '../core/footfall.js';   // partyfix: the step sounds follow the drawn feet
+import { gaitFor, reportFeet, GAITS } from '../core/footfall.js';   // partyfix: the step sounds follow the drawn feet
+import { createLean, leanStep, leanPose } from './anim_lean.js';   // animpolish: a lean into turns, starts and stops
 import { createAnimKit } from './anim_kit.js';   // heroes' combat moments over the clips (approved 2026-11-23)
 // animforge (2026-11-28): our own clips (tools/animforge) over the library: bow, shield, daggers, casts, hits, emotes
 import { createClipLayer, LR_COMBAT_IDLE, LR_SIT, LR_RIDE, attackClipFor, castClipFor, releaseClipFor, hitClipFor } from './anim_clips.js';
@@ -56,6 +57,8 @@ function makeAnimator(ch) {
     const a = act(n);
     if (!a) return false;
     if (curName === n && !once) { a.timeScale = ts; return true; }
+    // animpolish: a run or walk eases out over a quarter second (the stop settles instead of snapping to the idle)
+    if (!once && curName && GAITS[curName] && !GAITS[n]) fade = Math.max(fade, 0.26);
     a.reset();
     a.setLoop(once || clamp ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
     a.clampWhenFinished = once || clamp;
@@ -409,8 +412,9 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     if (rider.riding(a)) { an.endOne(); if (!(kit && an.play(LR_RIDE, { now, fade: 0.25 }))) an.play('Sitting_Idle_Loop', { now, fade: 0.25 }); return; }   // mounts: in the saddle (animforge seat, else the chair sit)
     if (st.moving) {
       an.endOne();
-      const g = gaitFor(st.speed, stealth);
-      an.play(g.clip, { ts: g.ts });
+      // animpolish: our run and sneak, played at the rate that keeps a planted foot planted for this body's size
+      const g = gaitFor(st.speed, stealth, b.spec);
+      if (!an.play(g.clip, { ts: g.ts, fade: 0.15 })) an.play(g.fb.clip, { ts: g.fb.ts });
       return;
     }
     // one-shots: an attack, a finished cast, a shot, a hit
@@ -505,6 +509,13 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         if (em !== 'held') b.ch.mixer.update(fdt);
         if (e.kind === 'player') reportFeet(e.id, em ? null : b.anim.name, b.anim.time, b.anim.weight);   // src/core/footfall.js
         if (b.ch.anim) kitOverlay(a, e, st, snap, alpha, fdt, moving);
+        // animpolish: the body leans into a turn, forward as it sets off and back as it stops (added over everything)
+        if (b.ch.anim) {
+          const L = a.lean || (a.lean = createLean());
+          const free = !em && !e.dead && !e.sitting && !e.flight && !rider.riding(a);
+          leanStep(L, fdt, free ? a.speed || 0 : 0, a.yaw, free && moving);
+          if (L.on) b.ch.anim.add(leanPose(L), 1);
+        }
         // the library's sit is a chair sit: on open ground the body drops to sit on the grass
         const sy = b.anim.name !== 'Sitting_Idle_Loop' ? 0 : e.flight && e.flight.ride ? rideFloor(e.flight.ride) : -0.42 * (b.spec.scale || 1);   // a ride has a bench: feet on its floorboards
         b.ch.o.position.y += (sy - b.ch.o.position.y) * Math.min(1, dt * 8);
@@ -579,7 +590,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     const cls = a.e.cls;
     return b.ch.bones[cls === 'scribe' || cls === 'mender' || cls === 'wayfinder' ? 'hand_l' : 'hand_r'] || null;
   };
-  return {
+  const api = {
     sync,
     list: () => [...actors.values()],
     get: (id) => actors.get(id) || null,
@@ -607,4 +618,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       return out;
     },
   };
+  // animpolish: drivers (?dev=1 only) read the bodies' bones for the foot-slide and frame-strip checks (tools/animpolish)
+  if (typeof location !== 'undefined' && /[?&]dev=1(&|$)/.test(location.search || '')) globalThis.__lrActors = api;
+  return api;
 }

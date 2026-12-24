@@ -23,6 +23,7 @@ GROUPS = {
     'jump': ['LR_Jump'],
     'emotes': ['LR_Wave', 'LR_Cheer', 'LR_Emote_Bow', 'LR_Laugh', 'LR_Dance'],
     'sit': ['LR_Sit_Down', 'LR_Sit_Ground', 'LR_Mount_Sit'],
+    'run': ['LR_Run_Loop', 'LR_Jog_Loop', 'LR_Sneak_Loop'],
 }
 
 

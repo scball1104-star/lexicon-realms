@@ -242,7 +242,15 @@ const INK_COMBO = ['LR_Dagger_Combo1', 'LR_Dagger_Combo2', 'LR_Dagger_Combo3'];
 /** the melee clip for a hero's blow (a.lrCombo carries the Inkblade's 3-hit chain; two: a sword held in both
  *  hands); null: the anim kit's swing */
 export function attackClipFor(cls, ability, a, now, two = false) {
-  if (cls === 'warden') return (two ? WARDEN_TWO : WARDEN_ATTACK)[ability] || 'LR_Sword_Slash';
+  if (cls === 'warden') {
+    const ab = (two ? WARDEN_TWO : WARDEN_ATTACK)[ability];
+    if (ab) return ab;
+    // animpolish: autos alternate the slash and the backhand (a blow within 3.2 s of the last takes the other cut; the
+    // sword swings every 2.4 s, src/data/items.js, haste only shortens it)
+    a.lrCut = a.lrCutT != null && now - a.lrCutT < 3.2 ? 1 - (a.lrCut || 0) : 0;
+    a.lrCutT = now;
+    return a.lrCut ? 'LR_Sword_Backhand' : 'LR_Sword_Slash';
+  }
   if (cls === 'inkblade') {
     if (INK_ATTACK[ability]) return INK_ATTACK[ability];
     // autos chain the combo: a blow within 1.6 s of the last takes the next hit, else it starts again

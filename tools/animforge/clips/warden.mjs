@@ -26,6 +26,13 @@ const SL_HIT = { p: [-0.02, 1.2, 0.62], z: [0.55, -0.25, 0.8], y: [0, -1, 0], po
 const SL_FOLLOW = { p: [0.28, 0.98, 0.42], z: [0.85, -0.45, -0.25], y: [0, -1, 0], pole: [-0.5, 0.8, 0.4] };
 const WIND_BODY = P(READY, { root: [0, -0.1, -0.04], spine_01: [-0.04, -0.4, 0.04], spine_02: [-0.05, -0.3, 0], spine_03: [-0.03, -0.12, 0], neck_01: [0, 0.35, 0], Head: [0, 0.3, 0] });
 const HIT_BODY = P(READY, { root: [0, -0.15, 0.1], spine_01: [0.3, 0.38, -0.04], spine_02: [0.14, 0.28, 0], spine_03: [0.05, 0.12, 0], neck_01: [-0.12, -0.32, 0], Head: [-0.08, -0.28, 0] });
+// animpolish backhand: the sword hand crosses to the left shoulder (the blade back over it), then cuts flat across
+const BH_WIND = { p: [0.26, 1.42, 0.16], z: [0.55, 0.5, -0.67], y: [0, 1, 0], pole: [-0.3, 0.8, 0.7] };
+const BH_HIT = { p: [-0.08, 1.2, 0.6], z: [-0.55, 0.0, 0.83], y: [0, 1, 0], pole: [-0.7, 0.8, 0.3] };
+const BH_FOLLOW = { p: [-0.52, 1.22, 0.3], z: [-0.92, 0.12, -0.3], y: [0, 1, 0], pole: [-0.8, 0.9, -0.2] };
+const BH_WIND_BODY = P(READY, { root: [0, -0.1, -0.03], spine_01: [-0.02, 0.42, 0.02], spine_02: [-0.03, 0.3, 0], spine_03: [-0.02, 0.12, 0], neck_01: [0, -0.35, 0], Head: [0, -0.3, 0] });
+const BH_HIT_BODY = P(READY, { root: [0, -0.15, 0.1], spine_01: [0.26, -0.3, 0.03], spine_02: [0.12, -0.24, 0], spine_03: [0.04, -0.1, 0], neck_01: [-0.1, 0.28, 0], Head: [-0.06, 0.24, 0] });
+const BH_FOLLOW_BODY = P(BH_HIT_BODY, { spine_01: [0.28, -0.45, 0.04], spine_02: [0.13, -0.3, 0], neck_01: [-0.12, 0.38, 0] });
 const FOLLOW_BODY = P(HIT_BODY, { spine_01: [0.34, 0.52, -0.06], spine_02: [0.15, 0.3, 0], neck_01: [-0.16, -0.42, 0] });
 
 // two hands on the hilt: the left hand just below the right on the grip (in the right hand's own space)
@@ -100,6 +107,17 @@ export default [
       { t: 0.3, pose: HIT_BODY, ease: 'inQuad', ik: ik({ ...SH_LOW, p: [0.25, 1.1, 0.2] }, SL_HIT) },
       { t: 0.42, pose: FOLLOW_BODY, ease: 'outCubic', ik: ik({ ...SH_LOW, p: [0.28, 1.05, 0.15] }, SL_FOLLOW) },
       { t: 0.52, pose: FOLLOW_BODY, ease: 'linear', ik: ik({ ...SH_LOW, p: [0.28, 1.05, 0.15] }, SL_FOLLOW) },
+      { t: 0.9, pose: READY, ease: 'inOut', ik: ik(SH_LOW, SW_READY) },
+    ] },
+  // animpolish: the backhand, the auto attack's second blow (autos alternate the slash and this, so a long fight is not
+  // one cut over and over): the blade drawn across to the left shoulder, cut flat out to the right (contact at 0.30 s)
+  { name: 'LR_Sword_Backhand', group: 'shield', plant: LEGS, events: { hit: 0.3 },
+    keys: [
+      { t: 0, pose: READY, ik: ik(SH_LOW, SW_READY) },
+      { t: 0.22, pose: BH_WIND_BODY, ease: 'inOut', ik: ik({ ...SH_LOW, p: [0.3, 1.04, 0.18] }, BH_WIND) },
+      { t: 0.3, pose: BH_HIT_BODY, ease: 'inQuad', ik: ik({ ...SH_LOW, p: [0.32, 1.06, 0.1] }, BH_HIT) },
+      { t: 0.42, pose: BH_FOLLOW_BODY, ease: 'outCubic', ik: ik({ ...SH_LOW, p: [0.3, 1.06, 0.1] }, BH_FOLLOW) },
+      { t: 0.52, pose: BH_FOLLOW_BODY, ease: 'linear', ik: ik({ ...SH_LOW, p: [0.3, 1.06, 0.1] }, BH_FOLLOW) },
       { t: 0.9, pose: READY, ease: 'inOut', ik: ik(SH_LOW, SW_READY) },
     ] },
   ...[OVERHEAD, SWEEP, tucked(OVERHEAD, 'LR_Shield_Overhead'), tucked(SWEEP, 'LR_Shield_Sweep')],

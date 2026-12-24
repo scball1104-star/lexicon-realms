@@ -17,9 +17,13 @@ function play(id, clip, ts, sec, t0 = 0) {
 }
 
 export const tests = [
-  { name: 'footsteps: the gait table matches the clip file', fn() {
+  { name: 'footsteps: the gait table matches the clip files (the library and ours, assets3d/anim/lr_clips.json)', fn() {
     const len = clipLengths();
+    const J = JSON.parse(fs.readFileSync(new URL('../../assets3d/anim/lr_clips.json', import.meta.url), 'utf8'));
+    for (const c of J.clips) len[c.n] = c.d;
     for (const [n, g] of Object.entries(GAITS)) assert(Math.abs(len[n] - g.dur) < 0.01, `${n}: ${len[n]} s in the file, ${g.dur} in the table`);
+    // our run cycles say where their heels strike (tools/animforge/clips/run.mjs events.land)
+    for (const c of J.clips) if (GAITS[c.n] && c.ev && c.ev.land) eq(JSON.stringify(GAITS[c.n].land), JSON.stringify(c.ev.land), c.n + ' landings');
   } },
   { name: 'footsteps: one sound per foot at every pace, at the pace the timer (2D, friends out of view) uses too', fn() {
     for (const [v, sneak] of [[4.5, 0], [3.15, 0], [2.25, 0], [5.85, 0], [3.15, 1]]) {

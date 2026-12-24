@@ -44,4 +44,8 @@ export const COMPARE = {
   LR_Sit_Ground: { cls: 'wayfinder', before: { base: 'Sitting_Idle_Loop', drop: -0.42 } },
   LR_Dance: { cls: 'inkblade', before: { base: 'Dance_Loop' } },
   LR_Mount_Sit: { cls: 'warden', before: { base: 'Sitting_Idle_Loop' } },
+  // animpolish: the run cycles (tools/animforge/clips/run.mjs) against the library's jog and crouch walk
+  LR_Run_Loop: { cls: 'warden', before: { base: 'Jog_Fwd_Loop' } },
+  LR_Jog_Loop: { cls: 'scribe', before: { base: 'Walk_Loop' } },
+  LR_Sneak_Loop: { cls: 'inkblade', before: { base: 'Crouch_Fwd_Loop' } },
 };

@@ -12,6 +12,7 @@
 import * as SkeletonUtils from '../vendor/three/addons/utils/SkeletonUtils.js';
 import { assemble } from './hero.js';
 import { buildCreature } from './creature_kit.js';
+import { gaitFor } from '../core/footfall.js';   // animpolish: the run clip and its rate from the ground speed
 
 const HERO_H = 1.82;     // the Universal Base body's height at scale 1 (src/render3d/actors.js uses the same)
 void SkeletonUtils;
@@ -151,6 +152,7 @@ export async function buildHumanFoe(L, THREE, recipe) {
   const atkName = lrAtk && ch.clip(lrAtk) ? lrAtk : attackClip(R), idleName = idleClip(R);
   let seenAtk = null, seenHurt = null;
   const zombie = (P.armsForward ?? 0) > 0.8;
+  const gaitBody = { base: spec.base, scale: size };   // animpolish: the stride follows the body's size (footfall.js gaitFor)
   return {
     o, mats, lights: kit.lights, height: Math.max(kit.height * size, Hh) + (kit.float || 0) * size,
     family: 'human', release: kit.release,
@@ -168,7 +170,11 @@ export async function buildHumanFoe(L, THREE, recipe) {
         else if (freshH && !anim.busy(now)) { seenHurt = st.hurtT; anim.play(ACT.hit, { once: true, ts: 1.4, now, fade: 0.08 }); }
         else if (!anim.busy(now)) {
           if (st.cast) anim.play('Spell_Simple_Idle_Loop', { now });
-          else if (st.moving && !legless) anim.play(st.speed > 2.4 && !zombie ? ACT.run : ACT.walk, { ts: Math.max(0.6, Math.min(1.5, (st.speed || 1.5) / (st.speed > 2.4 ? 4.2 : 1.5))), now });
+          else if (st.moving && !legless) {
+            // animpolish: our run (a lurching zombie walks), at the rate that keeps this body's planted foot planted
+            const g = zombie ? { clip: ACT.walk, ts: Math.max(0.6, Math.min(1.5, (st.speed || 1.5) / 1.5)) } : gaitFor(st.speed || 1.5, false, gaitBody);
+            if (!anim.play(g.clip, { ts: g.ts, now, fade: 0.15 }) && g.fb) anim.play(g.fb.clip, { ts: g.fb.ts, now });
+          }
           else anim.play(legless ? ACT.idle : idleName, { now });
         }
       }

@@ -4,5 +4,6 @@ import warden from './warden.mjs';
 import inkblade from './inkblade.mjs';
 import cast from './cast.mjs';
 import body from './body.mjs';
-export const GROUPS = { bow, warden, inkblade, cast, body };
+import run from './run.mjs';   // animpolish: run cycles built from foot paths
+export const GROUPS = { bow, warden, inkblade, cast, body, run };
 export const ALL = Object.values(GROUPS).flat();
