@@ -16,6 +16,7 @@
 // b2_pick { id, level, ability }, b2_pick_ready { id, level, options }, b2_respec { id, cost, free }.
 import { TILE, SUB } from './constants.js';
 import { distPx, distPxXY } from './geom.js';
+import { fitHands, mustStow } from './hands.js';   // greatbag: Greatblade holds the sword in both hands
 
 const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
 
@@ -151,6 +152,7 @@ export function createBuilds2(C) {
 
   function changed(e) {
     C.data.forget(e.id);
+    fitHands(C.content, e, { emit, tick: state.tick });   // Greatblade taken or given up: the shield off, or back on
     C.stats.recalc(e);
     e.hp = Math.min(e.hp, e.hpMax);
     syncGrants(e);
@@ -161,6 +163,7 @@ export function createBuilds2(C) {
     const id = cmd.node;
     const why = whyNot(e, id);
     if (why) return fail(e, id, why);
+    if (mustStow(C.content, e, nodeOf(e, id))) return fail(e, id, 'shield_bag');   // the shield needs a bag slot: never lost
     const b = e.build;
     b.ranks[id] = (b.ranks[id] || 0) + 1;
     b.undo.push(id);

@@ -17,6 +17,7 @@ import { createWorld } from './world.js';
 import { TICK_HZ, SUB } from './constants.js';
 import { levelValue, applyPatch, clone } from './data.js';
 import { resolveItem } from './loot.js';
+import { fitHands } from './hands.js';
 import { distPx, unitTo } from './geom.js';
 
 const ZONE = 'training_range';
@@ -775,6 +776,7 @@ export function createRange(spec) {
     if (!force && !C.b2.legal(hero, r)) return { ok: false, reason: 'rules' };
     hero.build.ranks = r;
     D.forget(heroId);
+    fitHands(content, hero);          // Greatblade: the shield off, or back on, as in play
     C.b2.syncGrants(hero);
     if (T) reset();
     return { ok: true, reason: null };

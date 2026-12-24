@@ -25,7 +25,7 @@ const J = { '01': 0.75, '02': 1.05, '03': 0.8 };   // anim_kit.js finger weights
 const TX = { '01': 0.75, '02': 0.35, '03': 0.25 }, TY = { '01': 0.2, '02': 0.65, '03': 0.75 };   // the thumb: under the palm, then across
 
 /** The rest data to curl one hand (the body must be in its bind pose: dress() runs before any clip). */
-function handRig(ch, side) {
+export function handRig(ch, side) {
   const key = `grip_${side}`;
   if (ch[key]) return ch[key];
   const oInv = new THREE.Quaternion();
@@ -57,7 +57,7 @@ const mB = new THREE.Matrix4(), xB = new THREE.Vector3();
 function basis(Y, Z, out) { xB.crossVectors(Y, Z); mB.makeBasis(xB, Y, Z); return out.setFromRotationMatrix(mB); }
 /** bodyfit: the wrist turns made here (after the clips) are taken back before the clips run again: three's mixer only
  *  writes a bone when its clip's value changes, so a turn left on the bone would add up. */
-function keepWrist(ch, hand) {
+export function keepWrist(ch, hand) {
   const K = { was: new THREE.Quaternion(), wrote: new THREE.Quaternion(), on: false };
   K.begin = () => { if (!K.on) { K.was.copy(hand.quaternion); K.on = true; } };
   K.end = () => { K.wrote.copy(hand.quaternion); };

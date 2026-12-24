@@ -189,6 +189,7 @@ export function guardProps(ch, key = 'body') {
       const from = arm ? null : s.worldToLocal(b.localToWorld(g.rig.fist.clone()));
       const pts = propPoints(s, s, from); if (!pts.length) continue;
       const own = new Set([`fore_${side}`]);
+      if (s.userData.twoHand) own.add('arm_l').add('fore_l');   // greatbag: the left hand comes to this grip (twohand.js)
       items.push({ s, b, g, arm, side, local: pts, src: pts.map(V), pts: pts.map(V), Q: new THREE.Quaternion(), S: 0, wait: 0, fresh: true, shown: new THREE.Quaternion(), shownS: 0, caps: caps.filter((c) => !own.has(c.name)), p0: s.position.clone(), q0: s.quaternion.clone() });
     }
   }

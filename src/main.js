@@ -12,6 +12,7 @@
 // Headless drivers (qa/shot.py, qa/ui/ui_shots.py, qa/integrate/) use window.__realms: press/release keys, inject
 // intents, step ticks, read snapshots; window.__realms.ui is the UI controller.
 import { bagAdd } from './sim/loot.js';
+import { heldEquip } from './sim/hands.js';
 import { createWorld, restoreWorld, TICK_HZ } from './sim/index.js';
 import { swappableWorld } from './net/resilience.js';   // netfix: the next host adopts the old host's world (docs/NET.md)
 import { markOpenedCaches } from './net/frames.js';   // chestsync: the open-cache flag on a copy, never the guest's frame state
@@ -566,6 +567,7 @@ async function boot() {
     const s = c.state || {};
     let equip = s.equip || ((content.classes[c.cls] || {}).startGear || {});
     if (s.noHelm && equip.head) equip = { ...equip, head: { ...(typeof equip.head === 'string' ? { item: equip.head } : equip.head), hidden: true } };   // peyfix
+    equip = heldEquip(content, c.cls, equip, ((s.build || c.build || {}).ranks));   // greatbag: Greatblade's sword in both hands
     return { id: TITLE_HERO, kind: 'player', zone: at.zone, x: at.hx ?? at.x, y: at.hy ?? at.y, dir: at.face || 'down', moving: false, name: c.name, level: c.level || 1,
       faction: 'friendly', hp: 1, hpMax: 1, res: null, target: null, cast: null, auras: [], cd: {}, gcdUntil: 0, dead: false,
       cls: c.cls, look: c.look, app: s.app || c.app || null, equip, emote: null, mount: null };

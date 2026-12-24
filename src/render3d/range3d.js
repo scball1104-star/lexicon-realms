@@ -206,7 +206,7 @@ export function createStage3D({ kit, g, onPick, iconOf }) {
     else if (blow) {
       // a fresh blow (a hit that was not over time or a summon's): the class's own cut, a shot after a cast, or the
       // library's; a blow that lands while the last one is still early in its swing does not restart it
-      const lr = c === 'warden' || c === 'inkblade' ? attackClipFor(c, swingSkill, jab, now) : releaseClipFor(c, wasCast > 0);
+      const lr = c === 'warden' || c === 'inkblade' ? attackClipFor(c, swingSkill, jab, now, !!body.ch.twoHand) : releaseClipFor(c, wasCast > 0);
       const n = [lr, SWING_LIB[c], 'Spell_Simple_Shoot'].find(has);
       if (onceT <= 0.25 || curName !== n) play(n, { once: true, ts: 1.3 });
     } else if (move === 'cast') { wasCast = 0.5; const n = [castClipFor(c, 'cast'), c === 'wayfinder' ? 'Pistol_Aim_Neutral' : 'Spell_Simple_Idle_Loop'].find(has); if (curName !== n) play(n, { hold: n === 'LR_Bow_Draw' }); }
@@ -214,6 +214,7 @@ export function createStage3D({ kit, g, onPick, iconOf }) {
     blow = false;
     wasCast = Math.max(0, wasCast - dt);
     const idle = curName === idleName() && onceT <= 0;
+    if (body.ch.twoHand) { const on = onceT > 0 || curName === 'Death01' ? 1 : 0, was = body.ch.armBusy || 0; body.ch.armBusy = was + (on - was) * Math.min(1, dt * 14); body.ch.oneHand = curName === 'Death01'; }   // greatbag: a cut leads the arms, the stance after it
     body.ch.mixer.update(still && idle ? 0 : dt);           // reduced motion: the idle pose holds; a swing still shows
     body.ch.applyPost();
     for (const f of body.ch.fx) { try { f(dt, body.ch, now); } catch { /* an effect that needs the world */ } }

@@ -4,7 +4,8 @@ import { glyphView } from './glyphs.js';
 import { TICK_HZ } from './constants.js';
 import { ticks as T } from './data.js';
 import { distPx } from './geom.js';
-import { resolveItem, bagCapacity } from './loot.js';
+import { resolveItem, bagCapacity, MAX_BAGS } from './loot.js';
+import { twoHanded } from './hands.js';
 import { seenMask, partyLetters } from './letters_seen.js';   // wave 9 music
 
 export function createHud(C) {
@@ -162,14 +163,16 @@ export function createHud(C) {
     if (bind) v.bind = bind;
     if (slot.inst && slot.inst.soulbound) v.soulbound = true;
     if (it.deep) { v.deep = { ...it.deep }; v.rarity = 'deepfound'; }   // BACKLOG 219: a Deepfound piece shows in its own colour
+    if (it.slot === 'off' && twoHanded(C.content, e)) v.twoHands = 'off';   // greatbag: both hands are on the sword; the card says why
     return v;
   }
   function bagView(e) {
-    return { size: C.content.items ? bagCapacity(e, C.content) : 12, bags: [...(e.bags || ['starter_satchel'])], items: (e.bag || []).map((s) => itemView(e, s)) };
+    return { size: C.content.items ? bagCapacity(e, C.content) : 12, bags: [...(e.bags || ['starter_satchel'])], maxBags: MAX_BAGS, items: (e.bag || []).map((s) => itemView(e, s)) };
   }
   function equipView(e) {
     const out = {};
     for (const [slot, v] of Object.entries(e.equip || {})) if (v) out[slot] = itemView(e, typeof v === 'string' ? { item: v } : v);
+    if (out.main && twoHanded(C.content, e)) out.main.twoHands = 'main';
     return out;
   }
 

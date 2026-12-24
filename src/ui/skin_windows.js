@@ -5,7 +5,7 @@
 import { menuRect } from './layout.js';
 import { statRegion, statCard } from './stat_tips.js';   // backlog 178
 import { itemInfo, RARITY_COLOR, RARITY_NAME, statsAt, classInfo, abilityInfo, abilityTooltip, liveStats, npcInfo, questInfo, allQuests } from './gamedata.js';
-import { itemTooltip, itemCard, renownWaitText, helmCardRows, helmToggle } from './menus.js';
+import { emptyWhy, itemTooltip, itemCard, renownWaitText, helmCardRows, helmToggle } from './menus.js';
 import { scrollLines } from './textscroll.js';
 import { drawTitleRow, standingText, recallLabel } from './titles_ui.js';   // cap 50: titles, Standing, Lantern Recall
 
@@ -402,7 +402,7 @@ export function drawCharacterSkin(ctx, env, m, st, regions, act, sk) {
     const it = m.equip[slot];
     sk.itemSlot(ctx, env, sr, it, SLOT_ICON[slot], itemInfo);
     regions.push({ rect: { x: sr.x, y: sr.y, w: Math.max(sz, L.minHit || 0), h: pitch }, kind: 'equip', slot,
-      tip: it ? itemTooltip(it, L.touch ? null : 'Right-click to take off') : { title: SLOT_NAME[slot], sub: 'Empty' },
+      tip: it ? itemTooltip(it, L.touch ? null : 'Right-click to take off') : { title: SLOT_NAME[slot], sub: 'Empty', body: emptyWhy(m, slot) },
       on: (btn) => {
         if (!L.touch) { if (it && btn === 2) act.unequip(slot); return; }
         if (!it) { st.itemPick = null; return; }

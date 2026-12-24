@@ -126,6 +126,7 @@ export function b2FailText(reason, last = null) {
     level: `Keystones need level ${RULES.keystoneLevel}.`, keystones: 'Keystone slots are full (1 at 10, 2 at 25, 3 at 40).', combat: 'Not while in combat.',
     dependency: 'A deeper talent needs that point.', lantern: 'Below level 10 a respec is free at any lantern. Stand by one.',
     range: 'From level 10, respec at your class trainer.', gold: 'Not enough gold.', none: 'No suggested step right now.',
+    shield_bag: 'Greatblade needs both hands. Free one bag slot for your shield first.',
     taken: 'You already chose that skill.', unknown: 'You cannot learn that.', off: 'Your class uses the old talents.',
   };
   if (reason === 'empty') return last === 'undo' ? 'Nothing to undo.' : 'Nothing to reset.';

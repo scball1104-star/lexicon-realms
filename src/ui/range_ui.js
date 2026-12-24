@@ -6,6 +6,7 @@
 //   engine   src/range/range_client.js openEngine: every damage number on this screen is its answer, formatted
 //   save     the player's hero as a save (read once, copied), or null: the "your hero" preset
 //   stage3d  (opts) => the 3D fight picture (src/render3d/range3d.js), given only while the game draws in 3D; else null
+//   inHands src/sim/hands.js heldEquip: the gear as these talents hold it (Greatblade: the sword in both hands)
 //   This file never writes a save, sends no game command and holds no reference to the live hero.
 import { h, put, btn, whole, num, pct, clock, fromTo, deltaText, changeRows, mathPage, createChart, summonRows, areaRows, buffRows } from './range_parts.js';
 import { createStage } from './range_stage.js';
@@ -60,7 +61,7 @@ export function createRangeShell({ onClose }) {
     sorry(text) { put(root, h('div', { class: 'wait' }, h('h2', {}, 'Training range'), h('p', {}, text), btn('Close', close, 'close', { 'data-k': 'close' }))); root.querySelector('button').focus(); } };
 }
 
-export function createRangeUI({ shell, content, g, charArt, engine, save = null, cls = null, own = false, stage3d = null }) {
+export function createRangeUI({ shell, content, g, charArt, engine, save = null, cls = null, own = false, stage3d = null, inHands = null }) {
   const { root } = shell, A = skillTable(content), B2 = content.builds2.classes;
   const std = standardHero(content), me = ownHero(content, save);
   const o = { target: 'one', foe: 'plain', spot: 'close', hitBack: false };
@@ -150,7 +151,7 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
   }
   // equip and app: what the 3D stage dresses the hero in (yours, or the class's starting kit as the creation screen shows it)
   const view = () => ({ cls: b.cls, look: b.who === 'me' ? b.look : 0, target: o.target, spot: o.spot,
-    equip: b.who === 'me' ? b.gear || {} : (content.classes[b.cls] && content.classes[b.cls].startGear) || {}, app: b.who === 'me' && save ? save.app || null : null });
+    equip: ((eq) => (inHands ? inHands(content, b.cls, eq, b.ranks) : eq))(b.who === 'me' ? b.gear || {} : (content.classes[b.cls] && content.classes[b.cls].startGear) || {}), app: b.who === 'me' && save ? save.app || null : null });
   /** The question under "Before and after": the whole build's average fight, or what the last change did. */
   function askFair() {
     const n = ++asked, base = ch ? ch.b0 : null, after = ch ? ch.b1 : b;

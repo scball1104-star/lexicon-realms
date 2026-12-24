@@ -331,7 +331,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     // a blow: by class and ability (the hint comes 0.14 s before the sim's hit; the clip's contact is at 0.30 s)
     if (h.attackT0 != null && h.attackT0 !== a.lrAtk && now - h.attackT0 < 0.3) {
       a.lrAtk = h.attackT0;
-      const n = attackClipFor(cls, h.attackAbility, a, now);
+      const n = attackClipFor(cls, h.attackAbility, a, now, !!a.body.ch.twoHand);
       a.lrAtkOn = !!(n && Y.play(n, { at: Math.max(0, now - h.attackT0), restart: true, fade: 0.06 }));
     }
     if (a.lrAtkOn && ks.attackT != null) ks.attackT = null;
@@ -353,7 +353,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     } else if (!c && a.lrCastOn && a.lrCastEnd != null && now - a.lrCastEnd > 0.5) { a.lrCastOn = false; Y.stop(0.2); }   // cancelled
     if (a.lrCastOn || (a.lrRelT != null && now - a.lrRelT < 1)) { ks.castT = null; ks.releaseT = null; ks.shotT = null; }
     // the Warden's shield: up while Oath of Iron holds (standing); a blow from the front lands on it
-    if (cls === 'warden') {
+    if (cls === 'warden' && !a.body.ch.twoHand) {   // greatbag: a two-hand sword leaves no shield to raise
       const oath = !moving && (e.auras || []).some((x) => x.id === 'warden_oath_of_iron');
       if (oath && !a.lrShield && !Y.name) { a.lrShield = true; Y.play('LR_Shield_Raise', { fade: 0.08, hold: true }); }
       if (a.lrShield && Y.name === 'LR_Shield_Raise' && Y.time > 0.3) Y.play('LR_Shield_Hold', { fade: 0.1 });
@@ -504,6 +504,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         emotes.pose(a, e, b, now, fdt);    // wave 7 anim: wave, cheer, the hop, weapons away, the townsfolk at work
         if (rider.pose(a, now) == null && b.ch.o.rotation.x) b.ch.o.rotation.x = 0;   // mounts: seat, legs, reins, the bounce
         if (b.ch.cape) b.ch.cape.state.flare = moving ? 0.55 : 0.15;
+        if (b.ch.twoHand) b.ch.oneHand = !!(e.dead || e.sitting || e.flight || e.work || rider.riding(a));   // greatbag: when the left hand lets go of the sword
         b.ch.applyPost();
         // Inkwalk (its aura id has no "stealth" in it) fades her like Fade does; with the Cowl of the Unwritten Step she
         // is all but gone into the shadow pool (legend3d.js draws the pool), the hood and blades with her

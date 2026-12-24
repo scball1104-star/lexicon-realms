@@ -235,11 +235,14 @@ export const LR_COMBAT_IDLE = { wayfinder: 'LR_Bow_Ready', inkblade: 'LR_Dual_Id
 export const LR_SIT = 'LR_Sit_Ground', LR_SIT_DOWN = 'LR_Sit_Down', LR_RIDE = 'LR_Mount_Sit';
 // the Warden's big cuts: the two-hand moves with the shield arm tucked by the hip (its shield stays on the forearm)
 const WARDEN_ATTACK = { warden_shield_bash: 'LR_Shield_Bash', warden_sweeping_blow: 'LR_Shield_Sweep', warden_strike: 'LR_Shield_Overhead' };
+// greatbag: Greatblade's sword in both hands (twohand.js): the full two-hand cuts, no shield to tuck or bash with
+const WARDEN_TWO = { warden_shield_bash: 'LR_TwoHand_Sweep', warden_sweeping_blow: 'LR_TwoHand_Sweep', warden_strike: 'LR_TwoHand_Overhead' };
 const INK_ATTACK = { inkblade_nick: 'LR_Dagger_Stab', inkblade_spill: 'LR_Dagger_Combo3', inkblade_bleed_line: 'LR_Dagger_Combo1' };
 const INK_COMBO = ['LR_Dagger_Combo1', 'LR_Dagger_Combo2', 'LR_Dagger_Combo3'];
-/** the melee clip for a hero's blow (a.lrCombo carries the Inkblade's 3-hit chain); null: the anim kit's swing */
-export function attackClipFor(cls, ability, a, now) {
-  if (cls === 'warden') return WARDEN_ATTACK[ability] || 'LR_Sword_Slash';
+/** the melee clip for a hero's blow (a.lrCombo carries the Inkblade's 3-hit chain; two: a sword held in both
+ *  hands); null: the anim kit's swing */
+export function attackClipFor(cls, ability, a, now, two = false) {
+  if (cls === 'warden') return (two ? WARDEN_TWO : WARDEN_ATTACK)[ability] || 'LR_Sword_Slash';
   if (cls === 'inkblade') {
     if (INK_ATTACK[ability]) return INK_ATTACK[ability];
     // autos chain the combo: a blow within 1.6 s of the last takes the next hit, else it starts again

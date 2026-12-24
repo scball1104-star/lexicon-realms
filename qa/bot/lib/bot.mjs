@@ -446,7 +446,7 @@ export function createBot({ world: w, content, cls, seed = 1, name = 'Bot', spec
     if (!h || !h.bag) return null;
     let best = null;
     h.bag.items.forEach((it, k) => {
-      if (!it || !wearable(it) || (it.reqLevel || 1) > me().level) return;
+      if (!it || it.twoHands || !wearable(it) || (it.reqLevel || 1) > me().level) return;
       if (it.kind === 'armor' && me().inCombat) return;
       let slot = slotOf(it);
       if (slot === 'off') { const m = h.equip && h.equip.main; if (m && m.slot === 'two') return; }

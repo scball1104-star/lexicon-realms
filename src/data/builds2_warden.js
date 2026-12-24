@@ -157,9 +157,9 @@ const WARDEN_NODES = [
       mods: [{ stat: 'damageDone', mul: pct(1 + 0.02 * r), perStack: true, ability: 'warden_strike' }] } }] }] }))),
   N('oathblade', 3, 'keep_the_shield', 'Keep the Shield', 1, 'warden_bulwark_shieldbearers_vow', 'Shield Bash deals 40% more. You keep your block.',
     [{ mods: [dmgUp(0.4, { ability: 'warden_shield_bash' })] }], { fork: 'a' }),
-  N('oathblade', 3, 'greatblade', 'Greatblade', 1, 'warden_oathblade_sword_sworn', 'Wield a two-hand blade: weapon damage +15%, Strike +10%. No block, and armor -15%.',
+  N('oathblade', 3, 'greatblade', 'Greatblade', 1, 'warden_oathblade_sword_sworn', 'Every sword becomes a two-hand blade: weapon damage +15%, Strike +10%. No shield, no block, and armor -15%.',
     // tuned 2026-11-19 (qa/sim/builds2.mjs spread): weapon damage +15%, Strike +10% (BUILDS_2 4.1: +55%, +20%)
-    [{ mods: [mod('weaponMul', { mul: 1.15 }), dmgUp(0.1, { ability: 'warden_strike' }), mod('block', { add: -1 }), mod('armor', { mul: 0.85 })] }], { fork: 'b' }),
+    [{ mods: [mod('weaponMul', { mul: 1.15 }), dmgUp(0.1, { ability: 'warden_strike' }), mod('block', { add: -1 }), mod('armor', { mul: 0.85 })] }], { fork: 'b', twoHand: true }),   // twoHand: src/sim/hands.js (the shield comes off, the sword is held in both hands)
   N('oathblade', 4, 'finishing_cut', 'Finishing Cut', 5, 'warden_oathblade_finishing_cut', 'Strike deals {r*4}% more to foes under 35% health.',
     ranks(5, (r) => ({ mods: [dmgUp(0.04 * r, { ability: 'warden_strike', when: { targetHpBelow: 0.35 } })] }))),
   N('oathblade', 5, 'oathbreaker', 'Oathbreaker', 1, 'warden_oathblade_oathbreaker', 'Strike costs 40 and spends all your Resolve: +1.5% damage for each point above 20 (+120% at 100).',

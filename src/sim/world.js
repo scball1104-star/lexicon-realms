@@ -34,7 +34,8 @@ import { createHud } from './hud.js';
 import { createQuests } from './quests.js';
 import { createStorage } from './storage.js';
 import { createAppearance } from './appearance.js';   // wave 6: a hero's own look (`app`) and the free mirror
-import { rollKill, rollGear, bagAdd, bagRemove, bagFree, resolveItem, ensureUids, migrateQuestItems, bagFindUid } from './loot.js';
+import { rollKill, rollGear, bagAdd, bagRemove, bagFree, resolveItem, ensureUids, migrateQuestItems, bagFindUid, bagShort, bagSlotsOf, nextUid, STARTER_BAG, MAX_BAGS } from './loot.js';
+import { twoHanded, markTwoHand, fitHands } from './hands.js';   // greatbag: Greatblade holds the sword in both hands
 import { createDungeons, withCopies } from './dungeons.js';
 import { createRaid } from './raid.js';   // wave 10 draid: the Endmarket raid's lockout, tickets, Purse and boss rules
 import { dayFraction, isNight } from './clock.js';
@@ -337,7 +338,7 @@ function wrap(state, content0, rng, systems) {
     for (const it of list) p.pendingLoot.push({ ...it, from: from ?? null, at: state.tick });
     while (p.pendingLoot.length > PENDING_MAX) {
       const junkAt = p.pendingLoot.findIndex((x) => (content.items[x.item] || {}).kind === 'junk');
-      const plainAt = p.pendingLoot.findIndex((x) => !(x.inst && x.inst.deep));   // BACKLOG 219: a Deepfound piece is never the one that goes
+      const plainAt = p.pendingLoot.findIndex((x) => !(x.inst && x.inst.deep) && !x.keep);   // BACKLOG 219: a Deepfound piece is never the one that goes; greatbag: nor a worn shield put aside (hands.js keep)
       const [lost] = p.pendingLoot.splice(junkAt >= 0 ? junkAt : Math.max(0, plainAt), 1);
       emit({ type: 'loot_lost', id: p.id, item: lost.item, qty: lost.qty });
     }
@@ -518,6 +519,7 @@ function wrap(state, content0, rng, systems) {
       }
       add(e);
       emit({ type: 'join', id: e.id, name: e.name });
+      if (combatOn && fitHands(content, e, { emit, tick: state.tick })) { const hp = e.hp; C.stats.recalc(e); e.hp = Math.max(1, Math.min(e.hpMax, hp)); }   // an old save with Greatblade and a shield worn
       if (combatOn && e.build && e.build.pets) { const pets = e.build.pets; delete e.build.pets; C.combat.restorePets(e, pets); }   // a summon that stays was out at the save
       if (DG && combatOn && DG.isPlace(e.zone)) DG.enter(e, e.zone);   // wave 10 dflow: a friend back in the party's copy (lantern, sync, seat)
       if (QS && combatOn) QS.ensureEscorts(e);            // an escort in the save restarts fresh (PLAYTEST_BOT bug 1)
@@ -923,7 +925,7 @@ function wrap(state, content0, rng, systems) {
   // ---------------------------------------------------------------- vendors (CONTRACTS 2.2 buy / sell / buyback)
   // Prices (PROGRESSION 4.8, 6.2): a vendor sells consumables and bags at `price`, gear at 4 x value; it buys at value.
   // Quest items have no value and cannot be sold. The last 6 things sold can be bought back for what they paid.
-  const BUYBACK_MAX = 6, MAX_BAGS = 4;
+  const BUYBACK_MAX = 6;
   function vendorDef(npc) { const t = npc && npc.kind === 'npc' ? (content.npcs || {})[npc.template] : null; return t && t.vendor && t.vendor.items && t.vendor.items.length ? t.vendor : null; }
   function stockEntry(vdef, i) {
     const s = vdef.items[i | 0];
@@ -1034,7 +1036,8 @@ function wrap(state, content0, rng, systems) {
     const bdef = content.items[entry.item];
     if (bdef && bdef.kind === 'bag') {
       // a bag item goes onto the belt: more slots (CONTRACTS 7.4 player.bags), at most 4 bags worn
-      e.bags = e.bags || ['starter_satchel'];
+      e.bags = e.bags || [STARTER_BAG];
+      if (cmd.over != null) return swapBag(e, cmd, i);
       if (e.bags.length >= MAX_BAGS) return invFail(e, cmd, 'bags_full');
       e.bag.splice(i, 1);
       e.bags.push(entry.item);
@@ -1063,6 +1066,7 @@ function wrap(state, content0, rng, systems) {
         slot = lvl('off') < lvl('main') ? 'off' : 'main';
       }
     } else if (cmd.slot != null && cmd.slot !== slot && cmd.slot !== it.slot) return invFail(e, cmd, 'slot');
+    if (slot === 'off' && twoHanded(content, e)) return invFail(e, cmd, 'two_hands');   // greatbag: Greatblade holds the sword in both hands
     // a two-hand weapon over a main hand and an off hand frees one bag slot and needs two: with a full bag bagAdd dropped
     // the second piece and it was lost (fix20, 2026-11-23). Refuse first, before anything comes off.
     {
@@ -1086,8 +1090,38 @@ function wrap(state, content0, rng, systems) {
     if (QS) QS.onBag(e);
     return true;
   }
+  /** greatbag: the worn bag a command names, { index, item } (`item`: the list may have shifted). The satchel stays on. */
+  function wornBag(e, cmd, index, item) {
+    const k = index | 0, id = (e.bags || [])[k];
+    if (!id || id !== item) { invFail(e, cmd, 'no_item'); return -1; }
+    if (id === STARTER_BAG) { invFail(e, cmd, 'satchel'); return -1; }
+    return k;
+  }
+  /** { t: 'equip', bag, item, uid, over, overItem }: a bag from the bags goes on in place of worn bag `over`, which takes its slot. */
+  function swapBag(e, cmd, i) {
+    const k = wornBag(e, cmd, cmd.over, cmd.overItem);
+    if (k < 0) return false;
+    const id = e.bag[i].item, was = e.bags[k], short = bagShort(e, content, k, bagSlotsOf(content, id));
+    if (short) { emit({ type: 'inventory_fail', id: e.id, cmd: cmd.t, item: was, reason: 'bag_short', short }); return false; }
+    e.bags[k] = id;
+    e.bag[i] = { item: was, qty: 1, uid: nextUid(e) };
+    emit({ type: 'inventory', id: e.id, kind: 'equip', slot: 'bag', item: id, off: was });
+    return true;
+  }
+  /** { t: 'unequip', slot: 'bag', index, item }: a worn bag goes back into the bags, when all they hold still fits. */
+  function takeOffBag(e, cmd) {
+    const k = wornBag(e, cmd, cmd.index, cmd.item);
+    if (k < 0) return false;
+    const id = e.bags[k], short = bagShort(e, content, k);
+    if (short) { emit({ type: 'inventory_fail', id: e.id, cmd: cmd.t, item: id, reason: 'bag_short', short }); return false; }
+    e.bags.splice(k, 1);
+    bagAdd(e, id, 1, null, content);
+    emit({ type: 'inventory', id: e.id, kind: 'unequip', slot: 'bag', item: id });
+    return true;
+  }
   function unequipItem(e, cmd) {
     const slot = cmd.slot;
+    if (slot === 'bag') return takeOffBag(e, cmd);
     const cur = slot && e.equip[slot];
     if (!cur) return invFail(e, cmd, 'empty');
     if (bagFree(e, content) < 1) return invFail(e, cmd, 'bag_full');
@@ -1369,6 +1403,7 @@ function wrap(state, content0, rng, systems) {
           quests: JSON.parse(JSON.stringify(e.quests || {})), questsDone: [...(e.questsDone || [])],
           b2: !!e.b2, build: e.build ? JSON.parse(JSON.stringify(e.build)) : null });
         if (e.noHelm && o.equip.head) o.equip.head = { ...(typeof o.equip.head === 'string' ? { item: o.equip.head } : o.equip.head), hidden: true };
+        if (o.equip.main && twoHanded(content, e)) o.equip.main = markTwoHand(o.equip.main);   // greatbag: every screen draws it in both hands (gear.js)
         if (PF && e.work) o.work = PF.workView(e);      // professions: a hero mining or crafting (the 3D pickaxe)
         if (TV) Object.assign(o, TV.publicOf(e));                            // travel: home, flights, hearth, flight
         if (MT) Object.assign(o, MT.publicOf(e));                            // mounts: mount (kind ridden | null), mounts (owned)
