@@ -80,14 +80,18 @@ export const tests = [
         assert(two.uniforms.uHdT || kind === 'rock', `${kind}: the uniforms are still bound`);
       }
       // the ground: a material handed through hdGroundMaterial twice keeps one patch
+      // (on the shader as zone3d.js leaves it, its anchors put back by hand as gfxworld's test does: a missing anchor is
+      // recorded in the shared HDW.stats.missing, which that test reads after this one)
+      const gsh = () => ({ vertexShader: std.vertexShader, fragmentShader: std.fragmentShader.replace('#include <map_fragment>', 'vec3 det = texture2D(tGrass, q).rgb;\n        det /= max(0.001, wg + w.r + w.g + w.b);\n          col = mix(col, cob, pm);'), uniforms: {} });
       const gm = new THREE.MeshStandardMaterial(), kit = { hd: { aux: new THREE.Texture() } };
       W.hdGroundMaterial(gm, kit);
-      const g1 = sh(); gm.onBeforeCompile(g1);
+      const g1 = gsh(); gm.onBeforeCompile(g1);
       W.hdGroundMaterial(gm, kit);
-      const g2 = sh(); gm.onBeforeCompile(g2);
+      const g2 = gsh(); gm.onBeforeCompile(g2);
       eq(count(g2.vertexShader, W.HD_MARK_GROUND), 1, 'ground: one mark');
       eq(g2.vertexShader, g1.vertexShader, 'ground: patched once');
       eq(count(g2.vertexShader, 'varying float vHdY;'), 1, 'ground: vHdY declared once');
+      eq(JSON.stringify(W.HDW.stats.missing), '[]', 'every anchor found (nothing left in the shared list for the tests after)');
     }); },
   },
   {

@@ -43,6 +43,7 @@ const HEMI_K = 0.22;         // the hemisphere fill's share once the sky lights 
 const HEMI_NIGHT = 0.8;      // and at night
 const HDRI_MIX = 0.75;       // how much of the environment's sky is the photographed sky's detail (gfx_hdri.js)
 const ENV_K = 1.0;           // environment intensity outdoors
+const TW_HOR = 0.35;         // the share of the rig's dusk horizon in the light's sky before the night (see frame())
 const SUN_SOFT = 0.022;      // tan of the angle the penumbra opens at (a soft sun: about 1.3 degrees)
 const CASCADE_MAP = 2048;
 const LAMP_REDRAW = 24;      // frames between redraws of a still lamp's shadow cube
@@ -329,7 +330,11 @@ export function createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool
       const s = hs.sun;
       eU.uUnder.value = 0;
       eU.uSun.value.set(s[0], s[1], s[2]); eU.uSunE.value.setScalar(hs.E); eU.uTurb.value = hs.turb; eU.uNightK.value = hs.twK;
-      eU.uNightZen.value.copy(hs.nightZen); eU.uNightHor.value.copy(hs.nightHor); eU.uFog.value.copy(hs.fog); eU.uSunG.value.copy(hs.sunG);
+      eU.uNightZen.value.copy(hs.nightZen);
+      // the rig's horizon in the blue hour is a sunset glow on one side, not a ring: in the light's sky (walls see the
+      // horizon) only 35% of it until the true night comes in (town f 0.74 rose over 0.73 at the full ring)
+      const nf = hs.twK > 1e-4 ? hs.nightK / hs.twK : 1;
+      eU.uNightHor.value.copy(hs.nightHor).multiplyScalar(nf + (1 - nf) * TW_HOR); eU.uFog.value.copy(hs.fog); eU.uSunG.value.copy(hs.sunG);
       eU.uCover.value = hs.cover; eU.uDark.value = hs.dark; eU.uFlash.value = hs.flash;
       // which photographed skies (two at most), turned so a day sky's sun stands at the game's sun
       const pk = hdri ? hdri.pick({ sunY: s[1], nightK: hs.nightK, cover: hs.cover }) : [];
