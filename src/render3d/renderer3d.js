@@ -80,6 +80,8 @@ import { createRealms2Fx3 } from './realms2_3d.js';   // wave 3 realms2: lantern
 import { isPlaceZone, doorMouths } from '../render/dungeon_plan.js';
 import { createSkyKit } from './sky_kit.js';     // wave 5 Track A: sky dome, light rig, 3D weather, far hills
 import { skyTier, weatherState } from './sky_rig.js';
+import { gfxHD } from './gfx_flag.js';
+import { createGfxLight } from './gfx_light.js';   // gfxlight: the HD tier's light, sky light, shadows, fog (?gfx=hd)
 import { createTownLife } from './townlife3d.js';   // wave 7 world life: townsfolk, critters, showers (townlife_plan.js)
 import { showerAt } from './townlife_plan.js';
 import { waterTier, waterSky, setSprayScale } from './water_kit.js';   // wave 7 water kit
@@ -201,6 +203,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   const RING_COL = { hostile: '#ff5a3c', friendly: '#ffd75a', player: '#8fe07a', neutral: '#ffd75a' };
   const pool = [];
   for (let i = 0; i < quality.maxLights; i++) { const l = new THREE.PointLight('#ffb35c', 0, 10, 1.6); scene.add(l); pool.push(l); }
+  const hdLight = gfxHD() ? createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool, quality }) : null;   // gfxlight (HD flag only)
 
   // ---- post
   let composer = null, bloom = null, grade = null;
@@ -991,6 +994,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     renderer.info.reset();
     const sky = applySky(snap, tview, zone, target, area, rdt);
     if (skyKit) dev.skyKit = skyKit.frame({ f: dayFraction(snap, tview), sky, view: wview, zone, area, now, camera, focus, hemi, sun, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), dev });
+    if (hdLight) dev.gfxLight = hdLight.frame({ kit: skyKit, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), now, rdt, areaSun: dev.areaSun, view });
     if (quality.water !== 'off') { const dm = skyKit && skyKit.objects[0] && skyKit.objects[0].visible ? skyKit.objects[0].material.uniforms : null; waterSky(dm, scene.fog, sun, hemi); dev.water = quality.water; }
     dev.realms2 = r2fx.update(snap, view.zone, actors, camera, now, focus);
     if (view.dloot) { const dl = view.dloot(); dloot3 = dloot3 || createDloot3d(scene); dloot3.sync(dl.drops, view.zone, dl.now, groundY); dev.dloot = dloot3.count; }   // wave 10 dloot
@@ -1008,6 +1012,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     legend3.update(snap, alpha, { viewerId: view.followId != null ? view.followId : state.playerId, zone: view.zone }, actors, now, dt, at, (id) => fx3.hints(id));
     dev.legend = legend3.counts;
     assignLights(sky, target, me ? me.root.position : null);
+    if (hdLight) hdLight.lamps({ playerPos: me ? me.root.position : null, lamps: shown && shown.lamps });
     drawTelegraphs(snap);
     dev.bossMarks = bossMarks.draw(snap.bossMarks, state.zoneId, PX, now);   // wave 10 dbosses
     if (trans && trans.warm) warmBefore();
