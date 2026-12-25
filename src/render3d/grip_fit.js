@@ -161,6 +161,9 @@ export function fistCentre(ch, side, out = new THREE.Vector3()) {
 //      guard works from it as before. (Without this a straighter wrist put the sword 13 cm into the head in
 //      LR_Shield_Bash, where the guard, starting from there, could not get it out.) The hand eases to what is taken at
 //      WRIST.pace a frame, so it never jumps.
+//   4. none of it inside an attack, cast, loose or block (a one-shot on the clip layer, the anim kit's combat moments,
+//      ch.armBusy): those arcs stay as authored, the limit fades out and back in with them. It is for the stances:
+//      New Character, the mirror, idle, combat idle, walk and run.
 // A bow while drawing (ch.aimW) and the two-hand grip (twohand.js) are their own. Hands that hold nothing are the clip's.
 // Only the hand bone turns (keepWrist undoes it before the next clip frame); the sim and the clips' timing are untouched.
 export const WRIST = { roll: 25 * Math.PI / 180, flex: 55 * Math.PI / 180, ext: 45 * Math.PI / 180, dev: 30 * Math.PI / 180, clear: 0.008, pace: 0.25 };
@@ -202,6 +205,7 @@ export function wristLimit(ch) {
     if (!sock || sock.userData.twoHand) { h.t = 0; return; }
     const g = sock.userData.grip || {};
     if (g.aim && (ch.aimW || 0) > 0.01) { h.t = 0; return; }
+    if (act >= 0.999) return;   // (4, below: a blow or a cast is the clip's own)
     const w = wristBend(ch, h.side, h.palm, h.w), rec = { before: w.bend, roll: 0, back: 0, t: 0 };
     lR.identity();
     // 1. round the handle, toward the forearm's line
@@ -253,12 +257,22 @@ export function wristLimit(ch) {
     }
     const t0 = h.t || 0;
     h.t = want > t0 ? Math.min(want, t0 + WRIST.pace) : Math.max(want, t0 - WRIST.pace);
-    if (h.t > 1e-3) turnWrist(h.rig, h.hand, lQ.identity().slerp(lR, h.t));
-    rec.t = h.t;
+    const take = h.t * (1 - act);
+    if (take > 1e-3) turnWrist(h.rig, h.hand, lQ.identity().slerp(lR, take));
+    rec.t = take;
     h.last = rec;
   };
-  const hook = () => { for (const h of hands) limit(h); };
+  let act = 0;
+  const hook = () => {
+    // 4. not in a blow, a cast, a loose or a block: those arcs are authored (verify_ccphone, 12/25: the limit turned the
+    //    whole hand in LR_Sword_Slash and the blade hung point down by the body where it should lie forward across it).
+    //    The layer's one-shots (anim_clips.js ch.lrAct), the anim kit's combat moments (ch.anim.weight), or a driver's
+    //    or the range's ch.armBusy; the limit fades out as they fade in, and back
+    act = Math.min(1, Math.max(0, ch.armBusy != null ? ch.armBusy : Math.max(ch.lrAct || 0, ch.anim ? ch.anim.weight : 0)));
+    for (const h of hands) limit(h);
+  };
   ch.post.push(hook);
+  hands.hook = hook;   // (tests: the same pose without it, to compare)
   ch.wristLimit = hands;   // drivers and tests: each hand's last { before, roll, back } (radians) and t (how much was taken)
   return hands;
 }

@@ -134,15 +134,21 @@ export const tests = [
     },
   },
   {
-    name: 'ccphone wrist: the cuts keep the hand on the forearm (warden slash 114 to 120 before, inkblade combo 75 to 90, mender staff 110 to 122) and the blade no deeper in the body',
+    name: 'ccphone wrist: the blows are left as authored (verify_ccphone 12/25): the Warden\'s blade in LR_Sword_Slash at 0.25, 0.45 and 0.65 of the cut, and in the backhand and the shield bash, points where it does without the limit (within 3 degrees), both bodies',
     async fn() {
       const bad = [];
-      for (const [cls, clip, cap] of [['warden', 'LR_Sword_Slash', 50], ['warden', 'LR_Sword_Backhand', 50], ['mender', 'LR_Staff_Quick', 56], ['inkblade', 'LR_Dagger_Combo1', 50], ['inkblade', 'LR_Dual_Idle', 40]]) for (const body of [0, 1]) {
-        const b = await heroW(cls, body);
-        const r = runW(b, clip, { busy: true });
-        for (const [s, h] of Object.entries(r)) if (h.bend > cap) bad.push(`${cls} ${body} ${clip} ${s}: bend ${h.bend} (cap ${cap})`);
+      for (const body of [0, 1]) for (const clip of ['LR_Sword_Slash', 'LR_Sword_Backhand', 'LR_Shield_Bash']) {
+        const b = await heroW('warden', body);
+        const lane = blowW(b, clip, true), base = blowW(b, clip, false);
+        for (const p of Object.keys(base)) {
+          const d = Math.acos(Math.max(-1, Math.min(1, lane[p].dot(base[p])))) * 180 / Math.PI;
+          if (d > 3) bad.push(`${body} ${clip} at ${p}: the blade ${d.toFixed(1)} degrees off`);
+        }
       }
       assert(!bad.length, bad.join('; '));
+      // and the stance is still the limit's: the combat idle under the cut keeps the New Character wrist (25)
+      const b = await heroW('warden', 0);
+      assert(runW(b, 'LR_Sword_Ready', { preview: true }).r.bend <= 30, 'the stance wrist');
     },
   },
   {
@@ -155,6 +161,7 @@ export const tests = [
       assert(/g\.aim && \(ch\.aimW \|\| 0\) > 0\.01/.test(gf) && /sock\.userData\.twoHand/.test(gf), 'bow draw and two-hand are skipped');
       assert(/turnWrist\(h\.rig, h\.hand/.test(gf), 'the turn goes through turnWrist (keepWrist undoes it before the next clip frame)');
       assert(/rec\.depth = \(s\) =>/.test(bg), 'the guard tells the limiter how deep a held thing is');
+      assert(/ch\.lrAct = act/.test(src('src/render3d/anim_clips.js')) && /ch\.armBusy != null \? ch\.armBusy : Math\.max\(ch\.lrAct/.test(gf), 'the limit steps aside in a blow, a cast or a block');
     },
   },
 ];
@@ -171,7 +178,7 @@ async function harness() {
     globalThis.document = { createElement: () => ({ width: 1, height: 1, getContext: () => ctx, style: {} }) };
   }
   const { loadGltf } = await import('../../tools/outfitforge/node_gltf.mjs');
-  const { decodeClips } = await import('../../src/render3d/anim_clips.js');
+  const { decodeClips, createClipLayer } = await import('../../src/render3d/anim_clips.js');
   const { heroBody, IDLE } = await import('../../src/render3d/turntable.js');
   const { buildContent } = await import('../../src/data/maps/index.js');
   const { fromLook } = await import('../../src/data/appearance.js');
@@ -187,7 +194,7 @@ async function harness() {
     return m;
   }));
   const L = { gltf, clips, tex: async () => new THREE.Texture(), progress: { done: 0, total: 0, failed: [] }, shared: new Map() };
-  kit = { L, heroBody, content: buildContent(), fromLook };
+  kit = { L, heroBody, content: buildContent(), fromLook, createClipLayer };
   return kit;
 }
 const heroes = new Map();
@@ -214,6 +221,37 @@ function wristNow(ch, s, palm) {
   const S = V().crossVectors(F, N), d = (x) => +(x * 180 / Math.PI).toFixed(1);
   const th = Math.acos(Math.max(-1, Math.min(1, A.dot(F)))), sn = Math.hypot(A.dot(N), A.dot(S)) || 1;
   return { bend: d(th), flex: d(th * -A.dot(N) / sn), dev: d(th * -A.dot(S) / sn) };
+}
+/** a blow as the game plays it (actors.js lrMoments): the combat idle on the mixer, the blow on the clip layer over it,
+ *  then every post hook. The held socket's long axis (the blade) at 0.25, 0.45 and 0.65 of the blow, with the wrist
+ *  limit's hook in ch.post or taken out (the same pose without it) */
+function blowW(b, clip, withLimit) {
+  const ch = b.ch, hook = ch.wristLimit && ch.wristLimit.hook, at = ch.post.indexOf(hook);
+  assert(hook && at >= 0, 'the wrist limit hook');
+  if (!withLimit) ch.post.splice(at, 1);
+  try {
+    if (!ch.lr) ch.lr = kit.createClipLayer(THREE, ch);
+    ch.lr.reset();
+    ch.mixer.stopAllAction(); ch.o.rotation.y = 0.5; ch.o.updateMatrixWorld(true);
+    const act = ch.mixer.clipAction(ch.clip('LR_Sword_Ready')); act.reset(); act.play();
+    ch.bladeOut = 0; ch.armBusy = undefined; ch.aimW = 0; ch.lrAct = 0;
+    if (ch.guard) ch.guard.reset();
+    for (const h of ch.wristLimit) h.t = 0;
+    const dt = 1 / 60, step = () => { ch.mixer.update(dt); ch.lr.update(dt, false); ch.applyPost(); ch.o.updateMatrixWorld(true); };
+    for (let i = 0; i < 40; i++) step();
+    assert(ch.lr.play(clip, { restart: true, fade: 0.06 }), `the clip layer plays ${clip}`);
+    const dur = ch.clip(clip).duration, out = {};
+    const sock = ch.grip_r.holders.find((k) => k.visible && k.children.some((c) => c.visible));
+    for (let i = 1; i * dt <= dur * 0.66; i++) {
+      step();
+      for (const p of [0.25, 0.45, 0.65]) if (!out[p] && i * dt >= dur * p) out[p] = sock.userData.grip.axis.clone().applyQuaternion(sock.getWorldQuaternion(new THREE.Quaternion())).normalize();
+    }
+    return out;
+  } finally {
+    if (!withLimit) ch.post.splice(at, 0, hook);
+    if (ch.lr) ch.lr.reset();
+    ch.lrAct = 0;
+  }
 }
 /** one clip through the mixer and every post hook (as the game steps it, 60 a second); each holding hand's range */
 function runW(b, clip, { preview = false, busy = false } = {}) {
