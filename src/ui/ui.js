@@ -1122,7 +1122,9 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   }
 
   function topRegion(x, y) {
-    for (let i = st.regions.length - 1; i >= 0; i--) if (st.regions[i].kind !== 'scroll' && inRect(st.regions[i].rect, x, y)) return st.regions[i];   // scroll areas take the wheel only
+    // scroll areas take the wheel only; a `through` region (peydoor2: a phone's small door card) is seen, not touched: a thumb
+    // on it starts the stick or reaches what is under it, and only its buttons take a tap
+    for (let i = st.regions.length - 1; i >= 0; i--) if (st.regions[i].kind !== 'scroll' && !st.regions[i].through && inRect(st.regions[i].rect, x, y)) return st.regions[i];
     return null;
   }
 
