@@ -87,7 +87,8 @@ export const tests = [
     }
     for (const e of Object.values(man.sets)) for (const z of Object.values(e.sizes)) for (const x of Object.values(z.files)) listed.add(x.file);
     const walk = (d, pre = '') => fs.readdirSync(d, { withFileTypes: true }).flatMap((x) => x.isDirectory() ? walk(path.join(d, x.name), pre + x.name + '/') : [pre + x.name]);
-    for (const f of walk(HD)) assert(listed.has(f), `${f}: listed (no stray files, no downloaded originals)`);
+    // gfxint: gfxlight's 1K HDR skies share cc0/polyhaven/ and are checked by gfxlight.test.mjs, not counted in this 50 MB share
+    for (const f of walk(HD)) if (!/^cc0\/polyhaven\/[^/]+\/[^/]+_1k\.hdr$/.test(f)) assert(listed.has(f), `${f}: listed (no stray files, no downloaded originals)`);
     assert(bytes <= 50e6, `pack ${(bytes / 1e6).toFixed(1)} MB within 50 MB`);
     assert(/OpenGL/.test(man.normal) && /R ambient occlusion, G roughness, B metalness/.test(man.orm), 'conventions written in the manifest');
   } },
