@@ -18,7 +18,7 @@
 import { lightRig, sunDir, moonDir, weatherState, flashAt } from './sky_rig.js';
 import { createRain3d } from './weather3d.js';
 import { gfxHD } from './gfx_flag.js';
-import { GLSL_ATMOS, horizonFog, skyRadiance, transmittance, SKY_GAIN, HD_SUN_E } from './sky_phys.js';
+import { HD } from './gfx_hd.js';   // gfxint: sky_phys.js (HD.phys) is fetched only with the HD flag on
 
 const GLSL_NOISE = `
 float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -82,7 +82,7 @@ function makeDome(THREE) {
 // night keeps the rig's own blue gradient on top, the sun disc is bright enough to bloom, the clouds are lit by the
 // sun through the air and by the sky, and the band at and under the horizon is the HD fog's colour in that direction
 // (gfx_light.js: base + mie * phase), so the ground still fades into the sky seamlessly. Linear radiance out.
-const HD_FRAG = GLSL_ATMOS + GLSL_NOISE + `
+const hdFrag = ({ GLSL_ATMOS, SKY_GAIN }) => GLSL_ATMOS + GLSL_NOISE + `
   uniform vec3 uZen, uHor, uSunE, uSun, uMoon, uNightZen, uNightHor, uFogMie; uniform float uCover, uDark, uStars, uT, uFlash, uDay, uTurb, uNightK;
   varying vec3 vDir;
   void main(){
@@ -122,7 +122,7 @@ const HD_FRAG = GLSL_ATMOS + GLSL_NOISE + `
     #include <colorspace_fragment>
   }`;
 
-function makeDomeHD(THREE) {
+function makeDomeHD(THREE, P) {
   const V3 = () => ({ value: new THREE.Vector3(0, 1, 0) }), C3 = () => ({ value: new THREE.Color() });
   const U = {
     uZen: C3(), uHor: C3(), uSunE: { value: new THREE.Vector3(3.6, 3.6, 3.6) }, uSun: V3(), uMoon: V3(), uNightZen: C3(), uNightHor: C3(), uFogMie: C3(),
@@ -132,7 +132,7 @@ function makeDomeHD(THREE) {
   const mat = new THREE.ShaderMaterial({
     uniforms: U, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false,
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.99999; }',
-    fragmentShader: HD_FRAG,
+    fragmentShader: hdFrag(P),
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(R_DOME, 64, 32), mat);
   dome.renderOrder = 1000; dome.frustumCulled = false; dome.name = 'sky:dome';
@@ -188,8 +188,11 @@ export function createSkyKit(THREE, scene, opts = {}) {
   const tier = opts.tier || 'full';
   if (tier === 'off') return null;
   const objects = [];
-  const hd = opts.hd != null ? !!opts.hd : gfxHD();   // the HD tier's physical dome (gfxlight)
-  const D = hd ? makeDomeHD(THREE) : makeDome(THREE); scene.add(D.dome); objects.push(D.dome);
+  // the HD tier's physical dome (gfxlight): its sky_phys.js is HD.phys with the flag on (opts.phys: the tests' own copy)
+  const P = opts.phys || HD.phys;
+  const hd = (opts.hd != null ? !!opts.hd : gfxHD()) && !!P;
+  const { horizonFog, skyRadiance, transmittance, HD_SUN_E } = P || {};
+  const D = hd ? makeDomeHD(THREE, P) : makeDome(THREE); scene.add(D.dome); objects.push(D.dome);
   const H = tier === 'full' ? makeHills(THREE) : null;
   if (H) { scene.add(H.hills); objects.push(H.hills); }
   const rain = tier === 'full' ? createRain3d(THREE, scene, { count: opts.rainCount || 6000 }) : null;
@@ -211,7 +214,7 @@ export function createSkyKit(THREE, scene, opts = {}) {
   // sunlight at the ground (sunG: the sun's colour through the air, the weather on top), the zenith radiance (skyUp)
   // and the night gradient the rig keys give (the night and blue hours keep today's art)
   const HD_GLOW = 0.3;   // the low haze's share of the clear sky's forward glow (all of it washed the view into the sun out)
-  const HS = { E: HD_SUN_E, turb: 1.6, nightK: 0, fog: new THREE.Color(), zen: new THREE.Color(), mie: new THREE.Color(), sunG: new THREE.Color(),
+  const HS = { E: HD_SUN_E, turb: 1.6, nightK: 0, twK: 0, fog: new THREE.Color(), zen: new THREE.Color(), mie: new THREE.Color(), sunG: new THREE.Color(),
     skyUp: new THREE.Color(), nightZen: new THREE.Color(), nightHor: new THREE.Color(), sun: [0, 1, 0], cover: 0, dark: 0, mist: 0, rain: 0, flash: 0, day: 1 };
   function hdHorizon(f, rig, wx, baseFog, flash) {
     const s = sunDir(f), turb = 1.6 + 2.2 * wx.mist + 0.8 * wx.rain;
@@ -219,11 +222,17 @@ export function createSkyKit(THREE, scene, opts = {}) {
     const hf = horizonFog(s, { E: HD_SUN_E, turb });
     // the night floor: the rig's own night gradient (sRGB keys to linear), dimmed a touch under the dark sky's scatter
     HS.nightK = Math.max(0, Math.min(1, rig.night * 1.1)) * 0.55;
+    // twK: the rig's gradient as the sky's light from the sun's setting on. Single scattering goes dark as the sun
+    // crosses the horizon, but the rig's night only comes in once its day count falls (f 0.78), and the gap between them
+    // crushed the game's own dusk (f 0.76). So the rig's blue hour takes over as the sun goes down, at the night's weight.
+    // nightK stays the true night (the night sky photograph, the night exposure).
+    const tw = Math.max(0, Math.min(1, (0.1 - s[1]) / 0.11));   // the sun from 6 degrees up to just under the horizon
+    HS.twK = Math.max(HS.nightK, 0.55 * tw * tw * (3 - 2 * tw));
     setA(HS.nightHor, rig.horizon); setA(HS.nightZen, rig.zenith);
-    addC(HS.fog.setRGB(hf.base[0], hf.base[1], hf.base[2]), HS.nightHor, HS.nightK);
+    addC(HS.fog.setRGB(hf.base[0], hf.base[1], hf.base[2]), HS.nightHor, HS.twK);
     HS.fog.lerp(baseFog, 0.12);                              // a little of today's area colour (the moor's grey)
     const sk = skyRadiance([0, 1, 0], s, { E: HD_SUN_E, turb });
-    addC(HS.skyUp.setRGB(sk[0], sk[1], sk[2]), HS.nightZen, HS.nightK);
+    addC(HS.skyUp.setRGB(sk[0], sk[1], sk[2]), HS.nightZen, HS.twK);
     const l = lum(HS.fog);
     grey.setRGB(l * 0.92, l * 0.96, l * 1.04).multiplyScalar(0.8);
     HS.fog.lerp(grey, wx.dark * 0.85);
@@ -277,7 +286,7 @@ export function createSkyKit(THREE, scene, opts = {}) {
     U.uDay.value = rig.day; U.uStars.value = rig.stars * (1 - wx.cover * 0.85 * (wx.dark > 0.3 ? 1 : 0.4));
     U.uCover.value = wx.cover; U.uDark.value = wx.dark; U.uT.value = now; U.uFlash.value = flash;
     if (hd) {
-      U.uSunE.value.setScalar(hs.E); U.uTurb.value = hs.turb; U.uNightK.value = hs.nightK;
+      U.uSunE.value.setScalar(hs.E); U.uTurb.value = hs.turb; U.uNightK.value = hs.twK;
       U.uNightZen.value.copy(hs.nightZen); U.uNightHor.value.copy(hs.nightHor); U.uFogMie.value.copy(hs.mie);
     }
     D.dome.position.copy(camera.position); D.dome.visible = true;

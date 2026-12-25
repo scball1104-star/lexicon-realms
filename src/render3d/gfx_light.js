@@ -58,6 +58,25 @@ const EXP_UNDER = 1.1;       // underground (1.25 flattened the Barrow: the torc
 
 let installed = false;
 /** Patch three's shader chunks and built-in uniforms once (HD only), before any program compiles. */
+/** The key and fill strengths for one frame of the HD sky (kit.hdSky): the sun through the air, the moon, and dk, how
+ *  far into the blue hour and the night (0 by day, 1 at night). dk follows the sky's twilight weight (twK), which comes
+ *  in as the sun sets, not the rig's day count, which only falls after it: so the moon and the night fill arrive while
+ *  the sun goes and the light falls without a hole between them (gfxint F1: f 0.76 was darker than the night). */
+export function hdKeyLight(hs) {
+  const dk = Math.min(1, (hs.twK != null ? hs.twK : hs.nightK) / 0.55);
+  const sunI = Math.max(hs.sunG.r, hs.sunG.g, hs.sunG.b);
+  return { dk, sunI, moonI: 0.34 * (1 - 0.6 * hs.cover) * dk, hemiK: HEMI_K + (HEMI_NIGHT - HEMI_K) * dk };
+}
+/** The light on an average surface (the sun on ground and walls, the sky, the fill) and the exposure the camera wants
+ *  for it: most of the way open by day, only a little by night (the night stays dark). */
+export function hdSceneE(keyI, keyY, skyUp, hemiI) {
+  return keyI * Math.max(keyY, 0.3) + Math.PI * 1.3 * ENV_K * (0.2126 * skyUp.r + 0.7152 * skyUp.g + 0.0722 * skyUp.b) + 0.3 * hemiI;
+}
+export function hdExposureWant(E, nightK) {
+  const nk = Math.min(1, nightK / 0.55);
+  return Math.max(0.85, Math.min(EXP_MAX + (EXP_NIGHT - EXP_MAX) * nk, Math.pow(E_REF / Math.max(E, 1e-3), 0.8)));
+}
+
 export function installHdShaders(THREE) {
   if (installed) return;
   installed = true;
@@ -309,7 +328,7 @@ export function createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool
     if (mode === 'sky') {
       const s = hs.sun;
       eU.uUnder.value = 0;
-      eU.uSun.value.set(s[0], s[1], s[2]); eU.uSunE.value.setScalar(hs.E); eU.uTurb.value = hs.turb; eU.uNightK.value = hs.nightK;
+      eU.uSun.value.set(s[0], s[1], s[2]); eU.uSunE.value.setScalar(hs.E); eU.uTurb.value = hs.turb; eU.uNightK.value = hs.twK;
       eU.uNightZen.value.copy(hs.nightZen); eU.uNightHor.value.copy(hs.nightHor); eU.uFog.value.copy(hs.fog); eU.uSunG.value.copy(hs.sunG);
       eU.uCover.value = hs.cover; eU.uDark.value = hs.dark; eU.uFlash.value = hs.flash;
       // which photographed skies (two at most), turned so a day sky's sun stands at the game's sun
@@ -324,11 +343,11 @@ export function createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool
       dev.hdri = pk.length ? pk.map((e) => `${e.slot}:${e.w.toFixed(2)}`).join(' ') : (hdri ? `none (${hdriN} loaded)` : 'off');
       // the ground under the horizon: a mid albedo lit by the sun (by its height) and the sky
       const sy = Math.max(0, s[1]);
-      addC(addC(eU.uGround.value.copy(hs.sunG).multiplyScalar(0.16 * sy / Math.PI), hs.skyUp, 0.16 * 1.6), hs.nightHor, 0.1 * hs.nightK);
+      addC(addC(eU.uGround.value.copy(hs.sunG).multiplyScalar(0.16 * sy / Math.PI), hs.skyUp, 0.16 * 1.6), hs.nightHor, 0.1 * hs.twK);
     } else if (mode === 'under') {
       eU.uUnder.value = 1;
     }
-    const key = mode === 'sky' ? [mode, Math.round(hs.sun[0] * 300), Math.round(hs.sun[1] * 300), Math.round(hs.cover * 40), Math.round(hs.dark * 40), Math.round(hs.nightK * 60), Math.round(hs.turb * 20), hs.flash > 0.05 ? Math.round(hs.flash * 10) : 0, hdriN, Math.round(eU.uHdrW.value.x * 20)].join(',') : mode;
+    const key = mode === 'sky' ? [mode, Math.round(hs.sun[0] * 300), Math.round(hs.sun[1] * 300), Math.round(hs.cover * 40), Math.round(hs.dark * 40), Math.round(hs.twK * 60), Math.round(hs.nightK * 20), Math.round(hs.turb * 20), hs.flash > 0.05 ? Math.round(hs.flash * 10) : 0, hdriN, Math.round(eU.uHdrW.value.x * 20)].join(',') : mode;
     envAge++;
     if (mode !== 'plain' && key !== envKey && (envAge > 20 || mode !== lastUnder || (hs && hs.flash > 0.05))) { drawEnv(); envKey = key; envAge = 0; }
     lastUnder = mode;
@@ -339,15 +358,15 @@ export function createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool
       baseCol.copy(sun.color);
       const baseI = sun.intensity;
       v2.subVectors(sun.position, sun.target.position).normalize();                       // today's (or the area's) sun
-      const sunI = Math.max(hs.sunG.r, hs.sunG.g, hs.sunG.b);
-      const m = moonDir(), moonI = 0.34 * (1 - 0.6 * hs.cover) * (1 - hs.day);
-      if (sunI >= moonI) {
-        dirV.set(s[0], 0, s[2]).normalize().multiplyScalar(Math.sqrt(1 - LIGHT_MIN_Y * LIGHT_MIN_Y)); if (s[1] > LIGHT_MIN_Y) dirV.set(s[0], s[1], s[2]); else dirV.y = LIGHT_MIN_Y;   // the light never lower than LIGHT_MIN_Y (playable shadows; the camera looks down)
-        sun.color.setRGB(hs.sunG.r / Math.max(sunI, 1e-4), hs.sunG.g / Math.max(sunI, 1e-4), hs.sunG.b / Math.max(sunI, 1e-4));
-        sun.intensity = sunI;
-      } else {
-        dirV.set(m[0], m[1], m[2]).normalize();
-        sun.color.copy(moonC); sun.intensity = moonI;
+      const { sunI, moonI, hemiK } = hdKeyLight(hs), m = moonDir();
+      dirV.set(s[0], 0, s[2]).normalize().multiplyScalar(Math.sqrt(1 - LIGHT_MIN_Y * LIGHT_MIN_Y)); if (s[1] > LIGHT_MIN_Y) dirV.set(s[0], s[1], s[2]); else dirV.y = LIGHT_MIN_Y;   // the light never lower than LIGHT_MIN_Y (playable shadows; the camera looks down)
+      sun.color.setRGB(hs.sunG.r / Math.max(sunI, 1e-4), hs.sunG.g / Math.max(sunI, 1e-4), hs.sunG.b / Math.max(sunI, 1e-4));
+      sun.intensity = sunI;
+      if (moonI > 0) {
+        // one key light handed from the sun to the moon by their strengths (the direction turns as the sun fades)
+        const w = moonI / (moonI + sunI);
+        dirV.lerp(v1.set(m[0], m[1], m[2]).normalize(), w).normalize();
+        sun.color.lerp(moonC, w); sun.intensity = sunI + moonI;
       }
       if (areaSun > 0) {                                                                    // the mill yard's held evening sun
         dirV.lerp(v2, areaSun).normalize();
@@ -355,7 +374,7 @@ export function createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool
         sun.intensity += (baseI * 1.25 - sun.intensity) * areaSun;
       }
       if (hs.flash > 0) { sun.intensity += hs.flash * 2.5; sun.color.lerp(tmpC.set('#d8e4ff'), Math.min(0.6, hs.flash)); }
-      hemi.intensity *= HEMI_K + (HEMI_NIGHT - HEMI_K) * Math.min(1, hs.nightK / 0.55);   // the night sky gives little: keep more fill
+      hemi.intensity *= hemiK;   // the night sky gives little: keep more fill
       scene.environmentIntensity = ENV_K * (1 - 0.25 * hs.dark);
       // ---- the haze
       HAZE_A[0] = s[0]; HAZE_A[1] = s[1]; HAZE_A[2] = s[2]; HAZE_A[3] = 1;
@@ -408,9 +427,8 @@ export function createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool
     // stays dark) and underground. E is the light falling on an average surface: the sun on ground and walls plus the sky.
     let want;
     if (mode === 'sky') {
-      const E = sun.intensity * Math.max(dirV.y, 0.3) + Math.PI * 1.3 * ENV_K * (0.2126 * hs.skyUp.r + 0.7152 * hs.skyUp.g + 0.0722 * hs.skyUp.b) + 0.3 * hemi.intensity;
-      const nk = Math.min(1, hs.nightK / 0.55);
-      want = Math.max(0.85, Math.min(EXP_MAX + (EXP_NIGHT - EXP_MAX) * nk, Math.pow(E_REF / Math.max(E, 1e-3), 0.8)));
+      const E = hdSceneE(sun.intensity, dirV.y, hs.skyUp, hemi.intensity);
+      want = hdExposureWant(E, hs.nightK);
       dev.E = +E.toFixed(3);
     } else want = mode === 'under' ? EXP_UNDER : 1;
     exposure += (want - exposure) * (1 - Math.exp(-(rdt || 0.016) * 1.5));

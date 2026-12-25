@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, eq } from './_helpers.mjs';
 import * as THREE from '../../src/vendor/three/three.module.min.js';
+import * as PHYS from '../../src/render3d/sky_phys.js';
 import { airmass, transmittance, skyRadiance, horizonFog, GLSL_ATMOS, HD_SUN_E } from '../../src/render3d/sky_phys.js';
 import { sunDir } from '../../src/render3d/sky_rig.js';
 import { createSkyKit } from '../../src/render3d/sky_kit.js';
@@ -85,7 +86,7 @@ export const tests = [
     name: 'gfxlight: the HD dome builds, shares its numbers with the light (kit.hdSky) and leaves the lights to it',
     fn() {
       const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#9fb4cc', 30, 70); scene.background = new THREE.Color('#9fb4cc');
-      const kit = createSkyKit(THREE, scene, { tier: 'full', hd: true });
+      const kit = createSkyKit(THREE, scene, { tier: 'full', hd: true, phys: PHYS });   // sky_phys.js: HD.phys only with the flag on
       assert(kit.hd === true, 'the HD kit');
       assert(/lrSky/.test(kit.objects[0].material.fragmentShader), 'the dome is the physical one');
       const n = frame(kit, scene, 0.5);

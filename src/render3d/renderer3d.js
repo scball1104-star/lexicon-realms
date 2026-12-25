@@ -81,7 +81,8 @@ import { isPlaceZone, doorMouths } from '../render/dungeon_plan.js';
 import { createSkyKit } from './sky_kit.js';     // wave 5 Track A: sky dome, light rig, 3D weather, far hills
 import { skyTier, weatherState } from './sky_rig.js';
 import { gfxHD } from './gfx_flag.js';
-import { createGfxLight } from './gfx_light.js';   // gfxlight: the HD tier's light, sky light, shadows, fog (?gfx=hd)
+import { HD } from './gfx_hd.js';   // gfxint: the HD tier's modules, fetched only with the flag on (stubs with it off)
+const { createGfxLight } = HD.light || {};   // gfxlight: the HD tier's light, sky light, shadows, fog (?gfx=hd)
 import { createTownLife } from './townlife3d.js';   // wave 7 world life: townsfolk, critters, showers (townlife_plan.js)
 import { showerAt } from './townlife_plan.js';
 import { waterTier, waterSky, setSprayScale } from './water_kit.js';   // wave 7 water kit
@@ -95,7 +96,7 @@ import { tickGround } from './ground_kit.js';   // wave 5 ground kit: the grass 
 import { groundY, setGroundY } from './ground_plan.js';
 import { createBossMarks } from './boss_marks3d.js';   // wave 10 dbosses: share, notch, letters, tether and the red slot   // the shown zone's visible ground height (gentle hills)
 import { titleText } from '../data/titles.js';   // cap 50: the title line on a hero's nameplate
-import { gfxTier, createDrs, createGpuTimer, raiseAnisotropy, hdNoteSeen } from './gfx_tier.js';   // gfxgpu: the HD tier (null with the HD flag off)
+const { gfxTier, createDrs, createGpuTimer, raiseAnisotropy, hdNoteSeen } = HD.tier;   // gfxgpu: the HD tier (null with the HD flag off)
 import { gfxHD as gfxHDPost } from './gfx_flag.js';   // gfxpost: the HD post stack (?gfx=hd); its own alias, so other gfx lanes' gfxHD import merges beside it
 
 const PX = 16;

@@ -53,6 +53,9 @@ const HU = {
 };
 /** The wind clock (s): ground_kit.js tickGround passes the fx clock (a pinned clock pins the wind). */
 export function tickWorldHD(t) { HU.uHdT.value = t; }
+/** The marks an HD patch leaves on the vertex source: a hook that finds its mark already there has run once (a copied
+ *  hook inside a clone's hook) and leaves the shader as it is. A cache key alone cannot tell. */
+export const HD_MARK_SCENE = '// lr_hd_scene', HD_MARK_GROUND = '// lr_hd_ground';
 
 /** The cache key a material had before a patch: its own key, else (three's default) its hook's source, else none. */
 function ownKey(mat) {
@@ -446,6 +449,8 @@ export function hdGroundMaterial(mat, kit) {
     if (prev) prev(sh, r);
     sh.uniforms.tHdGrass = U.grass; sh.uniforms.tHdDirt = U.dirt; sh.uniforms.tHdStone = U.stone; sh.uniforms.tHdSand = U.sand;
     sh.uniforms.tHdRock = U.rock; sh.uniforms.tHdLitter = U.litter; sh.uniforms.tHdAux = U.tHdAux;
+    if (sh.vertexShader.includes(HD_MARK_GROUND)) return;   // a copy that kept an already patched hook: patch once
+    sh.vertexShader = HD_MARK_GROUND + '\n' + sh.vertexShader;
     sh.vertexShader = rep(sh.vertexShader, '#include <common>', '#include <common>\nvarying float vHdY;', 'g.vc');
     sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvHdY = (modelMatrix * vec4(transformed, 1.0)).y;', 'g.vb');
     let f = sh.fragmentShader;
@@ -780,7 +785,10 @@ export function hdPatchSceneMaterial(mat, kind, geo = null) {
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev(sh, r);
     Object.assign(sh.uniforms, U);
-    let v = sh.vertexShader, f = sh.fragmentShader;
+    // a clone that copied an already patched hook (zone3d.js tintMat: a dyed kit part) runs that hook first: patch once
+    // (gfxint F2: 'uHdT' redefinition, the leaves' program invalid). patchedMats only knows the original material.
+    if (sh.vertexShader.includes(HD_MARK_SCENE)) return;
+    let v = HD_MARK_SCENE + '\n' + sh.vertexShader, f = sh.fragmentShader;
     if (kind === 'rock') {
       v = rep(v, '#include <common>', '#include <common>\nvarying vec3 vHdWP; varying vec3 vHdWN;', 'r.vc');
       v = rep(v, '#include <begin_vertex>', `#include <begin_vertex>

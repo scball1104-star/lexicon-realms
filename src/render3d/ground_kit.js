@@ -20,7 +20,8 @@
 //   tickGround(t)         the wind clock (the renderer calls it with the fx clock, so a pinned clock pins the grass)
 import * as THREE from '../vendor/three/three.module.min.js';
 import { groundMasks, grassChunk, hash2, heightField, kitOn, planGround, planSquare } from './ground_plan.js';
-import { HDW, hdClutter, hdGrass, hdGrassRing, hdGroundMaterial, hdHeightField, hdKitExtras, tickWorldHD } from './world_hd.js';   // gfxworld: the HD tier (?gfx=hd), off by default
+import { HD } from './gfx_hd.js';
+const { HDW, hdClutter, hdGrass, hdGrassRing, hdGroundMaterial, hdHeightField, hdKitExtras, tickWorldHD } = HD.world;   // gfxworld: the HD tier (?gfx=hd), off by default (world_hd.js fetched only with it)
 
 const U_TIME = { value: 0 };
 /** The wind clock (s). */

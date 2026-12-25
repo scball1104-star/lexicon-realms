@@ -16,7 +16,7 @@ import { BIND_TEXT } from './group_ui.js';
 import { scrollLines } from './textscroll.js';   // Large text: long quest text scrolls (wave 6 uiskin)
 import { statRegion, statCard } from './stat_tips.js';   // backlog 178: what each stat does for this hero
 import { gfxHD } from '../render3d/gfx_flag.js';   // gfxgpu: the hidden HD graphics row
-import { hdMenuShown, setHd } from '../render3d/gfx_tier.js';
+import { hdMenuShown, setHd } from '../render3d/gfx_setting.js';
 import { drawTitleRow, standingText, recallLabel } from './titles_ui.js';   // cap 50: titles, Standing, Lantern Recall
 
 const FLIGHT_POINTS = Object.values(FLIGHT.points);

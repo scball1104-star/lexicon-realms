@@ -36,7 +36,8 @@ import { plazaTilesWithoutKit } from './low_ground.js';   // look3: which plazas
 import { barkPart, lodCell, unLodCell, trunkFirst, trimOn, trimOff } from './lod_kit.js';   // wave 8: the horizon camera's level of detail (off for today's camera)
 import { LOW_BLD, LOW_GLSL, disposeLowCopy, isLow, lowCopy } from './cutaway.js';   // look1: low props stay solid round the hero
 import { GHOST_END, softUniform } from './cutaway.js';   // look4: the soft cutaway (see_ghost.js)
-import { HDW, hdPatchSceneMaterial, hdProtoGeometry, hdSceneKind, hdWaterPatch, hdWaterSetup } from './world_hd.js';   // gfxworld: the HD tier (?gfx=hd), off by default
+import { HD } from './gfx_hd.js';
+const { HDW, hdPatchSceneMaterial, hdProtoGeometry, hdSceneKind, hdWaterPatch, hdWaterSetup } = HD.world;   // gfxworld: the HD tier (?gfx=hd), off by default (world_hd.js fetched only with it)
 
 // ---- the zone dressing modules, loaded on demand (lazy3d lane, 2026-11-29). Since cap 40 the title loaded mill3d.js and
 // terrace3d.js up front for four zones: the Millrace, the Weir Works, Keepers' Terrace and the Sealed Stacks. Now
