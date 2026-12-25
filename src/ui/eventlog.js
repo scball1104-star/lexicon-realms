@@ -9,6 +9,7 @@ const FAIL = {
   requires: 'You cannot do that now.', silenced: 'You cannot speak right now.', moving: 'You must stand still for that.',
   target: 'You need a target for that.', combo: 'Not enough Ink Marks on that target.', stunned: 'You are stunned.', busy: 'Wait for your cast to finish.',
   combat: 'Not while in combat.', locked: 'That school of magic is locked out for now.', indoors: 'You cannot ride here.',
+  water: 'You can only ride that in deep water.',      // Under the Water (?underwater=1 only): a water mount's summon on land
 };
 const SCHOOL_WORD = { ink: 'ink', light: 'light', shadow: 'shadow', fire: 'fire', nature: 'nature', spell: 'spell' };
 
@@ -29,7 +30,7 @@ export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, 
     case 'mount_learn': return ev.id === me ? [{ ch: 'system', text: `You can now ride the ${ev.name}. Press Z (or tap the horseshoe) to ride.` }] : [];
     case 'mount_fail':
       if (ev.id !== me) return [];
-      return [{ ch: 'error', quiet: true, text: ev.reason === 'none' ? 'You have no mount. Wynn sells them in Willowmere.' : ev.reason === 'indoors' ? 'You cannot ride here.' : ev.reason === 'combat' ? 'Not while in combat.' : 'You cannot do that now.' }];
+      return [{ ch: 'error', quiet: true, text: ev.reason === 'none' ? 'You have no mount. Wynn sells them in Willowmere.' : ev.reason === 'indoors' ? 'You cannot ride here.' : ev.reason === 'combat' ? 'Not while in combat.' : ev.reason === 'needs_water' ? FAIL.water : 'You cannot do that now.' }];
     case 'dismount': return ev.id === me && ev.reason === 'indoors' ? [{ ch: 'system', text: 'You get off at the door.' }] : [];
     case 'cast_stop':
       if (ev.src === me && ev.ability === 'quest_channel') return ev.reason === 'interrupt' ? [{ ch: 'error', text: 'You were interrupted. Stand still and try again.' }] : [];   // questfix

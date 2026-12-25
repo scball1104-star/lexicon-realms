@@ -287,7 +287,8 @@ function wrap(state, content0, rng, systems) {
   // Under the Water (?underwater=1 only): swimming, diving, breath. content.swim comes from the lazily loaded underwater
   // content (src/data/underwater_content.js -> src/sim/swim.js); without it nothing here runs and no field is added.
   const SW = combatOn && content.swim && typeof content.swim.create === 'function' ? content.swim.create(C, { state, emit, get: (id) => index.get(id) || null,
-    tileToSub, distPx, moveTo: (e, to, tx, ty, dir) => moveTo(e, to, tx, ty, dir) }) : null;
+    tileToSub, distPx, moveTo: (e, to, tx, ty, dir) => moveTo(e, to, tx, ty, dir),
+    bagAdd: (e, item, n) => bagAdd(e, item, n, null, content), onBag: (e) => { if (QS) QS.onBag(e); } }) : null;   // slice 2: kelp
   C.swim = SW;
   if (SW) { const prevEmit = onEmit; onEmit = (ev) => { if (prevEmit) prevEmit(ev); SW.observe(ev); }; }   // the kit from a quest, a found page
   function questKill(mob0, killer0) {
@@ -879,7 +880,7 @@ function wrap(state, content0, rng, systems) {
           if (t.dchest) WD.openChest(e, t); else WD.interact(e, t);
           return;
         }
-        if (SW && t.kind === 'object' && t.dive) { SW.interact(e, t); return; }   // Under the Water: a dive spot
+        if (SW && t.kind === 'object' && (t.dive || t.kelp)) { SW.interact(e, t); return; }   // Under the Water: a dive spot, kelp (slice 2)
         if (RD && t.kind === 'object' && t.rstone) { if (distPx(e, t) > INTERACT_RANGE_PX + 24) emit({ type: 'interact_fail', src: id, id: t.id, reason: 'range' }); else RD.interact(e, t); return; }   // wave 9 riddles
         if (t.kind === 'object' && t.node) {
           if (distPx(e, t) > INTERACT_RANGE_PX) { emit({ type: 'interact_fail', src: id, id: t.id, reason: 'range' }); return; }
@@ -1164,6 +1165,7 @@ function wrap(state, content0, rng, systems) {
     else if (u.kind === 'rest_food') { if (e.inCombat) return invFail(e, cmd, 'combat'); e.restFood = u.amount || 0.1; e.mx = 0; e.my = 0; e.sitting = state.tick; emit({ type: 'sit', id: e.id, food: def.id }); }
     else if (u.kind === 'dispel') { for (const a of [...e.auras]) if (a.def.dispel === (u.dispel || 'poison') && a.def.kind === 'debuff') C.combat.removeAura(e, a, 'dispel'); }
     else if (RAID && u.kind === 'lot_ticket') { const why = RAID.useTicket(e, def, u); if (why) return invFail(e, cmd, why); }   // wave 10 draid
+    else if (SW && u.kind === 'swim_draught') { const why = SW.useDraught(e, def, u); if (why) return invFail(e, cmd, why); }   // Under the Water: the Kelp Draught
     else if (PF && PF.canUse(u)) { const why = PF.useItem(e, def, u); if (why) return invFail(e, cmd, why); }   // professions: elixirs, food, bandages, Patterns
     else return invFail(e, cmd, 'not_usable');
     if (u.cooldown) e.cd[key] = state.tick + Math.round(u.cooldown * 20);
@@ -1461,6 +1463,7 @@ function wrap(state, content0, rng, systems) {
     }
     if (WD && e.kind === 'object' && (e.wdoor || e.wstone)) Object.assign(o, WD.publicOf(e) || {});   // word doors
     if (e.kind === 'object' && e.dive) o.dive = { ...e.dive };          // Under the Water: a dive spot (drawn only for a swimmer)
+    if (e.kind === 'object' && e.kelp) o.kelp = { ready: state.tick >= e.kelp.readyAt };   // Under the Water: kelp (slice 2)
     if (RD && (e.kind === 'player' || e.rstone)) Object.assign(o, RD.publicOf(e) || {});   // wave 9 riddles: a stone, a hero's solved count
     if (e.kind === 'object' && e.dsc) o.dsc = { kind: e.dsc.kind, shut: !!e.dsc.shut };   // BACKLOG 219: a Long Descent chest or stair
     if (e.kind === 'object' && e.node) {

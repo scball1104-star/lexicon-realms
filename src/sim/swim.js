@@ -20,7 +20,21 @@
 // realm_mech lava pattern: a periodic damage event, the kill rules as usual). Events:
 //   swim_learn { id, kit }   swim_dive { id, spot, to }   swim_rise { id, to }   swim_low { id }   swim_empty { id }
 //   swim_wake { id, zone, x, y }   swim_page { id, page, title, text }   swim_fail { id, reason, need? }
+//
+// Slice 2 (BACKLOG 228):
+//   SW.inWater(e)                on deep water (the surface) or under it: the water mounts' medium (src/sim/mounts.js)
+//   SW.useDraught(e, def, u)     the Kelp Draught (world.js useItem): +45 s for this dive (or the next one); with the Gift
+//                                of the Tide, 20% swim speed for 2 minutes instead. null = drunk, else a refusal reason
+//   SW.interact(e, kelpNode)     gather kelp (a swimmer; 2 a time; the node grows back in a minute, shared)
+//   quest turn-in                the Gill Charm (rules.questKitDone): 60 s of breath
+//   Cooking                      a swimmer who cooks knows the Kelp Draught (rules.recipe; kept in swim.found as 'r:kelp')
+//   a water mount                rides only in water; a land mount still slides off at the edge (src/sim/mounts.js medium)
+//   the class rules (rules.water, only under water): the Mender's Chorus gives every friend it heals 10 s of breath; the
+//                                Warden's Taunt pulls the foe one tile toward her
+// Events (slice 2): swim_draught { id, under, swift? }  swim_recipe { id, recipe }  swim_air { id, by, amount }
+// swim_air { id, by, byName, amount }  swim_pull { id, by, px }  swim_fail reasons: had | cannot_swim | kelp_gone | kelp_far | bag_full
 import { feetTile } from './collision.js';
+import { SUB } from './constants.js';
 
 export function createSwim(C, D) {
   const R = C.content.swim.rules;
@@ -30,11 +44,17 @@ export function createSwim(C, D) {
   const spotById = new Map(spots.map((s) => [s.id, s]));
   const BR = R.breath;
   const tick = () => state.tick;
+  const DR = R.draught || null, KL = R.kelp || null, WR = R.water || null;
+  const waterMount = (k) => !!(k && (R.waterMounts || []).includes(k));
+  const ownsWaterMount = (e) => !!(C.mounts && C.mounts.owned && C.mounts.owned(e).some(waterMount));
+  const SWIFT = 'uw_kelp_swift';
+  const swift = (e) => (e.auras || []).some((a) => a.id === SWIFT);
 
   // ------------------------------------------------------------------------------ the kit and the water
   const kitOf = (e) => (e.swim && e.swim.kit) || [];
   const can = (e) => kitOf(e).some((k) => R.kit[k] && R.kit[k].swim);
-  const maxBreath = (e) => { let m = 0; for (const k of kitOf(e)) if (R.kit[k] && R.kit[k].breath > m) m = R.kit[k].breath; return m || BR.base; };
+  // the bar's size: the best find in the kit, plus a Kelp Draught drunk for this dive (slice 2)
+  const maxBreath = (e) => { let m = 0; for (const k of kitOf(e)) if (R.kit[k] && R.kit[k].breath > m) m = R.kit[k].breath; return (m || BR.base) + ((e.uw && e.uw.draught) || 0); };
   const bandOpen = (e) => { let b = 1; for (const k of kitOf(e)) if (R.kit[k] && R.kit[k].band > b) b = R.kit[k].band; return e.swim && e.swim.gift ? 4 : b; };
   const uwOf = (zid) => { const z = zones[zid]; return (z && z.underwater) || null; };
   const under = (e) => !!uwOf(e.zone);
@@ -79,7 +99,11 @@ export function createSwim(C, D) {
     if (!can(e) && !sh) return null;
     return { ...(can(e) ? { swim: true } : {}), ...(sh ? { shut: sh } : {}) };
   }
-  function speedK(e) { return e.kind === 'player' && (under(e) || onSurfaceWater(e)) ? R.speed : 1; }
+  function speedK(e) {
+    if (e.kind !== 'player' || !(under(e) || onSurfaceWater(e))) return 1;
+    return R.speed * (DR && swift(e) ? 1 + DR.swift : 1);      // slice 2: a Kelp Draught after the Gift: 20% faster swimming
+  }
+  const inWater = (e) => under(e) || onSurfaceWater(e);
 
   /** The soft wall: a hero pushing into a band they are not ready for hears why (once every 5 s). */
   function bandWall(e, u) {
@@ -110,7 +134,7 @@ export function createSwim(C, D) {
     if ((e.level || 1) < (sp.minLevel || 1)) return fail(e, 'level', { need: sp.minLevel });
     if (distPx(e, o) > R.diveReach) return fail(e, 'far');
     if (!zones[sp.to]) return fail(e, 'none');
-    if (C.mounts && C.mounts.mountOf(e)) C.mounts.dismount(e, 'water');
+    { const mk = C.mounts && C.mounts.mountOf(e); if (mk && !waterMount(mk)) C.mounts.dismount(e, 'water'); }   // a water mount dives with you
     const from = e.zone;
     moveTo(e, sp.to, sp.tx, sp.ty, 'down');
     const u = ensure(e); u.rise = 0; u.low = false; u.empty = false;
@@ -141,18 +165,98 @@ export function createSwim(C, D) {
     if (t === 'swim_dive') { const o = cmd.id != null ? D.get(cmd.id) : spotNear(e); if (o && o.dive) dive(e, o); else fail(e, 'none'); return true; }
     if (t === 'swim_rise') { rise(e); return true; }
     if (t === 'emote' && cmd.id === 'jump' && under(e) && !e.dead) { rise(e); return true; }   // Space under water: Rise
-    if (t === 'mount' && (under(e) || onSurfaceWater(e)) && !(C.mounts && C.mounts.mountOf(e))) { fail(e, 'water'); return true; }
+    // no riding in deep water, unless you own a water mount (then src/sim/mounts.js summons it: the medium rule)
+    if (t === 'mount' && (under(e) || onSurfaceWater(e)) && !(C.mounts && C.mounts.mountOf(e)) && !ownsWaterMount(e)) { fail(e, 'water'); return true; }
     return false;
   }
-  function interact(e, t) { return dive(e, t); }
+  function interact(e, t) { return t && t.kelp ? gather(e, t) : dive(e, t); }
+
+  // ------------------------------------------------------------------------------ slice 2: kelp and the Kelp Draught
+  function gather(e, t) {
+    if (e.dead || !KL) return false;
+    if (!can(e)) return fail(e, 'cannot');
+    if (t.zone !== e.zone || distPx(e, t) > KL.reach) return fail(e, 'kelp_far');
+    if (tick() < t.kelp.readyAt) return fail(e, 'kelp_gone');
+    const got = D.bagAdd ? D.bagAdd(e, KL.item, KL.qty) : 0;
+    if (got < 1) return fail(e, 'bag_full');
+    t.kelp.readyAt = tick() + KL.regrowTicks;
+    emit({ type: 'loot', id: e.id, from: t.id, gold: 0, items: [{ item: KL.item, qty: got }] });
+    if (D.onBag) D.onBag(e);
+    return true;
+  }
+  /** The Kelp Draught (world.js useItem hands kind 'swim_draught' here): null when drunk, else why not. */
+  function useDraught(e, def, u0) {
+    if (!DR) return 'not_usable';
+    if (!can(e)) { fail(e, 'cannot_swim'); return 'cannot_swim'; }
+    if (e.swim && e.swim.gift) {             // breathing for good: the draught is a burst of speed instead (never junk)
+      if (C.combat) C.combat.applyAura(e, e, { id: SWIFT, name: 'Kelp Swiftness', icon: 'wayfinder_light_foot', kind: 'buff', duration: DR.swiftSecs, unique: 'global' }, {});
+      emit({ type: 'swim_draught', id: e.id, under: under(e), swift: true });
+      return null;
+    }
+    const u = ensure(e);
+    if (u.draught) { fail(e, 'had'); return 'had'; }
+    u.draught = DR.breath;
+    if (under(e)) { u.draughtDove = true; u.breath = Math.min(maxBreath(e), u.breath + DR.breath); u.low = false; u.empty = false; u.drownAt = 0; }
+    emit({ type: 'swim_draught', id: e.id, under: under(e) });
+    return null;
+  }
+  /** The draught lasts one dive: it ends when the hero is back up (a rise, a shaft, a wake). */
+  function draughtTick(e, u, sub) {
+    if (!u.draught) return;
+    if (sub) { u.draughtDove = true; return; }
+    if (!u.draughtDove) return;
+    u.draught = 0; u.draughtDove = false;
+    u.breath = Math.min(u.breath, maxBreath(e));
+  }
+  /** A swimmer who cooks knows the Kelp Draught (and keeps knowing it: swim.found 'r:kelp' outlives a game without the flag). */
+  function teachRecipe(e) {
+    if (!R.recipe || !can(e) || !e.prof || !e.prof.skills || !e.prof.skills.cooking || !Array.isArray(e.prof.recipes)) return;
+    if (!C.content.professions || !C.content.professions.recipes[R.recipe]) return;
+    if (!e.prof.recipes.includes(R.recipe)) e.prof.recipes.push(R.recipe);
+    if (!e.swim.found.includes('r:kelp')) { e.swim.found.push('r:kelp'); emit({ type: 'swim_recipe', id: e.id, recipe: R.recipe }); }
+  }
+
+  // ------------------------------------------------------------------------------ slice 2: the class rules under water
+  let tauntBy = null;     // the Warden whose Taunt is firing right now (cast_start .. cast_stop of an instant cast)
+  function chorusAir(ev) {
+    const dst = D.get(ev.dst);
+    if (!dst || dst.kind !== 'player' || dst.dead || !under(dst)) return;
+    const u = ensure(dst), max = maxBreath(dst);
+    if (u.breath >= max) return;
+    const before = u.breath;
+    u.breath = Math.min(max, u.breath + WR.chorusBreath);
+    if (u.breath > 0) { u.empty = false; u.drownAt = 0; }
+    if (u.breath >= max * BR.lowAt) u.low = false;
+    emit({ type: 'swim_air', id: dst.id, by: ev.src, byName: (D.get(ev.src) || {}).name || null, amount: u.breath - before });
+  }
+  function tauntPull(ev) {
+    const src = D.get(ev.src), m = D.get(ev.dst);
+    if (!src || !m || m.kind !== 'mob' || m.dead || m.forced || m.zone !== src.zone || !under(src)) return;
+    const d = distPx(src, m);
+    const step = Math.min(WR.tauntPull, d - 20);          // one tile, never into the Warden
+    if (!(step > 1)) return;
+    const n = 4, ux = (src.x - m.x) / (d * SUB), uy = (src.y - m.y) / (d * SUB);
+    m.forced = { vx: Math.round((ux * step * SUB) / n), vy: Math.round((uy * step * SUB) / n), left: n, arrive: null };
+    emit({ type: 'swim_pull', id: m.id, by: src.id, px: Math.round(step) });
+  }
+  function classRules(ev) {
+    if (!WR) return;
+    if (ev.type === 'heal' && ev.ability === WR.chorusAbility && !ev.periodic) { const s = D.get(ev.src); if (s && under(s)) chorusAir(ev); return; }
+    if (ev.type === 'cast_start' && ev.ability === WR.tauntAbility) { tauntBy = ev.src; return; }
+    if (ev.type === 'cast_stop' && ev.ability === WR.tauntAbility) { tauntBy = null; return; }
+    if (ev.type === 'aura_add' && ev.aura === 'warden_taunted' && tauntBy != null && ev.src === tauntBy) tauntPull(ev);   // each foe it taunts (one, or a ring with Builds 2)
+  }
 
   // ------------------------------------------------------------------------------ the tick
   function tickPlayer(e) {
     if (e.dead) return;
     const sub = under(e), surf = !sub && onSurfaceWater(e);
-    if ((sub || surf) && C.mounts && C.mounts.mountOf(e)) C.mounts.dismount(e, 'water');   // land mounts stop at the edge
+    if (sub || surf) { const mk = C.mounts && C.mounts.mountOf(e); if (mk && !waterMount(mk)) C.mounts.dismount(e, 'water'); }   // land mounts stop at the edge
     if (!e.swim && !sub && !e.uw) return;    // a hero who never learned and is not under: nothing to count
-    const u = ensure(e), max = maxBreath(e);
+    if (e.swim && (tick() + e.id) % 20 === 0) teachRecipe(e);   // slice 2: the Kelp Draught for a swimmer who cooks
+    const u = ensure(e);
+    draughtTick(e, u, sub);                 // slice 2: a Kelp Draught lasts one dive
+    const max = maxBreath(e);
     if (u.rise) {
       e.mx = 0; e.my = 0;
       if (tick() >= u.rise) finishRise(e);
@@ -186,7 +290,7 @@ export function createSwim(C, D) {
     if (e.dead || !zoneWas || e.zone === zoneWas) return;
     const s = surfaceOf(zoneWas);
     if (!s || !zones[s.zone]) return;
-    const u = ensure(e); u.breath = maxBreath(e); u.low = false; u.empty = false; u.rise = 0;
+    const u = ensure(e); u.draught = 0; u.draughtDove = false; u.breath = maxBreath(e); u.low = false; u.empty = false; u.rise = 0;
     moveTo(e, s.zone, s.x, s.y, 'down');
     emit({ type: 'swim_wake', id: e.id, zone: s.zone, x: s.x, y: s.y });
   }
@@ -199,6 +303,16 @@ export function createSwim(C, D) {
       add({ id: nextId(), kind: 'object', zone: sp.zone, x, y, dir: 'down', moving: false, name: sp.name, level: 1, faction: 'neutral', sprite: 'uw_dive', template: sp.id,
         hp: 1, hpMax: 1, res: null, target: null, cast: null, auras: [], cd: {}, gcdUntil: 0, dead: false, dive: { id: sp.id, to: sp.to, minLevel: sp.minLevel || 1 } });
     }
+    // slice 2: the kelp nodes of every underwater zone (sorted zone ids: the same ids on every client)
+    if (!KL) return;
+    for (const zid of Object.keys(zones).sort()) {
+      const u = uwOf(zid);
+      for (const [tx, ty] of (u && u.kelpNodes) || []) {
+        const [x, y] = tileToSub(tx, ty);
+        add({ id: nextId(), kind: 'object', zone: zid, x, y, dir: 'down', moving: false, name: 'Sea Kelp', level: 1, faction: 'neutral', sprite: 'uw_kelp', template: `uw_kelp_${zid}_${tx}_${ty}`,
+          hp: 1, hpMax: 1, res: null, target: null, cast: null, auras: [], cd: {}, gcdUntil: 0, dead: false, kelp: { readyAt: 0 } });
+      }
+    }
   }
   function learn(e, kitId) {
     if (!R.kit[kitId]) return;
@@ -208,8 +322,17 @@ export function createSwim(C, D) {
     const u = ensure(e); u.breath = maxBreath(e);
     emit({ type: 'swim_learn', id: e.id, kit: kitId });
   }
+  /** A water mount bought (or later earned) is kept in the swim field too ('m:<kind>'), so a game without the flag, which has
+   *  no such mount and drops it from the save's mounts list, cannot lose it (restore puts the summon back). */
+  function keepMount(e, kind) {
+    if (!e.swim) e.swim = { kit: [], found: [], gift: false };
+    if (!e.swim.found.includes(`m:${kind}`)) e.swim.found.push(`m:${kind}`);
+  }
   function observe(ev) {
+    classRules(ev);
     if (ev.type === 'quest' && ev.kind === 'accept' && R.questKit[ev.quest]) { const e = D.get(ev.id); if (e && e.kind === 'player') learn(e, R.questKit[ev.quest]); return; }
+    if (ev.type === 'quest' && ev.kind === 'turnin' && R.questKitDone && R.questKitDone[ev.quest]) { const e = D.get(ev.id); if (e && e.kind === 'player') learn(e, R.questKitDone[ev.quest]); return; }
+    if (ev.type === 'mount_learn' && waterMount(ev.kind)) { const e = D.get(ev.id); if (e && e.kind === 'player') keepMount(e, ev.kind); return; }
     if (ev.type === 'secret_found' && R.pageAt[ev.secret]) {
       const e = D.get(ev.id); if (!e || e.kind !== 'player') return;
       if (!e.swim) e.swim = { kit: [], found: [], gift: false };
@@ -227,6 +350,14 @@ export function createSwim(C, D) {
     const kit = Array.isArray(s.kit) ? [...new Set(s.kit.filter((k) => typeof k === 'string' && R.kit[k]))] : [];
     const found = Array.isArray(s.found) ? [...new Set(s.found.filter((k) => typeof k === 'string' && /^[a-z0-9_:]{1,48}$/.test(k)))].slice(0, 200) : [];
     e.swim = { kit, found, gift: s.gift === true };
+    // slice 2: a hero who handed in a kit quest has its find (a save from a game that lost the kit field heals itself)
+    for (const [q, k] of Object.entries(R.questKitDone || {})) if ((e.questsDone || []).includes(q) && R.kit[k] && !e.swim.kit.includes(k)) e.swim.kit.push(k);
+    // a water mount kept here comes back if the mounts list lost it (a save from a game without the flag)
+    const MK = C.content.mounts && C.content.mounts.kinds;
+    for (const f of found) {
+      const k = f.startsWith('m:') ? f.slice(2) : null;
+      if (k && waterMount(k) && MK && MK[k] && !(e.known || []).includes(MK[k].ability)) (e.known = e.known || []).push(MK[k].ability);
+    }
     ensure(e);
   }
   const saveOf = (e) => (e.swim ? { swim: { kit: [...e.swim.kit], found: [...e.swim.found], gift: !!e.swim.gift } } : {});
@@ -240,11 +371,11 @@ export function createSwim(C, D) {
     const u = ensure(e), max = maxBreath(e), sub = under(e);
     const sp = can(e) && !sub ? spotNear(e) : null;
     const band = sub ? bandOf(e) : 0;
-    return { can: can(e), under: sub, surf: onSurfaceWater(e), breath: u.breath, max, pct: Math.round((u.breath / max) * 100), low: !!u.low, empty: !!u.empty,
+    return { can: can(e), under: sub, surf: onSurfaceWater(e), breath: u.breath, max, pct: Math.round((u.breath / max) * 100), low: !!u.low, empty: !!u.empty, draught: u.draught || 0,
       band, bandName: band ? (R.bands[band] || {}).name || '' : '', air: sub && inAir(e), canRise: sub && band <= 1 && !e.dead && !u.rise, rising: !!u.rise,
       riseLeft: u.rise ? Math.max(0, u.rise - tick()) : 0, dive: sp ? sp.id : null, kit: [...kitOf(e)], found: e.swim ? [...e.swim.found] : [] };
   }
 
-  return { can, maxBreath, under, onSurfaceWater, bandOf, inAir, moveOpts, speedK, handles, interact, dive, rise, tickPlayer, afterDeadTick,
-    spawnObjects, observe, learn, restore, saveOf, publicOf, hudOf, spotNear };
+  return { can, maxBreath, under, onSurfaceWater, inWater, bandOf, inAir, moveOpts, speedK, handles, interact, dive, rise, tickPlayer, afterDeadTick,
+    spawnObjects, observe, learn, restore, saveOf, publicOf, hudOf, spotNear, useDraught, gather, waterMount };
 }

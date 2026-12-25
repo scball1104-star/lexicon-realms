@@ -460,6 +460,11 @@ export const EXTRA_RECIPES = {
     proportions: { length: 2.6, girth: 0.15, rise: 0.55, riseFrom: 0.6, wave: 'side', amp: 0.22, waves: 1.4, lunge: 0.5, finH: 0.08, belly: 0.8 },
     head: { len: 0.38, snout: 0.75, snoutW: 0.75, teeth: 'fangs', eye: 0.028, pitch: 0.1 }, parts: ['fins'],
     palette: { base: '#4a5a2e', belly: '#b8b878', pattern: '#2a3418', accent: '#8a9a4a', eyes: '#f0e070', glow: '#c8d870', dark: '#10140a' } }),
+  // slice 2, the Gulper Eel (the Kennel Sump, quest 3): a reed eel grown huge and dark, a wide jaw, a mottled belly
+  uw_gulper_eel: V(SERPENT, { seed: 917, pattern: 'mottle', patternScale: 1.4, size: 1.5,
+    proportions: { length: 3.2, girth: 0.22, rise: 0.5, riseFrom: 0.62, wave: 'side', amp: 0.2, waves: 1.2, lunge: 0.6, finH: 0.1, belly: 0.85 },
+    head: { len: 0.5, snout: 0.6, snoutW: 1.1, teeth: 'fangs', eye: 0.03, pitch: 0.05 }, parts: ['fins'],
+    palette: { base: '#2e3a2a', belly: '#9a9a6a', pattern: '#161e14', accent: '#5a6a3a', eyes: '#f0c050', glow: '#a8b860', dark: '#0a0e08' } }),
   // the Glass Jelly: a clear bell you can see the river through, a pale glow inside
   uw_glass_jelly: V(SLIME, { seed: 913, ghost: 0.55, pattern: 'mottle', proportions: { radius: 0.46, tall: 1.2, shape: 'drop' }, head: { eye: 0.12 },
     palette: { base: '#9ad8e8', belly: '#c8f0f8', pattern: '#5aa8c0', sheen: '#e8ffff', glow: '#8ef0ff', eyes: '#ffffff', dark: '#2a5a68' } }),
