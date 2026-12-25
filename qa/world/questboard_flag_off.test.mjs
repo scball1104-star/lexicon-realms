@@ -1,5 +1,5 @@
 // Quest Board (BACKLOG 236, behind ?questboard=1): with the flag off the game is exactly today's. This file was written
-// FIRST, before any board code, and its golden (questboard_flag_off.golden.json) was taken from the int102 tip aef9f0e
+// FIRST, before any board code, and its golden (questboard_flag_off.golden.json) was taken from the int102 tip aef9f0e, re-pinned at the merge onto main 1b9f288 (knock2 changed dungeons)
 // with nothing changed.
 //
 // What it checks:
@@ -33,7 +33,7 @@ if (process.env.REALMS_QB_GOLDEN === '1') { const d = digests(); fs.writeFileSyn
 const golden = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'));
 
 export const tests = [
-  { name: 'questboard flag off: buildContent() is byte for byte today\'s content (golden from aef9f0e)', fn() {
+  { name: 'questboard flag off: buildContent() is byte for byte today\'s content (golden from live main 1b9f288)', fn() {
     const d = diff(golden.content, digests().content);
     eq(d.length, 0, `content keys changed with the flag off: ${d.slice(0, 12).join(', ')}`);
     assert(Object.keys(golden.content).length > 60, 'the golden covers the whole content object');
