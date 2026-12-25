@@ -89,14 +89,20 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   const mapBook = createMinimapBook(zones, null, skinQ && skinQ.get('mapart') === '0' ? { art: false } : {});
   const mapPass = mapBook.art ? createMapPass(mapBook, (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }) : null;
   const hud = createHud({ g, charArt, mapBook, mapPass });
-  // heroes lane (BACKLOG 239): a hero another tab entered since this one is not saved over (a notice once), a refused
-  // write says so (at most every 2 minutes), and the list follows another tab's changes (the 'storage' event below)
+  // heroes lane (BACKLOG 239): a hero another tab entered since this one is not saved over (a line that stays while it
+  // lasts, drawn below), the tab takes the hero back once the other tab lets go (a notice), a refused write says so (at
+  // most every 2 minutes), and the list follows another tab's changes (the 'storage' event below)
   let saveFailAt = -1e9;
   const store = createCharStore(storage, {
-    onConflict: (id, c) => toast(`${c.name} is open in another tab, so this tab stopped saving ${c.name}. Play on there.`, 8),   // DRAFT (Scott)
+    onResume: (id, c) => toast(`This tab is saving ${c.name} again.`, 5),   // DRAFT (Scott)
     onWriteFail: () => { const t = Date.now(); if (t - saveFailAt > 120000) { saveFailAt = t; toast('Could not save: this device\'s storage is full or blocked. Back up your hero (Options).', 8); } },   // DRAFT (Scott)
   });
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('storage', (ev) => { if (ev.key === CHAR_KEY || ev.key === null) store.sync(); });
+  // heroes lane: a tab that closes lets go of its hero, so a tab still holding it takes it back at once (store.release)
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pagehide', () => { if (st.charId != null) store.release(st.charId); });
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pageshow', (ev) => { if (ev.persisted && st.charId != null) store.reclaim(st.charId); });   // back from the back-forward cache
+  /** heroes lane: the line shown while this tab is not saving its hero (another tab entered it). DRAFT (Scott) */
+  const staleLine = (name) => `This tab is not saving ${name}: ${name} was opened in another tab. Pick ${name} on Heroes to play here.`;
   const lastKept = new Map();          // heroes lane: hero id -> when the last good copy was last kept for it (once a minute)
   let options = loadOptions(storage);
   const hudQ = skinQ && ['classic', 'tome'].includes(skinQ.get('hud')) ? skinQ.get('hud') : null;   // hudgrand: ?hud=classic|tome (QA, the shots)
@@ -236,7 +242,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       snapDaily(storage, c);   // the day's automatic copy, as the hero was before this play (Restore hero lists them)
       store.touch(id);
       store.keepLast(); lastKept.set(id, Date.now());   // heroes lane: the last good copy (save.js LAST_KEY)
-      askPersist();            // heroes lane: ask the browser to keep the saves when the device runs low (once a page)
+      if ((c.played || 0) >= 600) askPersist(undefined, storage);   // heroes lane: ask the browser to keep the saves (once a device, never Firefox)
       st.charId = id; st.playMark = Date.now(); st.friendsOpen = false; st.open.delete('menu');
       playerId = hooks.enterWorld ? hooks.enterWorld(c) : null;
       st.mode = 'game'; st.open.clear(); st.dialog = null; st.trained = new Set();
@@ -448,6 +454,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     },
     logout() {
       saveProgress();
+      if (st.charId != null) store.release(st.charId);   // heroes lane: another tab holding this hero takes it back
       if (hooks.heroLeft && st.charId != null) hooks.heroLeft(st.charId);   // cloud_live: the cloud save goes now, not in a minute
       if (hooks.logout) hooks.logout(playerId);
       playerId = null; st.charId = null; st.dialog = null; st.hint = null; st.mirror = null; st.open.clear(); lastModel = null; onb.stop();
@@ -862,6 +869,13 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (st.banner.sub) g.text(ctx, st.banner.sub, L.W / 2, by + 16, 'cream', { align: 'center' });
     }
     if (st.mode === 'game') talkUi.drawOver(ctx, env, L, st, regions);   // quest scenes: accept and turn-in flourishes
+    // heroes lane (verify fix, Medium 1): while this tab is not saving its hero, a line that stays (under the toast's place)
+    if (st.mode === 'game' && st.charId != null && store.conflicted(st.charId)) {
+      const c = store.get(st.charId), text = g.clip(staleLine(c ? c.name : 'this hero'), L.W - 16), w = g.textW(text) + 16;
+      const ty = (L.touch ? L.minHit + 8 : dOrg(L).y + 44) + 20, tx = Math.max(2, Math.floor((L.W - w) / 2));
+      g.window(ctx, tx, ty, w, 18, 'thin', 'ember', 0.95);
+      g.text(ctx, text, tx + Math.floor(w / 2), ty + 3, 'gold', { align: 'center' });
+    }
     if (st.toast && st.toast.until > t && !((st.bossUp || st.delveUp || st.depthUp) && st.mode === 'game')) {   // wave 10 dflow: toasts wait under the run summary
       // above everything, clear of the npc window (CRITIQUE_1 item 20)
       const w = g.textW(st.toast.text) + 16;

@@ -189,7 +189,7 @@ export const tests = [
       _resetPersistAsk();
       const ui = fs.readFileSync(path.join(ROOT, 'src/ui/ui.js'), 'utf8');
       assert(/enter\(id\) \{\s*store\.sync\(\);/.test(ui), 'ui.js enter reads the list as stored first');
-      assert(ui.includes('askPersist();') && ui.includes("ev.key === CHAR_KEY"), 'ui.js asks persist and follows other tabs');
+      assert(ui.includes('askPersist(undefined, storage);') && ui.includes("ev.key === CHAR_KEY"), 'ui.js asks persist (once a device: heroes_fix.test.mjs) and follows other tabs');
       // co-op: the hero a guest sends the host is the stored one now (the host's saves of it come back over the stored hero)
       const coop = fs.readFileSync(path.join(ROOT, 'src/net/coop.js'), 'utf8');
       assert(/const freshHero = \(c0\) => \{[\s\S]{0,200}ui\.store\.sync\(\); return ui\.store\.get\(c0\.id\) \|\| c0;/.test(coop), 'coop.js freshHero reads the hero as stored');
