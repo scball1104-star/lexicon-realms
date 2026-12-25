@@ -36,6 +36,7 @@ import { plazaTilesWithoutKit } from './low_ground.js';   // look3: which plazas
 import { barkPart, lodCell, unLodCell, trunkFirst, trimOn, trimOff } from './lod_kit.js';   // wave 8: the horizon camera's level of detail (off for today's camera)
 import { LOW_BLD, LOW_GLSL, disposeLowCopy, isLow, lowCopy } from './cutaway.js';   // look1: low props stay solid round the hero
 import { GHOST_END, softUniform } from './cutaway.js';   // look4: the soft cutaway (see_ghost.js)
+import { HDW, hdPatchSceneMaterial, hdProtoGeometry, hdSceneKind, hdWaterPatch, hdWaterSetup } from './world_hd.js';   // gfxworld: the HD tier (?gfx=hd), off by default
 
 // ---- the zone dressing modules, loaded on demand (lazy3d lane, 2026-11-29). Since cap 40 the title loaded mill3d.js and
 // terrace3d.js up front for four zones: the Millrace, the Weir Works, Keepers' Terrace and the Sealed Stacks. Now
@@ -266,7 +267,7 @@ function makeProtoCache(L) {
           if (wind && geometry.attributes.color) { geometry = geometry.clone(); geometry.deleteAttribute('color'); m.material.vertexColors = false; }
           // the twisted tree's leaves are autumn red: one hue turn makes them the willow and hedge green of the valley
           if (m.material.name === 'Leaves_TwistedTree' && !m.material.userData.dye) dyeMaterial(m.material, { hue: 0.26, sat: 0.75, val: 0.8 });
-          parts.push({ geometry, material: m.material, matrix: m.matrixWorld.clone() });
+          parts.push({ geometry: HDW.on ? hdProtoGeometry(url, m.material, geometry) : geometry, material: m.material, matrix: m.matrixWorld.clone() });   // gfxworld HD: fuller kit crowns
         });
         const box = new THREE.Box3().setFromObject(root);
         return { parts, box, url };
@@ -423,6 +424,7 @@ function makeBatcher(group, { shadows, chInst = CH }) {
         if (m.userData.small) c.small.push(m);
         if (m.userData.loSrc || m.userData.leafSrc) (c.lo || (c.lo = [])).push(m);   // a kit tree's bark and leaves: lighter far off (horizon camera only, lod_kit.js)
       };
+      if (HDW.on) for (const v of inst.values()) hdPatchSceneMaterial(v.material, hdSceneKind(v.material, { tree: !!v.leaf, bark: !!v.lo }), v.geometry);   // gfxworld HD: wind, leaves, rocks
       for (const v of inst.values()) seeThrough(v.material);
       for (const v of merge.values()) seeThrough(v.material);
       for (const v of inst.values()) {
@@ -617,9 +619,9 @@ function waterMaterial(mask, W, H, inkGlow = 0, lava = false, kit = null, silt =
         float lrL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), lrS = max(0.001, dot(uSilt.rgb, vec3(0.3, 0.59, 0.11)));
         diffuseColor.rgb = mix(diffuseColor.rgb, uSilt.rgb * (lrL / lrS), uSilt.a * (1.0 - lrInk));
       }`);
-    if (kit) { Object.assign(sh.uniforms, kit.U); patchSurface(sh, kit.tier); }
+    if (kit) { Object.assign(sh.uniforms, kit.U); patchSurface(sh, kit.tier); if (kit.hd) hdWaterPatch(sh); }   // gfxworld HD: the bed, caustics, the banks reflected
   };
-  mat.customProgramCacheKey = () => (kit ? 'lr_water4k_' + kit.tier : 'lr_water4');
+  mat.customProgramCacheKey = () => (kit ? 'lr_water4k_' + kit.tier + (kit.hd ? '_hd1' : '') : 'lr_water4');
   return mat;
 }
 
@@ -1184,7 +1186,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
     const mt = new THREE.CanvasTexture(wm); mt.wrapS = mt.wrapT = THREE.ClampToEdgeWrapping;
     const forge = zone.style === 'forge';
     const wtier = quality.water || 'off';
-    if (wkitOn) { wplan = waterPlan(terr, W, H, zone, wpool); wkit = { tier: wtier, U: surfaceUniforms(wplan) }; }
+    if (wkitOn) { wplan = waterPlan(terr, W, H, zone, wpool); wkit = { tier: wtier, U: surfaceUniforms(wplan) }; if (kit && HDW.on) hdWaterSetup(wkit, zone, terr, tilesDb, kit); }
     const wmat = waterMaterial(mt, W, H, zone.cavern || forge ? (forge ? 0.75 : 1) : 0, forge, wkit, zone.water3d || null);
     const wgeo = new THREE.PlaneGeometry(W, H); wgeo.rotateX(-Math.PI / 2); wgeo.translate(W / 2, 0.035, H / 2);
     const uv2 = wgeo.attributes.uv, ps2 = wgeo.attributes.position;
@@ -1542,7 +1544,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
       group.traverse((m) => { if (((m.isMesh && !m.isInstancedMesh) || m.isPoints) && m.geometry) m.geometry.dispose(); });
       group.traverse((m) => { if (m.isInstancedMesh && m.userData.lowGeo) disposeLowCopy(m.geometry); });   // look1: only its own lrBld buffer
       group.traverse((m) => { if (m.userData.lrGhostView) disposeLowCopy(m.userData.lrGhostView); });   // look4: a ghost's view (see_ghost.js), only its own mark
-      gtex.color.dispose(); gtex.weights.dispose(); apronMap.dispose(); if (waterTex) waterTex.dispose(); if (wplan) wplan.tex.dispose(); if (kit) kit.dispose();
+      gtex.color.dispose(); gtex.weights.dispose(); apronMap.dispose(); if (waterTex) waterTex.dispose(); if (wplan) wplan.tex.dispose(); if (wkit && wkit.hd) wkit.hd.occ.dispose(); if (kit) kit.dispose();
     },
   };
   if (radii.length > 1) {

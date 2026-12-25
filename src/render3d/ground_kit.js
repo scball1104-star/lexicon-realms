@@ -20,10 +20,11 @@
 //   tickGround(t)         the wind clock (the renderer calls it with the fx clock, so a pinned clock pins the grass)
 import * as THREE from '../vendor/three/three.module.min.js';
 import { groundMasks, grassChunk, hash2, heightField, kitOn, planGround, planSquare } from './ground_plan.js';
+import { HDW, hdClutter, hdGrass, hdGrassRing, hdGroundMaterial, hdHeightField, hdKitExtras, tickWorldHD } from './world_hd.js';   // gfxworld: the HD tier (?gfx=hd), off by default
 
 const U_TIME = { value: 0 };
 /** The wind clock (s). */
-export function tickGround(t) { U_TIME.value = t; }
+export function tickGround(t) { U_TIME.value = t; if (HDW.on) tickWorldHD(t); }
 
 const GCH = 16;          // grass chunk (m)
 const thin = (i) => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };   // a fixed 0..1 per clump (density cut)
@@ -352,7 +353,7 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
   if (!kitOn(quality) || place) return null;
   const W = zone.w, H = zone.h;
   const masks = groundMasks(zone, terr, { tilesDb });
-  const hf = heightField(zone, masks);
+  const hf = HDW.on ? hdHeightField(zone, masks) : heightField(zone, masks);   // gfxworld HD: finer hills, more relief (still flat where the walk is)
   const h = hf ? hf.at : () => 0;
   let hasPlaza = false;
   for (let i = 0; i < W * H; i++) if (masks.plaza[i]) { hasPlaza = true; break; }
@@ -363,7 +364,7 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
   const chunks = new Map();   // 'i,j' -> { grass: Float32Array, flowers: Float32Array, used }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
   const kit = {
-    masks, hf, cobbles: hasPlaza, h,
+    masks, hf, cobbles: hasPlaza, h, hd: HDW.on ? hdKitExtras(zone, masks, hf, terr, tilesDb) : null,
     geometry() {
       if (!hf) return new THREE.PlaneGeometry(W, H);
       const g = new THREE.PlaneGeometry(W, H, hf.nx, hf.ny);
@@ -374,7 +375,7 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
     },
     material(mat) {
       groundTex = mat.map;
-      if (!mask) return mat;
+      if (!mask) return kit.hd ? hdGroundMaterial(mat, kit) : mat;
       const prev = mat.onBeforeCompile;
       mat.onBeforeCompile = (sh, r) => {
         prev(sh, r);
@@ -387,7 +388,7 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
           .replace('        diffuseColor.rgb *= col;', COBBLE_GLSL);
       };
       mat.customProgramCacheKey = () => 'lr_ground2_kit2';
-      return mat;
+      return kit.hd ? hdGroundMaterial(mat, kit) : mat;
     },
     /** A little tree variety: some inland pines on open grass become kit oaks (CommonTree), a few on the moor dead. */
     tree(t, x, y, edge, under) {
@@ -419,14 +420,17 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
     },
     attach(group) {
       if (!quality.grass || !groundTex) return;
-      grassMesh = new THREE.InstancedMesh(clumpGeo(), swayMat({ groundTex, W, H }), 1);
+      const hg = kit.hd ? hdGrass(groundTex, W, H) : null;   // gfxworld HD: denser curved blades, gusts, pushed aside round the hero
+      grassMesh = new THREE.InstancedMesh(hg ? hg.geo : clumpGeo(), hg ? hg.mat : swayMat({ groundTex, W, H }), 1);
       flowerMesh = new THREE.InstancedMesh(flowerGeo(), swayMat({ groundTex, W, H, flower: true }), 1);
       for (const m of [grassMesh, flowerMesh]) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3).fill(1), 3); m.count = 0; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.name = 'lr_kit_grass'; group.add(m); }
+      if (kit.hd) kit.hd.clutter = hdClutter(kit.hd, group, GCH);   // gfxworld HD: pebbles, stones, twigs, litter, mushrooms
     },
     view: null,
     cull(x, z) {
       if (!grassMesh) return;
       const keys = [], v = kit.view, GR = v ? v.r : GRASS_R;
+      if (kit.hd) { hdGrassRing(x + (v ? v.dx : 0), z + (v ? v.dz : 0), GR, x, h(x, z), z); if (kit.hd.clutter) kit.hd.clutter.cull(x, z); }
       if (v) { x += v.dx; z += v.dz; }
       const i0 = Math.floor((x - GR) / GCH), i1 = Math.floor((x + GR) / GCH), j0 = Math.floor((z - GR) / GCH), j1 = Math.floor((z + GR) / GCH);
       for (let j = Math.max(0, j0); j <= Math.min(Math.ceil(H / GCH) - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(Math.ceil(W / GCH) - 1, i1); i++) {
@@ -440,7 +444,7 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
       let ng = 0, nf = 0;
       const got = keys.map((k) => {
         let ch = chunks.get(k);
-        if (!ch) { const [i, j] = k.split(',').map(Number); ch = grassChunk(masks, hf, i, j, GCH); chunks.set(k, ch); }
+        if (!ch) { const [i, j] = k.split(',').map(Number); ch = grassChunk(masks, hf, i, j, GCH, kit.hd ? { density: 3.1 } : undefined); chunks.set(k, ch); }
         ch.used = performance.now();
         ng += ch.grass.length / 6; nf += ch.flowers.length / 5;
         return ch;
@@ -479,6 +483,7 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
     },
     dispose() {
       if (mask) mask.dispose();
+      if (kit.hd) { kit.hd.aux.dispose(); if (kit.hd.clutter) kit.hd.clutter.dispose(); }
       for (const m of [grassMesh, flowerMesh]) if (m) { m.geometry.dispose(); m.material.dispose(); m.dispose(); }
       chunks.clear();
     },
