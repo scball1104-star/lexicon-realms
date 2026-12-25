@@ -183,11 +183,24 @@ export function createDescentUI({ g, send, toast }) {
     S.modal = true;
   }
 
+  // descentfix2: a card's buttons in rows, as many to a row as there is room for each whole label (the landing card's
+  // "Stop for now" was cut to "Stop for.." on a phone held upright): one row when they fit, else fewer to a row
+  const BTN_GAP = 6;
+  const btnW = (Wd, n) => Math.floor((Wd - 16 - BTN_GAP * (n - 1)) / n);
+  function btnRows(Wd, buttons) {
+    const n = buttons.length;
+    let per = n;
+    while (per > 1 && buttons.some((b) => g.textW(b.label) > btnW(Wd, per) - 6)) per--;
+    const out = [];
+    for (let i = 0; i < n; i += per) out.push(buttons.slice(i, i + per));
+    return out;
+  }
   // A card's body at width Wd: its height and its drawing (x, y the top left)
   function cardBody(L, Wd, { title, body, foot = [], buttons, scheme = 'ember', large = false, rows = [] }) {
     const h = bh(L), inner = Wd - 16;
+    const bRows = btnRows(Wd, buttons);
     const H0 = 6 + lhOf(true) + 6 + countLines(body, inner, large) * lhOf(large) + (foot.length ? 6 + countLines(foot, inner) * g.lh : 0)
-      + (rows.length ? 6 + rows.length * (h + 4) : 0) + 10 + h + 8;
+      + (rows.length ? 6 + rows.length * (h + 4) : 0) + 10 + h + (bRows.length - 1) * (h + 4) + 8;
     const draw = (ctx, regions, x, y) => {
       regions.push({ rect: { x, y, w: Wd, h: H0 }, kind: 'window', id: 'descent' });
       g.window(ctx, x, y, Wd, H0, 'std', scheme, 0.96);
@@ -205,8 +218,14 @@ export function createDescentUI({ g, send, toast }) {
         cy += h + 4;
       }
       cy += 10;
-      const n = buttons.length, gap = 6, bw = Math.floor((Wd - 16 - gap * (n - 1)) / n);
-      buttons.forEach((b, i) => btn(ctx, regions, x + 8 + i * (bw + gap), cy, bw, h, b.label, b.scheme || 'slate', b.on));
+      // every row on the first row's grid; a short last row sits to the right (under the last column), clear of the
+      // card's lower left corner, where a phone's menu button is drawn over a centred card
+      const per = bRows[0].length, bw = btnW(Wd, per);
+      for (const row of bRows) {
+        const off = (per - row.length) * (bw + BTN_GAP);
+        row.forEach((b, i) => btn(ctx, regions, x + 8 + off + i * (bw + BTN_GAP), cy, bw, h, b.label, b.scheme || 'slate', b.on));
+        cy += h + 4;
+      }
     };
     return { H0, draw };
   }
