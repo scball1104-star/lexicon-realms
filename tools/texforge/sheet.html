@@ -1,0 +1,74 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>texforge material sheet</title>
+<style>
+  html, body { margin: 0; background: #15161a; overflow: hidden; font: 13px system-ui, sans-serif; color: #e6e2d8; }
+  #labels div { position: absolute; transform: translateX(-50%); white-space: nowrap; text-shadow: 0 1px 2px #000; }
+  #title { position: absolute; left: 14px; top: 10px; font-size: 15px; }
+</style></head>
+<body>
+<canvas id="c"></canvas><div id="labels"></div><div id="title"></div>
+<script type="module">
+// The material sheet (lane gfxmat): every texforge set on a tilted tile and a sphere, lit by a low sun, a sky fill and
+// a room reflection, with three's standard maps (default flipY, so this also proves the normal convention).
+//   tools/texforge/sheet.html?size=1024   (2048 for the 2K sets; a set without that size shows its 1K)
+import * as THREE from '../../src/vendor/three/three.module.min.js';
+import { RoomEnvironment } from '../../src/vendor/three/addons/environments/RoomEnvironment.js';
+const q = new URLSearchParams(location.search);
+const SIZE = q.get('size') || '1024';
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#15161a');
+const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
+scene.add(new THREE.HemisphereLight('#c8d4ff', '#3a2e22', 0.6));
+const sun = new THREE.DirectionalLight('#fff0dc', 3.0); sun.position.set(-6, 9, 7); sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 9, bottom: -9, near: 1, far: 40 }); sun.shadow.bias = -0.0003;
+scene.add(sun);
+const man = await (await fetch('../../assets3d/tex_hd/manifest.json')).json();
+// every texforge set, and right after it its scanned CC0 stand-in where one is packed (texforge.py cc0): both shown
+const items = [];
+for (const [n, s] of Object.entries(man.sets)) {
+  items.push({ n, s, sizes: s.sizes, tile: s.tile_m, label: `${n}  (texforge, ${s.tile_m} m)` });
+  if (s.cc0) items.push({ n, s, sizes: s.cc0.sizes, tile: s.cc0.tile_m, label: `${n}  (CC0 ${s.cc0.asset}, ${s.cc0.tile_m} m)${s.prefer === 'cc0' ? ' *' : ''}` });
+}
+const names = items.map((x) => x.n);
+const cols = items.length > 24 ? 8 : 6, rows = Math.ceil(items.length / cols);
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 100);
+const sx = 2.7, sy = 2.35;   // (8 columns when CC0 sets double the count)
+// far enough for every row and every column (the horizontal field is wider than the vertical 30 degrees)
+const hTan = Math.tan(THREE.MathUtils.degToRad(15)) * (W / H);
+cam.position.set(0, 1.2, Math.max(rows * sy * 1.55, (cols * sx / 2 + 0.3) / hTan) + 4); cam.lookAt(0, -0.2, 0);
+const tl = new THREE.TextureLoader();
+let pending = 0;
+const load = (f, srgb, rep) => { pending++; const t = tl.load('../../assets3d/tex_hd/' + f, () => { pending--; }, undefined, () => { pending--; });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+const labels = document.getElementById('labels');
+items.forEach((it, i) => {
+  const s = it.s, z = it.sizes[SIZE] || it.sizes['1024'], f = z.files;
+  const cx = (i % cols - (cols - 1) / 2) * sx, cy = ((rows - 1) / 2 - Math.floor(i / cols)) * sy;
+  const mk = (rep) => {
+    const o = load(f.orm.file, false, rep);
+    const m = new THREE.MeshPhysicalMaterial({ map: load(f.c.file, true, rep), normalMap: load(f.n.file, false, rep), roughnessMap: o, metalnessMap: o, aoMap: o, roughness: 1, metalness: 1 });
+    if (s.clearcoat) { m.clearcoat = s.clearcoat; m.clearcoatRoughness = 0.08; }
+    if (s.sheen) { m.sheen = s.sheen; m.sheenRoughness = 0.55; m.sheenColor.set('#ffffff'); }
+    return m;
+  };
+  // the tile shows one texture repeat over 1.6 m of plane; the sphere wraps it twice round
+  const tile = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), mk(1)); tile.position.set(cx - 0.35, cy, 0); tile.rotation.x = -0.75; tile.receiveShadow = true; tile.castShadow = true;
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.42, 96, 64), mk(2)); ball.position.set(cx + 0.72, cy + 0.12, 0.55); ball.castShadow = true; ball.receiveShadow = true;
+  scene.add(tile, ball);
+  const lab = document.createElement('div'); lab.textContent = it.label; lab.dataset.x = cx; lab.dataset.y = cy - 0.95; labels.appendChild(lab);
+});
+const ncc = items.length - Object.keys(man.sets).length;
+document.getElementById('title').textContent = `HD material sets (${SIZE}): ${Object.keys(man.sets).length} texforge (procedural)` + (ncc ? `, ${ncc} scanned CC0 (Poly Haven; * = used in game)` : '') + ', base colour + normal + ORM packed, WebP';
+const v = new THREE.Vector3();
+function frame() {
+  renderer.render(scene, cam);
+  for (const d of labels.children) { v.set(+d.dataset.x, +d.dataset.y, 0.3).project(cam); d.style.left = ((v.x + 1) / 2 * W) + 'px'; d.style.top = ((1 - v.y) / 2 * H) + 'px'; }
+}
+const t0 = performance.now();
+(function wait() { frame(); if (pending > 0 && performance.now() - t0 < 30000) requestAnimationFrame(wait); else { frame(); frame(); window.__sheetReady = { pending, sets: names.length }; } })();
+</script>
+</body></html>

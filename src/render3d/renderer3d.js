@@ -93,6 +93,7 @@ import { tickGround } from './ground_kit.js';   // wave 5 ground kit: the grass 
 import { groundY, setGroundY } from './ground_plan.js';
 import { createBossMarks } from './boss_marks3d.js';   // wave 10 dbosses: share, notch, letters, tether and the red slot   // the shown zone's visible ground height (gentle hills)
 import { titleText } from '../data/titles.js';   // cap 50: the title line on a hero's nameplate
+import { gfxHD } from './gfx_flag.js';   // gfx lanes: the HD tier (?gfx=hd); off, nothing below behind it loads
 
 const PX = 16;
 const PITCH = THREE.MathUtils.degToRad(40);
@@ -184,6 +185,9 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     scene.environmentIntensity = 0.25;
     pm.dispose();
   }
+  // gfxmat (2026-12-24): the HD material layer (materials_hd.js, texture sets from tools/texforge), only with the HD flag
+  let matsHD = null;
+  if (gfxHD()) import('./materials_hd.js').then((m) => { matsHD = m.createMaterialsHD({ renderer, scene, base: 'assets3d/tex_hd/' }); dev.matsHD = matsHD.dev; }, (e) => console.warn('materials_hd', e));
   const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 140);
   const hemi = new THREE.HemisphereLight('#c8d0ff', '#3a2e22', 1.0); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff2dc', 2.0);
@@ -1013,6 +1017,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     if (trans && trans.warm) warmBefore();
     const tr0 = performance.now();
     lastFx = view.fx;
+    if (matsHD) matsHD.tick();   // gfxmat: upgrades materials it has not seen yet (every half second; HD flag only)
     if (postOn(view.fx)) composer.render();
     else renderer.render(scene, camera);
     if (trans && trans.warm) warmAfter(tr0);
