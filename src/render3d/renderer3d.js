@@ -96,6 +96,7 @@ import { groundY, setGroundY } from './ground_plan.js';
 import { createBossMarks } from './boss_marks3d.js';   // wave 10 dbosses: share, notch, letters, tether and the red slot   // the shown zone's visible ground height (gentle hills)
 import { titleText } from '../data/titles.js';   // cap 50: the title line on a hero's nameplate
 import { gfxTier, createDrs, createGpuTimer, raiseAnisotropy, hdNoteSeen } from './gfx_tier.js';   // gfxgpu: the HD tier (null with the HD flag off)
+import { gfxHD as gfxHDPost } from './gfx_flag.js';   // gfxpost: the HD post stack (?gfx=hd); its own alias, so other gfx lanes' gfxHD import merges beside it
 
 const PX = 16;
 const PITCH = THREE.MathUtils.degToRad(40);
@@ -229,6 +230,8 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     composer.addPass(new OutputPass());
     grade = new ShaderPass(GradeShader);
     composer.addPass(grade);
+    // gfxpost: ?gfx=hd swaps in the HD post stack (post/hd_post.js: MSAA, AO, PBR bloom, DOF, LUT, FXAA) once it loads
+    if (gfxHDPost()) import('./post/hd_post.js').then((m) => { composer = m.createHdPost(THREE, renderer, scene, camera, gl.width, gl.height, { replaces: [composer, bloom], q }); bloom = composer.bloom; grade = composer.grade; dev.hdPost = composer.dev; }, (e) => console.warn('gfx hd post failed to load', e));
   }
   /** the bloom and grade passes this frame: the build-time quality, Effects (view.fx) and the Quality step */
   function postOn(fx) { return !!(quality.bloom && composer && fx !== 'low' && aq.knobs.post); }
@@ -929,6 +932,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     camera.position.set(target.x + bx * hz, target.y + dist * Math.sin(pitchC), target.z + bz * hz);
     if (hpose) camera.position.y = Math.max(camera.position.y, groundY(camera.position.x, camera.position.z) + 0.35);   // never under a hill
     camera.lookAt(target);
+    if (composer && composer.hd) composer.lens(tcm ? talkCam.k : view.bossCam && !fv ? view.bossCam.k || 0 : 0, dist);   // gfxpost: depth of field in the talk and boss cameras
     // the FX kit's gentle kick on the player's own big hits and crits (Options: Screen shake off turns it off)
     // feel2: plus a short push toward the view's target on a crit (screen.punch); none with reduce motion, half on a phone
     { const mk = motionScale(view.shake === false, motionQ || !!(rmq && rmq.matches), touchDev);
