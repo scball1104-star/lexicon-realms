@@ -74,6 +74,11 @@ export const DUNGEONS = {
     trash: { hp: 0.75, dmg: 0.55 },               // packs in a copy: lighter than the open world's (a solo hero, no second pull)
     door: { area: 'moor', x: 42, y: 47, w: 1, h: 1, out: [42, 48], dir: 'up' },     // the tarn's south shore, High Moor
     bosses: ['hollowfang'], last: 'hollowfang',
+    // knock2: the Alpha waits in the mist at the shrine while his two packs live (src/sim/dungeons.js wakeWaiting): nobody
+    // can hit him. He never comes for a hero on his own, before or after: he fights when struck. Since a pack's Lunges no
+    // longer throw a hero down the corridor, the packs are fought in the shrine room, and a step back or a wide spell there
+    // pulled him early, with a pack wolf still up or the hero half down (done/knock2.md)
+    waits: { hollowfang: ['hollow_a', 'hollow_b'] },
     drops: { hollowfang: ['tarnwater_band', 'mistwalker_boots'] },
     legendary: ['hollowfangs_mistwalkers', 'unwritten_cowl'], legend: { chance: 0.1, step: 0.005 },     // combat core 2026-11-22: a third place rolls one
     chest: { gold: [30, 45], rarity: 'magic', ilvl: 16 },

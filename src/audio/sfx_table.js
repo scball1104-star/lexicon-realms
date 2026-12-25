@@ -188,7 +188,7 @@ export function soundsFor(ev, ctx = {}) {
       if (ev.id !== me) break;
       if (ev.kind === 'turnin') jingle('quest_done');
       else if (ev.kind === 'complete') sfx('confirm');
-      else if (ev.kind === 'accept') sfx('page_flutter', { volume: 0.8 });
+      else if (ev.kind === 'accept') { if (ev.bulk !== 2) sfx('page_flutter', { volume: 0.8 }); }   // a Take all (?questboard=1): one flutter
       else if (ev.kind === 'progress') sfx('cursor', { volume: 0.7 });
       else if (ev.kind === 'fail') sfx('buzzer');
       break;

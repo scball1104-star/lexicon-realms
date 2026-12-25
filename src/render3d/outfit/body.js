@@ -85,7 +85,7 @@ export function analyseBody(sm, key) {
     crotch, top, floor: minY,
   };
   L.fingerX = L.wristX + 0.2;
-  const A = { pos, nrm, j, w, weld, tris, L, names, bind, count: n };
+  const A = { pos, nrm, j, w, weld, tris, L, names, bind, count: n, key: key || null };   // visuals4: key 'male' / 'female' (shapes.js CHEST)
   A.bone = (nm) => { const i = names.indexOf(nm); if (i < 0) throw new Error(`outfit: no bone ${nm}`); return i; };
   // trunk outline at a height: arms (|x| past the shoulder joint) left out
   const sectCache = new Map();

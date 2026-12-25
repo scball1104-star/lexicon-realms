@@ -325,7 +325,7 @@ export function dressLegend(ch, spec, layer, { low = false, wield, upright } = {
   for (const id of worn) {
     if (id === 'the_tolling_rod') {
       const r = tollingRod(); const s = wield(ch, r, 'L'); upright(ch, s, 0.12);
-      out.lights.push({ obj: r.userData.flame, color: '#ffc46b', k: 3.4, lantern: true });
+      out.lights.push({ obj: r.userData.flame, color: '#ffc46b', k: 0.75, lantern: true, away: 0.6 });   // visuals4: k 3.4 at the flame before (gear.js STAFF_LIGHT: the staff's light off the face)
       if (low) { flatTint(r); tell(id, 0, false); continue; }
       const m = motes(r.userData.flame, layer, { n: 1, color: '#ffd77a', size: 0.07, vel: [0, -0.32, 0], spread: 0.01, life: 2, fade: [0.1, 0.45], seed: 11 });
       ch.fx.push((dt, c, now) => { r.userData.clapper.rotation.z = Math.sin(now * 2.1) * 0.28; r.userData.clapper.rotation.x = Math.sin(now * 1.3) * 0.12; m.step(dt); });

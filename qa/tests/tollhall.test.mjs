@@ -105,21 +105,34 @@ export const tests = [
       const w = createWorld({ seed: 9, content: { ...C, spawns: [] }, day: DAY });
       const id = w.addPlayer({ name: 'Ash', cls: 'warden', level: 50, zone: 'drovers_reach', x: 293, y: 76 });
       const p = w.get(id);
-      const tryDoor = () => { toTile(p, [293, 75]); w.enqueue(id, { t: 'move', dx: 0, dy: -1 }); run(w, 30, (e) => e.type === 'zone'); w.enqueue(id, { t: 'move', dx: 0, dy: 0 }); w.step(1); return p.zone; };
+      // peydoor2 (BACKLOG 238): the door is solid; walking into it never zones, the door card's Go in (delve_enter) does
+      const tryDoor = () => {
+        toTile(p, [293, 75]); w.enqueue(id, { t: 'move', dx: 0, dy: -1 });
+        const walked = run(w, 30, (e) => e.type === 'zone'); w.enqueue(id, { t: 'move', dx: 0, dy: 0 }); w.step(1);
+        eq(walked.filter((e) => e.type === 'zone').length, 0, 'walking into the door does not zone');
+        w.enqueue(id, { t: 'delve_enter', door: 'tollhall' }); w.step(1); return p.zone;
+      };
       eq(tryDoor(), 'drovers_reach', 'no quest: shut');
       p.questsDone = [...(p.questsDone || []), 'em_streets_still_selling'];
       w.internals.prog.setLevel(p, 40);
       eq(tryDoor(), 'drovers_reach', 'level 40: shut');
       w.internals.prog.setLevel(p, 50);
       assert(String(tryDoor()).startsWith('tollhall#'), `open: ${p.zone}`);
-      // through the Fair Streets: up through the Tollhall Doors, out in front of the street door, on up into the party's copy
+      // through the Fair Streets: up to the Tollhall Doors, Go out (out in front of the street door), Go in to the party's
+      // copy (peydoor2: both doors are solid and ask; before, one held key walked her through both)
       const id2 = w.addPlayer({ name: 'Bryn', cls: 'mender', level: 50 });
       const q = w.get(id2);
       q.questsDone = [...(q.questsDone || []), 'em_streets_still_selling'];
       const sz = w.internals.dungeons.enter(q, 'endmarket_streets'); q.zone = sz;
       toTile(q, [40, 6]);
       w.enqueue(id2, { t: 'move', dx: 0, dy: -1 });
-      const ev = run(w, 160, (e) => e.type === 'zone' && e.id === id2 && String(e.to).startsWith('tollhall#'));
+      const ev = run(w, 40);
+      eq(ev.filter((e) => e.type === 'zone' && e.id === id2).length, 0, 'walking into the Tollhall Doors does not zone');
+      w.enqueue(id2, { t: 'move', dx: 0, dy: 0 });
+      w.enqueue(id2, { t: 'leave_zone' });
+      ev.push(...run(w, 2));
+      w.enqueue(id2, { t: 'delve_enter', door: 'tollhall' });
+      ev.push(...run(w, 2));
       const hops = ev.filter((e) => e.type === 'zone' && e.id === id2).map((e) => String(e.to).split('#')[0]);
       eq(hops.join('>'), 'drovers_reach>tollhall', 'streets doors -> street door -> wing 3');
       assert(String(q.zone).startsWith('tollhall#'), q.zone);

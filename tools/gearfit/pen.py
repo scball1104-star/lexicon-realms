@@ -10,8 +10,8 @@ from playwright.sync_api import sync_playwright
 GPU = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']
 C = {
     'warden': 'Sword_Idle LR_Sword_Ready Walk_Loop Jog_Fwd_Loop LR_Sword_Slash LR_Shield_Bash LR_Shield_Sweep LR_Shield_Overhead LR_Hit_Front',
-    'mender': 'Idle_Torch_Loop Walk_Loop Jog_Fwd_Loop LR_Staff_Charge LR_Staff_Channel LR_Staff_Big LR_Staff_Quick LR_Hit_Front',
-    'scribe': 'Idle_Loop Spell_Simple_Idle_Loop Walk_Loop Jog_Fwd_Loop LR_Book_Charge LR_Book_Channel LR_Book_Big LR_Book_Quick LR_Hit_Front',
+    'mender': 'Idle_Torch_Loop Walk_Loop Jog_Fwd_Loop LR_Staff_Charge LR_Staff_Channel LR_Staff_Big LR_Staff_Quick LR_Hit_Front LR_Staff_Strike',
+    'scribe': 'Idle_Loop Spell_Simple_Idle_Loop Walk_Loop Jog_Fwd_Loop LR_Book_Charge LR_Book_Channel LR_Book_Big LR_Book_Quick LR_Hit_Front LR_Quill_Slash',
     'wayfinder': 'Idle_Loop LR_Bow_Ready Walk_Loop Jog_Fwd_Loop LR_Bow_Draw LR_Bow_Release LR_Bow_Shot LR_Hit_Front',
     'inkblade': 'Idle_Loop LR_Dual_Idle Crouch_Idle_Loop Walk_Loop Jog_Fwd_Loop LR_Dagger_Combo1 LR_Dagger_Combo2 LR_Dagger_Combo3 LR_Dagger_Stab LR_Hit_Front',
     # fit3: the Warden with Greatblade (greatbag: any sword in both hands, no shield), its idle, walk, run and the two-hand cuts

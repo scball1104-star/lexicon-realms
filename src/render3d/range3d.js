@@ -16,7 +16,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { heroBody } from './turntable.js';
-import { heroSpec } from './gear.js';
+import { heroSpec, lightPos } from './gear.js';
+const LP = new THREE.Vector3();   // visuals4: the body's place, for lightPos
 import { LR_COMBAT_IDLE, attackClipFor, castClipFor, releaseClipFor } from './anim_clips.js';
 import { whole } from '../ui/range_parts.js';
 import { m, defaultPlace, dummyPlaces, heroYaw, ringShape, ringLabelAt, dashMask, frameStage, heroMove } from './range3d_plan.js';
@@ -206,7 +207,9 @@ export function createStage3D({ kit, g, onPick, iconOf }) {
     else if (blow) {
       // a fresh blow (a hit that was not over time or a summon's): the class's own cut, a shot after a cast, or the
       // library's; a blow that lands while the last one is still early in its swing does not restart it
-      const lr = c === 'warden' || c === 'inkblade' ? attackClipFor(c, swingSkill, jab, now, !!body.ch.twoHand) : releaseClipFor(c, wasCast > 0);
+      // (visuals3: a Mender's or a Scribe's auto, no cast before it: its own staff or quill blow, as in the game)
+      const lr = c === 'warden' || c === 'inkblade' ? attackClipFor(c, swingSkill, jab, now, !!body.ch.twoHand)
+        : ((c === 'mender' || c === 'scribe') && !(wasCast > 0) && attackClipFor(c, swingSkill, jab, now)) || releaseClipFor(c, wasCast > 0);
       const n = [lr, SWING_LIB[c], 'Spell_Simple_Shoot'].find(has);
       if (onceT <= 0.25 || curName !== n) play(n, { once: true, ts: 1.3 });
     } else if (move === 'cast') { wasCast = 0.5; const n = [castClipFor(c, 'cast'), c === 'wayfinder' ? 'Pistol_Aim_Neutral' : 'Spell_Simple_Idle_Loop'].find(has); if (curName !== n) play(n, { hold: n === 'LR_Bow_Draw' }); }
@@ -219,7 +222,7 @@ export function createStage3D({ kit, g, onPick, iconOf }) {
     body.ch.applyPost();
     for (const f of body.ch.fx) { try { f(dt, body.ch, now); } catch { /* an effect that needs the world */ } }
     const l = body.lights[0];
-    if (l && l.obj) { l.obj.updateMatrixWorld(true); l.obj.getWorldPosition(lamp.position); lamp.color.set(l.color); lamp.intensity = l.k * 0.6; } else lamp.intensity = 0;
+    if (l && l.obj) { l.obj.updateMatrixWorld(true); lightPos(l, body.ch.o.getWorldPosition(LP), lamp.position); lamp.color.set(l.color); lamp.intensity = l.k * 0.6; } else lamp.intensity = 0;   // visuals4: lightPos (the staff's light off the face)
   }
   let swingSkill = null, gone = false, blow = false;
 

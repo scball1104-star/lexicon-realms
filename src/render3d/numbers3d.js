@@ -88,7 +88,42 @@ export function tintedNumFont(nf) {
   return new BitmapFont({ ...nf.def, variants }, c, { id: 'num3d' });
 }
 
-export function createNumbers3d({ numFont, hold = null, phone = () => false, ceil = () => 0, width = () => 0 }) {
+// mistcue (2026-12-24): MIST, the word over a boss in the mist for its packs (src/sim/dungeons.js waits) when a blow is
+// turned away. The number sheet has no MIST art, so it is drawn here once, pixel by pixel, in the sheet's style: 2 px
+// strokes, a 1 px ink outline, 11 px high like MISS and IMMUNE. A pale mist-blue, so it never reads as a miss.
+const MIST_GLYPHS = [
+  ['11...11', '111.111', '1111111', '11.1.11', '11...11', '11...11', '11...11', '11...11', '11...11'],
+  ['1111', '.11.', '.11.', '.11.', '.11.', '.11.', '.11.', '.11.', '1111'],
+  ['.11111', '11....', '11....', '11....', '.1111.', '....11', '....11', '....11', '11111.'],
+  ['111111', '..11..', '..11..', '..11..', '..11..', '..11..', '..11..', '..11..', '..11..'],
+];
+/** The MIST word's pixels: { w, h, px: [[x, y], ...] } (pure, node tested). */
+export function mistWordPixels() {
+  const px = [];
+  let x0 = 1;
+  for (const gl of MIST_GLYPHS) {
+    gl.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '1') px.push([x0 + x, 1 + y]); });
+    x0 += gl[0].length + 1;
+  }
+  return { w: x0, h: 11, px };
+}
+let mistArt = null;
+/** MIST as a canvas (browser only): the outline first, then the fill, top light to bottom mist-blue. */
+function mistWordArt() {
+  if (mistArt || typeof document === 'undefined') return mistArt;
+  const { w, h, px } = mistWordPixels(), c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  if (!x) return null;
+  x.fillStyle = '#14101e';
+  for (const [a, b] of px) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) x.fillRect(a + dx, b + dy, 1, 1);
+  const fill = ['#ffffff', '#f2f8ff', '#e4f0ff', '#d6e8ff', '#c8e0fc', '#bad6f6', '#acccf0', '#a0c2ea', '#94b8e4'];
+  for (const [a, b] of px) { x.fillStyle = fill[b - 1] || fill[fill.length - 1]; x.fillRect(a, b, 1, 1); }
+  mistArt = { canvas: c, w, h };
+  return mistArt;
+}
+
+export function createNumbers3d({ numFont, hold = null, phone = () => false, ceil = () => 0, width = () => 0, wordFor = null }) {
   const floats = [], lastPos = new Map(), placed = [];
   let playerId = null, seq = 0, tinted = null, tintTried = false, scratch = null;
 
@@ -98,6 +133,7 @@ export function createNumbers3d({ numFont, hold = null, phone = () => false, cei
       for (const s of planEvent(ev, { playerId })) {
         if (s.kind !== 'number') continue;
         s.src = ev.src; s.school = ev.type === 'heal' ? 'heal' : ev.school || 'physical'; s.periodic = !!ev.periodic;
+        if (s.style === 'word' && wordFor) { const w = wordFor(s, ev); if (w) s.word = w; }   // mistcue: MIST in place of IMMUNE
         s.t0 = now; s.seed = seq++; s.born = now; s.held = !!(hold && hold(s));
         floats.push(s);
         if (floats.length > 40) floats.shift();
@@ -144,7 +180,8 @@ export function createNumbers3d({ numFont, hold = null, phone = () => false, cei
       const k = numberScale(n.style, t, { own, onMe, phone: ph });
       const crit = n.style === 'crit' || n.style === 'healcrit';
       const text = n.style === 'word' ? '' : crit ? `${n.text}!` : n.text;
-      const wr = n.style === 'word' ? nf.words[n.word] : null;
+      const art = n.style === 'word' && n.word === 'MIST' ? mistWordArt() : null;   // mistcue
+      const wr = n.style === 'word' ? (art ? [0, 0, art.w, art.h] : nf.words[n.word]) : null;
       if (n.style === 'word' && !wr) continue;
       const w0 = (wr ? wr[2] : nf.measure(text)) + 2, h0 = (wr ? wr[3] : nf.lineHeight) + 2;
       const W = w0 * k, H = h0 * k;
@@ -157,7 +194,8 @@ export function createNumbers3d({ numFont, hold = null, phone = () => false, cei
       placed.push({ x, y, w: W, h: H });
       const alpha = m.alpha * (own || onMe || crit ? 1 : 0.85);
       const c = scratchCtx(w0 + 2, h0 + 2);
-      if (wr) nf.drawWord(c, n.word, 1, 1);
+      if (art) c.drawImage(art.canvas, 1, 1);
+      else if (wr) nf.drawWord(c, n.word, 1, 1);
       else nf.draw(c, text, 1, 1, { color: (tinted ? numberColor(n, { own, onMe }) : null) || ({ dmg: own ? 'white' : 'gray', crit: 'crit', heal: 'heal', healcrit: 'heal', taken: 'red' }[n.style] || 'white') });
       const a0 = g.globalAlpha, s0 = g.imageSmoothingEnabled;
       g.imageSmoothingEnabled = false; g.globalAlpha = a0 * alpha;
@@ -168,5 +206,5 @@ export function createNumbers3d({ numFont, hold = null, phone = () => false, cei
 
   return { feed, update, draw, setPlayer(id) { playerId = id; }, get count() { return floats.length; },
     /** drivers: what is on screen now ({ text, school, colour, held, slot }) */
-    get list() { return floats.map((f) => ({ text: f.text, style: f.style, school: f.school, color: numberColor(f, { own: f.src === playerId, onMe: f.dst === playerId }), held: f.held, slot: f.slot, t0: f.t0 })); } };
+    get list() { return floats.map((f) => ({ text: f.text, style: f.style, word: f.word || null, school: f.school, color: numberColor(f, { own: f.src === playerId, onMe: f.dst === playerId }), held: f.held, slot: f.slot, t0: f.t0 })); } };
 }

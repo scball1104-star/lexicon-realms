@@ -21,7 +21,7 @@
 import { buildFromV1 } from '../data/builds2.js';
 import { clampApp } from '../data/appearance.js';   // wave 6: a new hero's own look (optional `app`; none = today's look)
 import { cleanTitles, TITLES } from '../data/titles.js';   // cap 50: titles are account-wide (mirrorTitles below)
-import { storedLiveRun } from '../descent/run_store.js';   // descentfix1: a hero away in the Long Descent, read from storage
+import { storedLiveRun, liveRunIds } from '../descent/run_store.js';   // descentfix1: a hero away in the Long Descent, read from storage
 
 export const CHAR_KEY = 'lexicon_realms.chars';
 export const OPTIONS_KEY = 'lexicon_realms.options';
@@ -135,6 +135,9 @@ export function mirrorTitles(data, skip = null) {
 // slice 2). Locks live in memory: a reload starts unlocked, and the flow locks again when it puts the run hero back.
 // descentfix1: remove() and importChar({ as: 'replace' }) also read the stored run record (src/descent/run_store.js
 // storedLiveRun), so right after a reload, before the run hero is back and the lock is taken again, they still refuse.
+// descentfix2: so does every update() with a hero field, and the account's titles skip such a hero too (awayIds): a hero
+// with a stored live run is away, locked or not. (The flow sees to it that a hero played at home has no live run stored:
+// flow.js park, so this never holds back a hero's own play.)
 // A locked write is guarded by a write-ahead copy (WAL_KEY): the hero list as it was is put aside first, then the new
 // list is written, then the copy goes. A load that finds the copy keeps the list if it reads whole, and puts the copy back
 // if the list was torn: so a tab that dies anywhere in a locked write leaves the old list or the new one, never a broken one.
@@ -279,6 +282,7 @@ export function createCharStore(storage, { onConflict = null, onWriteFail = null
   // the Heroes screen comes before the run is put back: a delete or a restore over the hero then would leave the run to
   // resume against another hero). A stored run whose hero has since changed (its fingerprint) holds nothing back.
   const away = (id) => locks.has(id) || !!storedLiveRun(storage, data.chars.find((c) => c.id === id));
+  const awayIds = () => { const s = liveRunIds(storage, data.chars); for (const id of locks.keys()) s.add(id); return s; };   // descentfix2
   const write = () => {
     try { if (storage) { const s = JSON.stringify(data); storage.setItem(CHAR_KEY, s); lastRaw = s; } return true; } catch { failed(); return false; }
   };
@@ -337,13 +341,13 @@ export function createCharStore(storage, { onConflict = null, onWriteFail = null
       sync();                                    // heroes lane: never write another tab's newer list back to an old one
       const c = data.chars.find((o) => o.id === id); if (!c) return null;
       const heroPatch = isObj(patch) && HERO_FIELDS.some((k) => own(patch, k));
-      if (locks.has(id) && heroPatch) return null;   // BACKLOG 219: put away for a run
+      if (heroPatch && away(id)) return null;   // BACKLOG 219: put away for a run (descentfix2: or stored live)
       // heroes lane: another tab entered this hero since this tab did: its save is newer, so this tab stops saving the hero
       if (heroPatch && stale(c) && !retake(c)) {
         if (!conflicts.has(id)) { conflicts.add(id); if (onConflict) try { onConflict(id, c); } catch { /* the caller's notice only */ } }
         return null;
       }
-      Object.assign(c, patch); if (patch && isObj(patch.state)) mirrorTitles(data, new Set(locks.keys()));
+      Object.assign(c, patch); if (patch && isObj(patch.state)) mirrorTitles(data, awayIds());
       if (heroPatch) keepMine(c);
       write(); return c;
     },   // cap 50: titles mirror on a save
@@ -396,7 +400,7 @@ export function createCharStore(storage, { onConflict = null, onWriteFail = null
         Object.assign(c, { id, name: v.name, createdSeq: old.createdSeq, lastPlayedSeq: ++data.seq });
         if (isObj(c.state)) c.state.name = v.name;
         data.chars[data.chars.indexOf(old)] = c;
-        mirrorTitles(data, new Set(locks.keys()));   // cap 50: a restored hero's titles join the account (and it gets the account's)
+        mirrorTitles(data, awayIds());   // cap 50: a restored hero's titles join the account (and it gets the account's)
         write();
         return { ok: true, char: c };
       }
@@ -406,7 +410,7 @@ export function createCharStore(storage, { onConflict = null, onWriteFail = null
       Object.assign(c, { id: data.nextId++, name: v.name, createdSeq: ++data.seq, lastPlayedSeq: data.seq });
       if (isObj(c.state)) c.state.name = v.name;
       data.chars.push(c);
-      mirrorTitles(data, new Set(locks.keys()));   // cap 50: a restored hero's titles join the account (and it gets the account's)
+      mirrorTitles(data, awayIds());   // cap 50: a restored hero's titles join the account (and it gets the account's)
       write();
       return { ok: true, char: c };
     },

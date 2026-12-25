@@ -67,7 +67,7 @@ export function createTalkUI({ g, zones = {}, zoneNames = {}, hooks = {}, option
   const enabled = () => options().questScenes !== false;
   const scene3d = () => !!(hooks.scenes && hooks.scenes());
   const voice = (m) => { try { if (hooks.talkVoice) hooks.talkVoice(m); } catch { /* never break the game for a sound */ } };
-  const active = (st) => !!(enabled() && scene3d() && st.mode === 'game' && st.dialog && (st.dialog.page === 'main' || st.dialog.page === 'quest'));
+  const active = (st) => !!(enabled() && scene3d() && st.mode === 'game' && st.dialog && !st.dialog.board && (st.dialog.page === 'main' || st.dialog.page === 'quest'));   // a Quest Board (?questboard=1) is a window, not a talk
   const ent = (id) => (lastSnap ? lastSnap.entities.find((e) => e.id === id) || null : null);
 
   function end() { if (talk) voice({ stop: true }); talk = null; }
@@ -376,7 +376,7 @@ export function createTalkUI({ g, zones = {}, zoneNames = {}, hooks = {}, option
 
   // ---------------------------------------------------------------- sim events
   function onEvent(ev, me, st) {
-    if (ev.type !== 'quest' || ev.id !== me || !enabled() || !scene3d()) return false;
+    if (ev.type !== 'quest' || ev.id !== me || !enabled() || !scene3d() || ev.bulk) return false;   // a Take all (bulk) has no flourish per quest
     const q = questInfo(ev.quest);
     if (ev.kind === 'accept') {
       fl.push({ kind: 'accept', t0: st.now, quest: ev.quest, name: q ? q.name : ev.quest });

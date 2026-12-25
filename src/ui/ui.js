@@ -68,6 +68,7 @@ import { createDlootUI } from './dloot_ui.js';   // wave 10 dloot: the drop's co
 import { createBossHud, bossFrameRect } from './boss_hud.js';   // wave 10 dbosses: the boss fight call-out
 import { NEWS } from '../data/news.js';   // the welcome screen's New this week card (title.js)
 import { createDoorHint, doorHintLine } from './wdoor_marks.js';   // wdoorux: a line at a shut word door
+import { createMistCue, mistLines } from './mist_cue.js';   // mistcue: a boss in the mist for its packs, the lines that say so
 import { marginRuns } from './margin_marks.js';   // cap 50: the Far Margin's drafted ground shows blank on the minimap
 
 const SIDE = ['character', 'bags'];
@@ -145,6 +146,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   nameInput.addEventListener('blur', () => { st.nameFocus = false; });
 
   const toast = (text, secs = 2.5) => { st.toast = { text, until: st.now + secs }; };
+  const mistCue = createMistCue();   // mistcue: the first blocked blow or spell, and the mist lifting (src/ui/mist_cue.js)
   const doorHint = createDoorHint({ every: 60000 });   // wdoorux: once per door per copy, again after 60 s
   // an HTML panel over the canvas (src/net/netui.js, data-overlay) owns its own keys and clicks
   const overlayEv = (ev) => !!(ev && ev.target && ev.target.closest && ev.target.closest('[data-overlay]'));
@@ -172,6 +174,16 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       breath.ui = mod.createBreathUI({ g, send, say, toast });
       for (const [ev, me] of breath.held.splice(0)) breath.ui.onEvent(ev, me);
     }).catch((err) => { breath.loading = false; console.warn('Lexicon Realms: the breath bar did not load', err); });
+  }
+
+  // Quest Board (?questboard=1): the board window loads the first time a snapshot's HUD block carries the longer quest log
+  // (src/ui/questboard_ui.js, a dynamic import: never on the first load, never without the flag)
+  const qboard = { ui: null, loading: false };
+  function boardFor(h) {
+    if (!h || !h.questMax || qboard.ui || qboard.loading) return;
+    qboard.loading = true;
+    import('./questboard_ui.js').then((mod) => { qboard.ui = mod.createBoardUI({ g, toast, say }); })
+      .catch((err) => { qboard.loading = false; console.warn('Lexicon Realms: the quest board window did not load', err); });
   }
 
   const depthUi = createDepthUI({ g, send, toast });   // wave 10 dtiers (after delveUi: its rows go on dflow's door card)
@@ -280,6 +292,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     chestSort(tab) { if (st.chest) send({ t: 'chest_sort', chest: st.chest.ent, tab }); },
     /** Ask the npc again (fresh quest lists after accept / turn-in), staying on the main page. */
     refreshDialog() { if (st.dialog) { const ent = st.dialog.ent; st.dialog.page = 'main'; st.dialog.quest = null; send({ t: 'interact', id: ent }); } },
+    /** Quest Board (?questboard=1): the board window (src/ui/questboard_ui.js) once loaded, else null. */
+    get board() { return qboard.ui; },
     /** Mounts: Z or the horseshoe. On a mount: get off. Else summon (the sim says no in a fight or indoors). */
     mount() {
       const p = lastModel && lastModel.player;
@@ -656,6 +670,12 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     looks.frame();
     dollReq = null;
     lastSnap = snap;
+    // mistcue: the mist lifted off a boss in my place (his packs are down): a banner and a line, once
+    if (snap && playerId != null && st.mode === 'game') for (const o of mistCue.snap(snap, playerId)) {
+      st.banner = { title: mistLines.liftTitle, sub: mistLines.liftSub(o), until: t + 4 };
+      if (st.toast && st.toast.text && /^The mist /.test(st.toast.text)) st.toast = null;   // the lift banner replaces a mist toast still up
+      say('system', mistLines.liftLine(o));
+    }
     const L = layoutNow();
     st.layer = { W: L.W, H: L.H };
     // wintome (src/ui/tome/): in play, with Grand tome on, the windows draw on the hi-res layer `wc` (screen pixels, the
@@ -827,6 +847,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
 
         if (m.player && !st.mirror && !st.delveUp) onTome('descent', (c) => sizeScope(() => { st.descentUp = descentUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing), t, st.hudFrom); }));   // BACKLOG 219
         if (m.player && !st.mirror && !st.delveUp) onTome('rift', (c) => sizeScope(() => { st.riftUp = riftUi.draw(c, L, regions, snap.hud && snap.hud[playerId], !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // wave 10 drift
+        if (m.player && snap.hud && snap.hud[playerId] && snap.hud[playerId].questMax) boardFor(snap.hud[playerId]);   // Quest Board (?questboard=1)
         if (m.player && !st.mirror && snap.hud && snap.hud[playerId] && snap.hud[playerId].swim) {   // Under the Water: breath, Rise
           const sw = snap.hud[playerId].swim;
           breathFor(snap.hud[playerId]);
@@ -1131,7 +1152,9 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   }
 
   function topRegion(x, y) {
-    for (let i = st.regions.length - 1; i >= 0; i--) if (st.regions[i].kind !== 'scroll' && inRect(st.regions[i].rect, x, y)) return st.regions[i];   // scroll areas take the wheel only
+    // scroll areas take the wheel only; a `through` region (peydoor2: a phone's small door card) is seen, not touched: a thumb
+    // on it starts the stick or reaches what is under it, and only its buttons take a tap
+    for (let i = st.regions.length - 1; i >= 0; i--) if (st.regions[i].kind !== 'scroll' && !st.regions[i].through && inRect(st.regions[i].rect, x, y)) return st.regions[i];
     return null;
   }
 
@@ -1454,10 +1477,14 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       case 'quest_dialog':
         if (ev.id !== me || !st.dialog || st.dialog.ent !== ev.ent) return;
         Object.assign(st.dialog, { offers: ev.offers || [], turnins: ev.turnins || [], progress: ev.progress || [], soon: ev.soon || [], rewards: ev.rewards || st.dialog.rewards || null });
+        if (ev.board) Object.assign(st.dialog, { board: ev.board, above: ev.above || [], log: ev.log || null });   // Quest Board (?questboard=1): the list stays up
         // one thing to say and nothing else: open it directly (the first quest, a single turn-in)
-        if (st.dialog.page === 'main' && !st.dialog.trainer && !st.dialog.vendor && st.dialog.turnins.length + st.dialog.offers.length === 1) {
+        if (st.dialog.page === 'main' && !st.dialog.board && !st.dialog.trainer && !st.dialog.vendor && st.dialog.turnins.length + st.dialog.offers.length === 1) {
           st.dialog.page = 'quest'; st.dialog.quest = st.dialog.turnins[0] || st.dialog.offers[0]; st.dialog.choice = 0;
         }
+        return;
+      case 'qboard':   // Quest Board (?questboard=1): one line for a Take all
+        if (ev.id === me && qboard.ui) qboard.ui.onTook(ev);
         return;
       case 'train':
         if (ev.id !== me) return;
@@ -1468,8 +1495,9 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         return;
       case 'cmd_reject': {
         // a refused quest turn-in or accept used to fail with no word (Scott 2026-11-20: "Complete (pick one)" did nothing)
-        if (ev.id !== me || (ev.cmd !== 'quest_turnin' && ev.cmd !== 'quest_accept')) return;
-        const t = QUEST_FAIL_TEXT[ev.reason];
+        const onBoard = !!(st.dialog && st.dialog.board && qboard.ui);   // Quest Board (?questboard=1): its own refusals (log full, not posted here)
+        if (ev.id !== me || (ev.cmd !== 'quest_turnin' && ev.cmd !== 'quest_accept' && !(onBoard && ev.cmd === 'qboard_take'))) return;
+        const t = QUEST_FAIL_TEXT[ev.reason] || (onBoard ? qboard.ui.failText(ev.reason, st.dialog) : null);
         if (t) { toast(t); say('error', t); }
         return;
       }
@@ -1716,7 +1744,10 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     owns(x, y, who) { if (hudEdit.on) return true; const r = st.mode === 'game' ? topRegion(x, y) : null; return st.mode !== 'game' || (!!r && !(who === 'cam' && r.camThrough)); },   // 'cam': horizon_input.js (wave 8 photo)
     handleEvents(events, ctx) {
       for (const ev of events) {
-        for (const l of eventLines(ev, { me: playerId, resourceKind: resKindNow(), ...ctx })) (l.quiet ? quietSay(l.text) : say(l.ch, l.text));
+        for (const l of eventLines(ev, { me: playerId, resourceKind: resKindNow(), isMist: (id) => mistCue.isMist(id, lastSnap), ...ctx })) (l.quiet ? quietSay(l.text) : say(l.ch, l.text));
+        // mistcue: the first blow or spell the mist turns away says why, once per boss per copy (src/ui/mist_cue.js)
+        const mc = playerId != null ? mistCue.event(ev, playerId, lastSnap) : null;
+        if (mc) { const line = mistLines.first(mc); toast(line, 3); say('system', line); }   // 3 s, not 6: it sat over the boss name and mist mark (verify_mistcue Low); the chat keeps the line
         if (playerId != null) { onb.onEvent(ev, playerId); onOwnEvent(ev); dlootUi.onEvent(ev, playerId, lastSnap, zoneNames); }   // wave 7 onboarding sees what the hero did; wave 10 dloot: drops
         if (playerId != null) riftUi.onEvent(ev, playerId);   // wave 10 drift: rift toasts
         if (playerId != null) descentUi.onEvent(ev, playerId);   // BACKLOG 219: a new floor, the landing
