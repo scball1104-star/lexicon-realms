@@ -1,7 +1,8 @@
-// Under the Water, slice 1 (D:/LQOnline/underwater/BRIEF.md): the two small underwater zones, generated (dev tool,
-// deterministic, never at runtime; it reads nothing outside this repo).
+// Under the Water (D:/LQOnline/underwater/BRIEF.md): the small underwater zones, generated (dev tool, deterministic,
+// never at runtime; it reads nothing outside this repo). Slice 1: the Larchwater Pool and the Under-Bridge Grotto.
+// Slice 2: the Kennel Sump (quest 3, the Gill Charm) and six caves under old maps (the retrofit spots), and kelp nodes.
 //
-//   node tools/maps/zone_underwater.mjs          writes src/data/maps/larchwater_pool.js and src/data/maps/under_bridge.js
+//   node tools/maps/zone_underwater.mjs          writes every zone's src/data/maps/<id>.js
 //   node tools/maps/zone_underwater.mjs --check  builds both and checks them, writes nothing (exit 1 on a failure)
 //
 // An underwater zone is a plain 2D zone (CONTRACTS 6) the sim walks like any other: the sea floor is the map, rock and kelp
@@ -9,7 +10,8 @@
 // every tile with a band (1 The Shallows .. 4 The Trench; slice 1 is band 1 only). `underwater.pockets` are air pockets
 // (a breath refill inside their radius), `underwater.shafts` the rise shafts (a column of light; each is also a join back
 // to the surface), `underwater.surface` where the Rise button and a fall put a hero (a dry bank beside the dive spot),
-// `underwater.kelp` the kelp cells the look draws as stalks (they block like rock).
+// `underwater.kelp` the kelp cells the look draws as stalks (they block like rock), `underwater.kelpNodes` (slice 2) the
+// kelp a swimmer can gather for the Kelp Draught (an open tile beside a kelp bed; src/sim/swim.js spawns them).
 //
 // The zone is kind 'field' with `mounts: false` (no copies, no dungeon rules: both friends dive into the same water), its
 // own fog and light (`atmos`, read by src/render3d/renderer3d.js applySky) and `underwater` for the look module
@@ -111,6 +113,7 @@ function finish(G, spec) {
     underwater: {
       bands, pockets: spec.pockets.map(([x, y, r]) => ({ x, y, r })), shafts: [{ x: shaft[0], y: shaft[1], w: shaft[2] || 1 }],
       kelp, surface: { ...spec.surface }, dive: spec.dive,
+      ...(spec.kelpNodes ? { kelpNodes: spec.kelpNodes.map(([x, y]) => [x, y]) } : {}),
     },
   };
 }
@@ -126,7 +129,10 @@ export function buildPool() {
   // keep the paths clear: the landing, the pockets, the nodes and the way between them
   for (const [x, y] of [[5, 4], [5, 3], [6, 5], [24, 16], [40, 26], [13, 21], [31, 12], [42, 22], [10, 10]]) G.clear(x, y, 1);
   G.set(5, 1, '.'); G.set(6, 1, '.'); G.set(5, 2, '.'); G.set(6, 2, '.');
+  const kelpNodes = [[21, 12], [33, 17], [26, 25]];       // slice 2: kelp to gather, beside three of the beds
+  for (const [x, y] of kelpNodes) G.clear(x, y, 0);
   return finish(G, {
+    kelpNodes,
     id: 'larchwater_pool', name: 'The Larchwater Pool', music: 'valley', levels: [22, 23],
     flavour: 'Under the meads the river opens into a still green room. Something down here likes shiny things.',
     arrival: [5, 4], shaft: [5, 1, 2],
@@ -151,7 +157,10 @@ export function buildGrotto() {
   for (const [x, y, r] of [[10, 11, 1], [16, 6, 1]]) G.kelp(x, y, r, 24 + x);
   for (const [x, y] of [[4, 3], [12, 8], [19, 10], [7, 6]]) G.clear(x, y, 1);
   G.set(4, 1, '.'); G.set(4, 2, '.'); G.set(5, 2, '.');
+  const kelpNodes = [[11, 11]];                          // slice 2: kelp beside the south bed
+  for (const [x, y] of kelpNodes) G.clear(x, y, 0);
   return finish(G, {
+    kelpNodes,
     id: 'under_bridge', name: 'The Under-Bridge Grotto', music: 'valley', levels: [22, 24],
     flavour: 'The river has been keeping something under the Stone Bridge. It does not want to give it back.',
     arrival: [4, 3], shaft: [4, 1, 1],
@@ -163,6 +172,128 @@ export function buildGrotto() {
       chest: { id: 'uw_grotto_chest', name: 'A Drowned Strongbox', x: 19, y: 10, gold: [24, 40], levels: [22, 26],
         text: 'A strongbox, crusted shut with river weed. Inside, under the silt: a fine piece of gear and a page sealed in wax.' } }],
   });
+}
+
+// ---------------------------------------------------------------- slice 2: quest 3 and the six caves under old maps
+/** A small cave: basins and channels, silt, kelp beds, then the spec (the same finish as slice 1's two). */
+function cave(w, h, salt, shape, spec) {
+  const G = new Grid(w, h);
+  for (const b of shape.basins) G.basin(...b, salt + b[0]);
+  for (const c of shape.channels) G.channel(c[0], c[1]);
+  G.silt(salt + 1);
+  for (const [x, y, r] of shape.kelp) G.kelp(x, y, r, salt + 2 + x);
+  for (const [x, y, r = 1] of shape.clear) G.clear(x, y, r);
+  for (const [x, y] of shape.open || []) G.set(x, y, '.');
+  for (const [x, y] of spec.kelpNodes || []) G.clear(x, y, 0);
+  return finish(G, spec);
+}
+const chest = (id, cacheId, name, x, y, text) => ({ id: cacheId, kind: 'cache', passage: [], chest: { id, name, x, y, gold: [30, 60], levels: [22, 50], text } });
+
+/** The Kennel Sump (36 by 19): under the Chain Kennels water, Drovers' Reach (quest 3, The Gill Charm). */
+export function buildKennelSump() {
+  return cave(36, 19, 31, {
+    basins: [[13, 11, 9, 6.5], [27, 12, 7.5, 6]], channels: [[[[4, 2], [5, 6], [8, 9]], 3], [[[18, 12], [22, 12]], 4]],
+    kelp: [[11, 15, 1], [17, 7, 1], [28, 7, 1], [30, 16, 1]], clear: [[4, 3], [13, 11], [27, 12], [31, 12]], open: [[4, 1], [5, 1], [4, 2], [5, 2]],
+  }, {
+    id: 'kennel_sump', name: 'The Kennel Sump', music: 'valley', levels: [25, 27],
+    flavour: 'The kennel water drains into a sump of black silt. The eels down here have swallowed things that were not food.',
+    arrival: [4, 3], shaft: [4, 1, 2],
+    surface: { zone: 'drovers_reach', x: 623, y: 405 }, dive: 'uw_dive_kennels',
+    pockets: [[13, 11, 2], [27, 12, 2]],
+    spawns: [['uw_gulper_eel', 25, 10, 13, 'ks_gulp_a'], ['uw_gulper_eel', 26, 17, 10, 'ks_gulp_b'], ['uw_gulper_eel', 26, 24, 15, 'ks_gulp_c'], ['uw_gulper_eel', 27, 30, 9, 'ks_gulp_d'], ['uw_glass_jelly', 25, 8, 8, 'ks_jelly']],
+    nodes: [], kelpNodes: [[12, 15], [29, 8]],
+    secrets: [chest('uw_kennel_chest', 'uw_kennel_cache', 'A Dog-Collar Box', 32, 14, 'A tin box of old dog collars, and under them, folded small, a page in a careful hand.')],
+  });
+}
+
+/** The Sunk Ferry (26 by 16): under the north river of Willowmere, by the North Road (a chest, page two). */
+export function buildSunkFerry() {
+  return cave(26, 16, 41, {
+    basins: [[14, 9, 9.5, 5.2]], channels: [[[[4, 2], [6, 5], [9, 8]], 3]],
+    kelp: [[9, 12, 1], [18, 5, 1]], clear: [[4, 3], [14, 9], [21, 9]], open: [[4, 1], [4, 2], [5, 2]],
+  }, {
+    id: 'sunk_ferry', name: 'The Sunk Ferry', music: 'valley', levels: [22, 24],
+    flavour: 'The old town ferry went down in a spring flood. Its rope is still tied to nothing.',
+    arrival: [4, 3], shaft: [4, 1, 1],
+    surface: { zone: 'world', x: 176, y: 129 }, dive: 'uw_dive_ferry',
+    pockets: [[14, 9, 2]],
+    spawns: [['uw_reed_eel', 22, 18, 11, 'sf_eel']],
+    nodes: [], kelpNodes: [[10, 10]],
+    secrets: [chest('uw_ferry_chest', 'uw_ferry_cache', "The Ferryman's Strongbox", 21, 9, "The ferryman's strongbox, still locked to the deck. The fares are long gone, but a page is pressed flat under the lid.")],
+  });
+}
+
+/** The Bell under the Tarn (28 by 20): under the islet on the High Moor (a chest, page four). */
+export function buildTarnBell() {
+  return cave(28, 20, 51, {
+    basins: [[15, 11, 10, 6.5]], channels: [[[[4, 2], [6, 6], [9, 9]], 3]],
+    kelp: [[10, 15, 1], [20, 6, 1], [21, 15, 1]], clear: [[4, 3], [15, 11], [22, 11]], open: [[4, 1], [4, 2], [5, 2]],
+  }, {
+    id: 'tarn_bell', name: 'The Bell under the Tarn', music: 'moor', levels: [22, 24],
+    flavour: 'A great bronze bell lies on its side under the islet. When the water moves, it hums. You can feel it in your teeth.',
+    arrival: [4, 3], shaft: [4, 1, 1],
+    surface: { zone: 'world', x: 51, y: 45 }, dive: 'uw_dive_tarn',
+    pockets: [[15, 11, 2]],
+    spawns: [['uw_glass_jelly', 23, 11, 8, 'tb_jelly'], ['uw_glass_jelly', 23, 19, 14, 'tb_jelly_b']],
+    nodes: [], kelpNodes: [[11, 13], [21, 8]],
+    secrets: [chest('uw_tarn_chest', 'uw_tarn_cache', 'The Bell-Ringer\'s Chest', 22, 11, 'A chest wedged under the bell\'s lip. Inside, wrapped in oilcloth, a page that someone wanted kept dry.')],
+  });
+}
+
+/** The Ford's Deep Middle (24 by 16): the drop in the middle of Drovers' Ford, Shepherd's Downs (a chest, page three). */
+export function buildFordHole() {
+  return cave(24, 16, 61, {
+    basins: [[13, 9, 9, 5.3]], channels: [[[[4, 2], [5, 5], [8, 7]], 3]],
+    kelp: [[9, 12, 1], [16, 5, 1]], clear: [[4, 3], [12, 9], [19, 10]], open: [[4, 1], [4, 2], [5, 2]],
+  }, {
+    id: 'ford_hole', name: "The Ford's Deep Middle", music: 'valley', levels: [22, 24],
+    flavour: 'The drovers cross where the water is shallow. In the middle, where it is not, a strongbox has waited a long time.',
+    arrival: [4, 3], shaft: [4, 1, 1],
+    surface: { zone: 'world', x: 121, y: 166 }, dive: 'uw_dive_ford',
+    pockets: [[12, 9, 2]],
+    spawns: [['uw_reed_eel', 23, 15, 11, 'fh_eel']],
+    nodes: [], kelpNodes: [[10, 10]],
+    secrets: [chest('uw_ford_chest', 'uw_ford_cache', "A Drover's Strongbox", 19, 10, "A drover's strongbox, lost off a cart in a flood. Coins, a good piece of kit, and a page tied with a bootlace.")],
+  });
+}
+
+/** The Brine Widow's Cellar (30 by 18): beside the sunken keep, the Keep Steps, Valewyn (a chest, page six). */
+export function buildWidowCellar() {
+  return cave(30, 18, 71, {
+    basins: [[11, 9, 7, 5], [22, 10, 6, 5]], channels: [[[[4, 2], [5, 5], [7, 8]], 3], [[[14, 9], [18, 10]], 3]],
+    kelp: [[9, 13, 1], [21, 6, 1], [24, 14, 1]], clear: [[4, 3], [11, 9], [22, 10], [25, 9]], open: [[4, 1], [4, 2], [5, 2]],
+  }, {
+    id: 'widow_cellar', name: "The Brine Widow's Cellar", music: 'valley', levels: [23, 25],
+    flavour: 'Under the keep, the cellar the Brine Widow kept for herself. The barrels are full of sea water now.',
+    arrival: [4, 3], shaft: [4, 1, 1],
+    surface: { zone: 'valewyn', x: 328, y: 252 }, dive: 'uw_dive_widow',
+    pockets: [[11, 9, 2], [22, 10, 2]],
+    spawns: [['uw_reed_eel', 24, 13, 12, 'wc_eel'], ['uw_glass_jelly', 24, 20, 12, 'wc_jelly']],
+    nodes: [], kelpNodes: [[10, 12], [22, 7]],
+    secrets: [chest('uw_widow_chest', 'uw_widow_cache', "The Widow's Sea Chest", 25, 9, "The Brine Widow's own sea chest, salt to the hinges. A fine piece of kit, and a page she never sent.")],
+  });
+}
+
+/** The Eel Nest (32 by 20): under the Eel Channels, Valewyn (a chest, page seven). */
+export function buildEelNest() {
+  return cave(32, 20, 81, {
+    basins: [[12, 10, 8, 6], [24, 11, 6.5, 5.5]], channels: [[[[4, 2], [5, 5], [8, 8]], 3], [[[17, 10], [21, 11]], 4]],
+    kelp: [[9, 14, 1], [14, 5, 1], [24, 6, 1], [26, 15, 1]], clear: [[4, 3], [12, 10], [24, 11], [27, 11]], open: [[4, 1], [4, 2], [5, 2]],
+  }, {
+    id: 'eel_nest', name: 'The Eel Nest', music: 'valley', levels: [23, 25],
+    flavour: 'Every eel in the channels comes home here. They have lined the nest with things that shine.',
+    arrival: [4, 3], shaft: [4, 1, 1],
+    surface: { zone: 'valewyn', x: 466, y: 295 }, dive: 'uw_dive_eels',
+    pockets: [[12, 10, 2], [24, 11, 2]],
+    spawns: [['uw_reed_eel', 23, 10, 13, 'en_eel_a'], ['uw_reed_eel', 24, 16, 8, 'en_eel_b'], ['uw_reed_eel', 25, 23, 14, 'en_eel_c']],
+    nodes: [], kelpNodes: [[10, 13], [25, 7]],
+    secrets: [chest('uw_nest_chest', 'uw_nest_cache', 'A Nest of Shiny Things', 27, 11, 'Rings, buckles, a spoon, a good piece of kit, and a page rolled up tight. The eels have taste.')],
+  });
+}
+
+/** Every underwater zone the generator makes, in file order. */
+export function buildAll() {
+  return [buildPool(), buildGrotto(), buildKennelSump(), buildSunkFerry(), buildTarnBell(), buildFordHole(), buildWidowCellar(), buildEelNest()];
 }
 
 /** Problems with a built zone (empty when it is good). */
@@ -177,6 +308,12 @@ export function checkZone(z) {
   for (const s of z.secrets) if (!ok(s.chest.x, s.chest.y)) bad.push(`${z.id}: chest ${s.chest.id} not reachable`);
   for (const s of z.spawns) if (!ok(s.x, s.y)) bad.push(`${z.id}: spawn ${s.mob} ${s.x},${s.y} not reachable`);
   for (const p of z.underwater.pockets) if (!ok(p.x, p.y)) bad.push(`${z.id}: pocket ${p.x},${p.y} not reachable`);
+  for (const [x, y] of z.underwater.kelpNodes || []) if (!ok(x, y)) bad.push(`${z.id}: kelp node ${x},${y} not reachable`);
+  const taken = new Set();       // two things on one tile (a node, a chest, a kelp node, the landing) is a layout slip
+  for (const [x, y, what] of [[...z.arrival, 'arrival'], ...z.nodes.map((n) => [n.x, n.y, n.id]), ...z.secrets.map((s) => [s.chest.x, s.chest.y, s.chest.id]), ...(z.underwater.kelpNodes || []).map(([x, y]) => [x, y, 'kelp'])]) {
+    if (taken.has(`${x},${y}`)) bad.push(`${z.id}: ${what} shares the tile ${x},${y}`);
+    taken.add(`${x},${y}`);
+  }
   for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) if (walk(x, y) && !seen[y * z.w + x]) bad.push(`${z.id}: ${x},${y} open but cut off`);
   for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) if ((x === 0 || y === 0 || x === z.w - 1 || y === z.h - 1) && walk(x, y)) bad.push(`${z.id}: edge ${x},${y} open`);
   return bad;
@@ -188,7 +325,7 @@ function writeZone(z) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const zones = [buildPool(), buildGrotto()];
+  const zones = buildAll();
   const bad = zones.flatMap(checkZone);
   for (const z of zones) { console.log(`${z.id} ${z.w}x${z.h}`); for (const r of z.ground) console.log('  ' + r); }
   if (bad.length) { console.log('UNDERWATER_MAPS_FAIL'); for (const b of bad) console.log('  ' + b); process.exit(1); }
