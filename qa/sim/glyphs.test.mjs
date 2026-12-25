@@ -196,9 +196,12 @@ export const tests = [
       wear(w, q, 'chest', 'iron_ring_hauberk', ['O', 'A', null]);
       assert(p.stats.armor > a0 * 1.1, `armor ${a0} -> ${p.stats.armor}`);
       const m = foe(w, p), K = w.internals.combat;
+      // knock3: a foe's knockback never moves a hero; it pushes her cast back 0.5 s (10 ticks), and OAK stops that too
+      for (const h of [p, q]) h.cast = { ability: 'test_cast', kind: 'cast', startTick: w.tick, endTick: w.tick + 40, pushes: 0 };
       for (const h of [p, q]) K.runEffects(m, [{ type: 'move', to: 'target', kind: 'knockback', distance: 48 }], { caster: m, target: h });
-      assert(!p.forced, 'OAK: not knocked back');
-      assert(q.forced, 'without OAK: knocked back');
+      assert(!p.forced && !q.forced, 'no hero is knocked back (knock3)');
+      eq(p.cast.endTick - w.tick, 40, 'OAK: the knockback does not push her cast back');
+      eq(q.cast.endTick - w.tick, 50, 'without OAK: the knockback pushes the cast back 0.5 s');
     },
   },
   {

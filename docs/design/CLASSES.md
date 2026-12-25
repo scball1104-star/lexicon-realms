@@ -99,7 +99,7 @@ The Inkblade's **Ink Marks** are a debuff on the target (max 3, 20 s), not a res
 
 ### 0.6 The global cooldown, casting, interrupts
 - GCD 1.0 s, fixed (no haste in phase 1). Abilities marked `gcd: off` ignore it and do not trigger it.
-- Moving cancels a cast. Taking damage while casting pushes the cast bar back 0.25 s (max 2 pushes per cast).
+- Moving cancels a cast. Taking damage while casting pushes the cast bar back 0.25 s (max 2 pushes per cast). A foe's knockback ability no longer moves the hero: it pushes her cast back 0.5 s and the foe springs back off her instead (a hero's cast is pushed back at most 1 s in all, knock3 2026-12-24).
 - Interrupted casts lock that ability for 3 s.
 
 ### 0.7 Threat

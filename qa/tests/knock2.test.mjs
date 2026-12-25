@@ -6,6 +6,8 @@
 // knockback is cut to the cap; the hero's own knockback on a foe is not capped. And Tarn Hollow's Hollowfang (dungeons.js
 // `waits`): with no throw to carry a hero down the corridor, his packs are fought in the shrine room, so he waits in the
 // mist while they live (no hits, no pulls, not even a packmate's call) and, after, fights only when struck.
+// knock3 (BACKLOG 234, 2026-12-24) replaced the budget: a foe's ability never moves a hero (qa/tests/knock3.test.mjs). The
+// throw checks below now expect 0 px where they expected the 64 px cap; the wall, join and Hollowfang checks are unchanged.
 import { assert, eq } from './_helpers.mjs';
 import { createWorld } from '../../src/sim/world.js';
 import { buildContent } from '../../src/data/maps/index.js';
@@ -35,7 +37,7 @@ function farthest(w, p, from, n) { let far = px(p, from); for (let i = 0; i < n;
 
 export const tests = [
   {
-    name: 'knock2: the Lunge data still throws the hero (the move goes to the target), 4 tiles',
+    name: 'knock2: the Lunge data is unchanged (a leap with no `to`, 4 tiles); knock3 makes it a cast pushback, not a throw',
     fn() {
       eq(lungeMove.length, 1, 'Lunge has one move effect');
       eq(lungeMove[0].kind, 'leap', 'a leap');
@@ -44,34 +46,34 @@ export const tests = [
     },
   },
   {
-    name: 'knock2: five wolves lunging in a row move her 4 tiles at most in all (open shrine floor); one Lunge alone moves her the full 4',
+    name: 'knock2: five wolves lunging in a row do not move her at all (open shrine floor); nor does one Lunge alone (knock3)',
     fn() {
       const { w, p, wolves, K } = inTarn(22, 12, 'right');
       assert(wolves.length >= 5, `five hollow wolves in the copy (${wolves.length})`);
       const at = { x: p.x, y: p.y };
       K.runEffects(wolves[0], lungeMove, { target: p, ab: LUNGE });
       const one = farthest(w, p, at, 6);
-      assert(one >= CAP - 2, `the first Lunge throws her its full 64 px (moved ${one.toFixed(1)})`);
+      eq(one, 0, 'knock3: the first Lunge does not throw her (px)');
       let far = one;
       for (const wolf of wolves.slice(1, 5)) { K.runEffects(wolf, lungeMove, { target: p, ab: LUNGE }); far = Math.max(far, farthest(w, p, at, 6)); }
       far = Math.max(far, farthest(w, p, at, 20));
-      assert(far <= CAP + 0.5, `five Lunges within 2 s moved her ${far.toFixed(1)} px from where she stood (cap ${CAP}; before knock2 about 4 x 64)`);
-      eq(p.forced, null, 'no throw left running');
+      eq(far, 0, `knock3: five Lunges within 2 s moved her 0 px (knock2 cap ${CAP}; before knock2 about 4 x 64)`);
+      assert(!p.forced, 'no throw left running');
     },
   },
   {
-    name: 'knock2: a Lunge after the 5 s window throws her in full again (Hollowfang alone lunges every 8 s, as before)',
+    name: 'knock2: a Lunge after knock2\'s 5 s window does not throw her either (knock3: no foe throws a hero)',
     fn() {
       const { w, p, wolves, K } = inTarn(22, 12, 'right');
       K.runEffects(wolves[0], lungeMove, { target: p, ab: LUNGE });
       for (let i = 0; i < 20; i++) w.step();
       K.runEffects(wolves[1], lungeMove, { target: p, ab: LUNGE });
-      eq(p.forced, null, 'a second Lunge 1 s later does not move her');
+      assert(!p.forced, 'a second Lunge 1 s later does not move her');
       for (let i = 0; i < 90; i++) w.step();   // 5.5 s after the first
       const at = { x: p.x, y: p.y };
       K.runEffects(wolves[2], lungeMove, { target: p, ab: LUNGE });
       const moved = farthest(w, p, at, 10);
-      assert(moved >= CAP - 2 && moved <= CAP + 0.5, `the Lunge after the window moved her ${moved.toFixed(1)} px (64 expected)`);
+      eq(moved, 0, 'knock3: the Lunge after the window moved her (px)');
     },
   },
   {
@@ -103,7 +105,7 @@ export const tests = [
     },
   },
   {
-    name: 'knock2: a foe knockback bigger than the cap is cut to it; the hero\'s own knockback on a foe is not',
+    name: 'knock2: a 160 px foe knockback does not move her (knock3); the hero\'s own knockback on a foe runs in full',
     fn() {
       const { w, p, wolves, K } = inTarn(22, 6, 'down');
       const big = [{ type: 'move', kind: 'knockback', distance: 160, speed: 400 }];
@@ -112,7 +114,7 @@ export const tests = [
       const at = { x: p.x, y: p.y };
       K.runEffects(wolf, big, { target: p });
       const moved = farthest(w, p, at, 20);
-      assert(moved >= CAP - 2 && moved <= CAP + 0.5, `a 160 px foe knockback moved her ${moved.toFixed(1)} px (cap 64)`);
+      eq(moved, 0, 'knock3: a 160 px foe knockback moved her (px; knock2 cut it to 64)');
       // the other way round: her knockback on a wolf runs its full distance
       const foe = wolves[1];
       foe.x = p.x; foe.y = p.y + 2 * TILE; foe.forced = null;

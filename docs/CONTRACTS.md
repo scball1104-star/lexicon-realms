@@ -306,7 +306,8 @@ object: {
   off, GCD, cooldown/charges, target, `requires`, range, line of sight, resource, moving. Cast-time spells pay and
   start their cooldown on completion; channels and instants at start. Moving breaks a cast-time spell or channel
   (`cast_stop` `move`); a stun, incapacitate or silence breaks it (`interrupt`); damage pushes a cast back 0.25 s, at
-  most twice per cast (talents cut it, Warding Word stops it); an `interrupt` effect locks that spell's whole school 3 s (2026-11-22).
+  most twice per cast; a foe's knockback ability pushes a hero's cast back 0.5 s, and a hero's cast is pushed back at
+  most 1 s in all (knock3; talents cut it, Warding Word stops it); an `interrupt` effect locks that spell's whole school 3 s (2026-11-22).
 - **Range and sight**: feet point to feet point in px; line of sight samples the segment every 4 px against `'#'` cells
   (water and ledges do not block).
 - **Projectiles** (`projectile.speed` px/s) home on the target; effects land on arrival; a dead target drops them.
@@ -391,8 +392,10 @@ object: {
   `chance`, `icd`, `when`. An aura effect with `proc: 'trapRoot'` fires that proc for its caster.
 - Effects added: `summon` with `mob` (mob adds: `mob`, `level`, `count`, `from` = a zone script spot); `move` kinds
   `leap` (`dir: 'back' | 'moving'`, else toward the target), `charge`, `blink_behind`, `blink`, `knockback`
-  (`distance`, `time` or `speed`). A foe's shove of a hero (a `leap` that moves her, `knockback`, `pull`) draws on one
-  budget, 64 px in 5 s from the first (combat.js `shoveHero`, knock2): a pack can no longer pass her along. Every forced
+  (`distance`, `time` or `speed`). A foe's `leap` that would move a hero, its `knockback` and its `pull` never move her
+  and never break her cast (combat.js `knockHero`, knock3): if she is casting, the cast is pushed back 0.5 s, and the
+  foe springs back off her by the throw's distance (a charging foe stops that much short); a `knockback` immunity stops
+  both. One ability that both hits and knocks pushes 0.5 s. Every forced
   move stops at a wall and, for a hero, at a zone join; placed objects take `pulse` + `period` + `maxTargets`, `inside` / `insideAllies`
   (applied every tick to units inside), `blocks` (mobs cannot walk in), `at: 'here'` (the trap's own spot).
 

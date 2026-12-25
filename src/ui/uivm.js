@@ -215,7 +215,7 @@ function fromSimHud(vm, snap, ctx) {
   const c = h.cast;
   // your own rez cast (src/sim/party.js) uses the cast bar too
   const rz = h.group && h.group.rezCast;
-  const castBar = c ? { ability: c.ability, name: c.name, frac: c.kind === 'channel' ? 1 - c.frac : c.frac, left: c.left, channel: c.kind === 'channel' }
+  const castBar = c ? { ability: c.ability, name: c.name, frac: c.kind === 'channel' ? 1 - c.frac : c.frac, left: c.left, total: c.total, channel: c.kind === 'channel' }
     : rz ? { ability: null, name: `${rz.spell}: ${rz.name}`, frac: rz.frac, left: rz.left, channel: false } : null;
   const quests = questRows(h.quests, st.untracked || new Set(), ctx.zoneNames || {}, ctx.zones || {}, snap.tick);
   // the selected quest leads the tracker: the phone shows only 3 rows and the desktop 5, so a quest picked in the log

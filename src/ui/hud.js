@@ -417,11 +417,21 @@ export function createHud(env) {
     g.text(ctx, label, r.x + 2, r.y, 'gold');
   }
 
+  // knock3 (BACKLOG 234): a hit pushes a hero's cast back 0.25 s and a foe's knockback 0.5 s (src/sim/combat.js pushback).
+  // The bar already slides back; the seconds also turn red for the next 0.5 s of the cast so the push is seen. A push is a
+  // grown total with `left` grown by no more than that (a new cast jumps `left` by its whole length).
+  let castSeen = null;
   function castBar(ctx, L, c) {
     const { x, y, w } = L.cast;
+    const prev = castSeen;
+    const same = !!prev && c.ability === prev.ability;
+    const grew = same && c.total != null && prev.total != null ? c.total - prev.total : 0;
+    const push = grew >= 0.04 && grew <= 1.05 && c.left - prev.left <= grew + 0.05;
+    const flashTo = push ? c.left - 0.5 : same && c.left <= prev.left + 0.05 ? prev.flashTo : Infinity;
+    castSeen = { ability: c.ability, total: c.total, left: c.left, flashTo };
     g.scrim(ctx, x - 2, y - 12, w + 4, 22, 150);
     g.text(ctx, g.clip(c.name, w - 40), x + 1, y - 12, 'cream');
-    g.text(ctx, `${c.left.toFixed(1)}s`, x + w - 1, y - 12, 'gray', { align: 'right' });
+    g.text(ctx, `${c.left.toFixed(1)}s`, x + w - 1, y - 12, !c.channel && c.left > flashTo ? 'red' : 'gray', { align: 'right' });
     g.gauge(ctx, x, y, w, c.channel ? 1 - c.frac : c.frac, 'atb');
   }
 
