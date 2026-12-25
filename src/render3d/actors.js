@@ -10,7 +10,7 @@
 //   A.at(id, 'feet'|'chest'|'hand'|'head') -> Vector3 | null      A.list() -> [actor]
 import * as THREE from '../vendor/three/three.module.min.js';
 import { assemble } from './hero.js';
-import { heroSpec, npcSpec, dress, seatStow, seatStowWanted } from './gear.js';
+import { heroSpec, npcSpec, dress, seatStow, seatStowWanted, lightPos } from './gear.js';
 import { finishApp, mirrorProp } from './custom_kit.js';   // wave 6: the customization kit (a hero's own `app`) and the mirror
 import { createCreature } from './creatures.js';
 import { radial } from './textures.js';
@@ -256,6 +256,10 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       return { type: 'creature', c, lights: c.lights, height: c.height, sig: 'mob' };
     }
     if (isSummon3d(e)) return summonBody(L, e);
+    if (e.qboard) {   // Quest Board (?questboard=1): the board loads with the first one seen (questboard3d.js)
+      const o = (await import('./questboard3d.js')).questBoardLook(!!quality.low);
+      return { type: 'object', o, lights: o.userData.lights || [], height: o.userData.h || 2, sig: 'obj' };
+    }
     const o = objectLook(e, !!quality.low);
     return { type: 'object', o, lights: o.userData.lights || [], height: o.userData.h || 0.6, sig: 'obj' };
   }
@@ -653,7 +657,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       for (const a of actors.values()) {
         const b = a.body;
         if (!b || !b.lights || !b.lights.length || (a.e && a.e.dead)) continue;
-        for (const l of b.lights) { const pos = l.obj.getWorldPosition(new THREE.Vector3()); if (l.y) pos.y += l.y; out.push({ pos, color: l.color, k: l.k, lantern: l.lantern }); }
+        for (const l of b.lights) { const pos = lightPos(l, a.root.position, new THREE.Vector3()); out.push({ pos, color: l.color, k: l.k, lantern: l.lantern }); }   // visuals4: lightPos (a staff's light stands off the face)
       }
       return out;
     },

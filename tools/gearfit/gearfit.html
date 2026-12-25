@@ -26,6 +26,7 @@ import { LEGEND_ITEMS } from '../../src/render3d/legend_kit.js';
 import { equipFor } from '../outfitforge/looks.js';
 import { outfitFor } from '../../src/render3d/outfit/catalog.js';
 import { measureHelm, gather } from './helm_measure.js';
+import { staffTiltAt } from '../../src/render3d/anim_clips.js';
 
 const items = buildContent().items;
 const W = innerWidth, H = innerHeight;
@@ -140,6 +141,9 @@ window.__pose = (clip, t) => {
   ch.aimW = /^LR_Bow_(Draw|Release|Shot)/.test(clip) ? 1 : 0;   // as anim_clips.js sets it in the game
   if (!act || act.getClip() !== c) { ch.mixer.stopAllAction(); act = ch.mixer.clipAction(c); act.reset(); act.play(); }
   if (ch.cape) ch.cape.state.flare = /Walk|Jog|Run/.test(clip) ? 0.55 : 0.15;   // as actors.js sets it while moving
+  // visuals3: a clip that leans the staff (the Mender's strike), as the clip layer sets it in the game
+  const ev = src && src.userData && src.userData.ev;
+  ch.staffTilt = ev && ev.tilt ? staffTiltAt(ev.tilt, t * c.duration) : 0;
   ch.mixer.setTime(over ? 0.3 * c.duration : t * c.duration);
   if (over) for (const tr of over.tracks) {
     const [node, prop] = tr.name.split('.'), b = ch.bones[node]; if (!b) continue;

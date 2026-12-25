@@ -237,6 +237,7 @@ function fromSimHud(vm, snap, ctx) {
         if (e.zone !== meE.zone || e.dead || e.id === meE.id) continue;
         if (e.kind === 'player') markers.push({ kind: 'party', x: e.x, y: e.y, id: e.id });
         else if (e.kind === 'npc') { const mk = marks[e.id]; markers.push({ kind: mk === '!' ? 'quest' : mk === '?' ? 'turnin' : 'npc', x: e.x, y: e.y, id: e.id }); }
+        else if (e.qboard && marks[e.id]) markers.push({ kind: marks[e.id] === '?' ? 'turnin' : 'quest', x: e.x, y: e.y, id: e.id });   // Quest Board (?questboard=1)
         else if (e.faction === 'hostile' && e.kind === 'mob') markers.push({ kind: 'foe', x: e.x, y: e.y, id: e.id });
       }
       markers.push({ kind: 'me', x: meE.x, y: meE.y, dir: meE.dir, id: meE.id });
@@ -262,6 +263,7 @@ function fromSimHud(vm, snap, ctx) {
     tick: vm.tick, live: true,
     bossCall: bossE ? bossE.bossFight.call : null,   // wave 10 dbosses
     ...(h.swim ? { swim: h.swim } : {}),       // Under the Water (?underwater=1 only): breath, Dive, Rise (src/sim/swim.js hudOf)
+    ...(h.questMax ? { questMax: h.questMax } : {}),   // Quest Board (?questboard=1 only): the longer quest log
     player: { ...p, cls, clsName: ci ? ci.name : cls, look: meE ? meE.look || 0 : 0, resLabel: resourceLabel(resKind), resWord: resourceWord(resKind), resGauge: resourceGauge(resKind),
       xp: xp.cap && xp.renown ? xp.renown.xp : xp.cur || 0, xpToLevel: xp.cap ? (xp.renown ? xp.renown.need : 0) : xp.need || 0, renown: xp.renown && !xp.renown.titlesOnly ? xp.renown : null, derived: h.derived, inCombat: h.inCombat, sitting: h.sitting, respawnIn: h.respawnIn,
       rest: h.rest || null,                      // rest XP (src/sim/worldlife.js): { banked, cap, resting, killMult }

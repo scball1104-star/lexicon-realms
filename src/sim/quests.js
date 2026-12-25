@@ -60,6 +60,8 @@ export function createQuests(Q) {
   const SIDE = (C.sideQuests || []).filter((id) => QUESTS[id] && !CHAIN.includes(id) && !BOUNTY_IDS.includes(id));
   const ORDER = [...CHAIN, ...BOUNTY_IDS, ...SIDE];        // the chain first, then every bounty (posted or not), then side quests
   const today = () => (Q.state.day | 0);
+  // Quest Board (BACKLOG 236, ?questboard=1 only): the world passes a longer log (Q.maxLog); without it the log holds MAX_LOG
+  const LOG_MAX = Q.maxLog > 0 ? Q.maxLog | 0 : MAX_LOG;
   function bountiesToday(day = today()) {
     const out = [];
     BOARDS.forEach((b, i) => b.pools.forEach((pool, k) => { if (pool.length) out.push(pool[(((day + i + k) % pool.length) + pool.length) % pool.length]); }));
@@ -126,10 +128,12 @@ export function createQuests(Q) {
     return 'available';
   }
 
-  function canAccept(p, id) {
-    const st = status(p, id);
+  // opts.above (Quest Board, ?questboard=1 only): a 'soon' quest whose level is at most the hero's + above is takeable
+  function canAccept(p, id, opts) {
+    let st = status(p, id);
+    if (st === 'soon' && opts && opts.above > 0 && QUESTS[id].level <= p.level + opts.above) st = 'available';
     if (st !== 'available') return st;
-    if (active(p).length >= MAX_LOG) return 'log_full';
+    if (active(p).length >= LOG_MAX) return 'log_full';
     const q = QUESTS[id];
     for (const g of q.giveOnAccept || []) if (bagFree(p, C) < 1 && !bagCount(p, g.item)) return 'bag_full';
     return null;
@@ -180,14 +184,15 @@ export function createQuests(Q) {
   }
 
   // ---------------------------------------------------------------- commands
-  function accept(p, id) {
-    const why = canAccept(p, id);
+  // opts (Quest Board only): { above } as canAccept; { bulk } marks the accept event as one of a Take all
+  function accept(p, id, opts) {
+    const why = canAccept(p, id, opts);
     if (why) { emit({ type: 'cmd_reject', id: p.id, cmd: 'quest_accept', reason: why }); return false; }
     const q = QUESTS[id];
     p.quests[id] = { state: 'active', counts: q.objectives.map(() => 0), at: tick() };
     if (p.questHints) delete p.questHints[id];
     for (const g of q.giveOnAccept || []) if (bagCount(p, g.item) < g.qty) bagAdd(p, g.item, g.qty - bagCount(p, g.item), null, C);
-    emit({ type: 'quest', id: p.id, quest: id, kind: 'accept' });
+    emit({ type: 'quest', id: p.id, quest: id, kind: 'accept', ...(opts && opts.bulk ? { bulk: opts.bulk } : {}) });
     q.objectives.forEach((o, i) => {
       if (o.kind === 'collect') setCount(p, id, i, bagCount(p, o.item));
       if (o.kind === 'explore' && o.after == null && p.zone === o.zone && inArea(p, o.zone, o.area)) setCount(p, id, i, 1);
