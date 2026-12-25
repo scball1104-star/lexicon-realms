@@ -1466,6 +1466,9 @@ function wrap(state, content0, rng, systems) {
       // the wind-up tell (src/sim/ai.js): the glint before a swing, a heavy blow or a telegraphed cast (Ring Block reads it)
       if (PF && e.dead) { const sk = PF.skinView(e); if (sk) o.skin = sk; }     // professions: a corpse that can be skinned
       if (DG && e.ai && e.ai.bm && !e.dead) { const bf = DG.bossView(e); if (bf) o.bossFight = bf; }   // wave 10 dbosses: the boss frame
+      // mistcue: a boss waiting in the mist for its packs (src/sim/dungeons.js waits), and how many of those foes still stand.
+      // Read only: the HUD's mist mark, the 3D shroud, the MIST word and the one-time lines (src/ui/mist_cue.js)
+      if (e.spawn && e.spawn.waits && !e.dead) { const g = e.spawn.waits; o.mist = { left: state.ents.filter((f) => f.kind === 'mob' && f.zone === e.zone && !f.dead && f.spawn && g.includes(f.spawn.group)).length }; }
       o.windup = e.windup && !e.dead && state.tick <= e.windup.at ? { kind: e.windup.kind, start: e.windup.start, at: e.windup.at, target: e.windup.target ?? null } : null;
     }
     if (WD && e.kind === 'object' && (e.wdoor || e.wstone)) Object.assign(o, WD.publicOf(e) || {});   // word doors
