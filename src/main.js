@@ -172,6 +172,9 @@ async function boot() {
     hooks: {
       input,
       getLayout: () => renderer.layout,
+      // ccphone (BACKLOG 233): the safe-area insets (device px) the HUD layer does not already keep clear of: the title
+      // screens' layer covers the notch strips (view.inset null, render below), so New Character keeps its controls in
+      safeInset: () => (view.inset ? null : insets),
       command: (cmd) => uiCommands.push(cmd),
       setZoom: (z) => { if (ZOOMS.includes(z)) zoomTo(z); },
       // BACKLOG 194: the wheel over the world (ui.js onWheel calls this only when nothing under the pointer took it)
