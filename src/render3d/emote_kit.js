@@ -19,6 +19,7 @@ const TAU = Math.PI * 2;
 const SIDED = ['clavicle', 'upperarm', 'lowerarm', 'hand', 'thigh', 'calf', 'foot'];
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 const sstep = (k) => { const t = clamp(k); return t * t * (3 - 2 * t); };
+const wrapPi = (x) => ((x + Math.PI) % TAU + TAU) % TAU - Math.PI;
 
 // ---------- authoring helpers (objects, the anim kit's language), compiled once to flat arrays ----------
 function norm(p) {
@@ -61,6 +62,15 @@ const HIP = compile(N({ root: [0.05, -0.015, 0], pelvis: [0, 0, 0.08], spine_01:
 const LOOK = compile(N({ neck_01: [0, 0.3, 0], Head: [0.04, 0.35, 0], spine_03: [0, 0.08, 0] }));
 const BREATH = compile(N({ spine_02: [0.03, 0, 0], spine_03: [0.025, 0, 0], neck_01: [-0.03, 0, 0], L_clavicle: [0, 0, 0.03], R_clavicle: [0, 0, 0.03] }));
 const LOOK_ONLY = compile(N({ neck_01: [0, 0.3, 0], Head: [0.04, 0.35, 0] }));   // everyone else: added over the clip
+// visuals4: the look round's peak weight (0.8 before, 37 degrees of head turn per 1 of weight: 30 degrees off the body
+// every 5.5 s, one way then the other, also while a hero stood at the NPC to talk or hand in a quest). Now a smaller
+// glance round (LOOK_W) and, with a hero within LOOK_NEAR m, the head turns to the hero instead, never more than
+// LOOK_MAX of weight off the body (the body turns the rest of the way).
+export const LOOK_W = 0.5;
+export const LOOK_MAX = 0.8;
+export const LOOK_NEAR = [4, 2.5];                // m: from the first the head starts to turn to the hero, all of it by the second
+export const LOOK_YAW = 0.3 + 0.35;              // the neck and head yaw of LOOK_ONLY at weight 1 (rad, measured 37.2 degrees)
+export const LOOK_REACH = LOOK_YAW * LOOK_MAX;   // the most the head turns off the body (0.52 rad, 30 degrees)
 
 export const POSES = { BASE, WAVE_UP, CHEER, SMITH_UP, SMITH_HIT, SMITH_REST, KNEAD_BACK, KNEAD_PUSH, GUARD };   // tests
 const S1 = new Float32Array(LEN), S2 = new Float32Array(LEN), S3 = new Float32Array(LEN);
@@ -164,6 +174,23 @@ export function createEmoteKit(THREE, L, quality = {}, { off = false } = {}) {
     } else { for (const c of b.emHid || []) c.visible = true; b.emHid = null; }
   }
 
+  // ---------- the look round, once per frame (visuals4) ----------
+  // Playtest 12/24: "quest NPCs when you have to turn it in, their heads just spin... like every five seconds". The look
+  // round turned the head 30 degrees off the body every 5.5 s, one way then the other, also with a hero standing there
+  // to talk (LOOK_W, LOOK_NEAR above: now a smaller glance, and the head to the hero). And it is ADDED to what the bones
+  // hold after the mixer, while three's mixer writes a bone only when the value its clip gives differs from the one it
+  // wrote last (PropertyMixer.apply): on a frame where it does not (no time passed for that body, or a clip whose neck
+  // holds still) last frame's turn was still on the bone and this frame's went on top, so the head wound right round
+  // (qa/tests/visuals4.test.mjs). Now last frame's turn comes off first wherever nothing has rewritten the bone since.
+  const LOOK_BONES = ['neck_01', 'Head'];
+  function lookRound(a, b, kit, w) {
+    const Q = a.emLookQ || (a.emLookQ = LOOK_BONES.map((n) => b.ch.bones[n]).filter(Boolean).map((bone) => ({ bone, pre: new THREE.Quaternion(), post: new THREE.Quaternion(), set: false })));
+    for (const q of Q) if (q.set && q.bone.quaternion.equals(q.post)) q.bone.quaternion.copy(q.pre);   // the mixer left it: take the old turn off
+    for (const q of Q) q.pre.copy(q.bone.quaternion);
+    if (w) kit.add(LOOK_ONLY, w);
+    for (const q of Q) { q.post.copy(q.bone.quaternion); q.set = !!w; }
+  }
+
   // ---------- job NPCs ----------
   function props(a, e, b, job, on) {
     if (job === 'smith') {
@@ -217,7 +244,12 @@ export function createEmoteKit(THREE, L, quality = {}, { off = false } = {}) {
         const job = e.job || null;
         const d = focus ? Math.hypot(a.root.position.x - focus.x, a.root.position.z - focus.z) : 0;
         const work = (job === 'smith' || job === 'baker' || job === 'guard') && !e.moving && b.ch.npcKit && d <= NPC_R;
-        if (!work) { endWork(a, b); a.emLook = b.ch.npcKit && !e.moving && d <= NPC_R; return false; }
+        if (!work) {
+          endWork(a, b); a.emLook = b.ch.npcKit && !e.moving && d <= NPC_R;
+          // visuals4: the hero's bearing off the NPC's body, for the head to turn to (focus: the hero the camera follows)
+          a.emHero = focus && a.emLook ? { d, ang: wrapPi(Math.atan2(focus.x - a.root.position.x, focus.z - a.root.position.z) - a.root.rotation.y) } : null;
+          return false;
+        }
         a.emLook = false;
         if (a.emWorking !== job) { endWork(a, b); a.emWorking = job; props(a, e, b, job, true); }
         a.emSkip = low && a.emPosed && (frame + a.id) % 2 === 1;   // Low and phones: a pose every other frame
@@ -273,7 +305,13 @@ export function createEmoteKit(THREE, L, quality = {}, { off = false } = {}) {
         a.emPosed = false;
         if (a.emSparks) a.emSparks.visible = false;
         if (e.stranded) { kit.blend(addA(S2, WAVE_UP, WAVE_SIDE, 0.5 + 0.5 * Math.sin(t * TAU * 1.2)), 1); return; }   // questfix: Valewyn's stranded wave for help
-        if (a.emLook) { const look = Math.sin((t / 11 + ph) * TAU); kit.add(LOOK_ONLY, Math.sign(look) * Math.pow(Math.abs(look), 3) * 0.8); }
+        if (a.emLook) {
+          const look = Math.sin((t / 11 + ph) * TAU), round = Math.sign(look) * Math.pow(Math.abs(look), 3) * LOOK_W;
+          const h = a.emHero, near = h ? sstep((LOOK_NEAR[0] - h.d) / (LOOK_NEAR[0] - LOOK_NEAR[1])) : 0;
+          const want = round * (1 - near) + (h ? clamp(h.ang / LOOK_YAW, -LOOK_MAX, LOOK_MAX) : 0) * near;
+          a.emLookW = a.emLookW == null ? want : a.emLookW + (want - a.emLookW) * Math.min(1, dt * 5);   // visuals4: no snap
+          lookRound(a, b, kit, a.emLookW);
+        } else if (a.emLookQ) { a.emLookW = 0; lookRound(a, b, kit, 0); }   // visuals4: out of range, last frame's turn still comes off
         return;
       }
       const kit = b.ch.anim;

@@ -46,29 +46,26 @@ const fight = (w, p) => { p.inCombat = true; p.lastCombat = w.state.tick; };
 export const tests = [
   // ---------------------------------------------------------------- 226: the bounce
   {
-    name: 'peydoor: walking into Smugglers\' Cut with the key held goes in once (it bounced 6 times in 1 s before the fix)',
+    // peydoor2 (BACKLOG 238, Peyton 2026-12-24): dungeon and cave doors are solid now and the door card takes her through.
+    // This test held the key into Smugglers' Cut and wanted exactly one zone change; it now wants none from the key (in or
+    // out), one from Go in (delve_enter) and one from Go out (leave_zone), and none more on the still-held key after each.
+    name: 'peydoor: holding the key into Smugglers\' Cut never zones her (it bounced 6 times in 1 s before peydoor); Go in and Go out each go once',
     fn() {
       const { w, id, p } = hero('world', 180, 166);
       w.enqueue(id, { t: 'move', dx: 0, dy: 1 });
-      const evs = step(w, 60);    // 3 s held: in through the door, then on south over the cave's own way out
-      const z = zoneEvs(evs, id);
-      eq(z.length, 1, `zone changes while holding the key (${z.map((e) => e.to).join(', ')})`);
+      let z = zoneEvs(step(w, 60), id);    // 3 s held into the door
+      eq(z.length, 0, `zone changes while holding the key into the door (${z.map((e) => e.to).join(', ')})`);
+      w.enqueue(id, { t: 'delve_enter', door: 'smugglers_cut' });
+      z = zoneEvs(step(w, 40), id);        // Go in, with the key still held south (on over the cave's own way out)
+      eq(z.length, 1, `Go in: one zone change (${z.map((e) => e.to).join(', ')})`);
       assert(String(p.zone).startsWith('smugglers_cut#'), `in the cave copy (${p.zone})`);
-      assert(inJoin(C.zones.smugglers_cut, ...feetTile(p)), 'the held key took her onto the way out, where she waits');
-      // let go: she stays; press south again: she walks out, once
-      w.enqueue(id, { t: 'stop' });
-      eq(zoneEvs(step(w, 10), id).length, 0, 'letting go on the way out does not move her through it');
       w.enqueue(id, { t: 'move', dx: 0, dy: 1 });
-      const out = zoneEvs(step(w, 40), id);
-      eq(out.length, 1, 'a fresh press south leaves once');
+      eq(zoneEvs(step(w, 40), id).length, 0, 'the held key does not take her out through the way out');
+      assert(!inJoin(C.zones.smugglers_cut, ...feetTile(p)), 'she stops before the way out');
+      w.enqueue(id, { t: 'leave_zone' });
+      z = zoneEvs(step(w, 40), id);
+      eq(z.length, 1, 'Go out leaves once, key still held');
       eq(p.zone, 'world', 'outside on the moor');
-      // and the same with a step back north off it first
-      const H = hero('world', 180, 166, 227);
-      H.w.enqueue(H.id, { t: 'move', dx: 0, dy: 1 }); step(H.w, 60);
-      H.w.enqueue(H.id, { t: 'stop' }); step(H.w, 2);
-      H.w.enqueue(H.id, { t: 'move', dx: 0, dy: -1 }); step(H.w, 8);
-      H.w.enqueue(H.id, { t: 'move', dx: 0, dy: 1 });
-      eq(zoneEvs(step(H.w, 40), H.id).length, 1, 'off it and back: out once');
     },
   },
   {
@@ -88,17 +85,29 @@ export const tests = [
     },
   },
   {
-    name: 'peydoor: a hero who lets go and turns walks back out through the same door (a deliberate step is never blocked)',
+    // peydoor2 (BACKLOG 238): was "walks back out through the same door"; the way out is solid now, so turning round and
+    // walking into it does nothing and Go out (leave_zone) takes her out through it
+    name: 'peydoor: a hero who goes in and turns round goes back out through the same door with Go out (walking into it does nothing)',
     fn() {
       const { w, id, p } = hero('world', 41, 57);   // below the Barrow door; its arrival is 41,55, the way out 2 tiles south
       const door = C.zones.world.joins.find((j) => j.to === 'barrow');
+      const d = C.zones.world.doors.find((o) => o.id === 'barrow');
       placeAt(p, 'world', door.x, door.y + 1);
       w.enqueue(id, { t: 'move', dx: 0, dy: -1 });
-      eq(zoneEvs(step(w, 20), id).length, 1, 'in');
+      eq(zoneEvs(step(w, 20), id).length, 0, 'walking into the door: nothing');
+      placeAt(p, 'world', d.out[0], d.out[1]);
+      w.enqueue(id, { t: 'delve_enter', door: 'barrow' });
+      eq(zoneEvs(step(w, 2), id).length, 1, 'Go in');
       w.enqueue(id, { t: 'move', dx: 0, dy: 1 });
-      const back = zoneEvs(step(w, 30), id);
-      eq(back.length, 1, 'turned round: out again, once');
+      eq(zoneEvs(step(w, 30), id).length, 0, 'turned round into the way out: nothing');
+      w.enqueue(id, { t: 'stop' });
+      w.enqueue(id, { t: 'leave_zone' });
+      const back = zoneEvs(step(w, 2), id);
+      eq(back.length, 1, 'Go out: out again, once');
       eq(p.zone, 'world');
+      const [fx, fy] = feetTile(p);
+      const ex = C.zones.barrow.joins.find((j) => j.to === 'world');
+      eq([fx, fy].join(), [ex.tx, ex.ty].join(), 'on the Barrow door\'s outside tile');
     },
   },
   // ---------------------------------------------------------------- 226: leave_zone
@@ -216,22 +225,24 @@ export const tests = [
   },
   // ---------------------------------------------------------------- 227: dash
   {
-    name: 'peydoor: a dash runs about 3 tiles in 0.2 s the way she moves (or faces), then waits 6 s',
+    // peydoor2 (BACKLOG 238): standing, the dash now steps straight back from her facing (it went the way she faced) and
+    // waits 5 s (it waited 6): facing down she goes up, and the wait before the next is 93 ticks here, not 113
+    name: 'peydoor: a dash runs about 3 tiles in 0.2 s the way she moves (or back from her facing), then waits 5 s',
     fn() {
       const { w, id, p } = inPlace('tarn_hollow', 22, 12);
       p.dir = 'down';
       const y0 = p.y;
       w.enqueue(id, { t: 'dash' });
       const evs = step(w, 6);
-      assert(evs.some((e) => e.type === 'dash' && e.id === id && e.dy === 1), 'a dash event, facing down');
-      const moved = (p.y - y0) / SUB;
+      assert(evs.some((e) => e.type === 'dash' && e.id === id && e.dy === -1), 'a dash event, facing down: back, up');
+      const moved = (y0 - p.y) / SUB;
       assert(moved >= 44 && moved <= 49, `about 48 px (${moved})`);
       eq(p.forced, null, 'over within 0.2 s and a tick');
       w.enqueue(id, { t: 'dash' });
       assert(rejects(step(w), id, 'dash').includes('cooldown'), 'again at once: cooldown');
-      step(w, 113);
+      step(w, 93);
       w.enqueue(id, { t: 'dash' });
-      eq(rejects(step(w), id, 'dash').length, 0, 'after 6 s it dashes again');
+      eq(rejects(step(w), id, 'dash').length, 0, 'after 5 s it dashes again');
       // moving diagonally: it goes that way
       step(w, 125);
       const x1 = p.x, y1 = p.y;
@@ -249,13 +260,13 @@ export const tests = [
       for (let y = 5; y < T.h && !wall; y++) for (let x = 2; x < T.w - 2 && !wall; x++) if (spotFree(T, x, y) && cellAt(T, x + 1, y) === '#' && !inJoin(T, x, y)) wall = [x, y];
       assert(wall, 'a tile beside a wall');
       let { w, id, p, zid } = inPlace('tarn_hollow', wall[0], wall[1]);
-      p.dir = 'right';
+      p.dir = 'left';   // peydoor2: a standing dash goes back from her facing, so facing left it runs right, into the wall
       const x0 = p.x;
       w.enqueue(id, { t: 'dash' }); step(w, 6);
       assert((p.x - x0) / SUB < 8, `stopped by the wall (${(p.x - x0) / SUB} px)`);
       // the way out: Tarn Hollow's exit join is 21-22,31; from 22,29 facing down she stops at it and stays in the copy
       ({ w, id, p, zid } = inPlace('tarn_hollow', 22, 29));
-      p.dir = 'down';
+      p.dir = 'up';     // peydoor2: facing up, a standing dash runs back down, at the way out
       w.enqueue(id, { t: 'dash' });
       const evs = step(w, 10);
       eq(zoneEvs(evs, id).length, 0, 'not carried out');

@@ -11,7 +11,8 @@
 // Quality: the plinth's glowing rune band and the shadows follow the game's settings (quality.low: no band glow, no shadow).
 import * as THREE from '../vendor/three/three.module.min.js';
 import { assemble } from './hero.js';
-import { heroSpec, dress } from './gear.js';
+import { heroSpec, dress, lightPos } from './gear.js';
+const LP = new THREE.Vector3();   // visuals4: the body's place, for lightPos
 import { finishApp } from './custom_kit.js';
 
 const PLAIN = new THREE.Color('#14101e');
@@ -123,7 +124,7 @@ export function createTurntable(L, { items = null, quality = {}, environment = n
       body.ch.applyPost();
       for (const f of body.ch.fx) { try { f(dt, body.ch, now); } catch { /* an effect that needs the world */ } }
       const l = body.lights[0];
-      if (l && l.obj) { l.obj.updateMatrixWorld(true); l.obj.getWorldPosition(lamp.position); lamp.color.set(l.color); lamp.intensity = l.k * 0.6; } else lamp.intensity = 0;
+      if (l && l.obj) { l.obj.updateMatrixWorld(true); lightPos(l, body.ch.o.getWorldPosition(LP), lamp.position); lamp.color.set(l.color); lamp.intensity = l.k * 0.6; } else lamp.intensity = 0;   // visuals4: lightPos (the staff's light off the face)
     }
     // the stage rect: HUD layer px -> device px -> GL px (the GL canvas may be smaller than the game canvas on phones)
     const k = gl.width / Math.max(1, canvas.width), r = stage.rect;

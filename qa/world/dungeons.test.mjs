@@ -22,7 +22,8 @@ function hero(opts = {}, content = C0) {
   const pid = w.addPlayer({ name: 'D', cls: opts.cls || 'warden', level: opts.level || 12, gearMode: 'design' });
   return { w, pid, p: w.get(pid), DG: w.internals.dungeons, K: w.internals.combat };
 }
-/** Walk from the door's `out` tile into the door; returns this walk's events. */
+/** Walk from the door's `out` tile into the door, then Go in; returns this walk's events. peydoor2 (BACKLOG 238): the door
+ *  is solid now, so the walk only brings her up to it and the door card's Go in (delve_enter) takes her through. */
 function walkIn(w, pid, id, max = 80) {
   const p = w.get(pid), d = doorOf(id);
   at(p, d.out[0], d.out[1]); p.zone = 'world';
@@ -30,10 +31,13 @@ function walkIn(w, pid, id, max = 80) {
   const dx = Math.abs(cx) < 1 ? 0 : Math.sign(cx), dy = Math.sign(d.y - d.out[1]);
   w.enqueue(pid, { t: 'move', dx, dy });
   const ev = [];
-  for (let i = 0; i < max && p.zone === 'world'; i++) ev.push(...w.step());
+  for (let i = 0; i < 20 && p.zone === 'world'; i++) ev.push(...w.step());
   w.enqueue(pid, { t: 'stop' }); w.step();
+  w.enqueue(pid, { t: 'delve_enter', door: id });
+  for (let i = 0; i < max && p.zone === 'world'; i++) ev.push(...w.step());
   return ev;
 }
+/** Walk south into the way out, then Go out (peydoor2: leave_zone through that door; the way out is solid too). */
 function walkOut(w, pid, max = 120) {
   const p = w.get(pid);
   const z = C0.zones[p.zone];
@@ -41,8 +45,10 @@ function walkOut(w, pid, max = 120) {
   at(p, j.x, j.y - 1);
   w.enqueue(pid, { t: 'move', dx: 0, dy: 1 });
   const ev = [];
-  for (let i = 0; i < max && p.zone !== 'world'; i++) ev.push(...w.step());
+  for (let i = 0; i < 20 && p.zone !== 'world'; i++) ev.push(...w.step());
   w.enqueue(pid, { t: 'stop' }); w.step();
+  w.enqueue(pid, { t: 'leave_zone' });
+  for (let i = 0; i < max && p.zone !== 'world'; i++) ev.push(...w.step());
   return ev;
 }
 function kill(w, p, m) {
@@ -53,7 +59,7 @@ function kill(w, p, m) {
 const mobIn = (w, zid, tpl) => w.state.ents.find((e) => e.kind === 'mob' && e.zone === zid && e.template === tpl);
 
 export const tests = [
-  { name: 'dungeons: every door walks both ways (world -> own copy -> the door outside), the zone event carries kind, name and levels', fn() {
+  { name: 'dungeons: every door goes both ways (world -> own copy -> the door outside; peydoor2: by Go in and Go out), the zone event carries kind, name and levels', fn() {
     for (const id of Object.keys(DUNGEONS).filter((k) => !DUNGEONS[k].door.zone)) {     // a door in an outdoor zone (the Larch Mine): qa/world/band.test.mjs
       const { w, pid, p } = hero({ level: DUNGEONS[id].levels[1] });
       const ev = walkIn(w, pid, id);
