@@ -306,7 +306,7 @@ object: {
   off, GCD, cooldown/charges, target, `requires`, range, line of sight, resource, moving. Cast-time spells pay and
   start their cooldown on completion; channels and instants at start. Moving breaks a cast-time spell or channel
   (`cast_stop` `move`); a stun, incapacitate or silence breaks it (`interrupt`); damage pushes a cast back 0.25 s, at
-  most twice per cast; a foe's knockback ability pushes a hero's cast back 0.5 s, and a hero's cast is pushed back at
+  most twice per cast; a foe's knockback ability pushes a hero's cast back 0.5 s (never past the bar's start), and a hero's cast is pushed back at
   most 1 s in all (knock3; talents cut it, Warding Word stops it); an `interrupt` effect locks that spell's whole school 3 s (2026-11-22).
 - **Range and sight**: feet point to feet point in px; line of sight samples the segment every 4 px against `'#'` cells
   (water and ledges do not block).

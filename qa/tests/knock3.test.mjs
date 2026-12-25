@@ -2,11 +2,13 @@
 // Period" and asked for a cast pushback instead (0.5 s for a knockback ability). Scott: "It shouldn't throw you more than
 // two tiles." src/sim/combat.js: a foe's leap that would move a hero, its knockback and its pull now never move her and
 // never break her cast (knockHero). If she is casting, a knock pushes the cast back 0.5 s; a hit keeps the old 0.25 s, at
-// most twice a cast; a hero's cast is pushed back 1 s at most in all. The foe springs back off her by the throw's distance
+// most twice a cast; a hero's cast is pushed back 1 s at most in all. A knock never pushes the bar back past its start
+// (knock3 attempt 3: a Ram Charge comes as her bolt lands, so a full 0.5 s on a cast just begun cost the Barrow's Scribe
+// Wordstorm; dodgetie seeds 1 to 3 went 0 to 3 deaths). The foe springs back off her by the throw's distance
 // (a charging foe stops that much short), so the gap the throw made is kept without carrying her anywhere.
 // Checked here: no foe ability in the data moves a hero; the foe springs back instead; 0.25 s a hit, twice at most; 0.5 s a
 // knock (a Lunge and a Ram Charge, which both hit and knock, push 0.5 s, not 0.75); the 1 s cap per cast, fresh on the next
-// cast; no stun is added; a hero's own knockback on a foe and a foe's cast are unchanged.
+// cast; a knock early in a cast pushes the bar back to its start, not past it; no stun is added; a hero's own knockback on a foe and a foe's cast are unchanged.
 import { assert, eq } from './_helpers.mjs';
 import { createWorld } from '../../src/sim/world.js';
 import { buildContent } from '../../src/data/maps/index.js';
@@ -28,12 +30,12 @@ function inTarn() {
   for (const m of wolves) { m.hpMax = 1e6; m.hp = 1e6; }
   return { w, p, zid, wolves, K: w.internals.combat };
 }
-/** Start a 3 s cast on `p` that nothing else touches (the test owns the bar). */
-function casting(w, p, ability = 'scribe_inkbolt') {
-  p.cast = { ability, target: null, startTick: w.tick, endTick: w.tick + 60, kind: 'cast', pushes: 0 };
+/** Start a 3 s cast on `p`, `done` ticks in (1.5 s by default), that nothing else touches (the test owns the bar). */
+function casting(w, p, ability = 'scribe_inkbolt', done = 30) {
+  p.cast = { ability, target: null, startTick: w.tick - done, endTick: w.tick - done + 60, kind: 'cast', pushes: 0 };
   return p.cast;
 }
-const pushed = (c, w) => c.endTick - w.tick - 60;
+const pushed = (c) => c.endTick - c.startTick - 60;
 const px = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / SUB;
 const moveFx = (ab) => (ab.effects || []).filter((fx) => fx.type === 'move');
 /** Foe abilities whose move effect lands on the target, not on the foe itself (a leap with no `to`, a knockback, a pull). */
@@ -110,12 +112,12 @@ export const tests = [
       const { w, p, wolves, K } = inTarn();
       const c = casting(w, p);
       K.dealDamage(wolves[0], p, 5, { ability: 'test', school: 'physical' });
-      eq(pushed(c, w), HIT, 'one hit: 0.25 s');
+      eq(pushed(c), HIT, 'one hit: 0.25 s');
       K.dealDamage(wolves[1], p, 5, { ability: 'test', school: 'physical' });
       K.dealDamage(wolves[2], p, 5, { ability: 'test', school: 'physical' });
-      eq(pushed(c, w), 2 * HIT, 'three hits: 0.5 s (two count)');
+      eq(pushed(c), 2 * HIT, 'three hits: 0.5 s (two count)');
       K.dealDamage(wolves[0], p, 5, { ability: 'test', school: 'physical', periodic: true });
-      eq(pushed(c, w), 2 * HIT, 'a periodic tick does not push');
+      eq(pushed(c), 2 * HIT, 'a periodic tick does not push');
     },
   },
   {
@@ -129,7 +131,7 @@ export const tests = [
         const c = casting(w, p);
         K.runEffects(wolf, ab.effects, { target: p, ab, abId: ab.id });
         assert(p.cast === c, `${id}: her cast is not broken`);
-        eq(pushed(c, w), KNOCK, `${id}: hit and knock in one ability push 0.5 s`);
+        eq(pushed(c), KNOCK, `${id}: hit and knock in one ability push 0.5 s`);
         const auras = p.auras.filter((a) => a.def.flags && a.def.flags.some((f) => f === 'stun' || f === 'incapacitate' || f === 'root'));
         eq(auras.length, 0, `${id}: no stun or root is added (none in the data)`);
       }
@@ -143,15 +145,43 @@ export const tests = [
     },
   },
   {
+    name: 'knock3: a knock early in a cast pushes the bar back to its start, not past it (a hit is not limited this way)',
+    fn() {
+      const knock = [{ type: 'move', to: 'target', kind: 'knockback', distance: 32 }];
+      // 0.15 s into the cast: a knock pushes 0.15 s; a second knock in the same cast finds the bar at its start and adds nothing
+      let { w, p, wolves, K } = inTarn();
+      let c = casting(w, p, 'scribe_inkbolt', 3);
+      K.runEffects(wolves[0], knock, { target: p });
+      eq(pushed(c), 3, 'a knock 0.15 s in: pushed 0.15 s, back to the start');
+      K.runEffects(wolves[1], knock, { target: p });
+      eq(pushed(c), 3, 'the bar is at its start: a second knock adds nothing');
+      K.dealDamage(wolves[2], p, 5, { ability: 'test', school: 'physical' });
+      eq(pushed(c), 3 + HIT, 'a hit still pushes its 0.25 s');
+      // a Ram Charge (hit and knock in one) 0.1 s into a cast: the hit's 0.25 s, the bigger of the two
+      ({ w, p, wolves, K } = inTarn());
+      const ram = C.mobAbilities.mob_ram_charge;
+      wolves[0].x = p.x - 3 * TILE; wolves[0].y = p.y;
+      c = casting(w, p, 'scribe_inkbolt', 2);
+      K.runEffects(wolves[0], ram.effects, { target: p, ab: ram, abId: ram.id });
+      assert(p.cast === c, 'her cast is not broken');
+      eq(pushed(c), HIT, 'a Ram Charge 0.1 s in: 0.25 s (its hit), not more');
+      // at the very start of a cast a knock adds nothing
+      ({ w, p, wolves, K } = inTarn());
+      c = casting(w, p, 'scribe_inkbolt', 0);
+      K.runEffects(wolves[0], knock, { target: p });
+      eq(pushed(c), 0, 'a knock on the tick the cast began: nothing');
+    },
+  },
+  {
     name: 'knock3: pushback stops at 1 s per cast (a pack cannot hold her bar); the next cast starts fresh',
     fn() {
       const { w, p, wolves, K } = inTarn();
       const knock = [{ type: 'move', to: 'target', kind: 'knockback', distance: 32 }];
       let c = casting(w, p);
       for (const wolf of wolves.slice(0, 3)) K.runEffects(wolf, knock, { target: p });
-      eq(pushed(c, w), CAP, 'three knocks: 1 s, not 1.5 s');
+      eq(pushed(c), CAP, 'three knocks: 1 s, not 1.5 s');
       K.dealDamage(wolves[3], p, 5, { ability: 'test', school: 'physical' });
-      eq(pushed(c, w), CAP, 'a hit after the cap: still 1 s');
+      eq(pushed(c), CAP, 'a hit after the cap: still 1 s');
       // two hits and two knocks on a fresh cast: 0.5 + 0.5 reaches the cap, the second knock adds nothing
       w.step();
       c = casting(w, p);
@@ -159,7 +189,7 @@ export const tests = [
       K.dealDamage(wolves[1], p, 5, { ability: 'test', school: 'physical' });
       K.runEffects(wolves[2], knock, { target: p });
       K.runEffects(wolves[3], knock, { target: p });
-      eq(pushed(c, w), CAP, 'fresh cast, two hits and two knocks: 1 s');
+      eq(pushed(c), CAP, 'fresh cast, two hits and two knocks: 1 s');
     },
   },
   {

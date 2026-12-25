@@ -13,6 +13,9 @@
 // removed (party_bot.mjs line 254 `false &&`), this test fails on seed 6 as it did on seed 12.
 // stayall (2026-12-17 night): with Kindred Light and the Ink Hounds staying, seed 6 no longer leashes with the hold step off;
 // re-pinned to seed 11 (hold off: 1 reset, 221.6 s from the first pull, 106.5 s from the last; hold on: none, 100 s, nobody dead).
+// knock3 (BACKLOG 234, 2026-12-25): a foe's Ram Charge no longer throws a hero, so Old Shep's charges no longer carry the
+// fight out of the Fold on most seeds: with the hold step off, no seed from 1 to 137 leashes. Re-pinned to seed 138, the
+// first that does (hold off: 1 reset, 224.7 s from the first pull, 99.8 s from the last; hold on: none, 103.6 s, nobody dead).
 import { partyRun } from './party_bot.mjs';
 
 const assert = (c, m) => { if (!c) throw new Error(m); };
@@ -20,13 +23,13 @@ const info = (r) => JSON.stringify({ cleared: r.cleared, deaths: r.deaths, wipes
 
 export const tests = [
   {
-    name: 'party bot leash: Old Shep stays in the Drove Fold on seed 11 (no mid-fight reset); with the hold step off he still leashes',
+    name: 'party bot leash: Old Shep stays in the Drove Fold on seed 138 (no mid-fight reset); with the hold step off he still leashes',
     fn() {
-      const r = partyRun('endmarket_gate', { seed: 11 });
+      const r = partyRun('endmarket_gate', { seed: 138 });
       assert(r.cleared && r.wipes === 0 && r.deaths === 0, `clears clean: ${info(r)}`);
       assert(!r.resets.em_old_shep, `Old Shep does not reset: ${info(r)}`);
       assert(r.bosses.em_old_shep <= 300 && r.bosses.em_old_shep === r.lastPull.em_old_shep, `one pull, inside 300 s: ${info(r)}`);
-      const off = partyRun('endmarket_gate', { seed: 11, holdBoss: false });
+      const off = partyRun('endmarket_gate', { seed: 138, holdBoss: false });
       assert((off.resets.em_old_shep || 0) >= 1, `without the hold step the same seed still leashes (so the step is the fix): ${info(off)}`);
     },
   },

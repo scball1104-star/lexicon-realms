@@ -374,7 +374,8 @@ export function createCombat(C) {
   // A foe's knockback ability on a hero (knockHero) now pushes her cast back FOE_KNOCK_PUSH s (0.5) instead of throwing her,
   // and a hero's cast is pushed back HERO_PUSH_MAX s (1) at most in all, so a pack cannot hold her bar in place. One ability
   // that both hits and knocks (a Lunge, a Ram Charge) pushes 0.5 s, not 0.75: a hit and a knock from the same foe in the same
-  // tick count once, as the bigger of the two. The asked-for 0.1 s a hit is not used: it made the solo casters too fast for
+  // tick count once, as the bigger of the two. A knock never pushes the bar back past its start (attempt 3: a Ram Charge
+  // lands as her bolt does, so 0.5 s on a cast just begun cost the Barrow's Scribe Wordstorm, dodgetie). The asked-for 0.1 s a hit is not used: it made the solo casters too fast for
   // the Builds 2 target band (done/knock3.md). Talents that cut pushback (Clear Voice, Steady Line, Final Draft) and
   // `nopushback` cut both kinds.
   const FOE_KNOCK_PUSH = 0.5, HERO_PUSH_MAX = 1.0;
@@ -390,6 +391,7 @@ export function createCombat(C) {
       const knock = sec != null, last = c.lastPush;
       if (!knock && (c.hitPushes || 0) >= PC.pushbackMax) return;
       const same = !!(last && src && last.src === src.id && last.tick === now() && (knock || last.knock));
+      if (knock) add = Math.min(add, Math.max(0, now() - c.startTick - (c.pushTicks || 0) + (same ? last.add : 0)));   // never past the bar's start
       if (same) add -= last.add;
       add = Math.min(add, T(HERO_PUSH_MAX) - (c.pushTicks || 0));
       if (add <= 0) return;
