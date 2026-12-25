@@ -9,7 +9,7 @@
 // Data lives in memory and is gone when the process stops. Bound to 127.0.0.1 only.
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
-import worker, { HeroSave, LobbyRoom } from './src/worker.js';
+import worker, { HeroSave, LobbyRoom, HeroAccount } from './src/worker.js';
 
 function namespace(Cls, env) {
   const objects = new Map();
@@ -60,6 +60,7 @@ export async function startLocal({ port = 8787, env: extra = {} } = {}) {
   const env = { ALLOWED_ORIGINS: '*', ...extra };
   env.SAVES = namespace(HeroSave, env);
   env.LOBBY = namespace(LobbyRoom, env);
+  env.ACCOUNTS = namespace(HeroAccount, env);   // heroes lane: hero codes (server/src/accounts.js)
   const srv = http.createServer(async (nreq, nres) => {
     try {
       const chunks = [];

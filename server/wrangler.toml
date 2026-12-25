@@ -20,10 +20,19 @@ class_name = "HeroSave"
 name = "LOBBY"
 class_name = "LobbyRoom"
 
+# heroes lane (BACKLOG 239): hero code accounts, one object per code (server/src/accounts.js). New with migration v2.
+[[durable_objects.bindings]]
+name = "ACCOUNTS"
+class_name = "HeroAccount"
+
 # SQLite-backed Durable Objects are the kind the Workers Free plan offers
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["HeroSave", "LobbyRoom"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["HeroAccount"]
 
 [dev]
 port = 8787

@@ -31,7 +31,7 @@ import { drawTalents } from './talents.js';
 import { drawTalents2, isBuilds2, b2Class, b2FailText, keystoneSlots, talentsBadge } from './talents2.js';
 import { drawTitle, drawSelect } from './title.js';
 import { createLookUI } from './create_screen.js';   // wave 6: the new creation screen and the mirror (customization kit)
-import { createCharStore, loadOptions, saveOptions, validateName, snapDaily } from './save.js';
+import { createCharStore, loadOptions, saveOptions, validateName, snapDaily, CHAR_KEY, askPersist } from './save.js';
 import { createBackupUI } from './backup_ui.js';   // saves lane: Back up hero, Restore hero, automatic copies, the Home Screen notice
 import { createPlaytest } from './playtest.js';   // playtest lane: Scott's playtest card after 20 min of play, Options: Playtest notes
 import { routeKey, rebind, effectiveBinds, keyLabel } from './keymap.js';
@@ -89,7 +89,15 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   const mapBook = createMinimapBook(zones, null, skinQ && skinQ.get('mapart') === '0' ? { art: false } : {});
   const mapPass = mapBook.art ? createMapPass(mapBook, (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }) : null;
   const hud = createHud({ g, charArt, mapBook, mapPass });
-  const store = createCharStore(storage);
+  // heroes lane (BACKLOG 239): a hero another tab entered since this one is not saved over (a notice once), a refused
+  // write says so (at most every 2 minutes), and the list follows another tab's changes (the 'storage' event below)
+  let saveFailAt = -1e9;
+  const store = createCharStore(storage, {
+    onConflict: (id, c) => toast(`${c.name} is open in another tab, so this tab stopped saving ${c.name}. Play on there.`, 8),   // DRAFT (Scott)
+    onWriteFail: () => { const t = Date.now(); if (t - saveFailAt > 120000) { saveFailAt = t; toast('Could not save: this device\'s storage is full or blocked. Back up your hero (Options).', 8); } },   // DRAFT (Scott)
+  });
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('storage', (ev) => { if (ev.key === CHAR_KEY || ev.key === null) store.sync(); });
+  const lastKept = new Map();          // heroes lane: hero id -> when the last good copy was last kept for it (once a minute)
   let options = loadOptions(storage);
   const hudQ = skinQ && ['classic', 'tome'].includes(skinQ.get('hud')) ? skinQ.get('hud') : null;   // hudgrand: ?hud=classic|tome (QA, the shots)
   applySkin(g, art, skinFromOptions(options, skinQ));
@@ -222,10 +230,13 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     invite() { act.close('menu'); if (hooks.invite) hooks.invite(); },
     canInvite: () => !!hooks.invite && !(hooks.canInvite && !hooks.canInvite()),
     enter(id) {
+      store.sync();            // heroes lane: the hero as stored now (another tab may have played it since this tab loaded)
       const c = store.get(id);
       if (!c) return;
       snapDaily(storage, c);   // the day's automatic copy, as the hero was before this play (Restore hero lists them)
       store.touch(id);
+      store.keepLast(); lastKept.set(id, Date.now());   // heroes lane: the last good copy (save.js LAST_KEY)
+      askPersist();            // heroes lane: ask the browser to keep the saves when the device runs low (once a page)
       st.charId = id; st.playMark = Date.now(); st.friendsOpen = false; st.open.delete('menu');
       playerId = hooks.enterWorld ? hooks.enterWorld(c) : null;
       st.mode = 'game'; st.open.clear(); st.dialog = null; st.trained = new Set();
@@ -490,6 +501,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     if (!store.update(charId, { level: e.level, xp: e.xp || 0, zone: e.zone, zoneName: (where && where.name) || zoneNames[e.zone] || e.zone, x: tx, y: ty,
       ...(full ? { state: e } : {}) })) return;
     if (full) snapDaily(storage, store.get(charId));   // a hero played past midnight gets the new day's copy too
+    if (full && !(Date.now() - (lastKept.get(charId) || 0) < 60000)) { store.keepLast(); lastKept.set(charId, Date.now()); }   // heroes lane: once a minute
     // cloud_live: after the local save, the cloud copy (no wait; at most once a minute, at once on a zone change)
     if (full && hooks.heroSaved) { try { hooks.heroSaved(charId, store.get(charId), { zoneChanged: zoneWas != null && zoneWas !== e.zone }); } catch { /* the local save stands */ } }
   }
@@ -670,7 +682,11 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     else if (st.mode === 'title' || st.mode === 'select') {
       // the welcome screen and Heroes, on the whole layer over the live square (title.js; main.js titleView)
       env.title = titleEnv();
-      if (!homeChecked && st.mode === 'title') { homeChecked = true; try { backupUi.homeNotice(); } catch { /* no DOM */ } }
+      if (!homeChecked && st.mode === 'title') {
+        homeChecked = true;
+        if (store.restored) toast('Your hero list was damaged, so the game brought back its last good copy.', 8);   // heroes lane: DRAFT (Scott)
+        try { backupUi.homeNotice(); } catch { /* no DOM */ }
+      }
       if (st.mode === 'title') drawTitle(ctx, env, st, regions, act, t); else drawSelect(ctx, env, st, regions, act, t);
       if (st.mode === 'title' && st.open.has('menu')) {
         regions.push({ rect: { x: 0, y: 0, w: L.W, h: L.H }, kind: 'window', id: 'scrim' });   // the screen under Options takes no presses
