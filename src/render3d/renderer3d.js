@@ -93,6 +93,7 @@ import { tickGround } from './ground_kit.js';   // wave 5 ground kit: the grass 
 import { groundY, setGroundY } from './ground_plan.js';
 import { createBossMarks } from './boss_marks3d.js';   // wave 10 dbosses: share, notch, letters, tether and the red slot   // the shown zone's visible ground height (gentle hills)
 import { titleText } from '../data/titles.js';   // cap 50: the title line on a hero's nameplate
+import { gfxTier, createDrs, createGpuTimer, raiseAnisotropy, hdNoteSeen } from './gfx_tier.js';   // gfxgpu: the HD tier (null with the HD flag off)
 
 const PX = 16;
 const PITCH = THREE.MathUtils.degToRad(40);
@@ -153,6 +154,11 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   const aqUrl = q.has('aq');   // ?aq=<setting>: drivers pin the setting over Options
   let aqLast = null, aqShadow = null;
   let shadowTick = null, shadowHeld = false;   // perf60: the welcome screen's held shadow frame (draw)
+  // gfxgpu lane (2026-12-24): the HD tier (gfx_tier.js), only with the HD flag on (gfx_flag.js). Off, hd is null and
+  // nothing below changes. On: the sun's bigger shadow map, the GPU's maximum anisotropic filtering, and dynamic
+  // resolution (drs) under the Quality steps' render scale, holding the 3D draw inside the 60 fps budget
+  const hd = gfxTier();
+  if (hd) { quality.hd = hd; hdNoteSeen(); }
   quality.water = waterTier({ q3d: q.get('q3d'), water: q.get('water'), touchLow: touchDev && q.get('q3d') !== 'high' });   // wave 7 water kit
 
   // ---- canvases: WebGL under, the game canvas (2D: numbers, nameplates, HUD) over it
@@ -166,6 +172,13 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: !low, powerPreference: 'high-performance' });
   } catch (e) { gl.remove(); throw e; }
   renderer.setPixelRatio(1);
+  let drs = null, gpuT = null, hdInfo = null;   // gfxgpu: dynamic resolution and its GPU timer (HD only)
+  if (hd) {
+    drs = createDrs(hd.drs);
+    if (q.has('drs')) drs.pin(+q.get('drs') || 1);   // ?drs=<0.7..1>: drivers and stills hold the HD render scale
+    gpuT = createGpuTimer(renderer.getContext());
+    hdInfo = { anisotropy: raiseAnisotropy(THREE, renderer.capabilities.getMaxAnisotropy(), hd.anisotropy), webgl2: !!renderer.capabilities.isWebGL2, timer: !!gpuT, shadowMap: hd.shadow.mapSize };
+  }
   renderer.info.autoReset = false;   // one count per frame across the post passes
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -188,7 +201,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   const hemi = new THREE.HemisphereLight('#c8d0ff', '#3a2e22', 1.0); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff2dc', 2.0);
   sun.castShadow = quality.shadows;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(hd ? hd.shadow.mapSize : 2048, hd ? hd.shadow.mapSize : 2048);   // gfxgpu: HD 4096
   { const c = sun.shadow.camera; c.left = c.bottom = -18; c.right = c.top = 18; c.near = 1; c.far = 80; }
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
   scene.add(sun); scene.add(sun.target);
@@ -553,7 +566,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
 
   function sizeGl() {
     const dpr = window.devicePixelRatio || 1;
-    const k = Math.min(1, quality.maxScale / dpr) * aq.knobs.scale * (dev.scaleK || 1);   // dev.scaleK: drivers' extra render scale
+    const k = Math.min(1, quality.maxScale / dpr) * (drs ? Math.min(aq.knobs.scale, drs.scale) : aq.knobs.scale) * (dev.scaleK || 1);   // dev.scaleK: drivers' extra render scale; drs: gfxgpu HD dynamic resolution
     const w = Math.max(2, Math.round(canvas.width * k)), h = Math.max(2, Math.round(canvas.height * k));
     gl.style.width = canvas.style.width || '100vw'; gl.style.height = canvas.style.height || '100vh';
     if (gl.width !== w || gl.height !== h) {
@@ -777,14 +790,20 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   function stepQuality(view, t) {
     if (!aqUrl && view.quality3d && aq.setting !== 'pinned') aq.set(view.quality3d);
     const sceneNow = !!view.sceneAt;
-    if (sceneNow !== aqScene || shown !== aqShown) { aqScene = sceneNow; aqShown = shown; aq.reset(t); }
+    if (sceneNow !== aqScene || shown !== aqShown) { aqScene = sceneNow; aqShown = shown; aq.reset(t); if (drs) drs.reset(t); }
     if (state.ready && shown && !trans && aqLast != null) aq.frame(t - aqLast, t);
+    if (drs) {   // gfxgpu: HD dynamic resolution, fed the same frames plus the 3D draw's GPU time
+      const g = gpuT ? gpuT.poll() : null;
+      if (state.ready && shown && !trans && aqLast != null) drs.frame(t - aqLast, g, t);
+      dev.hd = { ...hdInfo, ...drs.dev, gpuMs: gpuT ? gpuT.last : null };
+    }
     aqLast = t;
     fpsShow = !!view.showFps;
     applyKnobs();
     dev.autoQ = aq.dev;
   }
   dev.pinQuality = (n) => aq.pin(n);   // drivers: hold one Quality step (autoquality.js LEVELS index), null lets go
+  dev.pinHd = (sc) => { if (drs) drs.pin(sc); };   // gfxgpu: hold the HD render scale (0.7 to 1), null lets go
   let fpsShow = false, fpsT = 0, fpsN = 0, fpsTxt = '';
   function drawFps() {
     const t = performance.now();
@@ -1013,8 +1032,10 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     if (trans && trans.warm) warmBefore();
     const tr0 = performance.now();
     lastFx = view.fx;
+    if (gpuT) gpuT.begin();   // gfxgpu: the HD tier times the 3D draw on the GPU (dynamic resolution)
     if (postOn(view.fx)) composer.render();
     else renderer.render(scene, camera);
+    if (gpuT) gpuT.end();
     if (trans && trans.warm) warmAfter(tr0);
     // the Character window's doll (view.stage.inset): the real 3D hero drawn into the window's niche over the world
     if (view.stage && view.stage.rect && view.stage.inset) { (turntable || (turntable = createTurntable(L, { items, quality, environment: scene.environment }))).render(renderer, view.stage, layout, gl, canvas, now); dev.turntable = turntable.dev; }
