@@ -244,7 +244,7 @@ const SHELL = {
     const L = A.L;
     const eyeY = L.head + 0.075, faceZ = 0.02;
     const face = (c) => { const e = Math.hypot(c.p[0] / (d.faceW || 0.075), (c.p[1] - eyeY) / (d.faceH || 0.1)); return Math.max((e - 1) * 0.08, faceZ - c.p[2]); };
-    const shoulders = (c) => Math.min(c.p[1] - (L.armY + (d.drape == null ? 0.0 : -d.drape)), L.shoulderX + 0.05 - Math.abs(c.p[0]));
+    const shoulders = (c) => Math.min(c.p[1] - (L.armY + (d.drape == null ? 0.0 : -d.drape)), L.shoulderX + HOOD.wide - Math.abs(c.p[0]));
     const head = (c) => Math.min(c.p[1] - (L.neck - 0.04), 0.16 - Math.abs(c.p[0]));
     const base = d.off || 0.026;
     // outfit2: the first pass followed the skull and read as a tight cap. Now the cloth falls from the widest part of
@@ -316,7 +316,13 @@ const SHELL = {
 // fit4: the shoulder pieces that take the upper arm push, with the offset each defaults to
 // (not the hood: pushed off the arm, its drape sank up to 20 mm deeper at the chest in the bow's aiming pose on the male
 // body, at either floor tried (its offset, or skin and a centimetre); it keeps the armpit cut only. fit4, 2026-12-23)
-const ARM_SHAPES = { pauldron: 0.04, mantle: 0.03 };
+// visuals3: and the hood's drape over the shoulders. With the drape drawn in off the arm (HOOD.wide) fit4's chest sink
+// in the aiming pose is gone, and the push takes the deltoid's front out of what is left (hoods on the classes' own
+// clips, 5 cells, 12 clips: 21.8% of points sunk, 13.0% with both, 14.7% narrower alone, 20.0% push alone)
+export const ARM_SHAPES = { pauldron: 0.04, mantle: 0.03, hood: 0.026 };
+// visuals3: how far the hood's drape reaches past the shoulder joint (metres; was 0.05, out over the deltoid, where an
+// arm brought forward (aim, cast, a dagger cut) came up through it: two thirds of a hood's sunk points)
+export const HOOD = { wide: -0.04 };
 function shellPiece(A, d) {
   const sh = SHELL[d.shape](A, d);
   // each field on every body vertex once: a triangle wholly outside any field never enters the soup
