@@ -524,9 +524,11 @@ export function emberTrail(anchor, layer, { n = 60, color = '#ffb060', inner = '
 /** Keep a held item upright in the world (a staff stays vertical whatever the hand does). */
 export function upright(ch, sock, tilt = 0) {
   const g = sock.userData.grip, ax = new THREE.Vector3();   // gearfit: the turned handle back onto the fist, after the turn
-  const pq = new THREE.Quaternion(), yaw = new THREE.Quaternion(), tq = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, 0, 0));
+  const pq = new THREE.Quaternion(), yaw = new THREE.Quaternion(), tq = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, 0, 0)), te = new THREE.Euler();
   ch.post.push(() => {
     ch.o.getWorldQuaternion(yaw);
+    // visuals3: a strike leans the staff forward (ch.staffTilt, radians, set by the clip layer from the clip's events)
+    tq.setFromEuler(te.set(tilt + (ch.staffTilt || 0), 0, 0));
     if (g && g.seated) wristTo(g.rig, g.hand, ax.set(0, 1, 0).applyQuaternion(tq).applyQuaternion(yaw));   // bodyfit: the palm turned to the staff
     sock.parent.getWorldQuaternion(pq);
     sock.quaternion.copy(pq.invert().multiply(yaw.multiply(tq)));

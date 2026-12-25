@@ -181,9 +181,11 @@ async function boot() {
       enterWorld: (c) => {
         // a hero joining a friend's game: the friend's world made it (coop.js); this tab plays back their frames
         const gid = coop.takeGuestId();
-        if (gid != null) { playerId = gid; renderer.setPlayer(gid); musicArea = null; return gid; }
+        if (gid != null) { if (descent) descent.park({ quiet: !descentOn }); playerId = gid; renderer.setPlayer(gid); musicArea = null; return gid; }   // descentfix2: its run waits
         const id = addHero(specFor(c));
-        if (descentOn && descent) descent.boot();   // BACKLOG 219: a live run (a crash, a reload, a quit mid-run) resumes at its landing
+        // BACKLOG 219: a live run (a crash, a reload, a quit mid-run) resumes at its landing. descentfix2: with the door shut
+        // (no ?descent=1) it waits at its landing instead, so the hero's own play saves (the store refuses a hero away)
+        if (descent) { if (descentOn) descent.boot(); else descent.park({ quiet: true }); }
         return id;
       },
       reloadShared: () => world.setShared(loadShared(storage)),   // saves lane: a restore brought the Shared chest tab back
