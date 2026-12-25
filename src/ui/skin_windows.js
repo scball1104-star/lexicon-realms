@@ -109,7 +109,7 @@ export function drawQuestLogSkin(ctx, env, m, st, regions, act, sk) {
   // (on a phone it starts under the menu buttons, as today's log does)
   const r = big ? (L.touch ? { x: 8, y: 30, w: 624, h: 326 } : { x: 8, y: 6, w: 624, h: 348 }) : menuRect('quests');
   const qs = m.quests;
-  skinFrame(ctx, env, r, 'Quest Log', regions, act, 'quests', sk, `${qs.length}/20`);
+  skinFrame(ctx, env, r, 'Quest Log', regions, act, 'quests', sk, `${qs.length}/${m.questMax || 20}`);   // questMax: Quest Board (?questboard=1)
   const lx = r.x + 8, lw = big ? 214 : 168, ly = r.y + 25, lhgt = r.h - 25 - 8;
   g.window(ctx, lx, ly, lw, lhgt, 'thin', 'blue', 0.6);
   const bh = Math.max(big ? 20 : 16, L.minHit || 0);

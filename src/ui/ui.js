@@ -160,6 +160,16 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     }).catch((err) => { breath.loading = false; console.warn('Lexicon Realms: the breath bar did not load', err); });
   }
 
+  // Quest Board (?questboard=1): the board window loads the first time a snapshot's HUD block carries the longer quest log
+  // (src/ui/questboard_ui.js, a dynamic import: never on the first load, never without the flag)
+  const qboard = { ui: null, loading: false };
+  function boardFor(h) {
+    if (!h || !h.questMax || qboard.ui || qboard.loading) return;
+    qboard.loading = true;
+    import('./questboard_ui.js').then((mod) => { qboard.ui = mod.createBoardUI({ g, toast, say }); })
+      .catch((err) => { qboard.loading = false; console.warn('Lexicon Realms: the quest board window did not load', err); });
+  }
+
   const depthUi = createDepthUI({ g, send, toast });   // wave 10 dtiers (after delveUi: its rows go on dflow's door card)
   const chatUi = createChatUI({ g, st, log, options: () => options, setShown: (v) => act.setOption('chat', v), keyName: () => keyLabel(effectiveBinds(options.binds).chat),
     tomeLabel: (r, label, n) => hud.tome.chatToggle(r, label, n) });   // hudgrand: the Grand tome letters the toggle   // wave 8 talk (coop.js turns it on and feeds it)
@@ -263,6 +273,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     chestSort(tab) { if (st.chest) send({ t: 'chest_sort', chest: st.chest.ent, tab }); },
     /** Ask the npc again (fresh quest lists after accept / turn-in), staying on the main page. */
     refreshDialog() { if (st.dialog) { const ent = st.dialog.ent; st.dialog.page = 'main'; st.dialog.quest = null; send({ t: 'interact', id: ent }); } },
+    /** Quest Board (?questboard=1): the board window (src/ui/questboard_ui.js) once loaded, else null. */
+    get board() { return qboard.ui; },
     /** Mounts: Z or the horseshoe. On a mount: get off. Else summon (the sim says no in a fight or indoors). */
     mount() {
       const p = lastModel && lastModel.player;
@@ -804,6 +816,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
 
         if (m.player && !st.mirror && !st.delveUp) onTome('descent', (c) => sizeScope(() => { st.descentUp = descentUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing), t, st.hudFrom); }));   // BACKLOG 219
         if (m.player && !st.mirror && !st.delveUp) onTome('rift', (c) => sizeScope(() => { st.riftUp = riftUi.draw(c, L, regions, snap.hud && snap.hud[playerId], !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // wave 10 drift
+        if (m.player && snap.hud && snap.hud[playerId] && snap.hud[playerId].questMax) boardFor(snap.hud[playerId]);   // Quest Board (?questboard=1)
         if (m.player && !st.mirror && snap.hud && snap.hud[playerId] && snap.hud[playerId].swim) {   // Under the Water: breath, Rise
           const sw = snap.hud[playerId].swim;
           breathFor(snap.hud[playerId]);
@@ -1424,10 +1437,14 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       case 'quest_dialog':
         if (ev.id !== me || !st.dialog || st.dialog.ent !== ev.ent) return;
         Object.assign(st.dialog, { offers: ev.offers || [], turnins: ev.turnins || [], progress: ev.progress || [], soon: ev.soon || [], rewards: ev.rewards || st.dialog.rewards || null });
+        if (ev.board) Object.assign(st.dialog, { board: ev.board, above: ev.above || [], log: ev.log || null });   // Quest Board (?questboard=1): the list stays up
         // one thing to say and nothing else: open it directly (the first quest, a single turn-in)
-        if (st.dialog.page === 'main' && !st.dialog.trainer && !st.dialog.vendor && st.dialog.turnins.length + st.dialog.offers.length === 1) {
+        if (st.dialog.page === 'main' && !st.dialog.board && !st.dialog.trainer && !st.dialog.vendor && st.dialog.turnins.length + st.dialog.offers.length === 1) {
           st.dialog.page = 'quest'; st.dialog.quest = st.dialog.turnins[0] || st.dialog.offers[0]; st.dialog.choice = 0;
         }
+        return;
+      case 'qboard':   // Quest Board (?questboard=1): one line for a Take all
+        if (ev.id === me && qboard.ui) qboard.ui.onTook(ev);
         return;
       case 'train':
         if (ev.id !== me) return;
@@ -1438,8 +1455,9 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         return;
       case 'cmd_reject': {
         // a refused quest turn-in or accept used to fail with no word (Scott 2026-11-20: "Complete (pick one)" did nothing)
-        if (ev.id !== me || (ev.cmd !== 'quest_turnin' && ev.cmd !== 'quest_accept')) return;
-        const t = QUEST_FAIL_TEXT[ev.reason];
+        const onBoard = !!(st.dialog && st.dialog.board && qboard.ui);   // Quest Board (?questboard=1): its own refusals (log full, not posted here)
+        if (ev.id !== me || (ev.cmd !== 'quest_turnin' && ev.cmd !== 'quest_accept' && !(onBoard && ev.cmd === 'qboard_take'))) return;
+        const t = QUEST_FAIL_TEXT[ev.reason] || (onBoard ? qboard.ui.failText(ev.reason, st.dialog) : null);
         if (t) { toast(t); say('error', t); }
         return;
       }

@@ -209,7 +209,12 @@ function wrap(state, content0, rng, systems) {
     grantXp: (e, amount, reason, extra) => (combatOn ? C.prog.grantXp(e, amount, reason, extra) : ((e.xp += amount), amount)),
     addEntity: add, removeEntity: (e) => { if (index.has(e.id)) remove(e); }, nextId: () => state.nextId++, spawnMob: (spec) => spawnMob(spec),
     spotFree, INTERACT_RANGE_PX, partners: questPartners,
+    maxLog: content.questBoard && content.questBoard.rules ? content.questBoard.rules.log : 0,   // Quest Board (?questboard=1 only): a longer log
   }) : null;
+  // Quest Board (BACKLOG 236, ?questboard=1 only): content.questBoard comes from the lazily loaded board content
+  // (src/data/questboard_content.js -> src/sim/questboard.js); without it nothing here runs and no field is added.
+  const QB = QS && content.questBoard && typeof content.questBoard.create === 'function' ? content.questBoard.create({ content, quests: QS, emit,
+    get: (id) => index.get(id) || null, ents: () => state.ents, distPx, reach: INTERACT_RANGE_PX + 24, openReach: INTERACT_RANGE_PX, tileToSub }) : null;
   // ---- storage (the Lantern Chest, src/sim/storage.js): the hero tab, the Shared tab (state.shared) and glyph trips
   const ST = combatOn && content.items ? createStorage({
     state, content, emit, get: (id) => index.get(id) || null, distPx, reach: INTERACT_RANGE_PX + 24, openReach: INTERACT_RANGE_PX, tileToSub,
@@ -460,6 +465,7 @@ function wrap(state, content0, rng, systems) {
       if (PF) PF.spawnNodes();                              // professions: a third of each area's gathering nodes
       AP.spawnMirrors(add, () => state.nextId++);           // the free mirror (content.mirrors), last so no earlier id moves
       if (SW) SW.spawnObjects(add, () => state.nextId++);   // Under the Water: the dive spots, after everything else
+      if (QB) QB.spawnObjects(add, () => state.nextId++);   // Quest Board (?questboard=1): one per town, last of all
     },
     /** Spawn one mob from a template (tests, scripted events). spec: { mob, zone, x, y (tiles), wander?, respawn? } */
     spawnMob(spec) { return spawnMob(spec).id; },
@@ -734,6 +740,7 @@ function wrap(state, content0, rng, systems) {
             h.quests = QS.tracker(e);
             h.npcMarkers = {};
             for (const n of state.ents) if (n.kind === 'npc' && n.zone === e.zone && !n.escort) { const mk = QS.marker(e, n.template); if (mk) h.npcMarkers[n.id] = mk; }
+            if (QB) { QB.markers(e, h.npcMarkers); h.questMax = QB.rules.log; }   // Quest Board (?questboard=1): its ! or ?, the longer log
           }
           snap.hud[e.id] = h;
         }
@@ -782,6 +789,7 @@ function wrap(state, content0, rng, systems) {
     if (e.dead && cmd.t !== 'target') return reject(id, cmd, 'dead');
     // on a Lantern Kite the hero cannot act (src/sim/travel.js); held keys are ignored quietly
     if (TV && TV.flying(e)) { if (cmd.t !== 'move' && cmd.t !== 'stop') reject(id, cmd, 'flying'); return; }
+    if (QB && QB.handles(cmd)) { QB.command(e, cmd); return; }      // Quest Board (?questboard=1): take, Take all, hand in at a board
     switch (cmd.t) {
       case 'move': e.mx = clampUnit(cmd.dx | 0); e.my = clampUnit(cmd.dy | 0); if (e.mx || e.my) e.sitting = 0; return;
       case 'stop': e.mx = 0; e.my = 0; return;
@@ -892,6 +900,7 @@ function wrap(state, content0, rng, systems) {
         }
         if (t.kind === 'object' && t.chest) { if (ST) ST.open(e, t); return; }
         if (t.kind === 'object' && t.mirror) { AP.open(e, t); return; }       // the free mirror (src/sim/appearance.js)
+        if (QB && t.kind === 'object' && t.qboard) { QB.interact(e, t); return; }   // Quest Board (?questboard=1)
         if (t.kind === 'mob' && t.dead && PF) {         // Skinning a dead beast (src/sim/professions.js)
           if (distPx(e, t) > INTERACT_RANGE_PX) { emit({ type: 'interact_fail', src: id, id: t.id, reason: 'range' }); return; }
           PF.skin(e, t); return;
@@ -1473,6 +1482,7 @@ function wrap(state, content0, rng, systems) {
     }
     else if (e.kind === 'object' && e.chest) { o.chest = { id: e.chest.id, place: e.chest.place || null }; }
     else if (e.kind === 'object' && e.mirror) { o.mirror = { id: e.mirror.id, place: e.mirror.place || null }; }
+    else if (QB && e.kind === 'object' && e.qboard) Object.assign(o, QB.publicOf(e));   // Quest Board (?questboard=1): a town's board
     else if (e.kind === 'object' && e.obj) {
       o.owner = e.owner; o.objType = e.obj.def.id; o.radius = e.obj.def.radius || (e.obj.def.trigger && e.obj.def.trigger.radius) || 0;
       o.armed = state.tick >= e.obj.armAt; o.until = e.obj.until;

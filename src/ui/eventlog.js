@@ -19,7 +19,7 @@ export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, 
   const abil = (id) => abilityName(id);   // player and mob abilities by name; null ("attack") for auto and unknown ids
   switch (ev.type) {
     case 'zone': return ev.id === me ? [{ ch: 'system', text: `Entered ${zoneNames[ev.to] || ev.to}.` }] : [];
-    case 'interact': return ev.src === me ? [{ ch: 'system', text: `You speak with ${nameOf(ev.id)}.` }] : [];
+    case 'interact': return ev.src === me && !ev.board ? [{ ch: 'system', text: `You speak with ${nameOf(ev.id)}.` }] : [];   // a Quest Board (?questboard=1) is read, not spoken to
     case 'interact_fail': return ev.src === me ? [{ ch: 'error', text: ev.reason === 'range' ? 'Too far away.' : ev.reason === 'combat' ? 'Not while in combat.' : ev.reason === 'used' ? 'You have already opened that.' : ev.reason === 'empty' ? 'Nothing to do here right now. Try again in a moment.' : ev.reason === 'not_needed' ? 'None of your quests needs that now.' : ev.reason === 'bag_full' ? 'Your bags are full.' : 'You cannot do that.' }] : [];
     case 'cast_fail':
       if (ev.src !== me || ev.reason === 'gcd' || ev.reason === 'dead') return [];
