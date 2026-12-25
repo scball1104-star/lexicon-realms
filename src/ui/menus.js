@@ -15,6 +15,8 @@ import { ACTIONS, effectiveBinds, keyLabel } from './keymap.js';
 import { BIND_TEXT } from './group_ui.js';
 import { scrollLines } from './textscroll.js';   // Large text: long quest text scrolls (wave 6 uiskin)
 import { statRegion, statCard } from './stat_tips.js';   // backlog 178: what each stat does for this hero
+import { gfxHD } from '../render3d/gfx_flag.js';   // gfxgpu: the hidden HD graphics row
+import { hdMenuShown, setHd } from '../render3d/gfx_tier.js';
 import { drawTitleRow, standingText, recallLabel } from './titles_ui.js';   // cap 50: titles, Standing, Lantern Recall
 
 const FLIGHT_POINTS = Object.values(FLIGHT.points);
@@ -1155,6 +1157,10 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   // of its fixed low build: no shadows, bloom or grass)
   if (!touch) choice(big ? 'Quality' : 'Quality (3D)', 'quality3d', ['auto', 'high', 'medium', 'low'], ['Auto', 'High', 'Med', 'Low']);
   if (!touch) choice(big ? 'FPS' : 'Frame rate', 'fps', [false, true], ['Off', 'On']);
+  // gfxgpu lane (2026-12-24): HD graphics (gfx_tier.js), shown only on a desktop that has opened the game with ?gfx=hd
+  // once, until Scott says players may see it. Its state is localStorage lr_gfx (not an option in the save); a press
+  // reloads the page. Words are drafts for Scott
+  if (!touch && hdMenuShown()) choice(big ? 'HD' : 'HD graphics', 'gfxhd', [false, true], ['Off', 'On'], false, gfxHD(), null, (v) => { if (v !== gfxHD()) setHd(v); });
   if (touch) note(R3D_NOTE_SHORT);
   placeChoices();               // new choice(...) rows go above this line
   if (touch && !rows.some((o) => o.col === 1) && cols[1].y + g.lh <= by - 4) g.text(ctx, g.clip('Phone controls: see Help.', ow), ox, cols[1].y + 2, 'dim');
