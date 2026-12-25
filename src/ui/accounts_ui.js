@@ -1,6 +1,9 @@
 // Hero code panel (heroes lane, BACKLOG 239 part 2; behind ?accounts=1). An HTML panel over the canvas, like Back up hero
 // (src/ui/backup_ui.js): make or use a hero code, see each hero's state under it, choose when a hero changed on two
 // devices, and the no-server way: all heroes in one file and back. Every word here is a DRAFT for Scott.
+// heroes2 (Scott 2026-12-25): Show my code shows the code again on the device that made it or had it typed in, and
+// Forget the code on this device takes it off (the device still uses the code). The code is only ever drawn in the
+// panel: never in a toast, a status line, the console or a request.
 //
 //   const H = createAccountsUI({ store, storage, accounts, toast, playingId, onChanged })
 //   H.open()        the panel       H.sync({ quiet })   bring this device and the code together (the Heroes screen at load)
@@ -141,6 +144,7 @@ export const WHY = {
   full: 'Your hero code is full (12 heroes). Take one out first.',
   account_full: 'Your hero code is full. Take a hero out first.',
   too_big: 'This hero is too big to save under the code.',
+  too_many_codes: 'Too many new hero codes were made here today. Try again tomorrow, or choose I have a hero code.',
 };
 const why = (w) => WHY[w] || 'Something went wrong. Try again in a minute.';
 
@@ -177,8 +181,9 @@ export function createAccountsUI({ store, storage, accounts, toast = () => {}, p
   const line = (c) => { const s = heroSummary(c); return `${s.name}, level ${s.level} ${clsName(c.cls)}`; };
 
   // ---------------------------------------------------------------- the main panel
-  function main() {
+  async function main() {
     const rec = accounts.account();
+    const mine = rec ? await accounts.myCode() : null;     // heroes2: the code this device keeps, if it does
     panel((box, api) => {
       box.appendChild(el('h2', { text: 'Hero code' }));
       if (!rec) {
@@ -199,10 +204,12 @@ export function createAccountsUI({ store, storage, accounts, toast = () => {}, p
         const go = el('button', { class: 'ac-go', id: 'ac-sync', text: 'Sync now', onclick: async () => { go.disabled = true; await runSync(api, list); go.disabled = false; } });
         let armed = false;
         const stop = el('button', { class: 'ac-quiet', id: 'ac-forget', text: 'Stop using the code here', onclick: () => {
-          if (!armed) { armed = true; stop.textContent = 'Press again: the heroes stay on this device and under the code'; return; }
+          if (!armed) { armed = true; stop.textContent = mine ? 'Press again: the heroes stay on this device and under the code. This device forgets the code, so keep the one you wrote down.' : 'Press again: the heroes stay on this device and under the code'; return; }
           accounts.forget(); toast('This device no longer uses a hero code.', 4); main();
         } });
         box.appendChild(el('div', { class: 'ac-row' }, [go, stop]));
+        if (mine) box.appendChild(el('div', { class: 'ac-row' }, [el('button', { id: 'ac-show', text: 'Show my code', onclick: () => showMine() })]));
+        else box.appendChild(el('p', { class: 'ac-dim', id: 'ac-no-code', text: 'This device does not keep your code. Look where you wrote it down.' }));
         runSync(api, list);
       }
       fileSection(box, api);
@@ -239,16 +246,34 @@ export function createAccountsUI({ store, storage, accounts, toast = () => {}, p
     panel((box, api) => {
       box.appendChild(el('h2', { text: 'Your hero code' }));
       box.appendChild(el('div', { class: 'ac-code', id: 'ac-code', text: showCode(code) }));
-      box.appendChild(el('p', { text: 'Write this code down now, on paper or in a safe place. The game shows it only this once.' }));
+      box.appendChild(el('p', { text: 'Write this code down now, on paper or in a safe place. You need it on your other devices. This device can show it again: Hero code, Show my code.' }));
       box.appendChild(el('p', { class: 'ac-dim', text: 'On another device, open Hero code, choose I have a hero code, and type it in. Your heroes come with it.' }));
       box.appendChild(el('div', { class: 'ac-row' }, [
         el('button', { class: 'ac-go', id: 'ac-wrote', text: 'I wrote it down', onclick: async () => {
-          accounts.keep(rec);
+          accounts.keep(rec, code);
           api.status('Saving your heroes under the code...');
           main();
         } }),
         el('button', { class: 'ac-quiet', text: 'Cancel', onclick: () => main() }),
       ]));
+    });
+  }
+  /** heroes2: the code this device keeps, shown again (read fresh, so a code forgotten meanwhile is not shown). */
+  async function showMine() {
+    const code = await accounts.myCode();
+    if (!code) { main(); return; }
+    panel((box, api) => {
+      box.appendChild(el('h2', { text: 'Your hero code' }));
+      box.appendChild(el('div', { class: 'ac-code', id: 'ac-code', text: showCode(code) }));
+      box.appendChild(el('p', { text: 'On another device, open Hero code, choose I have a hero code, and type it in. Your heroes come with it.' }));
+      box.appendChild(el('p', { class: 'ac-dim', text: 'Anyone who has your code can play your heroes, so keep it to yourself.' }));
+      let armed = false;
+      const off = el('button', { class: 'ac-quiet', id: 'ac-forget-code', text: 'Forget the code on this device', onclick: () => {
+        if (!armed) { armed = true; off.textContent = 'Press again: your heroes stay under the code, but this device cannot show it again'; return; }
+        accounts.forgetCode(); toast('This device forgot your code. Keep the one you wrote down.', 4); main();
+      } });
+      box.appendChild(el('div', { class: 'ac-row' }, [el('button', { class: 'ac-go', id: 'ac-back', text: 'Back', onclick: () => main() }), off]));
+      void api;
     });
   }
   function useCode() {

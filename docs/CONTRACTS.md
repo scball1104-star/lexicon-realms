@@ -983,7 +983,10 @@ hero with 10 minutes of play. `lexicon_realms.chars.last`
 missing or unreadable at load comes back from it (`store.restored`), a newer version's list never does. Hero codes
 (behind `?accounts=1`): `src/net/accounts.js`, `src/ui/accounts_ui.js`, the Worker's `/acct/` routes (server/README.md);
 this device's account record is `lexicon_realms.account` (`{ v: 1, id, key, links: { [charId]: { hid, rev, fp } }, dropped }`,
-never the code itself).
+never the code itself). The code itself, on the device that made it or had it typed in, is `lexicon_realms.hero_code`
+(`{ v: 1, code }`, heroes2: Show my code; shown only when it opens this device's account; Forget the code on this device
+and Stop using the code here remove it; never logged or sent). The Worker makes at most 5 new codes a day an address
+(429 `too_many_codes`).
 
 Onboarding hints (wave 7, PLAN item 13, src/ui/onboard.js): a stored hero carries `tips: [id]`, the hints it has done (`move talk follow target ability interrupt loot rez`); a hero with `hinted` and no `tips` is from before hints and has done them all. `options.hints === false` (the switch in Help, never a Settings row) shows none. While a new hero has hints to see, the old controls card is not shown. UI only: the hints read the HUD model, the snapshot and sim events (`interact`, `quest accept`, `cast_start`, `school_lock`, `loot`, `rez start`), never write the sim, take no input but their own x (a thumb-sized corner on a phone; a foe under the box stays tappable) and hide while a window, the npc window, the boss card, a banner or a death is up. Drivers: `window.__realms.ui.onboard.state`.
 Quit to select = `world.removePlayer(id)` in place (no page reload).

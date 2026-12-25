@@ -49,15 +49,16 @@ lobby entry needs the token the first register returned (the server keeps only i
 ## Hero codes (heroes lane, BACKLOG 239; local only until Scott deploys)
 
 One account per hero code, so a player's heroes follow them to another device with no email and no password. The game
-makes the code on the device (16 characters, the last one a check), shows it once, and never sends it: the path carries
+makes the code on the device (16 characters, the last one a check) and never sends it: the path carries
 `id` = base64url SHA-256 of `lr-acct-id-v1|<code>`, the header `X-Hero-Auth` carries `key` = base64url SHA-256 of
 `lr-acct-key-v1|<code>`, and the Worker stores only the SHA-256 of `key`. Code: `server/src/accounts.js` (the
 `HeroAccount` Durable Object, binding `ACCOUNTS`); client `src/net/accounts.js` and `src/ui/accounts_ui.js`, loaded
-only with `?accounts=1`.
+only with `?accounts=1`. The device that made the code, or had it typed in, keeps it in `lexicon_realms.hero_code` so
+the panel can show it again (Show my code) until the player forgets it there (heroes2 lane).
 
 | route | body | answer |
 |---|---|---|
-| `POST /acct/:id` | `{}` | `{ ok, made }` (again with the same key: `existed: true`); 403 `not_yours` |
+| `POST /acct/:id` | `{}` | `{ ok, made }` (again with the same key: `existed: true`); 403 `not_yours`; 429 `too_many_codes` `{ retry }` |
 | `GET /acct/:id` | | `{ ok, heroes: [{ hid, rev, at, name, cls, level, size }], used, max, bytes, maxBytes }`; 404 `no_account` |
 | `GET /acct/:id/hero/:hid` | | `{ ok, hid, rev, at, blob }`; 404 `no_hero` |
 | `PUT /acct/:id/hero/:hid` | `{ base, blob, name, cls, level, force? }` | `{ ok, hid, rev, at }`; 409 `conflict` `{ rev, at, name, level }` when the stored rev is not `base`; 409 `full`; 413 `too_big`, `account_full` |
@@ -67,6 +68,14 @@ Every route needs `X-Hero-Auth` (401 `no_auth`, 403 `not_yours`). Limits: 12 her
 1,000,000 characters a code, 30 writes and 120 reads a minute a code (429 `slow_down`; the count lives in the object's
 memory, so an object woken fresh starts with a full allowance). The game sends a hero at most once a minute while it is
 played, at once on logout and on a zone change, and only when it changed.
+
+Making codes (heroes2 lane): 5 new codes in any 24 hours an address (`ACCT_NEW_PER_DAY`), by `CF-Connecting-IP`, an
+IPv6 address by its /64. The count lives in the `CodeLimit` Durable Object (binding `CODE_LIMIT`, migration `v3`), one
+object per hash of the address, holding only the times of its last makes; an alarm clears it a day after the last one.
+Over the limit: 429 `too_many_codes` with `retry` (seconds) and nothing is made. Making a code that already exists
+again, and every read and write of an existing code, are not counted. With no `CODE_LIMIT` binding no code is made
+(503 `no_limit`). The local stand-in sets `CF-Connecting-IP` to the caller's own address, as Cloudflare does
+(`startLocal({ trustClientIp: true })` keeps a test's header).
 
 Try it here: `node server/local.mjs --port 9431`, then open the game with `?accounts=1&cloudurl=http://127.0.0.1:9431`.
 
@@ -122,8 +131,9 @@ deploy` in `server/` (it reads `ALLOWED_ORIGINS` from `wrangler.toml` now, so no
 
 Secrets are only ever set with `wrangler secret put`. They never go in this folder or in git.
 
-Hero codes (heroes lane) need one redeploy and nothing else: `wrangler.toml` already has the `ACCOUNTS` binding and the
-`v2` migration (`new_sqlite_classes = ["HeroAccount"]`), so `npx wrangler deploy` in `server/` creates the new class.
+Hero codes (heroes and heroes2 lanes) need one redeploy and nothing else: `wrangler.toml` already has the `ACCOUNTS`
+and `CODE_LIMIT` bindings and the `v2` and `v3` migrations (`new_sqlite_classes = ["HeroAccount"]`, then
+`["CodeLimit"]`), so `npx wrangler deploy` in `server/` creates both new classes.
 No new secret. Then `<address>/acct/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA` with no header should say
 `{"ok":false,"why":"no_auth"}`. The game uses it only with `?accounts=1` until the lane that turns it on.
 
@@ -140,8 +150,8 @@ relying on them (Reported, not verified here).
 
 ## Known limits
 
-- No rate limiting yet for saves and the lobby (hero codes have their own per-code limit, above). Anyone who finds the
-  address can make new hero keys, lobby codes or hero code accounts. Before the address is
+- No rate limiting yet for saves and the lobby (hero codes have their own per-code limit and a limit of 5 new codes a
+  day an address, above). Anyone who finds the address can make new hero keys or lobby codes. Before the address is
   shared widely, add a Cloudflare rate limiting rule on the Worker route (free plan has one rule).
 - The hero's private key lives on the device, and since cloud_live also in its backup code (payload f 2 of the LR1
   code). Losing the device and every backup code loses the right to overwrite that cloud save (it can still be read by

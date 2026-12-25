@@ -16,8 +16,9 @@
 // Every handler is plain Web API (Request, Response, crypto.subtle), so the same file runs in the Workers runtime
 // and in the Node stand-in (server/local.mjs) the tests use.
 
-import { HeroAccount, accountRoute } from './accounts.js';
+import { HeroAccount, CodeLimit, accountRoute } from './accounts.js';
 export { HeroAccount };                  // heroes lane: the hero code accounts (a Durable Object class wrangler must see here)
+export { CodeLimit };                    // heroes2 lane: new hero codes an address may make in a day (server/src/accounts.js)
 
 export const API_VERSION = 1;
 export const MAX_BLOB = 120000;          // characters of hero JSON (a hero save is a few KB; this is the ceiling)

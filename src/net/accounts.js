@@ -4,11 +4,15 @@
 // A hero code is 16 letters and digits (XXXX-XXXX-XXXX-XXXX): 15 random ones from CODE_ABC and one check character, so a
 // mistyped code is caught on the device before anything is asked of the server. The game never sends the code: it sends
 // an account id (in the path) and an account key (header X-Hero-Auth), both SHA-256 of the code with their own prefix.
-// The device keeps only those two (ACCOUNT_KEY), never the code, so the code is shown once, when it is made.
+// The account record (ACCOUNT_KEY) holds only those two. Since the heroes2 lane (Scott 2026-12-25) the device that made
+// the code, or had it typed in, also keeps the code itself under its own key (CODE_KEY), so the panel can show it again
+// (Show my code) until the player forgets it there. The code is never logged and never sent: no call carries it.
 //
 //   const A = createAccounts({ storage, base, fetchFn })
 //   A.make()            -> { ok, code, rec }          a new code (the account exists on the server; not kept yet)
-//   A.keep(rec)                                       the player wrote the code down: this device uses it from now on
+//   A.keep(rec, code)                                 the player wrote the code down: this device uses it from now on
+//   A.myCode()          -> code | null                the code this device keeps (only when it opens this account)
+//   A.forgetCode()                                    this device stops keeping the code (it still uses the account)
 //   A.use(text)         -> { ok, heroes } | { ok: false, why }   a code from another device
 //   A.account() / A.forget()                          this device's account record, or none
 //   A.index()           -> { ok, heroes }             what is saved under the code
@@ -26,6 +30,8 @@ export const CODE_LEN = 16;
 /** The Worker the cloud saves use (the cloud client's CLOUD_DEFAULT; qa/tests/heroes.test.mjs keeps them equal). */
 export const ACCOUNTS_DEFAULT = 'https://lexicon-realms-backend.lexiconrealms.workers.dev';
 export const ACCOUNT_KEY = 'lexicon_realms.account';
+/** The hero code itself, on the device that made it or had it typed in (heroes2: Show my code). Never sent anywhere. */
+export const CODE_KEY = 'lexicon_realms.hero_code';
 export const ACCOUNT_MS = 6000;
 export const PUSH_GAP_MS = 60000;
 const enc = new TextEncoder();
@@ -165,18 +171,30 @@ export function createAccounts({ storage, base = ACCOUNTS_DEFAULT, fetchFn = glo
     const r = await call(rec, '', { method: 'POST', body: {} });
     return r.ok ? { ok: true, code, rec } : { ok: false, why: r.why };
   }
-  const keep = (rec) => writeRec({ ...rec, kept: now() });
+  const writeCode = (code) => { try { storage.setItem(CODE_KEY, JSON.stringify({ v: 1, code })); return true; } catch { return false; } };
+  const keep = (rec, code) => { const ok = writeRec({ ...rec, kept: now() }); if (ok && code && readCode(code).ok) writeCode(readCode(code).code); return ok; };
+  /** The code this device keeps, only when it still opens this device's account (a stale or edited one is not shown). */
+  async function myCode() {
+    const rec = readRec();
+    if (!rec) return null;
+    let o = null;
+    try { o = JSON.parse((storage && storage.getItem(CODE_KEY)) || 'null'); } catch { return null; }
+    const c = isObj(o) && o.v === 1 ? readCode(o.code) : { ok: false };
+    if (!c.ok) return null;
+    return (await accountIds(c.code)).id === rec.id ? c.code : null;
+  }
+  const forgetCode = () => { try { storage.removeItem(CODE_KEY); return true; } catch { return false; } };
   async function use(text) {
     const c = readCode(text);
     if (!c.ok) return c;
     const rec = { v: 1, ...(await accountIds(c.code)), made: now(), links: {}, dropped: [] };
     const r = await call(rec, '');
     if (!r.ok) return { ok: false, why: r.why };
-    writeRec(rec);
+    if (writeRec(rec)) writeCode(c.code);
     return { ok: true, heroes: r.data.heroes || [] };
   }
   const account = () => readRec();
-  const forget = () => { try { storage.removeItem(ACCOUNT_KEY); return true; } catch { return false; } };
+  const forget = () => { forgetCode(); try { storage.removeItem(ACCOUNT_KEY); return true; } catch { return false; } };
   async function index() {
     const rec = readRec();
     if (!rec) return { ok: false, why: 'no_account' };
@@ -242,6 +260,6 @@ export function createAccounts({ storage, base = ACCOUNTS_DEFAULT, fetchFn = glo
     p.finally(() => busy.delete(id));
     return p;
   }
-  return { base, make, keep, use, account, forget, index, push, pull, linked, unlink, drop, remove, saved,
+  return { base, make, keep, myCode, forgetCode, use, account, forget, index, push, pull, linked, unlink, drop, remove, saved,
     set onConflict(fn) { onConflict = fn; }, get onConflict() { return onConflict; } };
 }

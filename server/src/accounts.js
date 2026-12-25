@@ -4,7 +4,7 @@
 // works out two values: the account id (in the path) and the account key (header X-Hero-Auth). The server keeps only the
 // SHA-256 of the account key, so neither a log line nor the stored data can be turned back into the code.
 //
-//   POST   /acct/:id                    {}                                   make the account (the same key again: ok)
+//   POST   /acct/:id                    {}                                   make the account (the same key again: ok; ACCT_NEW_PER_DAY an address)
 //   GET    /acct/:id                                                         { ok, heroes: [{ hid, rev, at, name, cls, level, size }], used, max, bytes, maxBytes }
 //   GET    /acct/:id/hero/:hid                                               { ok, hid, rev, at, blob }
 //   PUT    /acct/:id/hero/:hid          { base, blob, name, cls, level, force? }   { ok, hid, rev, at }
@@ -17,6 +17,13 @@
 // Limits: ACCT_HEROES heroes, ACCT_BLOB characters a hero, ACCT_BYTES characters in all, and a small rate per account
 // (ACCT_WRITES writes and ACCT_READS reads a minute, in memory: an object woken fresh starts with a full allowance).
 // Every "no" is { ok: false, why }; the Worker's ?soft=1 sends the 4xx ones as 200 like every other route.
+//
+// Making codes (heroes2 lane, Scott 2026-12-25): anyone who finds the address could make codes, so a new account is
+// counted against the caller's address (CF-Connecting-IP, which Cloudflare sets on every request; an IPv6 address
+// counts by its /64, the block one home gets). ACCT_NEW_PER_DAY new codes in any 24 hours an address, kept in a small
+// Durable Object (CodeLimit, binding CODE_LIMIT) named by a hash of the address: it stores only the times of its last
+// few makes, never the address, and an alarm clears it a day after its last make. Over the limit:
+// 429 { why: 'too_many_codes', retry } (seconds) and nothing is made. Using an existing code is never counted.
 
 export const ACCT_ID_RE = /^[A-Za-z0-9_-]{43}$/;        // base64url SHA-256 (the client's accountIds)
 export const ACCT_KEY_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -26,6 +33,8 @@ export const ACCT_BLOB = 120000;                        // the same ceiling as a
 export const ACCT_BYTES = 1000000;                      // every hero under one code together
 export const ACCT_WRITES = 30;                          // a minute (the game sends at most one a minute a hero)
 export const ACCT_READS = 120;
+export const ACCT_NEW_PER_DAY = 5;                      // new codes an address may make in any 24 hours
+export const DAY_MS = 86400000;
 const MINUTE = 60000;
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -44,6 +53,58 @@ const cleanCls = (v) => String(v == null ? '' : v).replace(/[^a-z]/g, '').slice(
 function bucket(max) {
   let start = 0, used = 0;
   return (now) => { if (now - start >= MINUTE) { start = now; used = 0; } if (used >= max) return false; used++; return true; };
+}
+
+/** The part of a caller's address that is counted: an IPv4 address whole, an IPv6 one by its first 64 bits (one home's
+ *  block; a single device can change the rest at will). An IPv4 address written as IPv6 (::ffff:a.b.c.d) is IPv4. */
+export function ipBucket(ip) {
+  const s = String(ip == null ? '' : ip).trim().toLowerCase();
+  if (!s) return 'none';
+  const quad = /^\d{1,3}(\.\d{1,3}){3}$/;
+  if (quad.test(s)) return 'v4:' + s;
+  const mapped = s.match(/^::(?:ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (mapped) return 'v4:' + mapped[1];
+  if (!/^[0-9a-f:]+$/.test(s) || !s.includes(':')) return 'other:' + s.slice(0, 64);
+  const [head, tail] = s.includes('::') ? s.split('::') : [s, null];
+  const a = head ? head.split(':') : [], b = tail ? tail.split(':') : [];
+  const groups = tail == null ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b];
+  return 'v6:' + groups.slice(0, 4).map((g) => (parseInt(g || '0', 16) || 0).toString(16)).join(':');
+}
+
+/** One per counted address: { ok, left } when a make may go ahead (and counts it), else { ok: false, retry } (seconds). */
+export class CodeLimit {
+  constructor(state, env) { this.state = state; this.env = env || {}; }
+
+  async fetch(req) {
+    const st = this.state.storage;
+    const now = nowOf(this.env);
+    const max = Math.max(1, Number(this.env.ACCT_NEW_PER_DAY) || ACCT_NEW_PER_DAY);
+    const times = ((await st.get('t')) || []).filter((x) => Number.isFinite(x) && now - x < DAY_MS);
+    if (req.method !== 'POST') return json({ ok: true, used: times.length, max });
+    if (times.length >= max) return json({ ok: false, why: 'too_many_codes', retry: Math.max(1, Math.ceil((times[0] + DAY_MS - now) / 1000)) });
+    times.push(now);
+    await st.put('t', times);
+    if (st.setAlarm) await st.setAlarm(now + DAY_MS + 1000);
+    return json({ ok: true, left: max - times.length });
+  }
+
+  // a day after the last make, nothing is left to count: clear the object (reads also drop old times, so an early or
+  // late alarm is harmless)
+  async alarm() {
+    const st = this.state.storage;
+    const now = nowOf(this.env);
+    const times = ((await st.get('t')) || []).filter((x) => Number.isFinite(x) && now - x < DAY_MS);
+    if (!times.length) await st.delete('t');
+    else { await st.put('t', times); if (st.setAlarm) await st.setAlarm(times[times.length - 1] + DAY_MS + 1000); }
+  }
+}
+
+/** Count one new code against the caller's address (CF-Connecting-IP). { ok } | { ok: false, why, retry? } */
+async function takeNewCode(req, env) {
+  if (!env || !env.CODE_LIMIT) return { ok: false, why: 'no_limit' };   // never make codes with no count
+  const name = await sha256('lr-acct-ip-v1|' + ipBucket(req.headers.get('CF-Connecting-IP')));
+  const r = await env.CODE_LIMIT.get(env.CODE_LIMIT.idFromName(name)).fetch(new Request('https://limit/take', { method: 'POST' }));
+  try { return await r.json(); } catch { return { ok: false, why: 'no_limit' }; }
 }
 
 async function readBody(req, limit) {
@@ -76,6 +137,8 @@ export class HeroAccount {
     if (!hid) {
       if (req.method === 'POST') {
         if (meta) return meta.keyHash === keyHash ? json({ ok: true, made: meta.made, existed: true }) : no(403, 'not_yours');
+        const lim = await takeNewCode(req, this.env);                      // heroes2: new codes an address may make
+        if (!lim.ok) return lim.why === 'too_many_codes' ? no(429, 'too_many_codes', { retry: lim.retry }) : no(503, lim.why || 'no_limit');
         const m = { v: 1, keyHash, made: now, heroes: {}, bytes: 0 };
         await st.put('meta', m);
         return json({ ok: true, made: now });

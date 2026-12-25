@@ -25,6 +25,11 @@ class_name = "LobbyRoom"
 name = "ACCOUNTS"
 class_name = "HeroAccount"
 
+# heroes2 lane: how many new hero codes one address may make in a day (server/src/accounts.js CodeLimit). New with v3.
+[[durable_objects.bindings]]
+name = "CODE_LIMIT"
+class_name = "CodeLimit"
+
 # SQLite-backed Durable Objects are the kind the Workers Free plan offers
 [[migrations]]
 tag = "v1"
@@ -33,6 +38,10 @@ new_sqlite_classes = ["HeroSave", "LobbyRoom"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["HeroAccount"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["CodeLimit"]
 
 [dev]
 port = 8787
