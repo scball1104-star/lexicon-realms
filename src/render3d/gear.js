@@ -431,7 +431,24 @@ export function quiver({ n = 7 } = {}) {
   return castAll(g);
 }
 const iron = () => new THREE.MeshStandardMaterial({ color: '#2a2522', roughness: 0.5, metalness: 0.7 });
-export function lanternStaff({ h = 1.75, light = '#ffc46b', glass = '#ffe2a8', k = 2.6 } = {}) {
+// visuals4 (playtest 12/24): "the light from the staff from the mender, it's so bright you can't even see your
+// character's face"; loading in as a Mender in town "it makes my character look like the sun". The lantern hangs at
+// head height 0.79 m from the face (the in-game probe, D:/LQOnline/roadmap/notes/visuals4), and three things met
+// there: the light (k 2.5: by the pool's falloff 25.6 on the face at night, 91 times the moon, and 8.9 by day, 3.5 times
+// the noon sun), the halo (a 0.9 m additive sprite, wider than the gap to the face) and the glass (emissive 2.6, a bloom
+// blob). Now the light stands `away` m further out from the body than the lantern, level with it (it still lights the
+// ground and the hero's side; the face is 1.31 m off it), at `k` (2.5 at night, 0.87 by day, a third of the sun); the
+// halo is `halo` m across; the glass glows at `glass` (still over the bloom threshold, so it reads as a lit lantern).
+// kGlow / glassGlow: an epic or better staff (its rarity colour).
+export const STAFF_LIGHT = { k: 0.55, kGlow: 0.7, away: 0.6, glass: 1.3, glassGlow: 1.6, halo: 0.36, haloOpacity: 0.8 };
+/** where a light request shines from: the object, raised by `y`, moved `away` m out from `root` (level). Shared by the
+ *  world's light pool (actors.js) and the two preview stages (turntable.js, range3d.js). */
+export function lightPos(l, root, out) {
+  l.obj.getWorldPosition(out); if (l.y) out.y += l.y;
+  if (l.away && root) { const dx = out.x - root.x, dz = out.z - root.z, h = Math.hypot(dx, dz); if (h > 1e-4) { out.x += dx / h * l.away; out.z += dz / h * l.away; } }
+  return out;
+}
+export function lanternStaff({ h = 1.75, light = '#ffc46b', glass = '#ffe2a8', k = STAFF_LIGHT.glass } = {}) {
   const g = new THREE.Group();
   const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, h, 8), M.wood('#5a3d24')); staff.position.y = h / 2 - 1.0; g.add(staff);
   const hook = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.012, 6, 12, Math.PI * 1.3), iron()); hook.position.set(0.07, h - 0.97, 0); hook.rotation.z = -0.3; g.add(hook);
@@ -440,8 +457,8 @@ export function lanternStaff({ h = 1.75, light = '#ffc46b', glass = '#ffe2a8', k
   lan.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.15, 8), gm));
   for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.18, 0.012), iron()); const a = i / 4 * Math.PI * 2 + 0.4; b.position.set(Math.cos(a) * 0.064, 0, Math.sin(a) * 0.064); lan.add(b); }
   const cap = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.09, 8), iron()); cap.position.y = 0.12; lan.add(cap);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial('rgba(255,236,190,0.95)', 'rgba(255,180,80,0.35)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  halo.scale.setScalar(0.9); lan.add(halo);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial('rgba(255,236,190,0.95)', 'rgba(255,180,80,0.35)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: STAFF_LIGHT.haloOpacity }));
+  halo.scale.setScalar(STAFF_LIGHT.halo); lan.add(halo);   // visuals4: was 0.9 m, full opacity
   g.userData.lantern = lan; g.userData.halo = halo;
   g.traverse((m) => { if (m.isMesh) m.castShadow = m.material !== gm; });
   return g;
@@ -457,6 +474,38 @@ export function handBell({ glow = null } = {}) {
   const handle = new THREE.Mesh(new THREE.LatheGeometry([[0.001, -0.085], [0.017, -0.08], [0.02, -0.068], [0.013, -0.052], [0.0145, 0], [0.013, 0.045], [0.018, 0.062], [0.018, 0.074]].map(([r, y]) => new THREE.Vector2(r, y)), 10), wood); g.add(handle);
   const clap = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), mat); clap.position.y = 0.2; g.add(clap);
   return compact(castAll(g));
+}
+/** visuals4: the hand bell held mouth down, as a hand bell is rung ("I know the bell is pointed upward... just point it
+ *  downward", playtest 12/24). handBell() is authored with the bell past the thumb, so across the palm (grip_fit.js:
+ *  the thing's y runs from the little finger to the first) its mouth opened upward. Turned end for end round the fist
+ *  (half a turn about its x), the handle stays in the fist, its knob above the thumb, and the bell hangs below the
+ *  little finger. userData.mouth: the way the mouth opens, in this group's frame (the probes and tests read it). */
+export function bellDown(bell) {
+  const g = new THREE.Group();
+  bell.rotation.x = Math.PI; g.add(bell);
+  g.userData.mouth = [0, -1, 0];
+  return g;
+}
+/** visuals4: and it hangs. Below the little finger alone the mouth pointed where the knuckles did: forward and only
+ *  partly down at idle (70 to 76 degrees off straight down, the in-game probe), up past level in a staff strike. Each
+ *  frame after the pose (ch.post) the bell turns about the handle in the fist, the mouth toward straight down by
+ *  BELL_HANG.w of the way, never more than BELL_HANG.max radians off the fist's line (so the handle stays across the
+ *  fingers). The hand, wrist and socket are not moved. */
+export const BELL_HANG = { w: 1, max: 1.2 };
+export function hangDown(ch, sock) {
+  const bell = sock.children[0], q0 = bell.quaternion.clone(), m0 = new THREE.Vector3(...(bell.userData.mouth || [0, -1, 0]));
+  const pq = new THREE.Quaternion(), inv = new THREE.Quaternion(), r = new THREE.Quaternion(), id = new THREE.Quaternion(), m = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
+  ch.post.push(() => {
+    bell.quaternion.copy(q0);
+    sock.getWorldQuaternion(pq);
+    m.copy(m0).applyQuaternion(q0).applyQuaternion(pq);
+    const ang = m.angleTo(down);
+    if (ang < 1e-4) return;
+    r.setFromUnitVectors(m, down);
+    r.copy(id.identity().slerp(r, Math.min(BELL_HANG.w, BELL_HANG.max / ang)));
+    bell.quaternion.copy(inv.copy(pq).invert()).multiply(r).multiply(pq).multiply(q0);
+    bell.updateMatrixWorld(true);
+  });
 }
 /** bodyfit: a feather, not a blade: a curved shaft through the fist, the vane swept off it and notched, the inked nib
  *  below the little finger. Origin where the fingers hold it. */
@@ -594,8 +643,9 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
       const d = dagger({ glow: gc }); wield(ch, d, 'R'); out.blade = d;
       if (gc) { const t = emberTrail(d, layer, { n: 12, span: [0.08, 0.3], color: gc, size: 0.03, rise: 0.25 }); ch.fx.push(t.step); out.lights.push({ obj: d, color: gc, k: 0.9 }); }
     } else if (mn.kind === 'rod') {
-      const st = lanternStaff({ light: gc || '#ffc46b', k: gc ? 3.2 : 2.6 }); const ss = wield(ch, st, 'L'); upright(ch, ss, 0.12);
-      out.lights.push({ obj: st.userData.lantern, color: gc || '#ffc46b', k: gc ? 3 : 2.5, lantern: true });
+      // visuals4: glass 2.6 / 3.2 and light 2.5 / 3 before (STAFF_LIGHT)
+      const st = lanternStaff({ light: gc || '#ffc46b', k: gc ? STAFF_LIGHT.glassGlow : STAFF_LIGHT.glass }); const ss = wield(ch, st, 'L'); upright(ch, ss, 0.12);
+      out.lights.push({ obj: st.userData.lantern, color: gc || '#ffc46b', k: gc ? STAFF_LIGHT.kGlow : STAFF_LIGHT.k, lantern: true, away: STAFF_LIGHT.away });
       const t = emberTrail(st.userData.lantern, layer, { n: 24, color: '#ffe0a0', size: 0.045, rise: 0.25, spread: 0.12, life: 1.6, span: [-0.05, 0.05] }); ch.fx.push(t.step);
     } else if (mn.kind === 'quill') {
       const q = quillPen({ glow: gc || '#8fdcff' }); wield(ch, q, 'L', { grip: { across: true, slide: true, curl: 0.9 } });
@@ -623,7 +673,7 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
       const bk = await propMesh(L, 'Book_7', { dye: { hue: 0.0, sat: 0.6, val: 0.7, ...edge(gc, 0.25) } }); bk.scale.setScalar(1.25);
       os = wield(ch, bookInHand(bk), 'R', { grip: { book: true } });
     } else if (off.kind === 'bell') {
-      os = wield(ch, handBell({ glow: gc }), 'R', { grip: { across: true, slide: true } });
+      os = wield(ch, bellDown(handBell({ glow: gc })), 'R', { grip: { across: true, slide: true } }); hangDown(ch, os);   // visuals4: mouth down
     }
     if (os) { os.userData.offHand = true; (ch.offHand || (ch.offHand = [])).push(os); }
   }

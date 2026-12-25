@@ -67,6 +67,18 @@ const noArmpit = (L) => (c) => {
 // outline (body.js section), and down from the chest as cloth falls, drawn in again at the belt; arms and legs to round
 // tubes. The filled shell's normals are taken from its own faces, so the light shows cloth, not skin.
 const LOOSE_SHAPES = new Set(['torso', 'cuirass', 'lames', 'trousers', 'bracers', 'pauldron', 'mantle', 'strap', 'panel']);
+// visuals4 (playtest 12/24, the New Character Warden: "that looks like he has tits"): on the male body the cloth and
+// plate over the chest still showed the pecs as two mounds, each with a crease under it: the fall below (looseFill)
+// let the cloth draw in 5 mm for every cm it drops, steeper than the skin under a pec, so the crease stayed; and the
+// cuirass stood 14 mm further out wherever the skin faced forward, which is the pecs' fronts and not their undersides,
+// so a breastplate was moulded into two cups. On the male body, over the chest's front: the cloth falls from the chest
+// at `slope` (m in per m down) for its first `reach` m down (the old fall after that, so the cloth over the belly does
+// not stand further out: a seated or crouched hero's thighs reach it), through the `band` (m under spine_03, where it
+// eases back to the old fall), and the cuirass stands out by how far round the front of the trunk it is (`plate`), not
+// by the skin's normal. The female body is unchanged.
+export const CHEST = { on: true, slope: 0.12, band: [0.2, 0.1], reach: 0.1, plate: true };
+const FRONT = Float32Array.from({ length: SECT }, (_, k) => sm(0.15, 0.6, Math.cos((k / SECT) * Math.PI * 2)));
+const maleChest = (A) => CHEST.on && A.key === 'male';
 function limbTable(A, at, near, step = 0.02) {
   // the outermost skin (90th percentile) round a limb's middle, slice by slice: [middle b, middle c, radius]
   const S = new Map();
@@ -87,7 +99,7 @@ function limbTable(A, at, near, step = 0.02) {
 }
 function looseFill(A) {
   if (A._loose) return A._loose;
-  const L = A.L, beltY = lerp(L.pelvis, L.waist, 0.55), pit = L.armY - 0.1;
+  const L = A.L, beltY = lerp(L.pelvis, L.waist, 0.55), pit = L.armY - 0.1, male = maleChest(A);
   const arm = limbTable(A, (x, y, z) => (Math.abs(x) > L.shoulderX ? [Math.abs(x), y, z] : null), (q) => q[0] < L.wristX + 0.02 && Math.abs(q[1] - L.armY) < 0.12);
   const leg = limbTable(A, (x, y, z) => (y < L.crotch + 0.02 ? [y, Math.abs(x), z] : null), (q) => q[0] > L.ankle - 0.02);
   // the trunk's outline and the fall from above it, once per 1 cm of height and 32 angles
@@ -96,7 +108,8 @@ function looseFill(A) {
     let r = memo.get(iy); if (r) return r;
     const y = iy / 100, hip = (h) => (h > L.armY - 0.16 ? L.shoulderX * 0.82 : 0.6), s = A.section(y, 0.02, hip(y));
     r = { r: Float32Array.from(s.r), cz: s.cz }; const blouse = sm(beltY + 0.04, beltY + 0.13, y);
-    if (blouse > 0) for (let h = 0.02; h <= 0.2 && y + h < pit; h += 0.02) { const q = A.section((iy + Math.round(h * 100)) / 100, 0.02, hip(y + h)); for (let k = 0; k < SECT; k++) r.r[k] = Math.max(r.r[k], s.r[k] + blouse * (q.r[k] + (q.cz - s.cz) * Math.cos(k / SECT * Math.PI * 2) - 0.5 * h - s.r[k])); }
+    const ck = male ? sm(L.chest - CHEST.band[0], L.chest - CHEST.band[1], y) * (0.5 - CHEST.slope) : 0;   // visuals4: the fall off a man's chest
+    if (blouse > 0) for (let h = 0.02; h <= 0.2 && y + h < pit; h += 0.02) { const q = A.section((iy + Math.round(h * 100)) / 100, 0.02, hip(y + h)); for (let k = 0; k < SECT; k++) r.r[k] = Math.max(r.r[k], s.r[k] + blouse * (q.r[k] + (q.cz - s.cz) * Math.cos(k / SECT * Math.PI * 2) - 0.5 * h + ck * FRONT[k] * Math.min(h, CHEST.reach) - s.r[k])); }
     memo.set(iy, r); return r;
   };
   const trunk = (c) => {
@@ -159,7 +172,10 @@ const SHELL = {
       { f: (c) => (L.shoulderX * 0.78 - Math.abs(c.p[0])) + Math.max(0, c.p[1] - L.armY) * 0.6, trim: true },
     ];
     const base = d.off || 0.026;
-    return { fields, off: (c) => base + 0.014 * Math.max(0, c.n[2]) * sm(L.waist, L.chest, c.p[1]) };
+    // visuals4: on the male body the plate's front stands out by how far round the front of the trunk it is (smooth,
+    // a barrel), not by the skin's normal (two cups over the pecs)
+    const front = maleChest(A) && CHEST.plate ? (c) => Math.max(0, c.p[2] / (Math.hypot(c.p[0], c.p[2]) || 1)) : (c) => Math.max(0, c.n[2]);
+    return { fields, off: (c) => base + 0.014 * front(c) * sm(L.waist, L.chest, c.p[1]) };
   },
   // lames / faulds: horizontal plate bands that overlap downward
   lames(A, d) {
