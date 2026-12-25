@@ -11,8 +11,12 @@ import { createWorld } from '../../src/sim/world.js';
 import { bagAdd } from '../../src/sim/loot.js';
 import { TICK_HZ } from '../../src/sim/constants.js';
 import { SWIM, KIT, WORDS, PAGES, PAGE_AT, WATER_RULES, SEAHORSE, KELP_RECIPE } from '../../src/data/underwater.js';
+import { UW_ITEMS } from '../../src/data/underwater_quests.js';
 import { DIVE_SPOTS, UW_QUESTS, UW_MOBS } from '../../src/data/underwater_quests.js';
 import { usable } from '../../src/input/input.js';
+import { UW_RECIPES } from '../../src/data/underwater_content.js';
+import { recipeSourceText, addProfRecipes } from '../../src/ui/prof_ui.js';
+import { createBreathUI } from '../../src/ui/breath.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BASE = buildContent();
@@ -370,10 +374,37 @@ export const tests = [
     const main = fs.readFileSync(path.join(ROOT, 'src/main.js'), 'utf8');
     assert(/return \{ v: 2, name: e\.name/.test(main) && /keptSwim\(e\)/.test(main), 'save format v 2; the swim field kept');
   } },
+  { name: 'swim2 UI (verify Medium 1): the seahorse dropped at the shore says so; ui.js hands the breath UI a dismount for land as well as water', fn() {
+    const lines = [];
+    const B = createBreathUI({ g: null, send() {}, say: (ch, t) => lines.push(t), toast() {} });
+    B.onEvent({ type: 'dismount', id: 7, kind: 'reef_seahorse', reason: 'land' }, 7);
+    eq(lines.join('|'), WORDS.slideOffLand, 'the shore line prints');
+    B.onEvent({ type: 'dismount', id: 7, kind: 'bay_horse', reason: 'water' }, 7);
+    eq(lines[1], WORDS.slideOffWater, 'and the land mount line still does');
+    const ui = fs.readFileSync(path.join(ROOT, 'src/ui/ui.js'), 'utf8');
+    assert(/ev\.type === 'dismount' && \(ev\.reason === 'water' \|\| ev\.reason === 'land'\)/.test(ui), 'ui.js forwards reason land to the breath UI');
+    // and the sim does send it: a seahorse rider who rises is dropped with reason 'land'
+    const w = world(71); calm(w);
+    const id = hero(w, { zone: 'larchwater_pool', x: 5, y: 3, mounts: ['reef_seahorse'] }); const e = w.get(id);
+    const [dx, dy] = deepTile('larchwater_pool'); place(e, dx, dy);
+    summon(w, id);
+    eq(w.internals.mounts.mountOf(e), 'reef_seahorse', 'riding under water');
+    place(e, 5, 3);
+    const ev = run(w, SWIM.riseTicks + 4, (i) => { if (!i) w.enqueue(id, { t: 'swim_rise' }); });
+    assert(ev.some((x) => x.type === 'dismount' && x.id === id && x.reason === 'land'), 'the sim sends dismount reason land');
+  } },
+  { name: 'swim2 UI (verify Medium 2): the Kelp Draught\'s Cooking card says how a swimmer knows it; the draught text names no later feature', fn() {
+    addProfRecipes(UW_RECIPES);
+    const t = recipeSourceText(UW_RECIPES[0]);
+    eq(t, WORDS.recipeSource, 'its own source line');
+    assert(!/boss|Pattern/.test(t), 'not the boss-pattern line');
+    eq(recipeSourceText({ source: 'trainer' }), 'Learned from a trainer.', 'other recipes unchanged');
+    assert(!/for good|Gift/i.test(UW_ITEMS.uw_kelp_draught.text), 'the item text does not promise slice 5');
+  } },
   { name: 'swim2: words: every new line is plain text with no em dash; the new files too', fn() {
     const strs = [];
     const walk = (v) => { if (typeof v === 'string') strs.push(v); else if (typeof v === 'function') strs.push(v('Ana')); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
-    walk(WORDS); walk(PAGES); walk(SEAHORSE.text); walk(UW_QUESTS.uw_gill_charm.text);
+    walk(WORDS); walk(PAGES); walk(SEAHORSE.text); walk(UW_QUESTS.uw_gill_charm.text); walk(UW_ITEMS.uw_kelp_draught.text);
     for (const s of strs) assert(!s.includes('\u2014') && !s.includes('\u2013'), `a dash in: ${s.slice(0, 60)}`);
     for (const f of ['src/data/underwater.js', 'src/data/underwater_quests.js', 'src/data/underwater_content.js', 'src/sim/swim.js', 'src/ui/breath.js', 'src/render3d/seahorse3d.js',
       ...Object.keys(UW_ZONES).map((z) => `src/data/maps/${z}.js`)]) {

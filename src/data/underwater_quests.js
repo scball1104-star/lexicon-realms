@@ -52,7 +52,7 @@ export const UW_ITEMS = Object.freeze({
     bagSlots: 0, stats: {}, icon: 'pi_wickreed', text: 'A rope of kelp, cut under the water. It smells of the deep and nothing else.' }),
   uw_kelp_draught: Object.freeze({ id: 'uw_kelp_draught', name: 'Kelp Draught', rarity: 'common', kind: 'consumable', slot: null, stack: 20, value: 6, level: 22, reqLevel: 22, classes: null,
     use: Object.freeze({ kind: 'swim_draught', cooldown: 0, group: 'uw_draught' }), bagSlots: 0, stats: {}, icon: 'pi_millwort_draught',
-    text: 'A green, salty draught. Your next dive lasts 45 seconds longer (one a dive). Once you breathe water for good, it makes you swim faster for two minutes instead.' }),
+    text: 'A green, salty draught. Your next dive lasts 45 seconds longer (one a dive).' }),
 });
 
 // ---------------------------------------------------------------- foes (the creature kit draws them: render3d/creature_recipes.js)

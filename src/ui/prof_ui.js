@@ -14,6 +14,11 @@ export function addProfRecipes(list) {
   for (const r of list || []) { if (!r || !r.id || !r.prof || RECIPES[r.id] || EXTRA[r.id]) continue; EXTRA[r.id] = r; (EXTRA_BY[r.prof] = EXTRA_BY[r.prof] || []).push(r); }
 }
 const recipeOf = (id) => RECIPES[id] || EXTRA[id];
+/** The recipe card's "learned from" line (an added recipe says its own: the Kelp Draught, slice 2). */
+export function recipeSourceText(r, place = '') {
+  if (r.sourceText) return r.sourceText;
+  return r.source === 'trainer' ? 'Learned from a trainer.' : r.source === 'world' ? 'Learned from a Pattern found in the world.' : `Learned from a Pattern a boss drops in ${place}.`;
+}
 const recipesOf = (prof) => (EXTRA_BY[prof] ? [...(RECIPES_BY_PROF[prof] || []), ...EXTRA_BY[prof]] : RECIPES_BY_PROF[prof] || []);
 import { CLASS_GEAR, armorValue, weaponDamage } from '../data/items.js';
 import { inRect } from './layout.js';
@@ -327,7 +332,7 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
     });
     y += Math.ceil(r.reagents.length / 2) * (g.big ? 32 : 24) + 2;
     const place = r.source.startsWith('boss:') ? (DUNGEONS[r.source.slice(5)] || {}).name || r.source.slice(5) : '';
-    const src = r.source === 'trainer' ? 'Learned from a trainer.' : r.source === 'world' ? 'Learned from a Pattern found in the world.' : `Learned from a Pattern a boss drops in ${place}.`;
+    const src = recipeSourceText(recipeOf(r.id) || r, place);
     if (y < R.y + R.h - 40) g.text(ctx, g.clip(src, R.w - 16), x0, y, 'dim');
   }
 

@@ -1690,7 +1690,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         if (playerId != null) { onb.onEvent(ev, playerId); onOwnEvent(ev); dlootUi.onEvent(ev, playerId, lastSnap, zoneNames); }   // wave 7 onboarding sees what the hero did; wave 10 dloot: drops
         if (playerId != null) riftUi.onEvent(ev, playerId);   // wave 10 drift: rift toasts
         if (playerId != null) descentUi.onEvent(ev, playerId);   // BACKLOG 219: a new floor, the landing
-        if (playerId != null && (/^swim_/.test(ev.type || '') || (ev.type === 'dismount' && ev.reason === 'water'))) {   // Under the Water
+        if (playerId != null && (/^swim_/.test(ev.type || '') || (ev.type === 'dismount' && (ev.reason === 'water' || ev.reason === 'land')))) {   // Under the Water (land: a water mount off at the shore, slice 2)
           if (breath.ui) breath.ui.onEvent(ev, playerId); else { if (breath.held.length < 20) breath.held.push([ev, playerId]); breathFor({ swim: true }); }
         }
       }

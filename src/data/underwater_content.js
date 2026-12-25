@@ -47,7 +47,7 @@ function mountsWith(m) {
     byItem: { ...m.byItem, [SEAHORSE.item]: SEAHORSE.id }, byAbility: { ...m.byAbility, [SEAHORSE.ability]: SEAHORSE.id } };
 }
 /** The recipes the flag adds, for the professions window (src/ui/prof_ui.js addProfRecipes; main.js). */
-export const UW_RECIPES = Object.freeze([Object.freeze({ id: KELP_RECIPE.id, name: KELP_RECIPE.name, skill: KELP_RECIPE.skill, makes: KELP_RECIPE.makes, reagents: KELP_RECIPE.reagents, source: KELP_RECIPE.source, prof: 'cooking' })]);
+export const UW_RECIPES = Object.freeze([Object.freeze({ id: KELP_RECIPE.id, name: KELP_RECIPE.name, skill: KELP_RECIPE.skill, makes: KELP_RECIPE.makes, reagents: KELP_RECIPE.reagents, source: KELP_RECIPE.source, prof: 'cooking', sourceText: WORDS.recipeSource })]);
 /** content.professions with the Kelp Draught (a Cooking recipe; src/sim/swim.js teaches it to a swimmer who cooks). */
 function professionsWith(p) {
   if (!p) return p;

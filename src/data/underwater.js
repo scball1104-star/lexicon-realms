@@ -119,6 +119,7 @@ export const WORDS = Object.freeze({
   slideOffWater: 'Your mount will not swim. You slide off at the water.',
   noWaterMount: 'You cannot ride a land mount in deep water.',
   bagFull: 'Your bags are full.',
+  recipeSource: 'Mossa shows every swimmer who cooks how to make it.',   // the Cooking window's source line (src/ui/prof_ui.js)
 });
 
 /** A save's `swim` field, cleaned (unknown kit ids and junk drop; missing = none). SAVE_VERSION is unchanged. */
