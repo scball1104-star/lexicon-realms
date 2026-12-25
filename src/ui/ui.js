@@ -642,6 +642,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     // mistcue: the mist lifted off a boss in my place (his packs are down): a banner and a line, once
     if (snap && playerId != null && st.mode === 'game') for (const o of mistCue.snap(snap, playerId)) {
       st.banner = { title: mistLines.liftTitle, sub: mistLines.liftSub(o), until: t + 4 };
+      if (st.toast && st.toast.text && /^The mist /.test(st.toast.text)) st.toast = null;   // the lift banner replaces a mist toast still up
       say('system', mistLines.liftLine(o));
     }
     const L = layoutNow();
@@ -1696,7 +1697,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         for (const l of eventLines(ev, { me: playerId, resourceKind: resKindNow(), isMist: (id) => mistCue.isMist(id, lastSnap), ...ctx })) (l.quiet ? quietSay(l.text) : say(l.ch, l.text));
         // mistcue: the first blow or spell the mist turns away says why, once per boss per copy (src/ui/mist_cue.js)
         const mc = playerId != null ? mistCue.event(ev, playerId, lastSnap) : null;
-        if (mc) { const line = mistLines.first(mc); toast(line, 6); say('system', line); }
+        if (mc) { const line = mistLines.first(mc); toast(line, 3); say('system', line); }   // 3 s, not 6: it sat over the boss name and mist mark (verify_mistcue Low); the chat keeps the line
         if (playerId != null) { onb.onEvent(ev, playerId); onOwnEvent(ev); dlootUi.onEvent(ev, playerId, lastSnap, zoneNames); }   // wave 7 onboarding sees what the hero did; wave 10 dloot: drops
         if (playerId != null) riftUi.onEvent(ev, playerId);   // wave 10 drift: rift toasts
         if (playerId != null) descentUi.onEvent(ev, playerId);   // BACKLOG 219: a new floor, the landing
