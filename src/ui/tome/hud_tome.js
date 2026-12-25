@@ -15,6 +15,7 @@ import { PAL, font, makeCanvas, rr, gilt, giltDiag, parchment, leather, giltEdge
 import { createTomeArt } from './art.js';
 import { cleanZoom, canStep, tomeZoomBoxes, zoomRegion } from '../minizoom.js';   // minizoom (row 230): zoom the round map in and out
 import { debuffList, debuffIcon, debuffText } from '../debuffs.js';
+import { mistLines, shortName } from '../mist_cue.js';   // mistcue: the mist mark on a boss waiting for its packs
 import { rezButton, fallenText } from '../group_ui.js';
 import { abilityInfo, resourceWord, itemInfo } from '../gamedata.js';
 
@@ -106,9 +107,11 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     // ---- the target
     if (m.target) {
       const Ht = at('target'); regions.push({ rect: Ht(d.target), kind: 'target' });
-      const debs = debuffList(m.target.auras).slice(0, d.tdeb.max);
+      // mistcue: a boss in the mist for its packs leads the row with the mist mark (its tooltip says what to do)
+      const mist = m.target.mist ? { a: { id: 'mist', name: mistLines.tipTitle }, mist: true, tip: mistTip(m.target) } : null;
+      const debs = [...(mist ? [mist] : []), ...debuffList(m.target.auras).map((a) => ({ a }))].slice(0, d.tdeb.max);
       const n = debs.length, S = d.tdeb.size, gp = d.tdeb.gap, x0 = d.tdeb.cx - (n * S + (n - 1) * gp) / 2;
-      sc.tdebs = debs.map((a, i) => { const r = { x: x0 + i * (S + gp), y: d.tdeb.y, w: S, h: S }; regions.push({ rect: Ht({ ...r, h: S + 14 }), kind: 'aura', id: a.id, tip: debTip(a) }); return { a, r }; });
+      sc.tdebs = debs.map((o, i) => { const r = { x: x0 + i * (S + gp), y: d.tdeb.y, w: S, h: S }; regions.push({ rect: Ht({ ...r, h: S + 14 }), kind: 'aura', id: o.a.id, tip: o.tip || debTip(o.a) }); return { ...o, r }; });
     }
     // ---- the minimap
     regions.push({ rect: L.minimap, kind: 'minimap' });
@@ -182,6 +185,9 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     if (!L) return { label, going: false };
     const t = m.tick || 0;
     return { label, going: true, frac: Math.max(0, Math.min(1, (t - L.start) / Math.max(1, L.end - L.start))), left: Math.max(0, (L.end - t) / 20) };
+  }
+  function mistTip(t) {
+    return { title: mistLines.tipTitle, titleColor: 'blue', body: mistLines.tip({ short: shortName(t.name), template: t.template, left: t.mist ? t.mist.left : null }) };
   }
   function debTip(a) {
     return { title: a.name || 'Debuff', titleColor: 'red', sub: `Debuff${a.mine ? ', yours' : ''}${a.stacks > 1 ? `, ${a.stacks} stacks` : ''}`, body: `${debuffText(a)}${a.left != null ? ` ${Math.ceil(a.left)} sec left.` : ''}` };
@@ -591,13 +597,14 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     // health
     // a boss: the bar steps up a little so the phase's name and its clocks fit under it, inside the banner
     const bx = B.x + (phone ? 18 : 34), bw = B.w - (phone ? 18 : 34) - (phone ? 24 : 40), by = B.y + (phone ? (boss ? 26 : 31) : (boss ? 43 : 51)), bh = phone ? (boss ? 9 : 10) : (boss ? 15 : 16);
-    bar(ctx, bx, by, bw, bh, t.hpFrac || 0, hostile ? PAL.hp : ['#9be08a', '#3a9a2a', '#14400c'], { track: 'rgba(60,30,10,0.4)', edge: 'rgba(60,30,10,0.8)' });
+    // mistcue: in the mist for its packs, the health shows as a pale veil (no blow reaches it), worded on the bar
+    bar(ctx, bx, by, bw, bh, t.hpFrac || 0, t.mist ? MIST_BAR : hostile ? PAL.hp : ['#9be08a', '#3a9a2a', '#14400c'], { track: 'rgba(60,30,10,0.4)', edge: 'rgba(60,30,10,0.8)' });
     ctx.save(); rr(ctx, bx - 0.5, by - 0.5, bw + 1, bh + 1, bh / 2 + 0.5); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(233,200,115,0.8)'; ctx.stroke(); ctx.restore();
     if (boss && boss.gates) { ctx.save(); ctx.fillStyle = PAL.giltLight; for (const gt of boss.gates) ctx.fillRect(bx + bw * gt - 1, by - 2, 2, bh + 4); ctx.restore(); }
     ctx.font = font(phone ? 9 : 12);
     const pct = t.hpMax ? Math.round((t.hp / t.hpMax) * 1000) / 10 : t.hpPct;
-    const txt = t.dead ? 'Dead' : t.hpMax ? `${fmtInt(t.hp)} (${pct}%)` : `${t.hpPct}%`;
-    shadowText(ctx, txt, bx + bw / 2, by + bh / 2 + (phone ? 3.3 : 4.3), { fill: '#fff', align: 'center', scale: P.u, blur: 2 });
+    const txt = t.dead ? 'Dead' : t.mist ? mistLines.barWord : t.hpMax ? `${fmtInt(t.hp)} (${pct}%)` : `${t.hpPct}%`;
+    shadowText(ctx, txt, bx + bw / 2, by + bh / 2 + (phone ? 3.3 : 4.3), { fill: t.mist ? '#eef6ff' : '#fff', align: 'center', scale: P.u, blur: 2 });
     if (boss) {
       const clk = [boss.frenzyIn != null ? (boss.frenzyIn > 0 ? `Frenzy ${mmss(boss.frenzyIn)}` : 'Frenzy!') : null, boss.hardIn != null && boss.hardIn < 600 ? (boss.hardIn > 0 ? `Last Count ${mmss(boss.hardIn)}` : 'Last Count!') : null].filter(Boolean).join('   ');
       ctx.font = font(phone ? 8 : 11, { italic: true }); ctx.fillStyle = PAL.inkBrown; ctx.textAlign = 'left';
@@ -610,7 +617,7 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     if (hostile) artAt(ctx, P, 'foeEye', M.x, M.y, M.w, M.h, boss ? 'red' : t.elite ? 'amber' : t.rare ? 'violet' : 'cyan');
     else portrait(ctx, P, t.name, t.cls, M.x, M.y, M.w, true, t.kind === 'player' ? null : 'green');
     // its debuffs
-    for (const o of sc.tdebs || []) auraIcon(ctx, P, { a: o.a, r: o.r, bad: true, icon: debuffIcon(g, o.a) }, phone ? 9.5 : 12);
+    for (const o of sc.tdebs || []) if (o.mist) mistMark(ctx, P, o.r); else auraIcon(ctx, P, { a: o.a, r: o.r, bad: true, icon: debuffIcon(g, o.a) }, phone ? 9.5 : 12);
     // its cast
     const c = sc.m.targetCast;
     if (c) {
@@ -625,6 +632,26 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     }
   }
   const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  // mistcue: the mist mark, a pale ringed disc with three drifting bands of mist, and the veiled health bar's colours
+  const MIST_BAR = ['#eef4fa', '#a9b8c8', '#56657a'];
+  function mistMark(ctx, P, r) {
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2, R = r.w / 2;
+    ctx.save();
+    shadowed(ctx, (cc) => { cc.beginPath(); cc.arc(cx, cy, R + 3, 0, TAU); cc.fillStyle = '#2a3442'; cc.fill(); }, { blur: 6, dy: 3, scale: P.u });
+    ctx.beginPath(); ctx.arc(cx, cy, R + 2.5, 0, TAU); ctx.fillStyle = '#cfe0f0'; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.clip();
+    const bg = ctx.createRadialGradient(cx, cy - R * 0.3, 0, cx, cy, R * 1.1);
+    bg.addColorStop(0, '#5a6e88'); bg.addColorStop(0.7, '#2c3a4e'); bg.addColorStop(1, '#161e2a');
+    ctx.fillStyle = bg; ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.lineCap = 'round'; ctx.strokeStyle = '#f2f8ff'; ctx.lineWidth = Math.max(1.5, r.w * 0.09);
+    [[-0.32, 0.55, 0], [0, 0.7, 0.18], [0.32, 0.5, -0.12]].forEach(([dy, w, dx], i) => {
+      const y = cy + dy * R, x0 = cx + (dx - w) * R, x1 = cx + (dx + w) * R, a = R * 0.12;
+      ctx.globalAlpha = 0.95 - i * 0.15;
+      ctx.beginPath(); ctx.moveTo(x0, y);
+      ctx.bezierCurveTo(x0 + (x1 - x0) * 0.33, y - a, x0 + (x1 - x0) * 0.66, y + a, x1, y); ctx.stroke();
+    });
+    ctx.restore();
+  }
   function spaced(c, s, cx, y, sp) {
     const w = [...s].reduce((a, ch) => a + c.measureText(ch).width + sp, -sp);
     let x = cx - w / 2;

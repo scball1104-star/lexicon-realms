@@ -68,6 +68,7 @@ import { createDlootUI } from './dloot_ui.js';   // wave 10 dloot: the drop's co
 import { createBossHud, bossFrameRect } from './boss_hud.js';   // wave 10 dbosses: the boss fight call-out
 import { NEWS } from '../data/news.js';   // the welcome screen's New this week card (title.js)
 import { createDoorHint, doorHintLine } from './wdoor_marks.js';   // wdoorux: a line at a shut word door
+import { createMistCue, mistLines } from './mist_cue.js';   // mistcue: a boss in the mist for its packs, the lines that say so
 import { marginRuns } from './margin_marks.js';   // cap 50: the Far Margin's drafted ground shows blank on the minimap
 
 const SIDE = ['character', 'bags'];
@@ -131,6 +132,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   nameInput.addEventListener('blur', () => { st.nameFocus = false; });
 
   const toast = (text, secs = 2.5) => { st.toast = { text, until: st.now + secs }; };
+  const mistCue = createMistCue();   // mistcue: the first blocked blow or spell, and the mist lifting (src/ui/mist_cue.js)
   const doorHint = createDoorHint({ every: 60000 });   // wdoorux: once per door per copy, again after 60 s
   // an HTML panel over the canvas (src/net/netui.js, data-overlay) owns its own keys and clicks
   const overlayEv = (ev) => !!(ev && ev.target && ev.target.closest && ev.target.closest('[data-overlay]'));
@@ -637,6 +639,11 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     looks.frame();
     dollReq = null;
     lastSnap = snap;
+    // mistcue: the mist lifted off a boss in my place (his packs are down): a banner and a line, once
+    if (snap && playerId != null && st.mode === 'game') for (const o of mistCue.snap(snap, playerId)) {
+      st.banner = { title: mistLines.liftTitle, sub: mistLines.liftSub(o), until: t + 4 };
+      say('system', mistLines.liftLine(o));
+    }
     const L = layoutNow();
     st.layer = { W: L.W, H: L.H };
     // wintome (src/ui/tome/): in play, with Grand tome on, the windows draw on the hi-res layer `wc` (screen pixels, the
@@ -1686,7 +1693,10 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     owns(x, y, who) { if (hudEdit.on) return true; const r = st.mode === 'game' ? topRegion(x, y) : null; return st.mode !== 'game' || (!!r && !(who === 'cam' && r.camThrough)); },   // 'cam': horizon_input.js (wave 8 photo)
     handleEvents(events, ctx) {
       for (const ev of events) {
-        for (const l of eventLines(ev, { me: playerId, resourceKind: resKindNow(), ...ctx })) (l.quiet ? quietSay(l.text) : say(l.ch, l.text));
+        for (const l of eventLines(ev, { me: playerId, resourceKind: resKindNow(), isMist: (id) => mistCue.isMist(id, lastSnap), ...ctx })) (l.quiet ? quietSay(l.text) : say(l.ch, l.text));
+        // mistcue: the first blow or spell the mist turns away says why, once per boss per copy (src/ui/mist_cue.js)
+        const mc = playerId != null ? mistCue.event(ev, playerId, lastSnap) : null;
+        if (mc) { const line = mistLines.first(mc); toast(line, 6); say('system', line); }
         if (playerId != null) { onb.onEvent(ev, playerId); onOwnEvent(ev); dlootUi.onEvent(ev, playerId, lastSnap, zoneNames); }   // wave 7 onboarding sees what the hero did; wave 10 dloot: drops
         if (playerId != null) riftUi.onEvent(ev, playerId);   // wave 10 drift: rift toasts
         if (playerId != null) descentUi.onEvent(ev, playerId);   // BACKLOG 219: a new floor, the landing

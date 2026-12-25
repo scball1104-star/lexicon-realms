@@ -33,7 +33,40 @@ import { isSummon3d, summonBody, inkOver, groundSummon } from './summons3d.js'; 
 
 const PX = 16;
 const CORPSE_SECS = 4, CORPSE_FADE = 1.5;
-const GLINT = { geo: null, mat: null, heavy: null };   // the shared wind-up glint mesh parts (one geometry and material for every foe; heavy: feel2's warning orange)
+const GLINT = { geo: null, mat: null, heavy: null };
+// mistcue (2026-12-24): a boss waiting in the mist for its packs (src/sim/dungeons.js waits; snapshot `mist`) stands in
+// a slow ring of pale mist over a mist pool, his body half seen through it. Gone the moment the snapshot drops `mist`.
+// Shared parts (one sprite material, one floor material and disc for every misted foe); a few sprites per foe.
+const MIST = { puff: null, floor: null, disc: null }, MIST_PUFFS = 7, MIST_BODY_OP = 0.62;
+/** The mist on (or off) foe actor a, moved with the clock. Returns the group (or null when never made). */
+function mistShroud(a, on, now) {
+  if (!a.mistFx) {
+    if (!on) return null;
+    if (!MIST.puff) {
+      const tex = radial('rgba(255,255,255,0.9)', 'rgba(255,255,255,0.3)');
+      MIST.puff = new THREE.SpriteMaterial({ map: tex, color: '#dbe6f3', transparent: true, opacity: 0.45, depthWrite: false });
+      MIST.floor = new THREE.MeshBasicMaterial({ map: tex, color: '#c6d6ea', transparent: true, opacity: 0.55, depthWrite: false });
+      MIST.disc = new THREE.CircleGeometry(1, 32);
+    }
+    const g = new THREE.Group(), h = Math.max(0.8, a.height || 1.2);
+    const floor = new THREE.Mesh(MIST.disc, MIST.floor);
+    floor.rotation.x = -Math.PI / 2; floor.position.y = 0.05; floor.scale.setScalar(h * 1.25); floor.renderOrder = 2; g.add(floor);
+    const puffs = [];
+    for (let i = 0; i < MIST_PUFFS; i++) { const sp = new THREE.Sprite(MIST.puff); sp.renderOrder = 3; g.add(sp); puffs.push(sp); }
+    g.userData = { puffs, h };
+    a.root.add(g); a.mistFx = g;
+  }
+  const g = a.mistFx;
+  g.visible = !!on;
+  if (!on) return g;
+  const { puffs, h } = g.userData;
+  puffs.forEach((sp, i) => {
+    const t = now * 0.35 + (i * Math.PI * 2) / MIST_PUFFS, r = h * (0.55 + 0.15 * Math.sin(now * 0.7 + i));
+    sp.position.set(Math.cos(t) * r, h * (0.2 + 0.55 * ((i * 0.37) % 1)) + 0.08 * Math.sin(now + i), Math.sin(t) * r);
+    sp.scale.setScalar(h * (0.95 + 0.25 * Math.sin(now * 0.9 + i * 1.3)));
+  });
+  return g;
+}   // the shared wind-up glint mesh parts (one geometry and material for every foe; heavy: feel2's warning orange)
 const SHADOW_R = 9;          // m from the camera focus inside which bodies cast shadows
 // speed lane: eyes and the few-triangle trims inside a body add a shadow draw each and no shadow anyone can see
 const tinyCaster = (m) => {
@@ -580,6 +613,14 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         st.attackT = h.attackT0; st.hurtT = h.hurtT0; st.deadT = e.dead ? (corpses.get(e.id) >= 0 ? corpses.get(e.id) : now - 1) : null;
         if (a.kind === 'object') { const o = actors.get(e.owner), t = e.target != null ? actors.get(e.target) : null; st.root = a.root; st.target = t ? t.root.position : null; st.busy = !!(t || (o && o.e.inCombat)); }   // summons3d.js
         b.c.update(fdt, st);
+        // mistcue: in the mist for its packs (snapshot `mist`): the shroud, and the body half seen through it
+        const misted = !!(e.mist && !e.dead);
+        if (misted || a.mistFx) mistShroud(a, misted, now);
+        const mOp = misted ? MIST_BODY_OP : 1;
+        if (mOp !== (a.mistOp ?? 1)) {
+          a.mistOp = mOp;
+          for (const m of a.mats) { if (m.userData.mistT == null) m.userData.mistT = !!m.transparent; m.transparent = mOp < 1 || m.userData.mistT; m.opacity = mOp * (m.userData.baseOpacity ?? 1); }
+        }
         // the wind-up tell (sim ai.js windup): a gold glint over a foe before its blow lands (Ring Block and dodging read it)
         const wu = !e.dead && e.windup && e.windup.kind !== 'cast';
         if (wu || a.glint) {

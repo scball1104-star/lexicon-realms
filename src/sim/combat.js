@@ -185,7 +185,10 @@ export function createCombat(C) {
     const tid = cmd.target !== undefined && cmd.target !== null ? cmd.target : e.target;
     const t = tid != null ? get(tid) : null;
     switch (ab.target) {
-      case 'enemy': return t && alive(t) && sameZone(e, t) && isHostile(e, t) && !stats.hasFlag(t, 'untargetable') ? { t } : { fail: 'target' };
+      case 'enemy':
+        // mistcue: a boss waiting in the mist for its packs (src/sim/dungeons.js waits) says so, not "you need a target"
+        if (t && alive(t) && sameZone(e, t) && isHostile(e, t) && t.spawn && t.spawn.waits && stats.hasFlag(t, 'untargetable')) return { fail: 'mist' };
+        return t && alive(t) && sameZone(e, t) && isHostile(e, t) && !stats.hasFlag(t, 'untargetable') ? { t } : { fail: 'target' };
       case 'ally': return { t: t && alive(t) && sameZone(e, t) && isFriendly(e, t) && (t.kind !== 'npc' || t.escort) ? t : e };
       case 'any': return { t: t && alive(t) && sameZone(e, t) && isUnit(t) && t.kind !== 'npc' ? t : e };
       case 'self': return { t: e };

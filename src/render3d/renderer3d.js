@@ -261,7 +261,9 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   });
   // foedebuffs: with the feel pass on (the default) the numbers are drawn here, coloured by school; ?feel=0 keeps fx2's
   const nums3 = feelOn ? createNumbers3d({ numFont: () => numFont || (numFont = assets.has('font_num') ? fontFrom(assets.json('font_num'), assets.img('font_num')) : null),
-    hold: (s) => fx3.pending(s.dst, s.src), phone: () => !!(layout && layout.touch), ceil: () => (layout ? numCeil(layout) : 0), width: () => (layout ? layout.hudW : 0) }) : null;
+    hold: (s) => fx3.pending(s.dst, s.src), phone: () => !!(layout && layout.touch), ceil: () => (layout ? numCeil(layout) : 0), width: () => (layout ? layout.hudW : 0),
+    // mistcue: a blow turned away by the mist (a boss waiting for its packs, snapshot `mist`) floats MIST, not IMMUNE
+    wordFor: (s, ev) => { if (ev.result !== 'immune') return null; const a = actors.get(s.dst); return a && a.e && a.e.mist ? 'MIST' : null; } }) : null;
 
   const state = { preload: null, ready: false, failed: null, zones: new Map(), building: new Map(), buildK: new Map(), zoneId: null, playerId: null };
   const keyOf = (id) => (id == null ? id : zoneBase(id));
@@ -1137,6 +1139,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     if (more) font.draw(octx, `+${more}`, cx + 1, y + 1, { color: '#f2e6c8', outline: '#14101e' });
   }
   const view0 = { me: null };
+  const MIST_INK = '#cfe4ff';   // mistcue: the plate's mist words and veiled bar (the HUD's target frame uses the same ink)
 
   function drawPlates(snap, view) {
     if (!font) return;
@@ -1169,11 +1172,12 @@ export function createRenderer3D(canvas, assets, opts = {}) {
         octx.fillStyle = '#e0242e'; octx.fillRect(x - 13, y + 5, Math.round(26 * left), 1);
       }
       if (isTarget && e.rare) font.draw(octx, 'Rare', x, y - 18, { align: 'center', color: '#d4dce8', outline: '#14101e' });   // a rare named foe (src/data/rares.js)
+      if (isTarget && e.mist) font.draw(octx, 'In the Mist', x, y - 18, { align: 'center', color: MIST_INK, outline: '#14101e' });   // mistcue: a boss waiting for its packs
       if (e.kind === 'player' && titleText(e.title)) font.draw(octx, titleText(e.title), x, y + 5, { align: 'center', color: '#d8c98a', outline: '#14101e' });   // cap 50: a friend's title under the name (src/data/titles.js)
       if (e.hpMax > 0 && (e.kind === 'mob' || e.kind === 'player')) {
         const w = 26, k = Math.max(0, Math.min(1, e.hp / e.hpMax));
         octx.fillStyle = '#14101e'; octx.fillRect(x - w / 2 - 1, y - 1, w + 2, 4);
-        octx.fillStyle = e.faction === 'hostile' ? '#e06b39' : '#8fe07a'; octx.fillRect(x - w / 2, y, Math.round(w * k), 2);
+        octx.fillStyle = e.mist ? MIST_INK : e.faction === 'hostile' ? '#e06b39' : '#8fe07a'; octx.fillRect(x - w / 2, y, Math.round(w * k), 2);   // mistcue: a pale bar in the mist
         if (e.kind === 'mob') drawPlateDebuffs(e, x, y + (errata ? 9 : 5), snap.tick);   // foedebuffs
       }
     }
