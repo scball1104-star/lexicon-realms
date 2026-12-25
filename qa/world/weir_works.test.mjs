@@ -102,9 +102,12 @@ export const tests = [
       assert(b.p.zone !== p.zone && /^weir_works#/.test(b.p.zone), 'each its own copy');
       // copy rules: no foe respawns; the exit join under the Undershot goes back to the door's out
       for (const m of mobsIn(w, p.zone)) assert(m.spawn.noRespawn && m.spawn.copy === p.zone, `${m.template}: no respawn`);
+      // peydoor2 (BACKLOG 238): she walks down to the way out (it is solid now) and Go out (leave_zone) takes her through it
       w.enqueue(id, { t: 'move', dx: 0, dy: 1 });
-      const ev2 = run(w, 160, (x) => x.type === 'zone' && x.id === id).find((x) => x.type === 'zone' && x.id === id);
-      w.enqueue(id, { t: 'stop' }); run(w, 2);
+      eq(run(w, 160).filter((x) => x.type === 'zone' && x.id === id).length, 0, 'walking into the way out: nothing');
+      w.enqueue(id, { t: 'stop' }); w.enqueue(id, { t: 'leave_zone' });
+      const ev2 = run(w, 80, (x) => x.type === 'zone' && x.id === id).find((x) => x.type === 'zone' && x.id === id);
+      run(w, 2);
       assert(ev2 && ev2.to === 'millrace', `out to the Millrace (${JSON.stringify(ev2)})`);
       eq(tileOf(p).join(','), WEIR_WORKS_DOOR.out.join(','), 'on the door`s out');
     },

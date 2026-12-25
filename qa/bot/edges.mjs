@@ -286,6 +286,9 @@ kase('zone_joins_both_ways', () => {
   let bad = 0;
   for (const z of Object.values(C.zones)) for (const j of z.joins || []) {
     if (!C.zones[j.to]) continue;
+    // peydoor2 (BACKLOG 238): a dungeon or cave door is solid; the door card takes a hero through (qa/tests/peydoor2.test.mjs)
+    const isPlace = (id) => ['dungeon', 'cave'].includes((C.zones[String(id).split('#')[0]] || {}).kind);
+    if (isPlace(z.id) || isPlace(j.to)) { out.push(`${z.id} (${j.x},${j.y}) -> ${j.to}: a dungeon or cave door, solid (the door card goes through)`); continue; }
     const w = newWorld(18);
     const Z = C.zones[z.id];
     const dir = j.x === 0 ? [-1, 0] : j.x >= Z.w - 1 ? [1, 0] : j.y === 0 ? [0, -1] : [0, 1];

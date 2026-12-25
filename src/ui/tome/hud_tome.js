@@ -38,7 +38,7 @@ const COMBAT_CH = new Set(['combat', 'damage_in', 'damage_out', 'heal', 'xp', 'l
 const PARTY_CH = new Set(['party', 'say']);
 const TABS = [['all', 'General'], ['party', 'Party'], ['combat', 'Combat']];
 const MICRO_TIP = { character: 'Character', talents: 'Talents', bags: 'Bags', quests: 'Quest log', map: 'World map', menu: 'Settings', help: 'Help' };
-const DASH_CD_TICKS = 120;   // peydoor: the sim's dash cooldown (world.js DASH.cd), for the sweep
+const DASH_CD_TICKS = 100;   // peydoor: the sim's dash cooldown (world.js DASH.cd), for the sweep (peydoor2: 5 s)
 const TITLE_INK = { gold: PAL.inkTitle, red: '#8a1010', green: '#1d6a1d', blue: '#1f3d9a', violet: '#6a2aa0', white: PAL.inkTitle, cream: PAL.inkTitle, gray: PAL.inkSub, orange: '#a04a00' };
 
 export function createTomeHud({ g, mapBook = null, mapPass = null }) {
@@ -142,7 +142,7 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       if (p && p.mounts && p.mounts.length) { sc.mountOn = true; regions.push({ rect: Ha(d.mount), kind: 'mount', tip: { title: p.mount ? 'Get off' : 'Ride', body: 'Summon your mount, or get off.' } }); }
       // peydoor: Dash (every class; the sim says no while rooted, riding or sitting), with its cooldown sweep
       sc.dash = dashState(m);
-      regions.push({ rect: at('dash')(d.dash), kind: 'dash', tip: { title: 'Dash', body: 'A short burst the way you are moving. Every 6 s.' } });
+      regions.push({ rect: at('dash')(d.dash), kind: 'dash', tip: { title: 'Dash', body: 'A short step back, or the way you are moving. Every 5 s.' } });
       if (opts.chatToggle) regions.push({ rect: at('chatbtn')(d.chatBtn), kind: 'button', id: 'chat-toggle', label: 'chat_toggle', on: () => opts.chatToggle(), tip: { title: 'Chat', body: 'Tap to show or hide chat.' } });
     } else {
       sc.chat = chatLayout(d, opts.log || [], st, false, opts, Hc);
