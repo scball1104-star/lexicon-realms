@@ -256,6 +256,10 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       return { type: 'creature', c, lights: c.lights, height: c.height, sig: 'mob' };
     }
     if (isSummon3d(e)) return summonBody(L, e);
+    if (e.qboard) {   // Quest Board (?questboard=1): the board loads with the first one seen (questboard3d.js)
+      const o = (await import('./questboard3d.js')).questBoardLook(!!quality.low);
+      return { type: 'object', o, lights: o.userData.lights || [], height: o.userData.h || 2, sig: 'obj' };
+    }
     const o = objectLook(e, !!quality.low);
     return { type: 'object', o, lights: o.userData.lights || [], height: o.userData.h || 0.6, sig: 'obj' };
   }

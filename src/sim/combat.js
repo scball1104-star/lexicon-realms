@@ -1350,6 +1350,26 @@ export function createCombat(C) {
   function comboFor(e, t) { return e.combo && t && e.combo.target === t.id && e.combo.until > now() ? e.combo.n : 0; }
 
   // ------------------------------------------------------------------------------------------------ movement effects
+  // knock2 (BACKLOG 222, Peyton 2026-12-22: a foe's knockback "threw him halfway across the map"). Every shove a foe gives a
+  // hero (a wolf's Lunge throw, a ram's knockback, a gust, a pull) draws on one budget: FOE_SHOVE_MAX px in FOE_SHOVE_WINDOW s
+  // from the first. One Lunge (64 px, the biggest single shove in the data) still lands in full, and the boss alone, every 8 s,
+  // throws her each time; a pack lunging in a row no longer passes her along (three wolves threw her about 12 tiles). The
+  // move itself stops at walls (collision.moveAxis) and at a zone join (world.js moveEntity, lungeexit). Heroes' own moves
+  // and their knockbacks on foes do not come through here. The Lunge still throws the hero: rideknock's "the wolf leaps"
+  // moved Tarn Hollow's pack fights next to Hollowfang (done/knock2.md).
+  const FOE_SHOVE_MAX = 64, FOE_SHOVE_WINDOW = 5;
+  const foeShoves = (src, r) => r.kind === 'player' && r !== src && src.kind !== 'player' && isHostile(src, r);
+  /** Start a foe's shove of hero `r` (direction vx, vy; `distance` px over `time` s), cut to what is left of her budget.
+   *  False when nothing is left (or she is on a ride): she is not moved and the effect does nothing more. */
+  function shoveHero(r, vx, vy, distance, time) {
+    if (r.flight) return false;
+    if (!r.shoved || now() >= r.shoved.until) r.shoved = { until: now() + T(FOE_SHOVE_WINDOW), used: 0 };
+    const d = Math.min(distance, FOE_SHOVE_MAX - r.shoved.used);
+    if (d <= 0) return false;
+    r.shoved.used += d;
+    setForced(r, vx, vy, d, distance > 0 ? time * (d / distance) : time);
+    return true;
+  }
   function moveEffect(src, r, fx, ctx) {
     const t = ctx.target;
     const timeOf = (dist) => fx.time || (fx.speed ? dist / fx.speed : 0.3);
@@ -1364,13 +1384,19 @@ export function createCombat(C) {
       }
       else if (fx.dir !== 'back' && t && t !== r) { [vx, vy] = unitTo(r, t, r.dir); dist = Math.max(0, Math.min(fx.distance, distPx(r, t) - 16)); }
       else { const [fx_, fy_] = facingVec(r); vx = -fx_; vy = -fy_; }
-      setForced(r, vx, vy, dist, timeOf(dist), land);
+      if (foeShoves(src, r)) { if (!shoveHero(r, vx, vy, dist, timeOf(dist))) return; }
+      else setForced(r, vx, vy, dist, timeOf(dist), land);
       emit({ type: 'leap', id: r.id, kind: 'leap', dx: Math.round(vx * fx.distance), dy: Math.round(vy * fx.distance) });
     } else if (fx.kind === 'pull' && t && r !== src) {
       // Builds 2 Iron Chain, Grapple Line: drag the foe to the hero
       if (immuneTo(r, 'knockback')) return;
       const d = Math.max(0, distPx(src, r) - 20);
-      if (d > 0) { const [vx, vy] = unitTo(r, src, r.dir); setForced(r, vx, vy, d, fx.time || 0.3); cancelCast(r, 'interrupt'); }
+      if (d > 0) {
+        const [vx, vy] = unitTo(r, src, r.dir);
+        if (foeShoves(src, r)) { if (!shoveHero(r, vx, vy, d, fx.time || 0.3)) return; }
+        else setForced(r, vx, vy, d, fx.time || 0.3);
+        cancelCast(r, 'interrupt');
+      }
       emit({ type: 'leap', id: r.id, kind: 'pull', dx: 0, dy: 0 });
     } else if (fx.kind === 'blink_to' && ctx.at) {
       // Builds 2 Ellipsis: reappear at a point (or the nearest free spot short of it)
@@ -1386,7 +1412,9 @@ export function createCombat(C) {
     } else if (fx.kind === 'knockback') {
       if (immuneTo(r, 'knockback') || r === src) return;
       const [vx, vy] = unitTo(src, r, src.dir);
-      setForced(r, vx, vy, fx.distance, fx.time || (fx.speed ? fx.distance / fx.speed : 0.25));
+      const time = fx.time || (fx.speed ? fx.distance / fx.speed : 0.25);
+      if (foeShoves(src, r)) { if (!shoveHero(r, vx, vy, fx.distance, time)) return; }
+      else setForced(r, vx, vy, fx.distance, time);
       cancelCast(r, 'interrupt');
     } else if (fx.kind === 'blink_behind' && t) {
       const [vx, vy] = unitTo(src, t, src.dir);

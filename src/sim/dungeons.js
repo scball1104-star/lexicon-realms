@@ -118,6 +118,26 @@ export function createDungeons(D) {
       if (tune && D.stats) { m.spawn.tune = { hp: tune.hp || 1, dmg: tune.dmg || 1 }; D.stats().recalc(m); m.hp = m.hpMax; }
     }
     for (const c of (z.dungeon && z.dungeon.chests) || []) addChest(zid, c.x, c.y, c.id, c.name || 'Chest', { kind: 'cache' });
+    // knock2: a boss the place names in `waits` (Tarn Hollow's Hollowfang) waits in the mist while those packs live
+    const waits = placeOf(zid) && placeOf(zid).waits;
+    if (waits) for (const m of state.ents) if (m.kind === 'mob' && m.zone === zid && m.spawn && m.spawn.boss && waits[m.template]) {
+      m.spawn.waits = waits[m.template].slice();
+      m.spawn.calm = true;                          // he never notices a hero by sight (src/sim/ai.js scan): he fights when struck
+      m.auras.push({ id: WAIT_AURA, src: m.id, stacks: 1, startTick: now(), until: null, nextTick: null, absorb: 0, data: {},
+        def: { id: WAIT_AURA, name: 'In the Mist', icon: 'icon_feather', kind: 'buff', flags: ['untargetable', 'immune'] } });
+    }
+  }
+  const WAIT_AURA = 'knock2_mist_wait';
+  /** knock2: a waiting boss of copy `zid` whose packs are all dead steps out of the mist (spawn.waits gone, aura gone). */
+  function wakeWaiting(zid) {
+    for (const m of state.ents) {
+      if (m.kind !== 'mob' || m.zone !== zid || m.dead || !m.spawn || !m.spawn.waits) continue;
+      const g = m.spawn.waits;
+      if (state.ents.some((o) => o.kind === 'mob' && o.zone === zid && !o.dead && o.spawn && g.includes(o.spawn.group))) continue;
+      delete m.spawn.waits;
+      m.auras = m.auras.filter((a) => a.id !== WAIT_AURA);
+      emit({ type: 'yell', id: m.id, text: `The mist lifts from ${(content.mobs[m.template] || {}).name || 'the shrine'}.` });
+    }
   }
   function addChest(zid, tx, ty, template, name, dchest) {
     const [x, y] = D.tileToSub(tx, ty);
@@ -157,7 +177,7 @@ export function createDungeons(D) {
     for (const zid of Object.keys(all)) {
       const c = all[zid];
       const inside = state.ents.some((e) => e.kind === 'player' && e.zone === zid);
-      if (inside) c.emptySince = null;
+      if (inside) { c.emptySince = null; wakeWaiting(zid); }
       else if (c.emptySince == null) c.emptySince = now();
       else if (now() - c.emptySince >= resetTicks()) destroy(zid);
     }

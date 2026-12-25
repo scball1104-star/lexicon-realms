@@ -223,10 +223,26 @@ export function createDescentFlow(H) {
     // descentfix1: the run resumes only for the hero it started from. A hero deleted and made again, or a backup restored over
     // it after a reload, is another hero: the run ends here, nothing is written to any hero, and the player is told
     if (!sameHero(rec, c)) { runs.drop(rec.hid); say(W_GONE); return false; }
-    if (H.solo && !H.solo()) return false;
+    if (H.solo && !H.solo()) return doPark(false);   // descentfix2: in a group the run cannot go on: it waits, the hero may save
     const ok = swapIn(rec, true);
     if (ok) say(rec.landing > 1 ? `Back at the floor ${rec.landing} landing.` : 'Back at the start of floor 1.');
     return ok;
+  }
+
+  /** descentfix2: the hero in play has its run stored live, but the run will not go on here (main.js enterWorld: the door
+   *  shut, no ?descent=1; a friend's game; doBoot: a group). The store refuses every hero write while a run is stored live
+   *  (save.js away), so the run waits at its landing, as Stop leaves it, and the hero's own play saves again. Carry on at
+   *  the door takes it back. Writes the run record only, and only for this very hero's live run. `quiet`: nothing is said
+   *  (the door is shut, so the Descent is not shown). */
+  function doPark(quiet) {
+    if (active) return false;
+    const c = charNow();
+    const rec = c && runs.get(hidOf(c));
+    if (!rec || rec.phase !== 'live' || !sameHero(rec, c)) return false;
+    rec.phase = 'paused';
+    if (!runs.put(rec)) return false;
+    if (!quiet) say('Your descent waits at its landing. Come back to the door to carry on.');
+    return true;
   }
 
   const enqueue = (fn) => { queue.push(fn); return true; };
@@ -236,6 +252,7 @@ export function createDescentFlow(H) {
     stop: () => enqueue(doStop),
     walkOut: () => enqueue(() => doEnd('out')),
     boot: () => enqueue(doBoot),
+    park: (o) => doPark(!!(o && o.quiet)),   // descentfix2: at once, not queued (it never touches the world; a guest tab runs no pump)
     pump() {
       // a run hero that fell or left without its end event reaching us (a death between steps) still ends the run
       if (active && !queue.length) { const e = H.world.get(active.runId); if (!e || e.descent && e.descent.over) queue.push(() => doEnd(e ? e.descent.over : 'out')); }

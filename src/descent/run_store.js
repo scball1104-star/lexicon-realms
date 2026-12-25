@@ -38,11 +38,25 @@ export function heroFp(c) {
 /** descentfix1: a live run stored for hero `c` (read from storage, not memory: right after a reload nothing is locked yet),
  *  that is still that hero's (its fingerprint matches, or the record has none). Read only: never writes. */
 export function storedLiveRun(storage, c) {
-  if (!storage || !c) return null;
-  let o = null;
-  try { o = JSON.parse(storage.getItem(RUN_KEY) || 'null'); } catch { return null; }
-  const r = isObj(o) && isObj(o.runs) ? o.runs[hidOf(c)] : null;
-  if (!isObj(r) || r.phase !== 'live' || (r.charId != null && r.charId !== c.id)) return null;
+  return liveIn(readRuns(storage), c);
+}
+/** descentfix2: the ids of the heroes in `chars` with a stored live run (storedLiveRun), the record read once. */
+export function liveRunIds(storage, chars) {
+  const o = readRuns(storage), out = new Set();
+  if (!o) return out;
+  for (const c of Array.isArray(chars) ? chars : []) if (liveIn(o, c)) out.add(c.id);
+  return out;
+}
+/** The stored run record as loadRuns would accept it, or null (read only). */
+function readRuns(storage) {
+  if (!storage) return null;
+  try { const o = JSON.parse(storage.getItem(RUN_KEY) || 'null'); return isObj(o) && o.v === RUN_VERSION && isObj(o.runs) && isObj(o.best) ? o : null; } catch { return null; }
+}
+// descentfix2: a record the flow would drop on load (validRun, the key) is no run: it holds no hero back
+function liveIn(o, c) {
+  if (!o || !isObj(c)) return null;
+  const k = hidOf(c), r = o.runs[k];
+  if (!isObj(r) || r.phase !== 'live' || r.hid !== k || !validRun(r) || (r.charId != null && r.charId !== c.id)) return null;
   return r.fp == null || r.fp === heroFp(c) ? r : null;
 }
 
