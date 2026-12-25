@@ -200,6 +200,9 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     scene.environmentIntensity = 0.25;
     pm.dispose();
   }
+  // gfxmat (2026-12-24): the HD material layer (materials_hd.js, texture sets from tools/texforge), only with the HD flag
+  let matsHD = null;
+  if (gfxHD()) import('./materials_hd.js').then((m) => { matsHD = m.createMaterialsHD({ renderer, scene, base: 'assets3d/tex_hd/' }); dev.matsHD = matsHD.dev; }, (e) => console.warn('materials_hd', e));
   const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 140);
   const hemi = new THREE.HemisphereLight('#c8d0ff', '#3a2e22', 1.0); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff2dc', 2.0);
@@ -1042,6 +1045,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     const tr0 = performance.now();
     lastFx = view.fx;
     if (gpuT) gpuT.begin();   // gfxgpu: the HD tier times the 3D draw on the GPU (dynamic resolution)
+    if (matsHD) matsHD.tick();   // gfxmat: upgrades materials it has not seen yet (every half second; HD flag only)
     if (postOn(view.fx)) composer.render();
     else renderer.render(scene, camera);
     if (gpuT) gpuT.end();
