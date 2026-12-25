@@ -14,7 +14,7 @@ import { TUBE, wearQuiver } from './quiver_fit.js';   // propfix: the quiver lai
 import { legendsWorn, dressLegend, LEGEND_ITEMS } from './legend_kit.js';   // the five skill legendaries' looks (2026-11-27)
 import { outfitFor, liftTo, LUM_FLOOR } from './outfit/catalog.js';   // our own garments (outfitforge, 2026-11-28): what is worn shows
 import { greatsword, twoHandGrip } from './twohand.js';   // greatbag: Greatblade's sword in both hands
-import { holdInHand, onForearm, wristTo, turnWrist, shieldArm, keepWrist } from './grip_fit.js';   // gearfit: a held weapon sits in the wearer's own closed hand
+import { holdInHand, onForearm, wristTo, turnWrist, shieldArm, keepWrist, wristLimit } from './grip_fit.js';   // gearfit: a held weapon sits in the wearer's own closed hand
 import { guardProps } from './body_guard.js';   // bodyfit: what is held does not pass through the hero
 import { helmFit, helmFitKey, shapeHelm, chinUnderPlate } from './helm_fit.js';   // helmfit: a helm shaped for the head it sits on
 
@@ -525,6 +525,7 @@ export function emberTrail(anchor, layer, { n = 60, color = '#ffb060', inner = '
 export function upright(ch, sock, tilt = 0) {
   const g = sock.userData.grip, ax = new THREE.Vector3();   // gearfit: the turned handle back onto the fist, after the turn
   const pq = new THREE.Quaternion(), yaw = new THREE.Quaternion(), tq = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, 0, 0));
+  sock.userData.upright = true;   // ccphone: wristLimit turns this hand round the staff only, never off the vertical
   ch.post.push(() => {
     ch.o.getWorldQuaternion(yaw);
     if (g && g.seated) wristTo(g.rig, g.hand, ax.set(0, 1, 0).applyQuaternion(tq).applyQuaternion(yaw));   // bodyfit: the palm turned to the staff
@@ -656,6 +657,7 @@ export async function dress(L, ch, spec, layer, { low = false } = {}) {
     const capeCol = coat || liftTo(c.color, LUM_FLOOR.primary / 0.9);
     addCape(ch, layer, { map: woolTex(capeCol, gc || '#c9a24c', c.rank >= 1 ? gc || '#c9a24c' : null), len: c.rank >= 2 ? 1.15 : 1.08, bottom: c.rank >= 2 ? 0.7 : 0.62, emissive: gc });
   }
+  wristLimit(ch);              // ccphone: each holding wrist kept in its range (after every other hand turn, before the guard)
   guardProps(ch, spec.base);   // bodyfit: last of the hand hooks (the grip, the upright staff), so it has the final say
   if (both) both.left();         // greatbag: then the left hand closes on the grip
   // after the cape, so the quiver hangs outside it: any bow, the Far Tether included (propfix: one mount, not two copies)

@@ -10,6 +10,25 @@ export function hitPx(cssPerHud) { return Math.ceil(44 / Math.max(0.25, cssPerHu
 // 8 skill slots (BUILDS_2 open question 4, Scott 2026-11-19 "yes to all"): keys 1 to 8 on desktop, 8 buttons on a phone
 export const BAR = { n: 8, sz: 26, gap: 3, y: 318 };
 
+/**
+ * ccphone (BACKLOG 233, Scott 2026-12-24 "Can't see on the left"): the safe area's insets in HUD px on a layer that
+ * still covers them. In play the renderer's touch layout already keeps the HUD layer out of the notch, the rounded
+ * corners and the home bar (camera.js layoutFor, view.inset); the title screens' layer covers the whole screen so their
+ * art fills the notch strips (main.js), and a screen drawn there that reaches its edges (New Character on a phone)
+ * keeps its controls inside these. l: the renderer's layout (ox, oy, base, hudW, hudH); ins: the device px insets the
+ * layer does not already exclude ({ l, t, r, b }, or null); devW, devH: the canvas. Pure.
+ */
+export function safeInsetHud(l, ins, devW, devH) {
+  const out = { l: 0, t: 0, r: 0, b: 0 };
+  if (!l || !ins || !(l.base > 0) || !l.hudW || !l.hudH) return out;
+  const ox = l.ox || 0, oy = l.oy || 0, b = l.base;
+  out.l = Math.max(0, Math.ceil(((ins.l || 0) - ox) / b));
+  out.t = Math.max(0, Math.ceil(((ins.t || 0) - oy) / b));
+  out.r = Math.max(0, Math.ceil((ox + l.hudW * b - (devW - (ins.r || 0))) / b));
+  out.b = Math.max(0, Math.ceil((oy + l.hudH * b - (devH - (ins.b || 0))) / b));
+  return out;
+}
+
 export function hudLayout({ touch = false, minHit = 15, W: LW = W, H: LH = H } = {}) {
   if (!touch) return desktopLayout(LW, LH);
   return touchLayout(minHit, LW, LH);

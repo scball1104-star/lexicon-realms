@@ -18,7 +18,7 @@ import { createMinimapBook, createMapPass } from './minimap.js';
 import { cleanZoom, stepZoom, canStep, createZoomWheel } from './minizoom.js';   // minizoom (row 230): the minimap's zoom, saved on the device
 import { createHud, drawTooltip, drawQuestMark, drawGoalArrow } from './hud.js';
 import { arrowMode } from './questnav.js';
-import { hudLayout, hitPx, inRect, menuRect, designOrigin, cascadePlace, W, H, BAR } from './layout.js';
+import { hudLayout, hitPx, inRect, menuRect, designOrigin, cascadePlace, W, H, BAR, safeInsetHud } from './layout.js';
 import { tomeLayout } from './tome/layout.js';   // hudgrand: the Grand tome HUD's boxes (Settings: Interface style)
 import { applyHud, cleanLayouts, profileKey } from './hud_move.js';   // hudmove: the player's own HUD layout
 import { createPieceLayer } from './hud_layer.js';
@@ -662,6 +662,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       // the Character window's 3D doll (skin_windows.js): my body, and where the window wants the turntable drawn
       has3d: () => !!(hooks.has3d && hooks.has3d()), me: meS, doll: (req) => { dollReq = req; } };
     if (L.custom) env.piece = piece;
+    // ccphone: the notch and rounded corners the layer still covers (title screens), in HUD px (create_screen.js)
+    env.safe = st.metrics.touch ? safeInsetHud(devL, hooks.safeInset ? hooks.safeInset() : null, canvas ? canvas.width : 0, canvas ? canvas.height : 0) : null;
     const regions = [];
     ctx.imageSmoothingEnabled = false;
     markPage('lr-window', st.mode === 'game' && !!L.touch && (st.open.size > 0 || !!chatUi.sheetOpen || !!chatUi.cardOpen || !!chatUi.state.full));   // wave 9 fixes: the bar hid talents nodes and Say phrases

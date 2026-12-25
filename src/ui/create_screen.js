@@ -38,12 +38,18 @@ export function deskRects() {
   return { C, S, D, presets, start, name, msgY, back, create, rowsTop: D.y + 26, rowH: 15 };
 }
 
-/** Phone rects on the whole layer (pure; tested). mh: the phone hit size in HUD px (44 css px). */
-export function phoneRects(LW, LH, mh, { tabs = PHONE_TABS.length } = {}) {
-  const cw = Math.max(40, Math.min(mh, Math.floor((LH - 30) / 5) - 3));
+/** Phone rects on the whole layer (pure; tested). mh: the phone hit size in HUD px (44 css px).
+ *  safe: the notch, rounded corners and home bar the layer still covers ({ l, t, r, b } HUD px, ui.js env.safe):
+ *  ccphone (BACKLOG 233, Scott 2026-12-24, iPhone in landscape: "Can't see on the left"): the screen is laid out in
+ *  what is left, so the class column is never under the notch on either side. P.x0, P.y0, P.w, P.h: that area. */
+export function phoneRects(LW, LH, mh, { tabs = PHONE_TABS.length, safe = null } = {}) {
+  const sf = safe || {};
+  const x0 = Math.max(0, sf.l | 0), y0 = Math.max(0, sf.t | 0);
+  const IW = LW - x0 - Math.max(0, sf.r | 0), IH = LH - y0 - Math.max(0, sf.b | 0);
+  const cw = Math.max(40, Math.min(mh, Math.floor((IH - 30) / 5) - 3));
   const cls = Array.from({ length: 5 }, (_, i) => ({ x: 8, y: 26 + i * (cw + 3), w: cw, h: cw }));
-  const S = { x: 8 + cw + 6, y: 22, w: Math.max(150, Math.min(260, Math.round(LW * 0.3))), h: LH - 30 };
-  const D = { x: S.x + S.w + 6, y: 24, w: LW - (S.x + S.w + 6) - 8, h: LH - 32 };
+  const S = { x: 8 + cw + 6, y: 22, w: Math.max(150, Math.min(260, Math.round(IW * 0.3))), h: IH - 30 };
+  const D = { x: S.x + S.w + 6, y: 24, w: IW - (S.x + S.w + 6) - 8, h: IH - 32 };
   const th = Math.max(26, Math.min(36, Math.round(mh * 0.72)));
   const tw = Math.floor((D.w - 12 - (tabs - 1) * 3) / tabs);
   const tabRects = Array.from({ length: tabs }, (_, i) => ({ x: D.x + 6 + i * (tw + 3), y: D.y + 6, w: tw, h: th }));
@@ -54,7 +60,21 @@ export function phoneRects(LW, LH, mh, { tabs = PHONE_TABS.length } = {}) {
   const presets = { x: D.x + 10, y: by - 6 - ph, w: D.w - 20, h: ph };
   const msgY = presets.y - 13;
   const content = { x: D.x + 10, y: D.y + 6 + th + 8, w: D.w - 20, h: msgY - 2 - (D.y + 6 + th + 8) };
-  return { cw, cls, S, D, tabs: tabRects, content, presets, msgY, name, back, create, rowH: Math.max(mh, 30) };
+  const mv = (r) => ({ ...r, x: r.x + x0, y: r.y + y0 });
+  return { cw, cls: cls.map(mv), S: mv(S), D: mv(D), tabs: tabRects.map(mv), content: mv(content), presets: mv(presets), msgY: msgY + y0,
+    name: mv(name), back: mv(back), create: mv(create), rowH: Math.max(mh, 30), x0, y0, w: IW, h: IH };
+}
+
+/** ccphone: the class name and the Training range button over the stage's top (pure; tested). The button sat just
+ *  under the name, over the hero's raised blade, and on a phone it read as covering the name (Scott's photo
+ *  2026-12-24). Now it goes to the stage's top right, level with the name, when both fit side by side; on a stage too
+ *  narrow for that, under the name with a clear gap. nameW, rangeW: their text widths; bh: the button's height. */
+export function stageTop(S, nameW, rangeW, bh) {
+  const name = { x: S.x + 2, y: S.y + 2, w: nameW + 12, h: 18 };
+  const w = rangeW + 20;
+  const side = { x: S.x + S.w - 4 - w, y: S.y + 2, w, h: bh };
+  if (side.x >= name.x + name.w + 6) return { name, range: side };
+  return { name, range: { x: S.x + 4, y: name.y + name.h + 6, w: Math.min(Math.max(w, 96), S.w - 8), h: bh } };
 }
 
 const rnd = (n) => Math.floor(Math.random() * n);     // the UI's "Surprise me" only; the sim never sees randomness
@@ -305,7 +325,8 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
       const phone = !!env.L.touch;
       const LW = phone ? env.L.W : W, LH = phone ? env.L.H : H;
       drawBackdrop(ctx, env, 160);
-      env.g.text(ctx, 'New Character', Math.floor(LW / 2), phone ? 4 : 8, 'gold', { large: true, align: 'center' });
+      const sf = (phone && env.safe) || { l: 0, t: 0, r: 0 };   // ccphone: centred in the safe area, under no notch
+      env.g.text(ctx, 'New Character', Math.floor((LW + sf.l - sf.r) / 2), phone ? 4 + sf.t : 8, 'gold', { large: true, align: 'center' });
       if (phone) createPhone(ctx, env, regions, t, s, LW, LH); else createDesk(ctx, env, regions, t, s);
     };
     if (L.touch) draw(); else centred(ctx, L, regions, draw, env);
@@ -378,7 +399,7 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
   }
   function createPhone(ctx, env, regions, t, s, LW, LH) {
     const { g } = env;
-    const P = phoneRects(LW, LH, Math.max(24, env.L.minHit || 24));
+    const P = phoneRects(LW, LH, Math.max(24, env.L.minHit || 24), { safe: env.safe });
     classOrder().forEach((id, i) => {
       const r = P.cls[i], on = st.cls === id;
       g.window(ctx, r.x, r.y, r.w, r.h, 'thin', on ? 'ember' : 'slate', on ? 0.95 : 0.75);
@@ -387,9 +408,10 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
     });
     const ci = classInfo(st.cls);
     stageArea(ctx, env, regions, P.S, 'create', s, true);
-    g.scrim(ctx, P.S.x + 2, P.S.y + 2, g.textW(ci.name, true) + 12, 18, 150);
-    g.text(ctx, ci.name, P.S.x + 8, P.S.y + 3, 'gold', { large: true });
-    if (act.range) button(ctx, env, regions, { x: P.S.x + 4, y: P.S.y + 24, w: Math.min(124, P.S.w - 8), h: Math.max(24, env.L.minHit || 24) }, 'Training range', () => act.range({ cls: st.cls }), { scheme: 'ember' });
+    const top = stageTop(P.S, g.textW(ci.name, true), g.textW('Training range'), Math.max(24, env.L.minHit || 24));
+    g.scrim(ctx, top.name.x, top.name.y, top.name.w, top.name.h, 150);
+    g.text(ctx, ci.name, top.name.x + 6, top.name.y + 1, 'gold', { large: true });
+    if (act.range) button(ctx, env, regions, top.range, 'Training range', () => act.range({ cls: st.cls }), { scheme: 'ember' });
     const D = P.D;
     g.window(ctx, D.x, D.y, D.w, D.h, 'std', 'blue', 0.94);
     if (!st.lookTab) st.lookTab = 'class';     // a phone opens on the class: what it plays, where it starts (Start in)
@@ -432,7 +454,8 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
       const tr = ctx.getTransform ? ctx.getTransform() : { e: 0, f: 0 };
       regions.push({ rect: { x: -tr.e, y: -tr.f, w: Math.max(LW, env.L.W), h: Math.max(LH, env.L.H) }, kind: 'window', id: 'mirror', on: () => {} });   // the HUD under it takes no presses
       drawBackdrop(ctx, env, 160);
-      env.g.text(ctx, 'The Standing Mirror', Math.floor(LW / 2), phone ? 4 : 8, 'gold', { large: true, align: 'center' });
+      const sf = (phone && env.safe) || { l: 0, t: 0, r: 0 };
+      env.g.text(ctx, 'The Standing Mirror', Math.floor((LW + sf.l - sf.r) / 2), phone ? 4 + sf.t : 8, 'gold', { large: true, align: 'center' });
       if (phone) mirrorPhone(ctx, env, regions, s, LW, LH); else mirrorDesk(ctx, env, regions, s);
     };
     if (L.touch) draw(); else centred(ctx, L, regions, draw, env);
@@ -463,10 +486,11 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
   }
   function mirrorPhone(ctx, env, regions, s, LW, LH) {
     const { g } = env;
-    const P = phoneRects(LW, LH, Math.max(24, env.L.minHit || 24), { tabs: 4 });
-    stageArea(ctx, env, regions, { x: 8, y: P.S.y, w: P.S.x + P.S.w - 8, h: P.S.h }, 'mirror', s, true);
-    g.scrim(ctx, 10, P.S.y + 2, g.textW(st.mirror.name, true) + 12, 18, 150);
-    g.text(ctx, st.mirror.name, 16, P.S.y + 3, 'gold', { large: true });
+    const P = phoneRects(LW, LH, Math.max(24, env.L.minHit || 24), { tabs: 4, safe: env.safe });
+    const x8 = P.x0 + 8;
+    stageArea(ctx, env, regions, { x: x8, y: P.S.y, w: P.S.x + P.S.w - x8, h: P.S.h }, 'mirror', s, true);
+    g.scrim(ctx, x8 + 2, P.S.y + 2, g.textW(st.mirror.name, true) + 12, 18, 150);
+    g.text(ctx, st.mirror.name, x8 + 8, P.S.y + 3, 'gold', { large: true });
     const D = P.D;
     g.window(ctx, D.x, D.y, D.w, D.h, 'std', 'blue', 0.94);
     phoneTabs(ctx, env, regions, P, PHONE_TABS.slice(0, 4));
