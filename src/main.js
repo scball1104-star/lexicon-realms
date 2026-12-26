@@ -160,6 +160,7 @@ async function boot() {
   for (const t of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(t, unlockAudio, { once: true, capture: true });
 
   // ---- UI (HUD, menus, title, character creation, npc windows)
+  let heroCodes = null;                // heroes lane (BACKLOG 239 part 2, ?accounts=1): the hero code client, once loaded
   const uiCommands = [];               // menu actions -> sim commands, applied on the next tick like input
   const touch = isTouchDevice(window, q);
   input.setTouch(touch);
@@ -171,6 +172,9 @@ async function boot() {
     hooks: {
       input,
       getLayout: () => renderer.layout,
+      // ccphone (BACKLOG 233): the safe-area insets (device px) the HUD layer does not already keep clear of: the title
+      // screens' layer covers the notch strips (view.inset null, render below), so New Character keeps its controls in
+      safeInset: () => (view.inset ? null : insets),
       command: (cmd) => uiCommands.push(cmd),
       setZoom: (z) => { if (ZOOMS.includes(z)) zoomTo(z); },
       // BACKLOG 194: the wheel over the world (ui.js onWheel calls this only when nothing under the pointer took it)
@@ -190,8 +194,8 @@ async function boot() {
       },
       reloadShared: () => world.setShared(loadShared(storage)),   // saves lane: a restore brought the Shared chest tab back
       // cloud_live: cloud saves (src/net/coop.js cloudSave; quiet no-ops with the cloud off)
-      heroSaved: (id, c, o) => coop.cloudSave.saved(id, c, { sv: SAVE_VERSION, force: !!(o && o.zoneChanged) }),
-      heroLeft: (id) => coop.cloudSave.flush(id),
+      heroSaved: (id, c, o) => { coop.cloudSave.saved(id, c, { sv: SAVE_VERSION, force: !!(o && o.zoneChanged) }); if (heroCodes) heroCodes.saved(id, c, { force: !!(o && o.zoneChanged) }); },
+      heroLeft: (id) => { coop.cloudSave.flush(id); if (heroCodes) heroCodes.saved(id, ui.store.get(id), { force: true }); },   // heroes lane: the hero code copy goes at once too
       cloud: () => coop.cloudSave,
       saveState: (id) => { const g = coop.guestSave(id); return g !== undefined ? g : saveState(id); },
       hostGame: (c) => coop.hostGame(c),
@@ -224,6 +228,18 @@ async function boot() {
     },
   });
   // online co-op (src/net/): host a game for up to 3 friends, or join one by room code or copy-paste codes
+  // heroes lane (BACKLOG 239 part 2): hero codes and the heroes file, only with ?accounts=1 (nothing loads without it)
+  if (q.get('accounts') === '1') {
+    Promise.all([import('./net/accounts.js'), import('./ui/accounts_ui.js')]).then(([A, U]) => {
+      const accounts = A.createAccounts({ storage, base: A.accountsBase(q) });
+      const panel = U.createAccountsUI({ store: ui.store, storage, accounts, toast: (t, s) => ui.notify(t, s), playingId: () => (ui.mode === 'game' ? ui.charId : null),
+        reloadShared: () => world.setShared(loadShared(storage)), clsName: (id) => (content.classes[id] && content.classes[id].name) || id });
+      accounts.onConflict = (id) => { const c = ui.store.get(id); ui.notify(`${c ? c.name : 'A hero'} changed on another device too. Open Hero code to choose.`, 6); };   // DRAFT (Scott)
+      heroCodes = accounts;
+      ui.act.heroCode = () => panel.open();
+      if (accounts.account()) panel.sync({ quiet: true });
+    }).catch((e) => console.warn('hero codes', e));
+  }
   const coop = createCoop({ world, ui, content, specFor, saveState: (id) => saveState(id), heroId: () => playerId, q,
     cloudSavesOn: () => ui.options.cloud !== false,   // cloud_live: Settings, Cloud saves
     // the phone HUD has its menu buttons along the top: the co-op bar goes under the party frames (HUD px -> css px)

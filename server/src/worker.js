@@ -7,6 +7,7 @@
 //   POST   /lobby/:code               { name, version, players, ttl? }  host registers or refreshes (X-Lobby-Token)
 //   GET    /lobby/:code               { code, name, version, players, expiresAt }   404 once it expires
 //   DELETE /lobby/:code               host takes it down (X-Lobby-Token)
+//   /acct/:id[/hero/:hid]             hero codes (heroes lane, BACKLOG 239): server/src/accounts.js has the routes
 //
 // ?soft=1 on any route (cloud_live): an expected "no" (no save yet, no game with that code, a stale or taken write)
 // answers 200 with { ok: false, why } instead of 4xx, so a browser does not log it as a failed load. Same body either way.
@@ -14,6 +15,10 @@
 // No secrets live here. TURN credentials come from Worker secrets that only Scott sets (README "Deploy").
 // Every handler is plain Web API (Request, Response, crypto.subtle), so the same file runs in the Workers runtime
 // and in the Node stand-in (server/local.mjs) the tests use.
+
+import { HeroAccount, CodeLimit, accountRoute } from './accounts.js';
+export { HeroAccount };                  // heroes lane: the hero code accounts (a Durable Object class wrangler must see here)
+export { CodeLimit };                    // heroes2 lane: new hero codes an address may make in a day (server/src/accounts.js)
 
 export const API_VERSION = 1;
 export const MAX_BLOB = 120000;          // characters of hero JSON (a hero save is a few KB; this is the ceiling)
@@ -47,7 +52,7 @@ function cors(env, req) {
   return {
     'Access-Control-Allow-Origin': ok,
     'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Lobby-Token',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Lobby-Token, X-Hero-Auth',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -80,7 +85,8 @@ export default {
         if (!validCode(code)) res = err(400, 'bad_code');
         else if (!env.LOBBY) res = err(503, 'no_store');
         else res = await env.LOBBY.get(env.LOBBY.idFromName(code)).fetch(req);
-      } else res = err(404, 'not_found');
+      } else if (parts[0] === 'acct') res = await accountRoute(req, env, parts);   // heroes lane: hero codes
+      else res = err(404, 'not_found');
     } catch (e) {
       res = err(500, 'server_error');
     }

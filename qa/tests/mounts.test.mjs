@@ -181,7 +181,7 @@ export const tests = [
     eq(w.internals.mounts.mountOf(e), 'bay_horse', 'a heal leaves you riding');
   } },
 
-  { name: 'indoors: refused in a dungeon, cave or interior (zone flag); walking through a dungeon door gets you off; the Rootbound is open land', fn() {
+  { name: 'indoors: refused in a dungeon, cave or interior (zone flag); going through a dungeon door gets you off; the Rootbound is open land', fn() {
     assert(rideable(C.zones.world) && rideable(C.zones.rootbound), 'the world and the Rootbound');
     for (const z of ['barrow', 'watchtower', 'rootcellar', 'smugglers_cut', 'tarn_hollow']) assert(!rideable(C.zones[z]), `${z} is not`);
     assert(!rideable({ kind: 'interior' }), 'a building interior is not');
@@ -194,6 +194,10 @@ export const tests = [
     summon(w, id);
     eq(w.internals.mounts.mountOf(e), 'bay_horse', 'riding at the door');
     w.enqueue(id, { t: 'move', dx: 0, dy: -1 });
+    // peydoor2 (BACKLOG 238): the door is solid; riding into it does nothing, the door card's Go in takes her in
+    assert(!run(w, 30, (x) => x.type === 'zone' && x.id === id).some((x) => x.type === 'zone' && x.id === id), 'riding into the door: nothing');
+    w.enqueue(id, { t: 'stop' });
+    w.enqueue(id, { t: 'delve_enter', door: 'barrow' });
     const ev = run(w, 60, (x) => x.type === 'zone' && x.id === id);
     assert(ev.some((x) => x.type === 'zone' && x.id === id), 'went in');
     w.step();

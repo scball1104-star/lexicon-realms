@@ -972,6 +972,24 @@ Fix pass 1 (sim lane, for the UI lane to wire): merge `world.saveFields(id)` int
 cdLeft, auras, escorts`) and keep passing the whole saved spec to `addPlayer`; the sim restores health, resource,
 cooldowns and lasting buffs from it, and respawns any escort at its start.
 Saved every 5 s, on tab hide, on unload and on quit to select. `hinted: true` once the controls card was shown.
+Heroes lane (BACKLOG 239, 2026-12-24): every store write first reads the list as stored and takes it when another tab
+changed it (`store.sync()`, also on the `storage` event and at `enter`); `touch` (entering the world) gives the hero this
+tab's stamp `ws` (optional field, SAVE_VERSION unchanged), and a tab whose stamp is no longer the stored one gets `null`
+from `update` for that hero (opts `onConflict`; ui.js keeps a line up while it lasts). The stale tab takes the hero back
+at its next save (opts `onResume`) once the other tab let go of it (`store.release` on pagehide and log-out takes the
+stamp off; `reclaim` on a back-forward-cache pageshow) or has not played it for `STALE_QUIET_MS` (20 s: its stamp and
+`played` stand still), and only when the stored hero has no play this tab lacks (`progressOf`: the hero without where it
+stands, health, cooldowns, buffs, rest XP, lamp holds and the time). A refused write calls opts `onWriteFail`.
+`navigator.storage.persist()` is asked once a device (`lexicon_realms.persist_asked`), never on Firefox, on entering a
+hero with 10 minutes of play. `lexicon_realms.chars.last`
+(`LAST_KEY`, `{ v: 1, at, list }`) is the last good copy, kept at `enter` and once a minute of saves; a list that is
+missing or unreadable at load comes back from it (`store.restored`), a newer version's list never does. Hero codes
+(behind `?accounts=1`): `src/net/accounts.js`, `src/ui/accounts_ui.js`, the Worker's `/acct/` routes (server/README.md);
+this device's account record is `lexicon_realms.account` (`{ v: 1, id, key, links: { [charId]: { hid, rev, fp } }, dropped }`,
+never the code itself). The code itself, on the device that made it or had it typed in, is `lexicon_realms.hero_code`
+(`{ v: 1, code }`, heroes2: Show my code; shown only when it opens this device's account; Forget the code on this device
+and Stop using the code here remove it; never logged or sent). The Worker makes at most 5 new codes a day an address
+(429 `too_many_codes`).
 
 Onboarding hints (wave 7, PLAN item 13, src/ui/onboard.js): a stored hero carries `tips: [id]`, the hints it has done (`move talk follow target ability interrupt loot rez`); a hero with `hinted` and no `tips` is from before hints and has done them all. `options.hints === false` (the switch in Help, never a Settings row) shows none. While a new hero has hints to see, the old controls card is not shown. UI only: the hints read the HUD model, the snapshot and sim events (`interact`, `quest accept`, `cast_start`, `school_lock`, `loot`, `rez start`), never write the sim, take no input but their own x (a thumb-sized corner on a phone; a foe under the box stays tappable) and hide while a window, the npc window, the boss card, a banner or a death is up. Drivers: `window.__realms.ui.onboard.state`.
 Quit to select = `world.removePlayer(id)` in place (no page reload).

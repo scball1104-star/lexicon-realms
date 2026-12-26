@@ -136,7 +136,8 @@ export const tests = [
       put('world', 42, 56);
       assert(!card(), 'walked off');
       put('world', 42, 48);
-      assert(card() && DV.covers(), 'back up to the door later: the card again (a phone: the whole screen)');
+      // peydoor2 (BACKLOG 238): on a phone the card is small now and clear of the stick (More opens the whole card)
+      assert(card() && !DV.covers(), 'back up to the door later: the card again (a phone: the small card, not the whole screen)');
     },
   },
 ];

@@ -18,7 +18,7 @@ import { createMinimapBook, createMapPass } from './minimap.js';
 import { cleanZoom, stepZoom, canStep, createZoomWheel } from './minizoom.js';   // minizoom (row 230): the minimap's zoom, saved on the device
 import { createHud, drawTooltip, drawQuestMark, drawGoalArrow } from './hud.js';
 import { arrowMode } from './questnav.js';
-import { hudLayout, hitPx, inRect, menuRect, designOrigin, cascadePlace, W, H, BAR } from './layout.js';
+import { hudLayout, hitPx, inRect, menuRect, designOrigin, cascadePlace, W, H, BAR, safeInsetHud } from './layout.js';
 import { tomeLayout } from './tome/layout.js';   // hudgrand: the Grand tome HUD's boxes (Settings: Interface style)
 import { applyHud, cleanLayouts, profileKey } from './hud_move.js';   // hudmove: the player's own HUD layout
 import { createPieceLayer } from './hud_layer.js';
@@ -31,7 +31,7 @@ import { drawTalents } from './talents.js';
 import { drawTalents2, isBuilds2, b2Class, b2FailText, keystoneSlots, talentsBadge } from './talents2.js';
 import { drawTitle, drawSelect } from './title.js';
 import { createLookUI } from './create_screen.js';   // wave 6: the new creation screen and the mirror (customization kit)
-import { createCharStore, loadOptions, saveOptions, validateName, snapDaily } from './save.js';
+import { createCharStore, loadOptions, saveOptions, validateName, snapDaily, CHAR_KEY, askPersist } from './save.js';
 import { createBackupUI } from './backup_ui.js';   // saves lane: Back up hero, Restore hero, automatic copies, the Home Screen notice
 import { createPlaytest } from './playtest.js';   // playtest lane: Scott's playtest card after 20 min of play, Options: Playtest notes
 import { routeKey, rebind, effectiveBinds, keyLabel } from './keymap.js';
@@ -68,6 +68,7 @@ import { createDlootUI } from './dloot_ui.js';   // wave 10 dloot: the drop's co
 import { createBossHud, bossFrameRect } from './boss_hud.js';   // wave 10 dbosses: the boss fight call-out
 import { NEWS } from '../data/news.js';   // the welcome screen's New this week card (title.js)
 import { createDoorHint, doorHintLine } from './wdoor_marks.js';   // wdoorux: a line at a shut word door
+import { createMistCue, mistLines } from './mist_cue.js';   // mistcue: a boss in the mist for its packs, the lines that say so
 import { marginRuns } from './margin_marks.js';   // cap 50: the Far Margin's drafted ground shows blank on the minimap
 
 const SIDE = ['character', 'bags'];
@@ -89,7 +90,21 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   const mapBook = createMinimapBook(zones, null, skinQ && skinQ.get('mapart') === '0' ? { art: false } : {});
   const mapPass = mapBook.art ? createMapPass(mapBook, (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }) : null;
   const hud = createHud({ g, charArt, mapBook, mapPass });
-  const store = createCharStore(storage);
+  // heroes lane (BACKLOG 239): a hero another tab entered since this one is not saved over (a line that stays while it
+  // lasts, drawn below), the tab takes the hero back once the other tab lets go (a notice), a refused write says so (at
+  // most every 2 minutes), and the list follows another tab's changes (the 'storage' event below)
+  let saveFailAt = -1e9;
+  const store = createCharStore(storage, {
+    onResume: (id, c) => toast(`This tab is saving ${c.name} again.`, 5),   // DRAFT (Scott)
+    onWriteFail: () => { const t = Date.now(); if (t - saveFailAt > 120000) { saveFailAt = t; toast('Could not save: this device\'s storage is full or blocked. Back up your hero (Options).', 8); } },   // DRAFT (Scott)
+  });
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('storage', (ev) => { if (ev.key === CHAR_KEY || ev.key === null) store.sync(); });
+  // heroes lane: a tab that closes lets go of its hero, so a tab still holding it takes it back at once (store.release)
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pagehide', () => { if (st.charId != null) store.release(st.charId); });
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pageshow', (ev) => { if (ev.persisted && st.charId != null) store.reclaim(st.charId); });   // back from the back-forward cache
+  /** heroes lane: the line shown while this tab is not saving its hero (another tab entered it). DRAFT (Scott) */
+  const staleLine = (name) => `This tab is not saving ${name}: ${name} was opened in another tab. Pick ${name} on Heroes to play here.`;
+  const lastKept = new Map();          // heroes lane: hero id -> when the last good copy was last kept for it (once a minute)
   let options = loadOptions(storage);
   const hudQ = skinQ && ['classic', 'tome'].includes(skinQ.get('hud')) ? skinQ.get('hud') : null;   // hudgrand: ?hud=classic|tome (QA, the shots)
   applySkin(g, art, skinFromOptions(options, skinQ));
@@ -131,6 +146,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   nameInput.addEventListener('blur', () => { st.nameFocus = false; });
 
   const toast = (text, secs = 2.5) => { st.toast = { text, until: st.now + secs }; };
+  const mistCue = createMistCue();   // mistcue: the first blocked blow or spell, and the mist lifting (src/ui/mist_cue.js)
   const doorHint = createDoorHint({ every: 60000 });   // wdoorux: once per door per copy, again after 60 s
   // an HTML panel over the canvas (src/net/netui.js, data-overlay) owns its own keys and clicks
   const overlayEv = (ev) => !!(ev && ev.target && ev.target.closest && ev.target.closest('[data-overlay]'));
@@ -232,10 +248,13 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     invite() { act.close('menu'); if (hooks.invite) hooks.invite(); },
     canInvite: () => !!hooks.invite && !(hooks.canInvite && !hooks.canInvite()),
     enter(id) {
+      store.sync();            // heroes lane: the hero as stored now (another tab may have played it since this tab loaded)
       const c = store.get(id);
       if (!c) return;
       snapDaily(storage, c);   // the day's automatic copy, as the hero was before this play (Restore hero lists them)
       store.touch(id);
+      store.keepLast(); lastKept.set(id, Date.now());   // heroes lane: the last good copy (save.js LAST_KEY)
+      if ((c.played || 0) >= 600) askPersist(undefined, storage);   // heroes lane: ask the browser to keep the saves (once a device, never Firefox)
       st.charId = id; st.playMark = Date.now(); st.friendsOpen = false; st.open.delete('menu');
       playerId = hooks.enterWorld ? hooks.enterWorld(c) : null;
       st.mode = 'game'; st.open.clear(); st.dialog = null; st.trained = new Set();
@@ -449,6 +468,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     },
     logout() {
       saveProgress();
+      if (st.charId != null) store.release(st.charId);   // heroes lane: another tab holding this hero takes it back
       if (hooks.heroLeft && st.charId != null) hooks.heroLeft(st.charId);   // cloud_live: the cloud save goes now, not in a minute
       if (hooks.logout) hooks.logout(playerId);
       playerId = null; st.charId = null; st.dialog = null; st.hint = null; st.mirror = null; st.open.clear(); lastModel = null; onb.stop();
@@ -502,6 +522,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     if (!store.update(charId, { level: e.level, xp: e.xp || 0, zone: e.zone, zoneName: (where && where.name) || zoneNames[e.zone] || e.zone, x: tx, y: ty,
       ...(full ? { state: e } : {}) })) return;
     if (full) snapDaily(storage, store.get(charId));   // a hero played past midnight gets the new day's copy too
+    if (full && !(Date.now() - (lastKept.get(charId) || 0) < 60000)) { store.keepLast(); lastKept.set(charId, Date.now()); }   // heroes lane: once a minute
     // cloud_live: after the local save, the cloud copy (no wait; at most once a minute, at once on a zone change)
     if (full && hooks.heroSaved) { try { hooks.heroSaved(charId, store.get(charId), { zoneChanged: zoneWas != null && zoneWas !== e.zone }); } catch { /* the local save stands */ } }
   }
@@ -649,6 +670,12 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     looks.frame();
     dollReq = null;
     lastSnap = snap;
+    // mistcue: the mist lifted off a boss in my place (his packs are down): a banner and a line, once
+    if (snap && playerId != null && st.mode === 'game') for (const o of mistCue.snap(snap, playerId)) {
+      st.banner = { title: mistLines.liftTitle, sub: mistLines.liftSub(o), until: t + 4 };
+      if (st.toast && st.toast.text && /^The mist /.test(st.toast.text)) st.toast = null;   // the lift banner replaces a mist toast still up
+      say('system', mistLines.liftLine(o));
+    }
     const L = layoutNow();
     st.layer = { W: L.W, H: L.H };
     // wintome (src/ui/tome/): in play, with Grand tome on, the windows draw on the hi-res layer `wc` (screen pixels, the
@@ -674,6 +701,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       // the Character window's 3D doll (skin_windows.js): my body, and where the window wants the turntable drawn
       has3d: () => !!(hooks.has3d && hooks.has3d()), me: meS, doll: (req) => { dollReq = req; } };
     if (L.custom) env.piece = piece;
+    // ccphone: the notch and rounded corners the layer still covers (title screens), in HUD px (create_screen.js)
+    env.safe = st.metrics.touch ? safeInsetHud(devL, hooks.safeInset ? hooks.safeInset() : null, canvas ? canvas.width : 0, canvas ? canvas.height : 0) : null;
     const regions = [];
     ctx.imageSmoothingEnabled = false;
     markPage('lr-window', st.mode === 'game' && !!L.touch && (st.open.size > 0 || !!chatUi.sheetOpen || !!chatUi.cardOpen || !!chatUi.state.full));   // wave 9 fixes: the bar hid talents nodes and Say phrases
@@ -682,7 +711,11 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     else if (st.mode === 'title' || st.mode === 'select') {
       // the welcome screen and Heroes, on the whole layer over the live square (title.js; main.js titleView)
       env.title = titleEnv();
-      if (!homeChecked && st.mode === 'title') { homeChecked = true; try { backupUi.homeNotice(); } catch { /* no DOM */ } }
+      if (!homeChecked && st.mode === 'title') {
+        homeChecked = true;
+        if (store.restored) toast('Your hero list was damaged, so the game brought back its last good copy.', 8);   // heroes lane: DRAFT (Scott)
+        try { backupUi.homeNotice(); } catch { /* no DOM */ }
+      }
       if (st.mode === 'title') drawTitle(ctx, env, st, regions, act, t); else drawSelect(ctx, env, st, regions, act, t);
       if (st.mode === 'title' && st.open.has('menu')) {
         regions.push({ rect: { x: 0, y: 0, w: L.W, h: L.H }, kind: 'window', id: 'scrim' });   // the screen under Options takes no presses
@@ -859,6 +892,13 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (st.banner.sub) g.text(ctx, st.banner.sub, L.W / 2, by + 16, 'cream', { align: 'center' });
     }
     if (st.mode === 'game') talkUi.drawOver(ctx, env, L, st, regions);   // quest scenes: accept and turn-in flourishes
+    // heroes lane (verify fix, Medium 1): while this tab is not saving its hero, a line that stays (under the toast's place)
+    if (st.mode === 'game' && st.charId != null && store.conflicted(st.charId)) {
+      const c = store.get(st.charId), text = g.clip(staleLine(c ? c.name : 'this hero'), L.W - 16), w = g.textW(text) + 16;
+      const ty = (L.touch ? L.minHit + 8 : dOrg(L).y + 44) + 20, tx = Math.max(2, Math.floor((L.W - w) / 2));
+      g.window(ctx, tx, ty, w, 18, 'thin', 'ember', 0.95);
+      g.text(ctx, text, tx + Math.floor(w / 2), ty + 3, 'gold', { align: 'center' });
+    }
     if (st.toast && st.toast.until > t && !((st.bossUp || st.delveUp || st.depthUp) && st.mode === 'game')) {   // wave 10 dflow: toasts wait under the run summary
       // above everything, clear of the npc window (CRITIQUE_1 item 20)
       const w = g.textW(st.toast.text) + 16;
@@ -1114,7 +1154,9 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   }
 
   function topRegion(x, y) {
-    for (let i = st.regions.length - 1; i >= 0; i--) if (st.regions[i].kind !== 'scroll' && inRect(st.regions[i].rect, x, y)) return st.regions[i];   // scroll areas take the wheel only
+    // scroll areas take the wheel only; a `through` region (peydoor2: a phone's small door card) is seen, not touched: a thumb
+    // on it starts the stick or reaches what is under it, and only its buttons take a tap
+    for (let i = st.regions.length - 1; i >= 0; i--) if (st.regions[i].kind !== 'scroll' && !st.regions[i].through && inRect(st.regions[i].rect, x, y)) return st.regions[i];
     return null;
   }
 
@@ -1704,7 +1746,10 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     owns(x, y, who) { if (hudEdit.on) return true; const r = st.mode === 'game' ? topRegion(x, y) : null; return st.mode !== 'game' || (!!r && !(who === 'cam' && r.camThrough)); },   // 'cam': horizon_input.js (wave 8 photo)
     handleEvents(events, ctx) {
       for (const ev of events) {
-        for (const l of eventLines(ev, { me: playerId, resourceKind: resKindNow(), ...ctx })) (l.quiet ? quietSay(l.text) : say(l.ch, l.text));
+        for (const l of eventLines(ev, { me: playerId, resourceKind: resKindNow(), isMist: (id) => mistCue.isMist(id, lastSnap), ...ctx })) (l.quiet ? quietSay(l.text) : say(l.ch, l.text));
+        // mistcue: the first blow or spell the mist turns away says why, once per boss per copy (src/ui/mist_cue.js)
+        const mc = playerId != null ? mistCue.event(ev, playerId, lastSnap) : null;
+        if (mc) { const line = mistLines.first(mc); toast(line, 3); say('system', line); }   // 3 s, not 6: it sat over the boss name and mist mark (verify_mistcue Low); the chat keeps the line
         if (playerId != null) { onb.onEvent(ev, playerId); onOwnEvent(ev); dlootUi.onEvent(ev, playerId, lastSnap, zoneNames); }   // wave 7 onboarding sees what the hero did; wave 10 dloot: drops
         if (playerId != null) riftUi.onEvent(ev, playerId);   // wave 10 drift: rift toasts
         if (playerId != null) descentUi.onEvent(ev, playerId);   // BACKLOG 219: a new floor, the landing

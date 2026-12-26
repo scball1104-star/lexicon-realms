@@ -139,6 +139,144 @@ export function fistCentre(ch, side, out = new THREE.Vector3()) {
   return hand.worldToLocal(out);
 }
 
+// ---------- the wrist's own range (ccphone, BACKLOG 233, 2026-12-24) ----------
+// Scott's phone, New Character, the Warden: "Wrist is bent backwards." Our own clips (AnimForge, tools/animforge) set the
+// sword hand by IK from a hand position, the blade's direction and the way the fingers point (warden.mjs SW_READY:
+// fingers to the hero's left), and the elbow from a pole: nothing ties the hand to the forearm. In LR_Sword_Ready (the
+// creation screen's turntable and the Warden's combat stance) the hand stood 97 degrees off the forearm's line, folded
+// toward the palm, and 113 with the turntable's blade lean; the cuts, the daggers, the staff and the book went 70 to 170
+// (tools/gearfit/wrist.py, done/ccphone.md). The library's own clips mostly stay within 30.
+// Now, for each hand that holds something shown, after the clips, the anim kit and the hand's other turns (bladeOut,
+// upright, the bow's carry) and before the body guard (gear.js dress):
+//   1. a hand bent more than WRIST.roll turns about the held thing's own long axis (through the wrist) only as far as
+//      brings it in line with the forearm: the blade, staff, quill or bell keeps the way it points, the fist comes
+//      round the handle to where the forearm runs. (Not a bow: turning about its length would swing the string into
+//      the forearm; nor a shield's strap or a book, which have no handle.)
+//   2. what is left past the wrist's range (an ellipse: WRIST.flex toward the palm, WRIST.ext back, WRIST.dev to either
+//      side) is taken back toward the forearm's line, keeping the bend's direction. Not an upright staff (it stays
+//      vertical; its roll in 1 is enough), nor the book (held by its spine, on the palm: its cast brings it up against
+//      the other forearm, and a straighter wrist only put it deeper there).
+//   3. the turn is taken (whole, or half) only where it puts the held thing no deeper in the body than the clip has it
+//      (both with the guard's last turn on, where the guard will start); otherwise the clip's wrist stays and the body
+//      guard works from it as before. (Without this a straighter wrist put the sword 13 cm into the head in
+//      LR_Shield_Bash, where the guard, starting from there, could not get it out.) The hand eases to what is taken at
+//      WRIST.pace a frame, so it never jumps.
+//   4. none of it inside an attack, cast, loose or block (a one-shot on the clip layer, the anim kit's combat moments,
+//      ch.armBusy): those arcs stay as authored, the limit fades out and back in with them. It is for the stances:
+//      New Character, the mirror, idle, combat idle, walk and run.
+// A bow while drawing (ch.aimW) and the two-hand grip (twohand.js) are their own. Hands that hold nothing are the clip's.
+// Only the hand bone turns (keepWrist undoes it before the next clip frame); the sim and the clips' timing are untouched.
+export const WRIST = { roll: 25 * Math.PI / 180, flex: 55 * Math.PI / 180, ext: 45 * Math.PI / 180, dev: 30 * Math.PI / 180, clear: 0.008, pace: 0.25 };
+const smooth01 = (x) => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
+const lR = new THREE.Quaternion(), lS = new THREE.Vector3(), lH = new THREE.Vector3(), lP = new THREE.Vector3(), lQ = new THREE.Quaternion(), lW = new THREE.Quaternion(), lv = new THREE.Vector3();
+/** The palm's side in the hand bone's frame: the curled fist off the hand's line (hand -> middle knuckle). */
+function palmLocal(ch, side, rig) {
+  const m = ch.bones[`middle_01_${side}`]; if (!m || !rig.fist) return null;
+  const F = m.position.clone().normalize(), N = rig.fist.clone(); N.addScaledVector(F, -N.dot(F));
+  return N.lengthSq() > 1e-8 ? N.normalize() : null;
+}
+/** The wrist now, from the bones: bend (radians off the forearm's line), split by its direction into flex (toward the
+ *  palm +, back -) and dev (to the side); A, F, N, S: forearm, hand, palm and side directions in the world. */
+export function wristBend(ch, side, palm, out = {}) {
+  const B = ch.bones, lo = B[`lowerarm_${side}`], hd = B[`hand_${side}`], md = B[`middle_01_${side}`];
+  const A = out.A || (out.A = new THREE.Vector3()), F = out.F || (out.F = new THREE.Vector3()), N = out.N || (out.N = new THREE.Vector3()), S = out.S || (out.S = new THREE.Vector3());
+  hd.getWorldPosition(lv); A.copy(lv).sub(lo.getWorldPosition(lP)).normalize();
+  F.copy(md.getWorldPosition(lP)).sub(lv).normalize();
+  N.copy(palm).applyQuaternion(hd.getWorldQuaternion(lW)); N.addScaledVector(F, -N.dot(F)).normalize();
+  S.crossVectors(F, N);
+  const bend = Math.acos(Math.max(-1, Math.min(1, A.dot(F)))), an = -A.dot(N), as = -A.dot(S), sn = Math.hypot(an, as) || 1;
+  out.bend = bend; out.flex = bend * an / sn; out.dev = bend * as / sn;
+  return out;
+}
+/** Keep each holding hand's wrist in its range (above). Call once in dress(), before guardProps. -> the hands, or null */
+export function wristLimit(ch) {
+  if (!ch || !ch.post || !ch.bones) return null;
+  const hands = [];
+  for (const side of ['r', 'l']) {
+    const rig = ch[`grip_${side}`], hand = ch.bones[`hand_${side}`];
+    if (!rig || !rig.frame || !hand || !ch.bones[`lowerarm_${side}`]) continue;
+    const palm = palmLocal(ch, side, rig); if (!palm) continue;
+    hands.push({ side, rig, hand, palm, w: {}, last: null });
+  }
+  if (!hands.length) return null;
+  const limit = (h) => {
+    const sock = h.rig.holders.find((k) => k.visible && k.children.some((c) => c.visible));
+    h.last = null;
+    if (!sock || sock.userData.twoHand) { h.t = 0; return; }
+    const g = sock.userData.grip || {};
+    if (g.aim && (ch.aimW || 0) > 0.01) { h.t = 0; return; }
+    if (act >= 0.999) return;   // (4, below: a blow or a cast is the clip's own)
+    const w = wristBend(ch, h.side, h.palm, h.w), rec = { before: w.bend, roll: 0, back: 0, t: 0 };
+    lR.identity();
+    // 1. round the handle, toward the forearm's line
+    if (w.bend > WRIST.roll && g.axis && !g.aim && !g.book) {
+      sock.getWorldQuaternion(lW); lH.copy(g.axis).applyQuaternion(lW).normalize();
+      const fh = w.F.dot(lH), ah = w.A.dot(lH);
+      lP.copy(w.F).addScaledVector(lH, -fh); lv.copy(w.A).addScaledVector(lH, -ah);
+      const fp = lP.length(), ap = lv.length();
+      // (a forearm or hand nearly along the held thing gives the roll no hold: it fades out there, so it never jumps)
+      const k = smooth01((Math.min(fp, ap) - 0.1) / 0.2);
+      if (k > 0) {
+        const phi0 = Math.atan2(lH.dot(lS.crossVectors(lP, lv)), lP.dot(lv));
+        const c = (Math.cos(WRIST.roll) - fh * ah) / (fp * ap);
+        const room = c >= 1 ? 0 : Math.acos(Math.max(-1, c));
+        const phi = (Math.abs(phi0) > room ? phi0 - Math.sign(phi0) * room : 0) * k;
+        if (Math.abs(phi) > 1e-4) {
+          lQ.setFromAxisAngle(lH, phi); lR.premultiply(lQ); rec.roll = phi;
+          w.F.applyQuaternion(lQ); w.N.applyQuaternion(lQ); w.S.applyQuaternion(lQ);   // the hand as it will be
+          w.bend = Math.acos(Math.max(-1, Math.min(1, w.A.dot(w.F))));
+          const an = -w.A.dot(w.N), as = -w.A.dot(w.S), sn = Math.hypot(an, as) || 1;
+          w.flex = w.bend * an / sn; w.dev = w.bend * as / sn;
+        }
+      }
+    }
+    // 2. past the wrist's range: back toward the forearm, the bend's direction kept
+    if (!sock.userData.upright && !g.book && w.bend > 1e-3) {
+      const r = Math.hypot(w.flex / (w.flex > 0 ? WRIST.flex : WRIST.ext), w.dev / WRIST.dev);
+      if (r > 1) {
+        lS.crossVectors(w.F, w.A); const sl = lS.length();
+        const back = w.bend - w.bend / r;
+        if (sl > 1e-6) { lR.premultiply(lQ.setFromAxisAngle(lS.multiplyScalar(1 / sl), back)); rec.back = back; }
+      }
+    }
+    // 3. never into the body: whole, half or none of the turn, the first that leaves the held thing no deeper than the
+    //    clip has it; the hand eases there at WRIST.pace a frame. The guard after this still has the final say.
+    let want = Math.abs(lR.w) > 0.99999 ? 0 : 1;
+    const guard = ch.guard, q0 = lW.copy(h.hand.quaternion);
+    if (want && guard && guard.depth) {
+      const d0 = guard.depth(sock);
+      if (d0 >= 0) {
+        want = 0;
+        for (const t of [1, 0.5]) {
+          turnWrist(h.rig, h.hand, lQ.identity().slerp(lR, t));
+          const d = guard.depth(sock);
+          h.hand.quaternion.copy(q0); if (h.rig.keep) h.rig.keep.end(); h.hand.updateMatrixWorld(true);
+          if (d <= Math.max(d0, 0) + WRIST.clear) { want = t; break; }
+        }
+      }
+    }
+    const t0 = h.t || 0;
+    h.t = want > t0 ? Math.min(want, t0 + WRIST.pace) : Math.max(want, t0 - WRIST.pace);
+    const take = h.t * (1 - act);
+    if (take > 1e-3) turnWrist(h.rig, h.hand, lQ.identity().slerp(lR, take));
+    rec.t = take;
+    h.last = rec;
+  };
+  let act = 0;
+  const hook = () => {
+    // 4. not in a blow, a cast, a loose or a block: those arcs are authored (verify_ccphone, 12/25: the limit turned the
+    //    whole hand in LR_Sword_Slash and the blade hung point down by the body where it should lie forward across it).
+    //    The layer's one-shots (anim_clips.js ch.lrAct), the anim kit's combat moments (ch.anim.weight), or a driver's
+    //    or the range's ch.armBusy; the limit fades out as they fade in, and back
+    act = Math.min(1, Math.max(0, ch.armBusy != null ? ch.armBusy : Math.max(ch.lrAct || 0, ch.anim ? ch.anim.weight : 0)));
+    for (const h of hands) limit(h);
+  };
+  ch.post.push(hook);
+  hands.hook = hook;   // (tests: the same pose without it, to compare)
+  ch.wristLimit = hands;   // drivers and tests: each hand's last { before, roll, back } (radians) and t (how much was taken)
+  return hands;
+}
+
 /** The held thing's longest side and its triangles, in the socket's frame. */
 function propFrame(sock, obj) {
   obj.updateMatrixWorld(true);
@@ -220,6 +358,7 @@ export function holdInHand(ch, sock, obj, side, { curl = true, seat = true, acro
   const rec = { side, seated: false, width: null, moved: 0 };
   sock.userData.grip = rec;
   rec.rig = rig; rec.hand = hand;
+  if (aim) rec.aim = true;   // ccphone: a bow (its draw is bowWrist's; wristLimit only steadies the carry)
   // bodyfit: held across the palm: the thing's y along the knuckles (little finger to first), its z where the fingers point
   // turn: round the thing's own length (a bow's string swung clear of the forearm)
   if (across && rig.frame) { sock.quaternion.copy(rig.frame); if (turn) sock.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn)); sock.updateMatrixWorld(true); }
@@ -241,6 +380,7 @@ export function holdInHand(ch, sock, obj, side, { curl = true, seat = true, acro
   hand.updateMatrixWorld(true);
   const { tris, axis } = propFrame(sock, obj);
   if (!tris.length) return rec;
+  rec.axis = axis.clone();   // ccphone: the long axis (socket frame), the line wristLimit rolls the hand about
   // the fist in the socket's frame, and the handle there
   const f = sock.worldToLocal(hand.localToWorld(rig.fist.clone()));
   const h = handleAt(tris, f, axis);

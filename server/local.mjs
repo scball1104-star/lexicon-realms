@@ -6,10 +6,13 @@
 //   node server/local.mjs --port 8790           another port
 //   node server/local.mjs --turn-secret x --turn-urls turn:127.0.0.1:3478   try the coturn path (values never saved)
 //
+// CF-Connecting-IP: like Cloudflare, the stand-in sets it to the caller's own address and ignores one the caller sent.
+// Tests that act as several addresses start it with startLocal({ trustClientIp: true }), which keeps the caller's header.
+//
 // Data lives in memory and is gone when the process stops. Bound to 127.0.0.1 only.
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
-import worker, { HeroSave, LobbyRoom } from './src/worker.js';
+import worker, { HeroSave, LobbyRoom, HeroAccount, CodeLimit } from './src/worker.js';
 
 function namespace(Cls, env) {
   const objects = new Map();
@@ -56,16 +59,20 @@ function namespace(Cls, env) {
 }
 
 /** Start the stand-in. Returns { url, port, env, close() }. opts.env adds vars (TURN_SECRET, clock, ...). */
-export async function startLocal({ port = 8787, env: extra = {} } = {}) {
+export async function startLocal({ port = 8787, env: extra = {}, trustClientIp = false } = {}) {
   const env = { ALLOWED_ORIGINS: '*', ...extra };
   env.SAVES = namespace(HeroSave, env);
   env.LOBBY = namespace(LobbyRoom, env);
+  env.ACCOUNTS = namespace(HeroAccount, env);   // heroes lane: hero codes (server/src/accounts.js)
+  env.CODE_LIMIT = namespace(CodeLimit, env);   // heroes2 lane: new codes an address may make in a day
   const srv = http.createServer(async (nreq, nres) => {
     try {
       const chunks = [];
       for await (const c of nreq) chunks.push(c);
       const body = chunks.length && !['GET', 'HEAD'].includes(nreq.method) ? Buffer.concat(chunks) : undefined;
-      const req = new Request(`http://127.0.0.1${nreq.url}`, { method: nreq.method, headers: nreq.headers, body });
+      const headers = { ...nreq.headers };
+      if (!trustClientIp || !headers['cf-connecting-ip']) headers['cf-connecting-ip'] = String(nreq.socket.remoteAddress || '');
+      const req = new Request(`http://127.0.0.1${nreq.url}`, { method: nreq.method, headers, body });
       const res = await worker.fetch(req, env);
       nres.writeHead(res.status, Object.fromEntries(res.headers));
       nres.end(Buffer.from(await res.arrayBuffer()));
