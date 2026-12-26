@@ -1086,15 +1086,24 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
     ctx.restore();
   }
 
+  // knock3 (BACKLOG 234): same push detection as the Classic HUD (src/ui/hud.js castBar). A push is a grown total with `left`
+  // grown by no more than that (a new cast jumps `left` by its whole length); the seconds read red for the next 0.5 s of the cast.
+  let castSeen = null;
   function castBar(ctx, P, sc) {
     const c = sc.cast, R = sc.d.cast;
+    const prev = castSeen, left = c.left || 0;
+    const same = !!prev && c.ability === prev.ability;
+    const grew = same && c.total != null && prev.total != null ? c.total - prev.total : 0;
+    const push = grew >= 0.04 && grew <= 1.05 && left - prev.left <= grew + 0.05;
+    const flashTo = push ? left - 0.5 : same && left <= prev.left + 0.05 ? prev.flashTo : Infinity;
+    castSeen = { ability: c.ability, total: c.total, left, flashTo };
     ctx.save();
     shadowed(ctx, (cc) => { rr(cc, R.x - 3, R.y - 3, R.w + 6, R.h + 6, (R.h + 6) / 2); cc.fillStyle = '#2a1406'; cc.fill(); }, { blur: 10, dy: 3, scale: P.u });
     bar(ctx, R.x, R.y, R.w, R.h, c.channel ? 1 - c.frac : c.frac, PAL.cast, { track: 'rgba(20,10,30,0.85)', edge: PAL.giltMid });
     ctx.lineWidth = 1.5; ctx.strokeStyle = PAL.gilt; rr(ctx, R.x - 2, R.y - 2, R.w + 4, R.h + 4, (R.h + 4) / 2); ctx.stroke();
     ctx.font = font(sc.phone ? 10 : 12.5);
     shadowText(ctx, fit(ctx, c.name || '', R.w - 60), R.x + 10, R.y + R.h / 2 + 4, { fill: '#fff', scale: P.u });
-    shadowText(ctx, `${(c.left || 0).toFixed(1)}s`, R.x + R.w - 10, R.y + R.h / 2 + 4, { fill: '#e9dcbc', align: 'right', scale: P.u });
+    shadowText(ctx, `${left.toFixed(1)}s`, R.x + R.w - 10, R.y + R.h / 2 + 4, { fill: !c.channel && left > flashTo ? PAL.chat.red : '#e9dcbc', align: 'right', scale: P.u });
     ctx.restore();
   }
   function xpBar(ctx, P, sc) {
