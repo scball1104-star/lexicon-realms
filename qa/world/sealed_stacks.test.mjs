@@ -108,10 +108,12 @@ export const tests = [
       w.internals.combat.kill(m, p);
       run(w, 20 * 30);
       assert(mobsIn(w, copy, 'ss_shelver').length === 0, 'the Shelver stays dead');
-      // walk out the stair
+      // out the stair (peydoor2, BACKLOG 238: walking into the way out does nothing now; Go out, leave_zone, goes through it)
       const Z = ZONES.sealed_stacks, ex = Z.joins[0];
       p.x = (ex.x + 1) * TILE + 128; p.y = (ex.y - 1 + 1) * TILE - SUB;
-      w.enqueue(id, { t: 'move', dx: 0, dy: 1 }); run(w, 30, (e) => e.type === 'zone' && e.id === id); w.enqueue(id, { t: 'stop' }); run(w, 1);
+      w.enqueue(id, { t: 'move', dx: 0, dy: 1 });
+      eq(run(w, 30).filter((e) => e.type === 'zone' && e.id === id).length, 0, 'walking into the way out: nothing');
+      w.enqueue(id, { t: 'stop' }); w.enqueue(id, { t: 'leave_zone' }); run(w, 80, (e) => e.type === 'zone' && e.id === id); run(w, 1);
       eq(p.zone, 'keepers_terrace', 'out');
       eq(tileOf(p).join(), STACKS_DOOR.out.join(), 'in front of the door');
     },

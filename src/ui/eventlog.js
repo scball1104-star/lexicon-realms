@@ -1,6 +1,7 @@
 // Sim events -> chat / combat log lines { ch, text } for the player's own view. Pure (tests run it).
 // Channels: system, combat, damage_out, damage_in, heal, xp, loot, error, party, say.
 import { abilityName, questInfo, itemInfo, resourceWord } from './gamedata.js';
+import { mistLines } from './mist_cue.js';
 
 // 'gcd' is never logged (CRITIQUE_1 item 19: the input queues a press made near the end of the global cooldown).
 // Resource and cooldown failures are `quiet`: the UI shows at most one of them every few seconds.
@@ -10,17 +11,18 @@ const FAIL = {
   target: 'You need a target for that.', combo: 'Not enough Ink Marks on that target.', stunned: 'You are stunned.', busy: 'Wait for your cast to finish.',
   combat: 'Not while in combat.', locked: 'That school of magic is locked out for now.', indoors: 'You cannot ride here.',
   water: 'You can only ride that in deep water.',      // Under the Water (?underwater=1 only): a water mount's summon on land
+  mist: mistLines.failLine,   // mistcue: a boss in the mist for its packs (src/sim/combat.js resolveTarget), not "need a target"
 };
 const SCHOOL_WORD = { ink: 'ink', light: 'light', shadow: 'shadow', fire: 'fire', nature: 'nature', spell: 'spell' };
 
-export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, resourceKind = 'mana' }) {
+export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, resourceKind = 'mana', isMist = () => false }) {
   const resWord = resourceWord(typeof resourceKind === 'function' ? resourceKind() : resourceKind);
   const who = (id) => (id === me ? 'you' : nameOf(id));
   const Who = (id) => (id === me ? 'You' : nameOf(id));
   const abil = (id) => abilityName(id);   // player and mob abilities by name; null ("attack") for auto and unknown ids
   switch (ev.type) {
     case 'zone': return ev.id === me ? [{ ch: 'system', text: `Entered ${zoneNames[ev.to] || ev.to}.` }] : [];
-    case 'interact': return ev.src === me ? [{ ch: 'system', text: `You speak with ${nameOf(ev.id)}.` }] : [];
+    case 'interact': return ev.src === me && !ev.board ? [{ ch: 'system', text: `You speak with ${nameOf(ev.id)}.` }] : [];   // a Quest Board (?questboard=1) is read, not spoken to
     case 'interact_fail': return ev.src === me ? [{ ch: 'error', text: ev.reason === 'range' ? 'Too far away.' : ev.reason === 'combat' ? 'Not while in combat.' : ev.reason === 'used' ? 'You have already opened that.' : ev.reason === 'empty' ? 'Nothing to do here right now. Try again in a moment.' : ev.reason === 'not_needed' ? 'None of your quests needs that now.' : ev.reason === 'bag_full' ? 'Your bags are full.' : 'You cannot do that.' }] : [];
     case 'cast_fail':
       if (ev.src !== me || ev.reason === 'gcd' || ev.reason === 'dead') return [];
@@ -43,6 +45,8 @@ export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, 
       // results the sim produces (src/sim/combat.js, the hit table src/data/hittable.js): miss, dodge, parry, resist and
       // immune land nothing; block, glancing and a partial resist land part of the blow
       const yours = `Your ${a || 'attack'}`, theirs = `${nameOf(ev.src)}'s ${a || 'attack'}`;
+      // mistcue: your blow on a boss in the mist for its packs (src/ui/mist_cue.js) says where it went
+      if (ev.result === 'immune' && ev.src === me && isMist(ev.dst)) return [{ ch, text: mistLines.immuneLine(yours, nameOf(ev.dst)) }];
       if (ev.result === 'immune') return [{ ch, text: `${ev.src === me ? yours : theirs} fails against ${who(ev.dst)}.` }];
       if (ev.result === 'miss' || ev.result === 'dodge' || ev.result === 'parry' || ev.result === 'resist') {
         if (ev.src === me) {

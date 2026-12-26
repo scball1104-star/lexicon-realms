@@ -493,7 +493,7 @@ export function drawQuestLog(ctx, env, m, st, regions, act) {
   const r = menuRect('quests');
   frame(ctx, env, r, 'Quest Log', regions, act, 'quests');
   const qs = m.quests;
-  g.text(ctx, `${qs.length}/20`, r.x + r.w - 24, r.y + 8, 'gray', { align: 'right' });
+  g.text(ctx, `${qs.length}/${m.questMax || 20}`, r.x + r.w - 24, r.y + 8, 'gray', { align: 'right' });   // questMax: Quest Board (?questboard=1)
   const lx = r.x + 8, lw = 170, ly = r.y + 26, lh = r.h - 34;
   g.window(ctx, lx, ly, lw, lh, 'thin', 'blue', 0.5);
   // uiwin (look-dev rescore row 15): the empty list column says so; the hint sits where a quest's page would be

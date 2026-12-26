@@ -64,6 +64,35 @@ export default [
       { t: 0.9, pose: M_BODY, ease: 'inOut', ik: ik(M_STAFF, M_BELL) },
     ] },
 
+  // visuals3: the Mender's auto attack, a blow with the lantern staff (it had the anim kit's generic swing, which swung
+  // the bell hand). The staff hand comes up and back by the left shoulder, then drives forward and down across the body
+  // while the staff leans forward on its way (events.tilt: radians forward over gear.js's upright lean, read by the clip
+  // layer), so the lantern end lands on the foe; the bell hand tucks to the chest. Length 0.95 s and contact at 0.31 s,
+  // exactly the anim kit's melee swing it replaces (src/render3d/anim_kit.js CLIPS.melee), so the spark, the sound
+  // (MELEE_LEAD) and the sim's swing all still meet it.
+  { name: 'LR_Staff_Strike', group: 'staff', plant: LEGS, events: { hit: 0.31, tilt: [[0, 0], [0.23, -0.12], [0.31, 0.62], [0.45, 0.7], [0.55, 0.66], [0.95, 0]] },
+    keys: [
+      { t: 0, pose: M_BODY, ik: ik(M_STAFF, M_BELL) },
+      { t: 0.23, pose: P(M_BODY, { root: [0, -0.06, -0.04], spine_01: [-0.04, 0.3, 0], spine_02: [-0.04, 0.16, 0], neck_01: [0, -0.24, 0], Head: [0, -0.1, 0] }), ease: 'inOut', ik: ik(at(M_STAFF, [0.36, 1.36, 0.02]), at(M_BELL, [-0.16, 1.16, 0.26])) },
+      { t: 0.31, pose: P(M_BODY, { root: [0, -0.13, 0.08], spine_01: [0.3, -0.22, 0], spine_02: [0.12, -0.14, 0], neck_01: [-0.14, 0.2, 0], Head: [-0.06, 0.08, 0] }), ease: 'inQuad', ik: ik(at(M_STAFF, [0.24, 1.2, 0.6]), at(M_BELL, [-0.18, 1.12, 0.22])) },
+      { t: 0.45, pose: P(M_BODY, { root: [0, -0.14, 0.09], spine_01: [0.34, -0.28, 0], spine_02: [0.13, -0.16, 0], neck_01: [-0.16, 0.24, 0], Head: [-0.06, 0.1, 0] }), ease: 'outCubic', ik: ik(at(M_STAFF, [0.18, 1.1, 0.6]), at(M_BELL, [-0.18, 1.1, 0.2])) },
+      { t: 0.55, pose: P(M_BODY, { root: [0, -0.13, 0.08], spine_01: [0.32, -0.26, 0], spine_02: [0.12, -0.15, 0], neck_01: [-0.15, 0.22, 0] }), ease: 'linear', ik: ik(at(M_STAFF, [0.19, 1.11, 0.58]), at(M_BELL, [-0.18, 1.1, 0.2])) },
+      { t: 0.95, pose: M_BODY, ease: 'inOut', ik: ik(M_STAFF, M_BELL) },
+    ] },
+
+  // visuals3: the Scribe's auto attack, a stroke of the quill (it had the anim kit's generic swing, which swung the book
+  // hand): the quill drawn up by the left ear, then slashed down and across in front of the body like a line struck
+  // through a word, the book held in to the chest. 0.95 s, contact 0.31 s, as the anim kit's melee swing.
+  { name: 'LR_Quill_Slash', group: 'book', plant: LEGS, events: { hit: 0.31 },
+    keys: [
+      { t: 0, pose: S_BODY, ik: ik(S_QUILL, S_BOOK) },
+      { t: 0.23, pose: P(S_BODY, { root: [0, -0.05, -0.04], spine_01: [0.04, 0.32, 0], spine_02: [-0.04, 0.16, 0], neck_01: [0, -0.26, 0], Head: [0.1, -0.1, 0] }), ease: 'inOut', ik: ik(at(S_QUILL, [0.32, 1.64, 0.06]), at(S_BOOK, [-0.12, 1.14, 0.28])) },
+      { t: 0.31, pose: P(S_BODY, { root: [0, -0.12, 0.08], spine_01: [0.3, -0.24, 0], spine_02: [0.11, -0.14, 0], neck_01: [-0.08, 0.22, 0], Head: [0.08, 0.08, 0] }), ease: 'inQuad', ik: ik(at(S_QUILL, [-0.02, 1.3, 0.66]), at(S_BOOK, [-0.16, 1.12, 0.26])) },
+      { t: 0.45, pose: P(S_BODY, { root: [0, -0.13, 0.08], spine_01: [0.33, -0.3, 0], spine_02: [0.12, -0.17, 0], neck_01: [-0.1, 0.26, 0] }), ease: 'outCubic', ik: ik(at(S_QUILL, [-0.16, 1.1, 0.54]), at(S_BOOK, [-0.18, 1.12, 0.24])) },
+      { t: 0.55, pose: P(S_BODY, { root: [0, -0.12, 0.08], spine_01: [0.32, -0.28, 0], spine_02: [0.12, -0.16, 0], neck_01: [-0.1, 0.24, 0] }), ease: 'linear', ik: ik(at(S_QUILL, [-0.15, 1.11, 0.53]), at(S_BOOK, [-0.18, 1.12, 0.24])) },
+      { t: 0.95, pose: S_BODY, ease: 'inOut', ik: ik(S_QUILL, S_BOOK) },
+    ] },
+
   // Scribe: the quill writes in the air over the open book while the bar fills
   charge('LR_Book_Charge', S_BODY, S_QUILL, S_BOOK, (ph) => ik(at(S_QUILL, [0.02 + 0.07 * Math.cos(ph * 2), 1.3 + 0.04 * Math.sin(ph), 0.42]), S_BOOK)),
   channel('LR_Book_Channel', S_BODY, (ph) => ik(at(S_QUILL, [0.16, 1.48 + 0.03 * Math.sin(ph), 0.58]), at(S_BOOK, [-0.12, 1.32 + 0.02 * Math.sin(ph + 1), 0.4]))),

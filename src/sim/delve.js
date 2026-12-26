@@ -9,7 +9,9 @@
 //   DV.observe(ev)              every event the world emits (world.js): the run record of each copy
 //   DV.onEnter(p, zid) / DV.onLeave(p)   src/sim/dungeons.js enter / leave: level sync, the run record
 //   DV.nextBoss(e)              the nearest living boss of the hero's copy (the ready check names it)
-//   DV.hudOf(e)                 the HUD block's `delve` part: sync, the door the hero stands at, a call, the cast, the run
+//   DV.hudOf(e)                 the HUD block's `delve` part: sync, the door the hero stands at, a call, the cast, the run,
+//                               and (peydoor2) `exit`, the way out she stands near inside a dungeon or cave
+//   DV.exitAt(e)                the join out of a dungeon or cave within doorTiles of the hero (peydoor2), or null
 //   syncFor(level, band, upMax) -> { from, to, kind: 'none' | 'down' | 'up' | 'too_low' }
 //
 // Level sync: a hero over a place's band plays at the band's top; a hero up to `syncUpMax` levels under its floor plays
@@ -87,6 +89,21 @@ export function createDelve(D) {
       if (!PL[d.id]) continue;
       const dd = Math.max(Math.abs(tx - d.out[0]), Math.abs(ty - d.out[1]));
       if (dd <= tiles && dd < bd) { bd = dd; best = d; }
+    }
+    return best;
+  }
+  /** peydoor2 (BACKLOG 238): the way out of a dungeon or cave nearest the hero (a join to an outdoor zone within `tiles` of
+   *  her feet, measured to the join's nearest cell), or null. The way-out card asks there; leave_zone goes through it. */
+  function exitAt(e, tiles = R.doorTiles ?? 3) {
+    if (!e || !DG().isPlace(e.zone)) return null;
+    const z = zones[e.zone];
+    const [tx, ty] = tileOf(e);
+    let best = null, bd = Infinity;
+    for (const j of (z && z.joins) || []) {
+      if (!zones[j.to] || DG().isPlace(j.to)) continue;
+      const dx = Math.max(j.x - tx, 0, tx - (j.x + (j.w || 1) - 1)), dy = Math.max(j.y - ty, 0, ty - (j.y + (j.h || 1) - 1));
+      const dd = Math.max(dx, dy);
+      if (dd <= tiles && dd < bd) { bd = dd; best = j; }
     }
     return best;
   }
@@ -232,10 +249,11 @@ export function createDelve(D) {
     if (!d || (cmd.door && cmd.door !== d.id)) return fail(e, cmd, 'not_at_door');
     const place = PL[d.id], z = zones[d.id];
     if (!place || !z) return fail(e, cmd, 'not_at_door');
-    if (e.inCombat) return fail(e, cmd, 'combat');
+    // peydoor2 (BACKLOG 238): the door is solid now and this is the only way in, so the hero who asks may go in mid-fight,
+    // as walking in always let her (a getaway). Friends in a fight are not pulled in with her.
     const tiles = R.gatherTiles ?? 6;
     const gated = (p) => (d.minLevel && (p.sync ? p.sync.from : p.level) < d.minLevel) || (d.needs && !(p.questsDone || []).includes(d.needs));
-    const go = members(e).filter((p) => !p.dead && !p.inCombat && p.zone === e.zone && doorAt(p, tiles) === d && !gated(p));
+    const go = members(e).filter((p) => !p.dead && (p === e || !p.inCombat) && p.zone === e.zone && doorAt(p, tiles) === d && !gated(p));
     if (!go.includes(e)) { emit({ type: 'door_locked', id: e.id, door: d.id, need: d.minLevel || d.needs, reason: (d.needs && !(e.questsDone || []).includes(d.needs)) ? 'quest' : 'level' }); return false; }
     // resume: only boss ids of this place, never its last boss, only into a copy made now
     const resume = Array.isArray(cmd.resume) ? cmd.resume.filter((b, i, a) => typeof b === 'string' && (place.bosses || []).includes(b) && b !== place.last && a.indexOf(b) === i) : [];
@@ -298,6 +316,8 @@ export function createDelve(D) {
   function hudOf(e) {
     const out = {};
     if (e.sync) out.sync = { from: e.sync.from, to: e.sync.to, kind: e.sync.kind };
+    // peydoor2: `push` while she walks into the solid door (world.js e.doorPush, the last 4 ticks): the card comes back up
+    const pushing = e.doorPush != null && e.doorPushZ === e.zone && now() - e.doorPush <= 4;
     const d = !e.dead ? doorAt(e, R.doorTiles ?? 3) : null;
     if (d) {
       const place = PL[d.id] || {};
@@ -305,7 +325,14 @@ export function createDelve(D) {
       const mins = (R.minutes || {})[place.kind] || null;
       out.door = { id: d.id, name: d.name, kind: place.kind, levels: [...(place.levels || d.levels)], label: d.label || '', bosses: (place.bosses || []).length,
         bossIds: [...(place.bosses || [])], last: place.last || null, flavour: place.flavour || '', minLevel: d.minLevel || null, minutes: mins ? [...mins] : null,
-        upMax: R.syncUpMax ?? 3, here: members(e).filter((p) => doorAt(p, R.gatherTiles ?? 6) === d).map((p) => p.id), arrival: z.arrival ? [...z.arrival] : null };
+        upMax: R.syncUpMax ?? 3, here: members(e).filter((p) => doorAt(p, R.gatherTiles ?? 6) === d).map((p) => p.id), arrival: z.arrival ? [...z.arrival] : null, ...(pushing ? { push: true } : {}) };
+    }
+    // peydoor2: the way-out card (inside a dungeon or cave, near a door out). shut: a door she may not use yet (a quest)
+    const x = !e.dead ? exitAt(e) : null;
+    if (x) {
+      const base = zoneBase(e.zone), pl = PL[base] || {}, zz = zones[e.zone] || {};
+      out.exit = { id: `${base}@${x.x},${x.y}`, place: base, name: pl.name || zz.name || base, kind: pl.kind || zz.kind, to: x.to, toName: (zones[x.to] || {}).name || x.to,
+        shut: !!(x.needs && !(e.questsDone || []).includes(x.needs)), ...(pushing ? { push: true } : {}) };
     }
     if (e.delveCall) { const f = get(e.delveCall.from); const fd = findDoor(e.delveCall.door); out.call = { from: e.delveCall.from, fromName: f ? f.name : '', door: e.delveCall.door, place: fd ? fd.door.name : '', left: sec(e.delveCall.until - now()) }; }
     if (e.delveCome) { const fd = findDoor(e.delveCome.door); out.come = { place: fd ? fd.door.name : '', left: sec(e.delveCome.endTick - now()), frac: Math.min(1, (now() - e.delveCome.startTick) / Math.max(1, e.delveCome.endTick - e.delveCome.startTick)) }; }
@@ -332,5 +359,5 @@ export function createDelve(D) {
     return Object.keys(out).length ? out : null;
   }
 
-  return { handles: (t) => CMDS.has(t), command, tick, observe, onEnter, onLeave, nextBoss, hudOf, doorAt };
+  return { handles: (t) => CMDS.has(t), command, tick, observe, onEnter, onLeave, nextBoss, hudOf, doorAt, exitAt };
 }

@@ -91,6 +91,10 @@ async function boot() {
       (await import('./ui/prof_ui.js')).addProfRecipes(m.UW_RECIPES);   // slice 2: the Kelp Draught in the Cooking window
     } catch (e) { console.warn('Lexicon Realms: the underwater content did not load', e); }
   }
+  // Quest Board (BACKLOG 236, ?questboard=1): a board in each town that posts all its quests, Take all, hand-ins there.
+  // applyQuestboard returns a new content object with content.questBoard; flag off: today's game.
+  const QUESTBOARD = q.get('questboard') === '1';
+  if (QUESTBOARD) { try { const m = await import('./data/questboard_content.js'); content = m.applyQuestboard(content); } catch (e) { console.warn('Lexicon Realms: the quest board did not load', e); } }
   // DEV ONLY (big world piece 1 measurements): ?dev=1&devzone=<id> adds the QA test zone qa/out/bigworld/<id>.js
   // (qa/integrate/make_bigtest.mjs, never shipped) before any hero is made
   if (q.get('dev') === '1' && /^[a-z0-9_]+$/.test(q.get('devzone') || '')) {
@@ -161,6 +165,7 @@ async function boot() {
   for (const t of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(t, unlockAudio, { once: true, capture: true });
 
   // ---- UI (HUD, menus, title, character creation, npc windows)
+  let heroCodes = null;                // heroes lane (BACKLOG 239 part 2, ?accounts=1): the hero code client, once loaded
   const uiCommands = [];               // menu actions -> sim commands, applied on the next tick like input
   const touch = isTouchDevice(window, q);
   input.setTouch(touch);
@@ -182,15 +187,17 @@ async function boot() {
       enterWorld: (c) => {
         // a hero joining a friend's game: the friend's world made it (coop.js); this tab plays back their frames
         const gid = coop.takeGuestId();
-        if (gid != null) { playerId = gid; renderer.setPlayer(gid); musicArea = null; return gid; }
+        if (gid != null) { if (descent) descent.park({ quiet: !descentOn }); playerId = gid; renderer.setPlayer(gid); musicArea = null; return gid; }   // descentfix2: its run waits
         const id = addHero(specFor(c));
-        if (descentOn && descent) descent.boot();   // BACKLOG 219: a live run (a crash, a reload, a quit mid-run) resumes at its landing
+        // BACKLOG 219: a live run (a crash, a reload, a quit mid-run) resumes at its landing. descentfix2: with the door shut
+        // (no ?descent=1) it waits at its landing instead, so the hero's own play saves (the store refuses a hero away)
+        if (descent) { if (descentOn) descent.boot(); else descent.park({ quiet: true }); }
         return id;
       },
       reloadShared: () => world.setShared(loadShared(storage)),   // saves lane: a restore brought the Shared chest tab back
       // cloud_live: cloud saves (src/net/coop.js cloudSave; quiet no-ops with the cloud off)
-      heroSaved: (id, c, o) => coop.cloudSave.saved(id, c, { sv: SAVE_VERSION, force: !!(o && o.zoneChanged) }),
-      heroLeft: (id) => coop.cloudSave.flush(id),
+      heroSaved: (id, c, o) => { coop.cloudSave.saved(id, c, { sv: SAVE_VERSION, force: !!(o && o.zoneChanged) }); if (heroCodes) heroCodes.saved(id, c, { force: !!(o && o.zoneChanged) }); },
+      heroLeft: (id) => { coop.cloudSave.flush(id); if (heroCodes) heroCodes.saved(id, ui.store.get(id), { force: true }); },   // heroes lane: the hero code copy goes at once too
       cloud: () => coop.cloudSave,
       saveState: (id) => { const g = coop.guestSave(id); return g !== undefined ? g : saveState(id); },
       hostGame: (c) => coop.hostGame(c),
@@ -223,6 +230,18 @@ async function boot() {
     },
   });
   // online co-op (src/net/): host a game for up to 3 friends, or join one by room code or copy-paste codes
+  // heroes lane (BACKLOG 239 part 2): hero codes and the heroes file, only with ?accounts=1 (nothing loads without it)
+  if (q.get('accounts') === '1') {
+    Promise.all([import('./net/accounts.js'), import('./ui/accounts_ui.js')]).then(([A, U]) => {
+      const accounts = A.createAccounts({ storage, base: A.accountsBase(q) });
+      const panel = U.createAccountsUI({ store: ui.store, storage, accounts, toast: (t, s) => ui.notify(t, s), playingId: () => (ui.mode === 'game' ? ui.charId : null),
+        reloadShared: () => world.setShared(loadShared(storage)), clsName: (id) => (content.classes[id] && content.classes[id].name) || id });
+      accounts.onConflict = (id) => { const c = ui.store.get(id); ui.notify(`${c ? c.name : 'A hero'} changed on another device too. Open Hero code to choose.`, 6); };   // DRAFT (Scott)
+      heroCodes = accounts;
+      ui.act.heroCode = () => panel.open();
+      if (accounts.account()) panel.sync({ quiet: true });
+    }).catch((e) => console.warn('hero codes', e));
+  }
   const coop = createCoop({ world, ui, content, specFor, saveState: (id) => saveState(id), heroId: () => playerId, q,
     cloudSavesOn: () => ui.options.cloud !== false,   // cloud_live: Settings, Cloud saves
     // the phone HUD has its menu buttons along the top: the co-op bar goes under the party frames (HUD px -> css px)

@@ -22,7 +22,7 @@ export function dialogRectFor(L, big = false) {
 /** The dialog state from the sim's interact event (pure). */
 export function dialogFromInteract(ev) {
   return { ent: ev.id, npc: ev.npc, trainer: ev.trainer || null, vendor: ev.vendor || null, inn: ev.inn || null, flight: ev.flight || null, ride: ev.ride || null, offers: [], turnins: [], progress: [], soon: [],
-    page: 'main', quest: null, choice: 0, scroll: 0, line: 0 };
+    page: 'main', quest: null, choice: 0, scroll: 0, line: 0, ...(ev.board ? { board: ev.board, above: [], log: null } : {}) };   // Quest Board (?questboard=1)
 }
 
 export function drawDialog(ctx, env, m, st, regions, act) {
@@ -32,12 +32,13 @@ export function drawDialog(ctx, env, m, st, regions, act) {
   const touch = env.L.touch;
   const r = dialogRectFor(env.L, g.big);
   const rowH0 = Math.max(g.ls(14), env.L.minHit || 0);
-  if (d.page === 'main') {
+  if (d.page === 'main' && !d.board) {
     // the greeting window is only as tall as its choices
     const n = d.turnins.length + d.offers.length + d.progress.length + (d.trainer ? 1 : 0) + (d.vendor ? 1 : 0) + (d.inn ? 1 : 0) + (d.flight ? 1 : 0) + 2 + (act.profOptions ? act.profOptions(d).length : 0);
     r.h = Math.min(r.h, 26 + 40 + n * (rowH0 + 1) + 6);
   }
-  const npc = npcInfo(d.npc) || { name: d.npc, talk: [] };
+  // Quest Board (?questboard=1): a town's board (src/ui/questboard_ui.js, loaded with the flag) titles and lists itself
+  const npc = d.board ? { name: act.board ? act.board.title(d) : '', talk: [] } : npcInfo(d.npc) || { name: d.npc, talk: [] };
   frame(ctx, env, r, npc.name + (npc.title ? `, ${npc.title}` : ''), regions, act, 'dialog');
   const rowH = Math.max(g.ls(14), env.L.minHit || 0);
   const x0 = r.x + 10, w0 = r.w - 20;
@@ -52,6 +53,7 @@ export function drawDialog(ctx, env, m, st, regions, act) {
   const bottom = r.y + r.h - Math.max(g.ls(16), env.L.minHit || 0) - 8;
   const back = (label = 'Back') => button(r.x + r.w - 10 - 70, bottom, 70, label, 'cream', () => { d.page = 'main'; d.quest = null; d.scroll = 0; });
 
+  if (d.page === 'main' && d.board) { if (act.board) act.board.drawMain(ctx, env, m, st, regions, act, { r, x0, y, w0, bottom, button }); return; }
   if (d.page === 'main') {
     // the npc's own portrait (assets/portraits, INTEGRATION_TODO 16), else LQ's
     const hasPortrait = !!(g.portrait(ctx, d.npc, x0, y, 32) || (npc.lq && g.portrait(ctx, npc.lq, x0, y, 32)));
@@ -92,6 +94,7 @@ export function drawDialog(ctx, env, m, st, regions, act) {
     const ready = d.turnins.includes(q.id), offer = d.offers.includes(q.id);
     for (const ln of g.wrap(q.name, w0, true)) { g.text(ctx, ln, x0, y, 'gold', { large: true }); y += 15; }
     if (q.story) { g.text(ctx, g.clip(`${q.story.name}, part ${q.story.step} of ${q.story.of}`, w0), x0, y, 'gray'); y += g.lh; }   // a story chain (src/data/story_chains.js)
+    if (d.board && act.board) y = act.board.questNote(ctx, env, m, d, q, x0, y, w0);   // Quest Board: who posted it, "for level N"
     const text = (ready ? q.text.complete : offer ? q.text.offer : q.text.progress) || '';
     // long text pages: the rest waits behind "more" (tap or click the text, or scroll) instead of being cut
     const objH = offer ? g.lh + q.objectives.length * g.lh : 0;

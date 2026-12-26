@@ -329,6 +329,13 @@ export async function assemble(L, spec = {}) {
 // ---------- cape: built in code, re-shaped every frame from the live skeleton and pushed out of the body ----------
 // Not a cloth simulation: it hangs from the shoulders, flares back by a drag amount (more when running), and every
 // vertex is pushed out of capsules round the torso and legs. The mesh lives in world space (parent: `layer`).
+// fit4: the cape's seat in a crouch or a lunge (addCape). back: from where down the neck-to-hips line (0 the neck, 1 the
+// hips) the cape keeps behind it; k: how far behind, of the hip bar's radius. visuals3: back was [0.2, 0.55]. In the
+// Inkblade's crouch (its fighting stance) the trunk leans 55 degrees and the upper back is the highest point, above
+// the neck: the cape, hanging straight down from the shoulders, came out through the upper back there (220 mm on the
+// male Stout by the node check, 286 mm by gearfit's pen), where the line had not started. It starts at the neck now,
+// whole by a fifth of the way down (its top row, at the neck, moves a tenth of what the rest does).
+export const CAPE_SEAT = { lean: [0.05, 0.14], k: 0.9, top: 0.06, full: -0.08, back: [-0.05, 0.2] };
 export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, top = 0.36, bottom = 0.62, flare = 0.15, cols = 8, rows = 12, emissive = null } = {}) {
   const geo = new THREE.PlaneGeometry(1, 1, cols, rows);
   const mat = new THREE.MeshStandardMaterial({ color, map, roughness: 0.92, side: THREE.DoubleSide });
@@ -391,7 +398,6 @@ export function addCape(ch, layer, { map = null, color = '#ffffff', len = 1.08, 
   // knees from the front (Inkblade crouch, 289 mm through the body on the male Stout after fit3). Below the hips the
   // cape is kept behind the seat (the hips' back made level, the hip bar's own radius) as far as the hips sit behind
   // the neck (CAPE_SEAT lean: nothing standing, all of it from a crouch's lean).
-  const CAPE_SEAT = { lean: [0.05, 0.14], k: 0.9, top: 0.06, full: -0.08, back: [0.2, 0.55] };   // back: from where down the neck-to-hips line
   const seatB = new THREE.Vector3(); let seatK = 0, seatR = 0;
   const reshape = () => {
     for (const n of names) wp[n].setFromMatrixPosition(B[n].matrixWorld);   // applyPost has just brought them up to date

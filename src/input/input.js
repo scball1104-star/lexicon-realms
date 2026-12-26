@@ -28,7 +28,7 @@ const REZ_WALK_PX = 48;
 /** An object a tap, a right-click, the Interact key or Talk uses: a node or chest, the mirror, and (wdoorux, Scott
  *  2026-11-29) a word door's slab, a found letter and a riddle stone, which the sim always took but no input sent. */
 // Under the Water (?underwater=1): a dive spot (and slice 2's kelp) is usable only by a hero who can swim (me.swim.can)
-export const usable = (o, me = null) => !!(o && o.kind === 'object' && (o.node || o.chest || o.mirror || o.wdoor || o.wstone || o.rstone || ((o.dive || o.kelp) && me && me.swim && me.swim.can)));
+export const usable = (o, me = null) => !!(o && o.kind === 'object' && (o.node || o.chest || o.mirror || o.wdoor || o.wstone || o.rstone || o.qboard || ((o.dive || o.kelp) && me && me.swim && me.swim.can)));   // qboard: a Quest Board (?questboard=1)
 
 export function createInput(keyTarget, canvas, { abilities = {}, classes = {} } = {}) {
   const held = new Set();
@@ -247,7 +247,7 @@ export function createInput(keyTarget, canvas, { abilities = {}, classes = {} } 
           let bestMark = INTERACT_REACH_PX + 1;
           for (const o of snap.entities) {
             const mk = marks[o.id];
-            if (o.kind !== 'npc' || o.zone !== me.zone || o.dead || !(mk === '!' || mk === '?')) continue;
+            if ((o.kind !== 'npc' && !o.qboard) || o.zone !== me.zone || o.dead || !(mk === '!' || mk === '?')) continue;   // qboard: a Quest Board's mark (?questboard=1)
             const d = Math.hypot(o.x - me.x, o.y - me.y);
             if (d < bestMark || (d === bestMark && npcId != null && o.id < npcId)) { bestMark = d; npcId = o.id; }
           }
