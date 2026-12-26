@@ -16,6 +16,8 @@
 // fight out of the Fold on most seeds: with the hold step off, no seed from 1 to 137 leashes. Re-pinned to seed 138, the
 // first that does (hold off: 1 reset, 224.7 s from the first pull, 99.8 s from the last; hold on: none, 103.6 s, nobody dead).
 import { partyRun } from './party_bot.mjs';
+// summons merge 2 (2026-12-25): summons standing apart and knock3's no-knockback rule stopped the default party's fight carrying out of the Drove Fold (no seed 1 to 400 leashes with the hold step off), so the Drove Gate runs play a party that calls no summons, seed 67.
+const NO_SUMMONS = { party: ['warden', 'mender', 'scribe'], builds: { mender: 'battle_mender' } };
 
 const assert = (c, m) => { if (!c) throw new Error(m); };
 
@@ -23,7 +25,7 @@ export const tests = [
   {
     name: 'party bot clock: a boss the game resets mid-fight with the party alive is timed from its first pull, not its last',
     fn() {
-      const r = partyRun('endmarket_gate', { seed: 138, holdBoss: false });
+      const r = partyRun('endmarket_gate', { ...NO_SUMMONS, seed: 67, holdBoss: false });
       const s = r.bosses.em_old_shep, last = r.lastPull.em_old_shep, n = r.resets.em_old_shep || 0;
       const info = JSON.stringify({ cleared: r.cleared, wipes: r.wipes, bosses: r.bosses, lastPull: r.lastPull, resets: r.resets });
       assert(r.cleared && r.wipes === 0, `the run clears with no wipe: ${info}`);

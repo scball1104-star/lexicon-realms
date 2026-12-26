@@ -17,19 +17,21 @@
 // fight out of the Fold on most seeds: with the hold step off, no seed from 1 to 137 leashes. Re-pinned to seed 138, the
 // first that does (hold off: 1 reset, 224.7 s from the first pull, 99.8 s from the last; hold on: none, 103.6 s, nobody dead).
 import { partyRun } from './party_bot.mjs';
+// summons merge 2 (2026-12-25): summons standing apart and knock3's no-knockback rule stopped the default party's fight carrying out of the Drove Fold (no seed 1 to 400 leashes with the hold step off), so the Drove Gate runs play a party that calls no summons, seed 67.
+const NO_SUMMONS = { party: ['warden', 'mender', 'scribe'], builds: { mender: 'battle_mender' } };
 
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const info = (r) => JSON.stringify({ cleared: r.cleared, deaths: r.deaths, wipes: r.wipes, bosses: r.bosses, resets: r.resets });
 
 export const tests = [
   {
-    name: 'party bot leash: Old Shep stays in the Drove Fold on seed 138 (no mid-fight reset); with the hold step off he still leashes',
+    name: 'party bot leash: Old Shep stays in the Drove Fold on seed 67 (no mid-fight reset); with the hold step off he still leashes',
     fn() {
-      const r = partyRun('endmarket_gate', { seed: 138 });
+      const r = partyRun('endmarket_gate', { ...NO_SUMMONS, seed: 67 });
       assert(r.cleared && r.wipes === 0 && r.deaths === 0, `clears clean: ${info(r)}`);
       assert(!r.resets.em_old_shep, `Old Shep does not reset: ${info(r)}`);
       assert(r.bosses.em_old_shep <= 300 && r.bosses.em_old_shep === r.lastPull.em_old_shep, `one pull, inside 300 s: ${info(r)}`);
-      const off = partyRun('endmarket_gate', { seed: 138, holdBoss: false });
+      const off = partyRun('endmarket_gate', { ...NO_SUMMONS, seed: 67, holdBoss: false });
       assert((off.resets.em_old_shep || 0) >= 1, `without the hold step the same seed still leashes (so the step is the fix): ${info(off)}`);
     },
   },
