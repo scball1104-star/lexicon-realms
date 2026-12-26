@@ -285,6 +285,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
   const fxLayer = new THREE.Group(); fxLayer.name = 'actor_fx'; scene.add(fxLayer);   // capes, ember trails (world space)
   const actors = new Map();
   const corpses = new Map();   // mob id -> death time (fx clock)
+  let phys3d = null;           // phys lane (?phys=1): render-only physics (src/render3d/phys/phys3d.js), set by renderer3d.js
   const tmp = new THREE.Vector3();
   const rider = createRider(L, quality), yard = createYard(L, layer);   // mounts (mount3d.js): the animal under a hero, Wynn's yard
   const emotes = createEmoteKit(THREE, L, quality, { off: typeof location !== 'undefined' && new URLSearchParams(location.search).get('anim') === '0' });   // ?anim=0: today's look
@@ -637,6 +638,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         st.attackT = h.attackT0; st.hurtT = h.hurtT0; st.deadT = e.dead ? (corpses.get(e.id) >= 0 ? corpses.get(e.id) : now - 1) : null;
         if (a.kind === 'object') { const o = actors.get(e.owner), t = e.target != null ? actors.get(e.target) : null; st.root = a.root; st.target = t ? t.root.position : null; st.busy = !!(t || (o && o.e.inCombat)); }   // summons3d.js
         b.c.update(fdt, st);
+        if (phys3d) phys3d.corpse(a, e, st.deadT, now);   // phys lane: a fresh corpse falls as a body (never the sim)
         // mistcue: in the mist for its packs (snapshot `mist`): the shroud, and the body half seen through it
         const misted = !!(e.mist && !e.dead);
         if (misted || a.mistFx) mistShroud(a, misted, now);
@@ -702,6 +704,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     sync,
     /** Under the Water: the hero whose swimming decides if dive spots show (renderer3d.js, each frame). */
     set viewer(id) { viewer = id; },
+    set phys(p) { phys3d = p; },   // phys lane (?phys=1)
     list: () => [...actors.values()],
     get: (id) => actors.get(id) || null,
     /** Remove every body except keepId's (the hero walks through a zone edge with its body). */

@@ -1,0 +1,251 @@
+// phys lane (2026-12-26, BACKLOG 246): render-only physics behind ?phys=1 (src/render3d/gfx_flag.js physOn, desktop).
+// Flag off: nothing of it is reached by a static import, and zone3d.js merges as before. On: Rapier 0.21.0 (vendored,
+// hash as its README says) tumbles corpses onto the drawn ground and knocks loose props; the body caps hold; and a seeded
+// fight hashes the same on every tick with the physics fed its events and stepped as without it (it never writes the sim).
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { assert, eq } from './_helpers.mjs';
+import * as THREE from '../../src/vendor/three/three.module.min.js';
+import { createWorld } from '../../src/sim/world.js';
+import { buildContent } from '../../src/data/maps/index.js';
+import { setGroundY } from '../../src/render3d/ground_plan.js';
+import { CAPS, fitBody, knock, blastKick, stepsFor, tumbleKind, areaOf } from '../../src/render3d/phys/phys_fit.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+let RAP = null;
+async function rapier() {
+  if (!RAP) { RAP = (await import('../../src/vendor/rapier/rapier3d-compat.min.js')).default; await RAP.init(); }
+  return RAP;
+}
+async function phys(opts = {}) {
+  const { createPhys3d } = await import('../../src/render3d/phys/phys3d.js');
+  const P = createPhys3d(THREE, { R: await rapier(), ...opts });
+  await P.ready;
+  return P;
+}
+/** A foe body as actors.js holds it: a root (feet, yaw) and a kit creature whose o carries one mesh. */
+function fakeFoe(scene, id, x, z, { body = 'quadruped', size = [0.5, 0.8, 1.2] } = {}) {
+  const root = new THREE.Group(); root.position.set(x, 0, z); scene.add(root);
+  const o = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), new THREE.MeshBasicMaterial()); m.position.y = size[1] / 2; o.add(m);
+  root.add(o);
+  return { id, kind: 'mob', root, height: size[1], body: { type: 'creature', c: { o, family: 'kit', recipe: { body }, mats: [] } } };
+}
+/** A rigged human as foe_human.js builds it (the Universal Base bone names, metres, standing at its root). */
+function fakeHuman(scene, id, x, z) {
+  const root = new THREE.Group(); root.position.set(x, 0, z); scene.add(root);
+  const o = new THREE.Group(); root.add(o);
+  const B = (name, parent, p) => { const b = new THREE.Bone(); b.name = name; b.position.set(...p); (parent || o).add(b); return b; };
+  const pel = B('pelvis', null, [0, 0.95, 0]), s1 = B('spine_01', pel, [0, 0.1, 0]), s2 = B('spine_02', s1, [0, 0.12, 0]), s3 = B('spine_03', s2, [0, 0.14, 0]);
+  const nk = B('neck_01', s3, [0, 0.16, 0]); B('Head', nk, [0, 0.1, 0]);
+  for (const [sd, k] of [['l', 1], ['r', -1]]) {
+    const cl = B(`clavicle_${sd}`, s3, [0.06 * k, 0.1, 0]), ua = B(`upperarm_${sd}`, cl, [0.12 * k, 0, 0]), la = B(`lowerarm_${sd}`, ua, [0, -0.28, 0]); B(`hand_${sd}`, la, [0, -0.25, 0]);
+    const th = B(`thigh_${sd}`, pel, [0.1 * k, -0.05, 0]), cf = B(`calf_${sd}`, th, [0, -0.42, 0]); B(`foot_${sd}`, cf, [0, -0.42, 0]);
+  }
+  return { id, kind: 'mob', root, height: 1.75, body: { type: 'creature', c: { o, family: 'human', mats: [] } } };
+}
+const run = (P, n, ctx, dt = 1 / 60, t0 = 0) => { for (let i = 0; i < n; i++) P.step(dt, t0 + i * dt, ctx); };
+
+export const tests = [
+  {
+    name: 'phys: flag off reaches no physics module or Rapier by a static import; the hooks are guarded and the vendored build is the hashed one',
+    async fn() {
+      const { physOn, PHYS_GATE } = await import('../../src/render3d/gfx_flag.js');
+      eq(physOn(), false, 'off in node (no ?phys=1)');
+      eq(PHYS_GATE.on, false, 'the zone gate starts off');
+      const seen = new Set(), todo = ['src/main.js', 'src/render3d/renderer3d.js'];
+      while (todo.length) {
+        const f = todo.pop();
+        if (seen.has(f)) continue;
+        seen.add(f);
+        const s = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+        for (const m of s.matchAll(/^\s*(?:import|export)\s[^'";]*?from\s*['"](\.{1,2}\/[^'"]+)['"]|^\s*import\s*['"](\.{1,2}\/[^'"]+)['"]/gm)) {
+          const to = path.posix.normalize(path.posix.join(path.posix.dirname(f), m[1] || m[2]));
+          if (to.endsWith('.js')) todo.push(to);
+        }
+      }
+      assert(seen.size > 100, `the walk found the game (${seen.size} modules)`);
+      eq([...seen].filter((f) => /render3d\/phys\/|vendor\/rapier/.test(f)).join(), '', 'no physics module behind a static import');
+      const r = read('src/render3d/renderer3d.js');
+      assert(/if \(physOn\(\) && !touchDev\) \{ PHYS_GATE\.on = true; import\('\.\/phys\/phys3d\.js'\)/.test(r), 'renderer3d.js: phys3d.js only by import() behind physOn() on a desktop');
+      for (const l of r.split('\n').filter((x) => /\bphys\.(step|feed)\(/.test(x))) assert(/if \(phys\) phys\./.test(l), `renderer3d.js: guarded: ${l.trim().slice(0, 100)}`);
+      assert(/if \(phys3d\) phys3d\.corpse\(a, e, st\.deadT, now\);/.test(read('src/render3d/actors.js')), 'actors.js: the corpse hook is guarded');
+      const z = read('src/render3d/zone3d.js').split('\n').filter((x) => /physLoose/.test(x));
+      eq(z.length, 1, 'zone3d.js: one hook line');
+      assert(/^\s*if \(merge && PHYS_GATE\.on && /.test(z[0]) && /\bB\.instance\(pr, m, \{ tint \}\); .*return; \}/.test(z[0]), 'zone3d.js: only with the gate on, and the prop still drawn (as an instance)');
+      assert(/import\('\.\.\/\.\.\/vendor\/rapier\/rapier3d-compat\.min\.js'\)|src = '\.\.\/\.\.\/vendor\/rapier\/rapier3d-compat\.min\.js'/.test(read('src/render3d/phys/phys3d.js')), 'phys3d.js loads the vendored build');
+      const h = crypto.createHash('sha512').update(fs.readFileSync(path.join(ROOT, 'src/vendor/rapier/rapier3d-compat.min.js'))).digest('hex');
+      assert(read('src/vendor/rapier/README.md').includes(h), 'the vendored file is the one its README hashes');
+      assert(fs.existsSync(path.join(ROOT, 'src/vendor/rapier/LICENSE')) && /Apache License/.test(read('src/vendor/rapier/LICENSE')), 'Apache-2.0 LICENSE beside it');
+      // the sim never reads the physics
+      for (const f of fs.readdirSync(path.join(ROOT, 'src/sim'))) if (f.endsWith('.js')) assert(!/phys3d|phys_fit|rapier|physOn/.test(read(`src/sim/${f}`)), `src/sim/${f} knows nothing of the physics`);
+    },
+  },
+  {
+    name: 'phys: the pure part (shapes inside the box, a knock away from the blow, blast reach, area radius, the step budget)',
+    fn() {
+      const up = fitBody({ min: [-0.3, 0, -0.25], max: [0.3, 1.8, 0.25] });
+      eq(up.length, 2); eq(up[0].axis, 'y'); assert(up[0].hh + up[0].r <= 0.9 + 1e-9, 'standing capsule inside the height');
+      const low = fitBody({ min: [-0.25, 0, -0.6], max: [0.25, 0.8, 0.6] });
+      eq(low[0].shape, 'rbox'); eq(low[1].axis, 'z');
+      assert(low[0].hz + low[0].b <= 0.6 && low[0].hx + low[0].b <= 0.25, 'rounded box inside the box');
+      const k = knock([0, 0], [1, 0], 1, 3);
+      assert(k.v[0] > 0 && Math.abs(k.v[2]) < 1e-9 && k.v[1] > 0, 'pushed away from the blow and up');
+      assert(k.w[2] < 0, 'tips over away from the blow (top goes +x)');
+      eq(blastKick({ at: [0, 0, 0], r: 2, k: 1 }, [3, 0, 0]), null, 'out of reach');
+      const b = blastKick({ at: [0, 0, 0], r: 2, k: 1 }, [0.5, 0, 0], 1);
+      assert(b && b.v[0] > 0 && b.v[1] > 0, 'kicked out and up');
+      eq(areaOf({ area: { radius: 96, at: 'self' } }).r, 6); eq(areaOf({}), null);
+      eq(stepsFor(0, 1 / 60).n, 1); eq(stepsFor(0, 0.25).n, CAPS.maxSteps, 'a slow frame runs at most the cap');
+      assert(stepsFor(0, 0.25).acc < CAPS.step, 'and drops the rest');
+      eq(tumbleKind({ type: 'creature', c: { family: 'kit', recipe: { body: 'blob' } } }), null, 'a blob keeps its splat');
+      eq(tumbleKind({ type: 'creature', c: { family: 'kit', recipe: { body: 'humanoid', ghost: true } } }), null, 'a ghost keeps its fade');
+      eq(tumbleKind({ type: 'creature', c: { family: 'human' } }, { body: 'humanoid' }), 'ragdoll', 'the rigged human foe: a ragdoll');
+      eq(tumbleKind({ type: 'creature', c: { family: 'human' } }, { body: 'humanoid', ghost: 0.6 }), null, 'a human ghost keeps its fade');
+      eq(tumbleKind({ type: 'creature', c: { family: 'kit', recipe: { body: 'quadruped' } } }), 'tumble');
+    },
+  },
+  {
+    name: 'phys: Rapier 0.21.0 runs; a corpse falls onto the drawn (sloped) ground, away from its killer, and lies there; undone if it lives again',
+    async fn() {
+      const R = await rapier();
+      eq(R.version(), '0.21.0', 'the vendored version');
+      setGroundY((x, z) => 0.3 * z - 0.05 * x);   // the heightfield must follow the drawn ground (x and z not swapped)
+      try {
+        const P = await phys();
+        const scene = new THREE.Scene();
+        const a = fakeFoe(scene, 7, 4, 3); a.root.position.y = 0.3 * 3 - 0.05 * 4;
+        const at = (id) => (id === 1 ? new THREE.Vector3(2, 0, 3) : id === 7 ? a.root.position.clone() : null);
+        P.feed([{ type: 'death', id: 7, killer: 1 }], 0, at);
+        const e = { id: 7, dead: true };
+        P.step(1 / 60, 0, { zoneKey: 'test' });
+        P.corpse(a, e, 0, 0.01);
+        eq(P.dev.corpses, 0, 'not before a step has run');
+        P.step(1 / 60, 0.02, { zoneKey: 'test' });
+        eq(P.dev.corpses, 1, 'the corpse has a body');
+        for (let i = 0; i < 240; i++) { P.corpse(a, e, 0, i / 60); P.step(1 / 60, i / 60, { zoneKey: 'test' }); }
+        const wp = new THREE.Vector3(); a.body.c.o.getWorldPosition(wp);
+        const piv = a.root.children.find((c) => c.name === 'phys_corpse');
+        assert(piv, 'the body hangs from a pivot under its root');
+        assert(wp.x > 4.05, `pushed away from the killer (x ${wp.x.toFixed(2)})`);
+        // the lowest corner of the body's box sits on the drawn ground under that corner (a swapped x and z would not)
+        const mesh = a.body.c.o.children[0]; mesh.updateMatrixWorld(true);
+        const g = mesh.geometry; g.computeBoundingBox();
+        let gap = Infinity;
+        for (const cx of [g.boundingBox.min.x, g.boundingBox.max.x]) for (const cy of [g.boundingBox.min.y, g.boundingBox.max.y]) for (const cz of [g.boundingBox.min.z, g.boundingBox.max.z]) {
+          const v = new THREE.Vector3(cx, cy, cz).applyMatrix4(mesh.matrixWorld); gap = Math.min(gap, v.y - (0.3 * v.z - 0.05 * v.x));
+        }
+        const upW = new THREE.Vector3(0, 1, 0).transformDirection(mesh.matrixWorld);
+        if (process.env.PHYS_DEBUG) console.log('corpse', wp.toArray().map((v) => v.toFixed(2)), 'gap', gap.toFixed(3), 'up', upW.toArray().map((v) => v.toFixed(2)));
+        assert(Math.abs(gap) < 0.1, `lies on the drawn ground (lowest corner ${gap.toFixed(3)} m off it)`);
+        assert(upW.y < 0.7, `tipped over (its up now ${upW.y.toFixed(2)})`);
+        e.dead = false; P.corpse(a, e, null, 5);
+        assert(a.body.c.o.parent === a.root && !a.root.children.some((c) => c.name === 'phys_corpse'), 'a foe that lives again stands in its root');
+        P.step(1 / 60, 5, { zoneKey: 'test' }); eq(P.dev.corpses, 0, 'and its body is gone');
+      } finally { setGroundY(null); }
+    },
+  },
+  {
+    name: 'phys: a human foe falls as a ragdoll: eleven jointed capsules, the pelvis and head end on the ground, the bones follow',
+    async fn() {
+      const P = await phys();
+      const scene = new THREE.Scene(), a = fakeHuman(scene, 9, 0, 0);
+      const at = (id) => (id === 1 ? new THREE.Vector3(0, 0, -2) : id === 9 ? a.root.position.clone() : null);
+      P.feed([{ type: 'death', id: 9, killer: 1 }], 0, at);
+      P.step(1 / 60, 0, { zoneKey: 'rag' });
+      P.corpse(a, { id: 9, dead: true, template: 'nh_watchman' }, 0, 0.01);
+      P.step(1 / 60, 0.01, { zoneKey: 'rag' });
+      eq(P.dev.corpses, 1); eq(P.dev.made.ragdolls, 1, 'made as a ragdoll');
+      eq(P.world.bodies.len(), 11 + P.dev.patches + P.dev.walls, 'eleven bodies and the ground');
+      for (let i = 0; i < 300; i++) P.step(1 / 60, i / 60, { zoneKey: 'rag' });
+      a.root.updateMatrixWorld(true);
+      const bone = (n) => { let b = null; a.body.c.o.traverse((x) => { if (x.name === n) b = x; }); return new THREE.Vector3().setFromMatrixPosition(b.matrixWorld); };
+      const pel = bone('pelvis'), head = bone('Head');
+      if (process.env.PHYS_DEBUG) console.log('rag', pel.toArray().map((v) => v.toFixed(2)), head.toArray().map((v) => v.toFixed(2)));
+      assert(pel.y < 0.35 && head.y < 0.4, `lying down (pelvis ${pel.y.toFixed(2)}, head ${head.y.toFixed(2)})`);
+      assert(pel.y > -0.05 && head.y > -0.05, 'not through the ground');
+      assert(head.z > 0.3, `fell away from the killer (head z ${head.z.toFixed(2)})`);
+      assert(Math.abs(bone('calf_l').distanceTo(bone('thigh_l')) - 0.42) < 0.03, 'the joints held (thigh length kept)');
+    },
+  },
+  {
+    name: 'phys: the caps hold (30 corpses at once: 8 move; a blast among 40 loose props: 16 move) and idle bodies are freed',
+    async fn() {
+      const P = await phys();
+      const scene = new THREE.Scene(), at = (id) => new THREE.Vector3(id % 6, 0, Math.floor(id / 6));
+      P.step(1 / 60, 0, { zoneKey: 'cap' });
+      for (let id = 0; id < 30; id++) { const a = fakeFoe(scene, id, (id % 6) * 2, Math.floor(id / 6) * 2); P.corpse(a, { id, dead: true }, 0, 0.01); assert(P.dev.corpses <= CAPS.corpses || true); P.step(1 / 60, 0.01, { zoneKey: 'cap' }); assert(P.dev.corpses <= CAPS.corpses, `corpses ${P.dev.corpses}`); }
+      eq(P.dev.corpses, CAPS.corpses, 'eight falling'); assert(P.dev.frozen >= 22, 'the rest frozen where they lay');
+      // a zone group with 40 barrels kept as instances (as zone3d.js does with the gate on)
+      const group = new THREE.Group(), geo = new THREE.CylinderGeometry(0.3, 0.3, 0.8), mat = new THREE.MeshBasicMaterial();
+      const part = { geometry: geo, matrix: new THREE.Matrix4().makeTranslation(0, 0.4, 0), material: mat };
+      const pr = { parts: [part], box: new THREE.Box3(new THREE.Vector3(-0.3, 0, -0.3), new THREE.Vector3(0.3, 0.8, 0.3)) };
+      const im = new THREE.InstancedMesh(geo, mat, 40); group.add(im);
+      group.userData.physLoose = [];
+      for (let i = 0; i < 40; i++) {
+        const m4 = new THREE.Matrix4().makeTranslation(30 + (i % 8) * 0.9, 0, 30 + Math.floor(i / 8) * 0.9);
+        im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(m4, part.matrix));
+        group.userData.physLoose.push({ url: 'props/Barrel.gltf', pr, m4 });
+      }
+      im.computeBoundingSphere();
+      const ctx = { zoneKey: 'cap', group };
+      P.step(1 / 60, 1, ctx);
+      eq(P.dev.mapped, 40, 'every loose prop found in its instanced mesh');
+      const before = new THREE.Matrix4(); im.getMatrixAt(20, before);
+      P.feed([{ type: 'damage', src: 1, dst: 2, ability: 'nova', amount: 50, result: 'hit' }, { type: 'damage', src: 1, dst: 3, ability: 'nova', amount: 50, result: 'hit' }], 1,
+        (id) => (id === 1 ? new THREE.Vector3(33, 0, 32) : new THREE.Vector3(33.2 + id * 0.1, 0, 32.2)));
+      P.step(1 / 60, 1.01, ctx);
+      assert(P.dev.props > 0 && P.dev.props <= CAPS.props, `props moving ${P.dev.props}`);
+      eq(P.dev.bodies <= CAPS.corpses + CAPS.props, true, 'never more bodies than both caps');
+      run(P, 120, ctx, 1 / 60, 1.02);
+      let moved = 0; const m = new THREE.Matrix4();
+      for (let i = 0; i < 40; i++) { im.getMatrixAt(i, m); const p0 = group.userData.physLoose[i].m4.elements; if (Math.hypot(m.elements[12] - p0[12], m.elements[14] - p0[14]) > 0.05 || Math.abs(m.elements[5] - 1) > 0.05) moved++; }
+      assert(moved >= 3 && moved <= CAPS.props, `the blast moved some props, no more than the cap (${moved})`);
+      assert(P.dev.maxBodies <= CAPS.corpses + CAPS.props, `peak bodies ${P.dev.maxBodies}`);
+      run(P, 60 * 12, ctx, 1 / 60, 3);
+      eq(P.dev.props, 0, 'props asleep or past their life are frozen and their bodies freed');
+    },
+  },
+  {
+    name: 'phys: a seeded fight hashes the same on every tick with the physics fed its events and stepped (render only)',
+    async fn() {
+      const C0 = buildContent();
+      const C = { ...C0, spawns: C0.spawns.filter((s) => s.mob === 'ink_slime').slice(0, 6), nightSpawns: [] };
+      const fight = (P) => {
+        const w = createWorld({ seed: 77, content: C, day: 2 });
+        const first = w.state.ents.find((e) => e.kind === 'mob');
+        const hero = w.addPlayer({ name: 'Ash', cls: 'warden', level: 20, gearMode: 'design', zone: first.zone, x: Math.floor(first.x / 256) - 2, y: Math.floor(first.y / 256) });
+        const scene = P ? new THREE.Scene() : null, bodies = new Map(), hashes = [];
+        const at = (id) => { const e = id != null ? w.get(id) : null; return e ? new THREE.Vector3(e.x / 256, 0, e.y / 256) : null; };
+        let deaths = 0;
+        for (let t = 1; t <= 900; t++) {
+          const p = w.get(hero), mobs = w.state.ents.filter((e) => e.kind === 'mob' && !e.dead && e.zone === p.zone);
+          const m = mobs.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+          if (m && t % 5 === 0) { w.enqueue(hero, { t: 'target', id: m.id }); w.enqueue(hero, { t: 'attack', id: m.id }); const d = Math.hypot(m.x - p.x, m.y - p.y) / 256; w.enqueue(hero, d > 1.2 ? { t: 'move', dx: Math.sign(m.x - p.x), dy: Math.sign(m.y - p.y) } : { t: 'move', dx: 0, dy: 0 }); }
+          if (t % 12 === 0) w.enqueue(hero, { t: 'cast', slot: 1 + ((t / 12) % 3) });
+          const ev = w.step();
+          deaths += ev.filter((x) => x.type === 'death').length;
+          if (P) {
+            const now = t / 20;
+            P.feed(ev, now, at);
+            for (const x of ev) if (x.type === 'death' && !bodies.has(x.id)) { const e = w.get(x.id); if (e) bodies.set(x.id, { a: fakeFoe(scene, x.id, e.x / 256, e.y / 256), t: now }); }
+            for (const [id, b] of bodies) { const e = w.get(id); P.corpse(b.a, { id, dead: !!(e && e.dead) }, b.t, now); }
+            P.step(1 / 20, now, { zoneKey: 'fight' });
+          }
+          hashes.push(w.hash());
+        }
+        return { hashes, deaths };
+      };
+      const plain = fight(null);
+      const P = await phys();
+      const withPhys = fight(P);
+      assert(plain.deaths >= 2, `the fight kills foes (${plain.deaths})`);
+      assert(P.dev.made.corpses >= 2, `the physics made corpses (${P.dev.made.corpses})`);
+      eq(withPhys.hashes.length, plain.hashes.length);
+      for (let i = 0; i < plain.hashes.length; i++) if (plain.hashes[i] !== withPhys.hashes[i]) throw new Error(`state hash differs at tick ${i + 1}`);
+    },
+  },
+];

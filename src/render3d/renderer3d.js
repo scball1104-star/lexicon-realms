@@ -98,6 +98,7 @@ import { createBossMarks } from './boss_marks3d.js';   // wave 10 dbosses: share
 import { titleText } from '../data/titles.js';   // cap 50: the title line on a hero's nameplate
 const { gfxTier, createDrs, createGpuTimer, raiseAnisotropy, hdNoteSeen } = HD.tier;   // gfxgpu: the HD tier (null with the HD flag off)
 import { gfxHD as gfxHDPost } from './gfx_flag.js';   // gfxpost: the HD post stack (?gfx=hd); its own alias, so other gfx lanes' gfxHD import merges beside it
+import { physOn, PHYS_GATE } from './gfx_flag.js';   // phys lane: render-only physics (?phys=1, desktop; src/render3d/phys/)
 
 const PX = 16;
 const PITCH = THREE.MathUtils.degToRad(40);
@@ -340,6 +341,10 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   let layout = layoutFor(canvas.width, canvas.height, 1, { fill: true });
   let dloot3 = null;   // wave 10 dloot (src/render3d/dloot3d.js)
   const dev = { clock: null, stats: { ms: 0, avg: 0, n: 0 }, sky: null, quality, info: null, camDist: null };   // camDist: drivers' close-up
+  // phys lane (2026-12-26, BACKLOG 246): with ?phys=1 on a desktop, phys3d.js (and the vendored Rapier it loads) moves
+  // corpses and loose props; nothing is fetched with it off. It reads the events and moves drawn things only, never the sim
+  let phys = null;
+  if (physOn() && !touchDev) { PHYS_GATE.on = true; import('./phys/phys3d.js').then((m) => { phys = m.createPhys3d(THREE, { abilities }); actors.phys = phys; dev.phys = phys.dev; }, (e) => console.warn('phys3d', e)); }
   dev.nums = nums3;   // drivers (qa/ui/foedebuff_shots.py): the numbers on screen and their colours
   dev.three = () => ({ THREE, scene, camera, renderer, shown });   // drivers (speed lane bench and probes): the live scene
   let lastNow = null;
@@ -968,6 +973,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     // hit stop slows the drawn bodies only, never the sim (Options: "Screen shake and hit stop" Off turns it off)
     actors.viewer = view.followId != null ? view.followId : state.playerId;   // Under the Water: dive spots show to a swimmer
     actors.sync(prevSnap, snap, alpha, view.zone, now, fx3.screen.hitstop > 0 && view.shake !== false ? dt * fx3.stopRate : dt, fx3, focus, hpose ? dev.actorR || hpose.actorR : (14 + 18 / (view.zoom || 1)) * distK, inView);
+    if (phys) phys.step(fx3.screen.hitstop > 0 && view.shake !== false ? dt * fx3.stopRate : dt, now, { zoneKey: keyOf(view.zone), zone, group: shown && shown.group });   // phys lane
     const me = view.followId != null ? actors.get(view.followId) : null;
     rideKites(snap, view, now, rdt);
     // wave 7 world life (townlife3d.js): passing showers from the sim tick when no weather is set (?showers=0 off), and
@@ -1259,6 +1265,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
       const now = dev.clock != null ? dev.clock : lastNow || 0;
       if (nums3) nums3.feed(events, now); else fx2.feed(events, now);
       fx3.feed(events, now, state.playerId, (id, w) => actors.at(id, w));
+      if (phys) phys.feed(events, now, (id, w) => actors.at(id, w));   // phys lane: blows and blasts knock corpses and props
       legend3.feed(events, now, (id, w) => actors.at(id, w), (id) => { const a = actors.get(id); return a ? a.e : null; });
     },
     setPlayer(id) { state.playerId = id; fx2.setPlayer(id); if (nums3) nums3.setPlayer(id); if (fallback) fallback.setPlayer(id); },
