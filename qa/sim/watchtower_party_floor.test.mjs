@@ -16,10 +16,13 @@ import { partyRun, PARTY4, BOSS_SEC } from './party_bot.mjs';
 const CAPTAIN = 'watch_stair_captain';
 const SCRIBE4 = ['warden', 'mender', 'scribe', 'wayfinder'];
 export const MARGIN = 0.95;
+// summons (BACKLOG 240, 2026-12-25): with each summon at its own place by its owner, warden+mender+wayfinder+inkblade @20
+// seed 1 fell to 60.0 s (floor 63 s) but the cell did not get faster: seeds 1 to 30 median 66.7 s on main 38319c1, 67.05 s
+// with summons (notes/summons/cap.mjs). Its median pin moved to seed 10 (67.4 s on 38319c1, 67.2 s with summons).
 // [party, level, seed, Captain seconds on debe402]
 export const PINS = [
   [SCRIBE4, 20, 28, 47.0], [SCRIBE4, 20, 10, 55.5],
-  [PARTY4, 20, 11, 60.0], [PARTY4, 20, 1, 66.3],
+  [PARTY4, 20, 11, 60.0], [PARTY4, 20, 10, 67.2],
   [SCRIBE4, 19, 25, 61.0], [SCRIBE4, 19, 18, 64.5],
   [PARTY4, 19, 8, 73.5], [PARTY4, 19, 17, 81.7],
 ];

@@ -337,6 +337,13 @@ object: {
   Chasing (and walking home) goes straight when the line is clear, else along an A* tile path round walls, fences and
   water (`src/sim/path.js`, 8-way, no corner cutting, bounded search, deterministic). A chasing mob with no path to its
   target for 2 s, or that has not moved for 3 s (not rooted or held by a blocking object), evades at once (fix pass 2).
+- **Summons stand apart** (BACKLOG 224 and 240, 2026-12-25, `src/sim/combat.js` petTick and `petsGiveWay`, tests
+  `qa/sim/petspace.test.mjs`): at rest each walking summon (or flier) has its own place beside and behind its owner
+  (`REST_PLACES`, by its number among her summons), turned when she walks, not when she turns. An Ashsworn called back with
+  its friend's id parity takes the other side of the foe. Once a tick, walking summons closer than `PET_GAP` (12 px) ease
+  apart, at most `PET_EASE` (2 px) each, fliers only from fliers, never into a wall. Summons give way only to each other,
+  never to or from a foe or a hero (foe body blocking is not in). New state: only `obj.restDir` on a walking summon (the way
+  its owner last walked), in the world JSON like the rest of `obj`.
 - **Smarter foes** (2026-11-22, `src/sim/ai.js`, tuning `src/sim/mob_rules.js`, data `src/data/patrols.js`, tests
   `qa/sim/mobai.test.mjs`): the 10 s leash clock also resets while a hero on its threat list keeps hurting it. **Wind-up**:
   every melee swing sets `m.windup = { kind: 'swing' | 'heavy' | 'cast', start, at, target }` (snapshot `windup`, event

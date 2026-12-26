@@ -16,6 +16,11 @@ import { hasLos, losBetween } from './los.js';
 import { LEECH_TOTAL_CAP } from './affixes.js';
 import { rideable, MOUNT_FLAG } from './mounts.js';
 
+// BACKLOG 224 (petspace): a summon's place at rest, [px behind its owner, px to her right], by its number among her summons
+const REST_PLACES = [[16, 14], [16, -14], [0, 24], [0, -24], [34, 0], [34, 24], [34, -24]];
+// BACKLOG 224 (petspace): two walking summons (or two fliers) closer than this [px] ease apart, at most PET_EASE px a tick
+// each. Summons only: a summon never pushes or is pushed by a foe or a hero (foe spacing waits on a balance call).
+const PET_GAP = 12, PET_EASE = 2;
 export function createCombat(C) {
   const { state, rng, emit, data, stats } = C;
   const P = C.P;
@@ -1610,10 +1615,25 @@ export function createCombat(C) {
       // `pet.flank` px (wardencall, the Ashsworn; opt-in): stand at the foe's side, left or right by the pet's id, so two
       // fighters and their owner do not stand on one spot
       if (t && pet.flank) {
-        const [ux, uy] = unitTo(owner, t, owner.dir), sd = o.id % 2 ? 1 : -1;
+        // BACKLOG 224: one fighter called back after a fall can share its friend's id parity; then it takes the other side
+        let sd = o.id % 2 ? 1 : -1;
+        for (const x of state.ents) {
+          if (x === o) break;
+          if (x.kind === 'object' && x.owner === o.owner && x.obj && x.obj.def.pet && x.obj.def.pet.flank && (x.id % 2 ? 1 : -1) === sd) { sd = -sd; break; }
+        }
+        const [ux, uy] = unitTo(owner, t, owner.dir);
         step(Math.round(t.x - uy * sd * pet.flank * SUB), Math.round(t.y + ux * sd * pet.flank * SUB), 2);
       } else if (t) step(t.x, t.y, Math.max(8, (pet.range || 24) - 6));
-      else step(owner.x, owner.y, 20);
+      else {
+        // BACKLOG 224: at rest each summon has its own place beside and behind its owner (by its number among her summons
+        // that walk, or that fly), not one shared spot 20 px from her; it takes a new place when she walks, not when she turns
+        if (owner.moving || !ob.restDir) ob.restDir = owner.dir;
+        let i = 0;
+        for (const x of state.ents) { if (x === o) break; if (x.kind === 'object' && x.owner === o.owner && x.obj && x.obj.def.pet && !x.obj.def.pet.still && !x.obj.def.pet.fly === !pet.fly) i++; }
+        const [back, side] = REST_PLACES[i % REST_PLACES.length], [fx, fy] = DIR_VEC[ob.restDir] || DIR_VEC.down;
+        const px = Math.round(owner.x + (-fx * back - fy * side) * SUB), py = Math.round(owner.y + (-fy * back + fx * side) * SUB);
+        if (pet.fly || C.boxFree(C.zoneOf(o), px, py)) step(px, py, 3); else step(owner.x, owner.y, 20);
+      }
     }
     // Builds 2 Kindred Light: the pet tends its owner every `owner.every` s (a heal only while she is hurt)
     if (pet.owner && now() >= (ob.nextOwner || 0)) {
@@ -1656,6 +1676,35 @@ export function createCombat(C) {
     // the Sand Kestrel: it breaks a cast once per `interrupt.every` s
     if (pet.interrupt && t.cast && !t.dead && now() >= (ob.nextInterrupt || 0)) { ob.nextInterrupt = now() + T(pet.interrupt.every); interrupt(t, pet.interrupt.lockout || 2, owner); }
     if (def.holdThreat && !t.dead) holdThreat(o, owner);
+  }
+  /**
+   * BACKLOG 224 (petspace): walking summons give way to each other, and fliers to fliers, so two Ink Hounds on one foe
+   * stand side by side. Once a tick after every pet has moved; pairs in entity order (deterministic, nothing new saved:
+   * only x and y change). Two on one spot part along x, the lower id to the left. A walker is never eased into a wall.
+   */
+  function petsGiveWay() {
+    const pets = [];
+    for (const o of state.ents) if (o.kind === 'object' && o.obj && o.obj.def && o.obj.def.pet && !o.obj.def.pet.still) pets.push(o);
+    if (pets.length < 2) return;
+    const lim = PET_GAP * SUB, cap = PET_EASE * SUB;
+    const nudge = (o, dx, dy) => {
+      const nx = Math.round(o.x + dx), ny = Math.round(o.y + dy);
+      if (o.obj.def.pet.fly || C.boxFree(C.zoneOf(o), nx, ny)) { o.x = nx; o.y = ny; }
+    };
+    for (let i = 0; i < pets.length; i++) {
+      for (let j = i + 1; j < pets.length; j++) {
+        const a = pets[i], b = pets[j];
+        if (a.zone !== b.zone || !a.obj.def.pet.fly !== !b.obj.def.pet.fly) continue;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        if (dx >= lim || dx <= -lim || dy >= lim || dy <= -lim) continue;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= lim - SUB) continue;
+        const [ux, uy] = d < 1 ? [a.id < b.id ? 1 : -1, 0] : [dx / d, dy / d];
+        const mv = Math.min(cap, (lim - d) / 2);
+        nudge(b, ux * mv, uy * mv);
+        nudge(a, -ux * mv, -uy * mv);
+      }
+    }
   }
   /** Mob adds (CONTRACTS 5.2 summon with `mob`): spawned beside the caster (or a zone script spot), joining its fight. */
   function summonMobs(src, fx, ctx) {
@@ -1724,6 +1773,7 @@ export function createCombat(C) {
       if (def.inside) for (const u of unitsNear(o.x, o.y, o.zone, def.radius, (u) => isHostile(owner, u))) runEffects(owner, def.inside, { caster: owner, target: u, abId: ob.abId });
       if (def.insideAllies) for (const u of unitsNear(o.x, o.y, o.zone, def.radius, (u) => isFriendly(owner, u))) runEffects(owner, def.insideAllies, { caster: owner, target: u, abId: ob.abId });
     }
+    petsGiveWay();   // BACKLOG 224: summons stand apart (each other only)
   }
 
   // ------------------------------------------------------------------------------------------------ auto-attack
