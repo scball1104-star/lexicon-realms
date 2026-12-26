@@ -1,0 +1,1576 @@
+{
+ "sets": {
+  "stone": {
+   "tile_m": 2.0,
+   "depth_m": 0.06,
+   "note": "weathered rock: fractured facets, eroded runnels, lichen, grit",
+   "sheen": 0.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "stone_1024_c.webp",
+       "bytes": 184080
+      },
+      "n": {
+       "file": "stone_1024_n.webp",
+       "bytes": 234648
+      },
+      "orm": {
+       "file": "stone_1024_orm.webp",
+       "bytes": 85114
+      },
+      "h": {
+       "file": "stone_1024_h.webp",
+       "bytes": 38370
+      }
+     },
+     "meanLinear": [
+      0.2102,
+      0.2015,
+      0.1603
+     ],
+     "roughMean": 0.874,
+     "metalMean": 0.0,
+     "aoMean": 0.959,
+     "seam": 0.584
+    }
+   },
+   "meanLinear": [
+    0.2109,
+    0.2022,
+    0.1607
+   ],
+   "cc0": {
+    "source": "polyhaven",
+    "asset": "rock_face_03",
+    "page": "https://polyhaven.com/a/rock_face_03",
+    "license": "CC0 1.0",
+    "authors": [
+     "Dario Barresi",
+     "Rico Cilliers"
+    ],
+    "tile_m": 2.7,
+    "sizes": {
+     "1024": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/rock_face_03/rock_face_03_1024_c.webp",
+        "bytes": 306720
+       },
+       "n": {
+        "file": "cc0/polyhaven/rock_face_03/rock_face_03_1024_n.webp",
+        "bytes": 442476
+       },
+       "orm": {
+        "file": "cc0/polyhaven/rock_face_03/rock_face_03_1024_orm.webp",
+        "bytes": 167180
+       },
+       "h": {
+        "file": "cc0/polyhaven/rock_face_03/rock_face_03_1024_h.webp",
+        "bytes": 26150
+       }
+      },
+      "meanLinear": [
+       0.2329,
+       0.1456,
+       0.0838
+      ],
+      "aoMean": 0.915,
+      "roughMean": 0.818,
+      "metalMean": 0.005,
+      "seam": 0.929
+     },
+     "2048": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/rock_face_03/rock_face_03_2048_c.webp",
+        "bytes": 1000636
+       },
+       "n": {
+        "file": "cc0/polyhaven/rock_face_03/rock_face_03_2048_n.webp",
+        "bytes": 1299472
+       },
+       "orm": {
+        "file": "cc0/polyhaven/rock_face_03/rock_face_03_2048_orm.webp",
+        "bytes": 548512
+       },
+       "h": {
+        "file": "cc0/polyhaven/rock_face_03/rock_face_03_2048_h.webp",
+        "bytes": 54536
+       }
+      },
+      "meanLinear": [
+       0.2336,
+       0.1465,
+       0.0846
+      ],
+      "aoMean": 0.915,
+      "roughMean": 0.818,
+      "metalMean": 0.005,
+      "seam": 1.134
+     }
+    },
+    "meanLinear": [
+     0.2336,
+     0.1465,
+     0.0846
+    ]
+   },
+   "prefer": "cc0"
+  },
+  "cobble": {
+   "tile_m": 2.0,
+   "depth_m": 0.05,
+   "note": "rounded cobbles, worn tops, earth and grit in the joints",
+   "sheen": 0.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "cobble_1024_c.webp",
+       "bytes": 158714
+      },
+      "n": {
+       "file": "cobble_1024_n.webp",
+       "bytes": 141322
+      },
+      "orm": {
+       "file": "cobble_1024_orm.webp",
+       "bytes": 88752
+      },
+      "h": {
+       "file": "cobble_1024_h.webp",
+       "bytes": 40668
+      }
+     },
+     "meanLinear": [
+      0.1774,
+      0.1515,
+      0.1253
+     ],
+     "roughMean": 0.692,
+     "metalMean": 0.0,
+     "aoMean": 0.874,
+     "seam": 0.75
+    }
+   },
+   "meanLinear": [
+    0.1769,
+    0.1516,
+    0.1256
+   ],
+   "cc0": {
+    "source": "polyhaven",
+    "asset": "cobblestone_floor_04",
+    "page": "https://polyhaven.com/a/cobblestone_floor_04",
+    "license": "CC0 1.0",
+    "authors": [
+     "Rob Tuytel"
+    ],
+    "tile_m": 1.5,
+    "sizes": {
+     "1024": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/cobblestone_floor_04/cobblestone_floor_04_1024_c.webp",
+        "bytes": 301892
+       },
+       "n": {
+        "file": "cc0/polyhaven/cobblestone_floor_04/cobblestone_floor_04_1024_n.webp",
+        "bytes": 331626
+       },
+       "orm": {
+        "file": "cc0/polyhaven/cobblestone_floor_04/cobblestone_floor_04_1024_orm.webp",
+        "bytes": 247810
+       },
+       "h": {
+        "file": "cc0/polyhaven/cobblestone_floor_04/cobblestone_floor_04_1024_h.webp",
+        "bytes": 45830
+       }
+      },
+      "meanLinear": [
+       0.282,
+       0.2307,
+       0.1515
+      ],
+      "aoMean": 0.702,
+      "roughMean": 0.627,
+      "metalMean": 0.009,
+      "seam": 0.839
+     },
+     "2048": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/cobblestone_floor_04/cobblestone_floor_04_2048_c.webp",
+        "bytes": 838030
+       },
+       "n": {
+        "file": "cc0/polyhaven/cobblestone_floor_04/cobblestone_floor_04_2048_n.webp",
+        "bytes": 850112
+       },
+       "orm": {
+        "file": "cc0/polyhaven/cobblestone_floor_04/cobblestone_floor_04_2048_orm.webp",
+        "bytes": 674480
+       },
+       "h": {
+        "file": "cc0/polyhaven/cobblestone_floor_04/cobblestone_floor_04_2048_h.webp",
+        "bytes": 95078
+       }
+      },
+      "meanLinear": [
+       0.2829,
+       0.2312,
+       0.1516
+      ],
+      "aoMean": 0.702,
+      "roughMean": 0.627,
+      "metalMean": 0.008,
+      "seam": 1.117
+     }
+    },
+    "meanLinear": [
+     0.2829,
+     0.2312,
+     0.1516
+    ]
+   },
+   "prefer": "cc0"
+  },
+  "dirt": {
+   "tile_m": 2.0,
+   "depth_m": 0.03,
+   "note": "packed earth: eroded runnels, pebbles, dry cracks, damp hollows",
+   "sheen": 0.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "dirt_1024_c.webp",
+       "bytes": 89538
+      },
+      "n": {
+       "file": "dirt_1024_n.webp",
+       "bytes": 196578
+      },
+      "orm": {
+       "file": "dirt_1024_orm.webp",
+       "bytes": 66300
+      },
+      "h": {
+       "file": "dirt_1024_h.webp",
+       "bytes": 50526
+      }
+     },
+     "meanLinear": [
+      0.1292,
+      0.0748,
+      0.04
+     ],
+     "roughMean": 0.854,
+     "metalMean": 0.0,
+     "aoMean": 0.971,
+     "seam": 0.756
+    }
+   },
+   "meanLinear": [
+    0.1289,
+    0.0746,
+    0.0398
+   ],
+   "cc0": {
+    "source": "polyhaven",
+    "asset": "rocky_trail",
+    "page": "https://polyhaven.com/a/rocky_trail",
+    "license": "CC0 1.0",
+    "authors": [
+     "Amal Kumar"
+    ],
+    "tile_m": 2.0,
+    "sizes": {
+     "1024": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/rocky_trail/rocky_trail_1024_c.webp",
+        "bytes": 396690
+       },
+       "n": {
+        "file": "cc0/polyhaven/rocky_trail/rocky_trail_1024_n.webp",
+        "bytes": 596944
+       },
+       "orm": {
+        "file": "cc0/polyhaven/rocky_trail/rocky_trail_1024_orm.webp",
+        "bytes": 345496
+       },
+       "h": {
+        "file": "cc0/polyhaven/rocky_trail/rocky_trail_1024_h.webp",
+        "bytes": 61280
+       }
+      },
+      "meanLinear": [
+       0.2996,
+       0.224,
+       0.1511
+      ],
+      "aoMean": 0.627,
+      "roughMean": 0.649,
+      "metalMean": 0.007,
+      "seam": 0.983
+     },
+     "2048": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/rocky_trail/rocky_trail_2048_c.webp",
+        "bytes": 1254072
+       },
+       "n": {
+        "file": "cc0/polyhaven/rocky_trail/rocky_trail_2048_n.webp",
+        "bytes": 1924852
+       },
+       "orm": {
+        "file": "cc0/polyhaven/rocky_trail/rocky_trail_2048_orm.webp",
+        "bytes": 973704
+       },
+       "h": {
+        "file": "cc0/polyhaven/rocky_trail/rocky_trail_2048_h.webp",
+        "bytes": 129978
+       }
+      },
+      "meanLinear": [
+       0.3012,
+       0.2252,
+       0.1525
+      ],
+      "aoMean": 0.627,
+      "roughMean": 0.649,
+      "metalMean": 0.007,
+      "seam": 1.138
+     }
+    },
+    "meanLinear": [
+     0.3012,
+     0.2252,
+     0.1525
+    ]
+   },
+   "prefer": "cc0"
+  },
+  "grass_ground": {
+   "tile_m": 1.5,
+   "depth_m": 0.03,
+   "note": "short turf: thousands of blades over soil and thatch",
+   "sheen": 0.3,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "grass_ground_1024_c.webp",
+       "bytes": 469104
+      },
+      "n": {
+       "file": "grass_ground_1024_n.webp",
+       "bytes": 821104
+      },
+      "orm": {
+       "file": "grass_ground_1024_orm.webp",
+       "bytes": 587148
+      },
+      "h": {
+       "file": "grass_ground_1024_h.webp",
+       "bytes": 450674
+      }
+     },
+     "meanLinear": [
+      0.0903,
+      0.0978,
+      0.0252
+     ],
+     "roughMean": 0.853,
+     "metalMean": 0.0,
+     "aoMean": 0.636,
+     "seam": 0.84
+    }
+   },
+   "meanLinear": [
+    0.0932,
+    0.1129,
+    0.0253
+   ],
+   "cc0": {
+    "source": "polyhaven",
+    "asset": "leafy_grass",
+    "page": "https://polyhaven.com/a/leafy_grass",
+    "license": "CC0 1.0",
+    "authors": [
+     "Charlotte Baglioni"
+    ],
+    "tile_m": 2.0,
+    "sizes": {
+     "1024": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/leafy_grass/leafy_grass_1024_c.webp",
+        "bytes": 443478
+       },
+       "n": {
+        "file": "cc0/polyhaven/leafy_grass/leafy_grass_1024_n.webp",
+        "bytes": 634862
+       },
+       "orm": {
+        "file": "cc0/polyhaven/leafy_grass/leafy_grass_1024_orm.webp",
+        "bytes": 320156
+       },
+       "h": {
+        "file": "cc0/polyhaven/leafy_grass/leafy_grass_1024_h.webp",
+        "bytes": 201422
+       }
+      },
+      "meanLinear": [
+       0.3213,
+       0.2364,
+       0.1065
+      ],
+      "aoMean": 0.74,
+      "roughMean": 0.685,
+      "metalMean": 0.009,
+      "seam": 1.068
+     },
+     "2048": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/leafy_grass/leafy_grass_2048_c.webp",
+        "bytes": 1465054
+       },
+       "n": {
+        "file": "cc0/polyhaven/leafy_grass/leafy_grass_2048_n.webp",
+        "bytes": 2210482
+       },
+       "orm": {
+        "file": "cc0/polyhaven/leafy_grass/leafy_grass_2048_orm.webp",
+        "bytes": 1065714
+       },
+       "h": {
+        "file": "cc0/polyhaven/leafy_grass/leafy_grass_2048_h.webp",
+        "bytes": 502592
+       }
+      },
+      "meanLinear": [
+       0.3241,
+       0.2387,
+       0.1089
+      ],
+      "aoMean": 0.74,
+      "roughMean": 0.685,
+      "metalMean": 0.009,
+      "seam": 1.218
+     }
+    },
+    "meanLinear": [
+     0.3241,
+     0.2387,
+     0.1089
+    ]
+   },
+   "prefer": "cc0"
+  },
+  "sand": {
+   "tile_m": 2.0,
+   "depth_m": 0.02,
+   "note": "wind ripples, coarse grains in the troughs, scattered shell bits",
+   "sheen": 0.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "sand_1024_c.webp",
+       "bytes": 268644
+      },
+      "n": {
+       "file": "sand_1024_n.webp",
+       "bytes": 238518
+      },
+      "orm": {
+       "file": "sand_1024_orm.webp",
+       "bytes": 59846
+      },
+      "h": {
+       "file": "sand_1024_h.webp",
+       "bytes": 66790
+      }
+     },
+     "meanLinear": [
+      0.4471,
+      0.3196,
+      0.1651
+     ],
+     "roughMean": 0.916,
+     "metalMean": 0.0,
+     "aoMean": 0.942,
+     "seam": 0.885
+    }
+   },
+   "meanLinear": [
+    0.4466,
+    0.3192,
+    0.165
+   ],
+   "cc0": {
+    "source": "polyhaven",
+    "asset": "sand_01",
+    "page": "https://polyhaven.com/a/sand_01",
+    "license": "CC0 1.0",
+    "authors": [
+     "Rob Tuytel"
+    ],
+    "tile_m": 1.5,
+    "sizes": {
+     "1024": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/sand_01/sand_01_1024_c.webp",
+        "bytes": 264194
+       },
+       "n": {
+        "file": "cc0/polyhaven/sand_01/sand_01_1024_n.webp",
+        "bytes": 321366
+       },
+       "orm": {
+        "file": "cc0/polyhaven/sand_01/sand_01_1024_orm.webp",
+        "bytes": 112510
+       },
+       "h": {
+        "file": "cc0/polyhaven/sand_01/sand_01_1024_h.webp",
+        "bytes": 43300
+       }
+      },
+      "meanLinear": [
+       0.3823,
+       0.3069,
+       0.1625
+      ],
+      "aoMean": 0.859,
+      "roughMean": 0.988,
+      "metalMean": 0.004,
+      "seam": 1.079
+     },
+     "2048": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/sand_01/sand_01_2048_c.webp",
+        "bytes": 715862
+       },
+       "n": {
+        "file": "cc0/polyhaven/sand_01/sand_01_2048_n.webp",
+        "bytes": 694936
+       },
+       "orm": {
+        "file": "cc0/polyhaven/sand_01/sand_01_2048_orm.webp",
+        "bytes": 270682
+       },
+       "h": {
+        "file": "cc0/polyhaven/sand_01/sand_01_2048_h.webp",
+        "bytes": 88680
+       }
+      },
+      "meanLinear": [
+       0.383,
+       0.3073,
+       0.1628
+      ],
+      "aoMean": 0.859,
+      "roughMean": 0.989,
+      "metalMean": 0.004,
+      "seam": 1.302
+     }
+    },
+    "meanLinear": [
+     0.383,
+     0.3073,
+     0.1628
+    ]
+   },
+   "prefer": "cc0"
+  },
+  "planks": {
+   "tile_m": 2.0,
+   "depth_m": 0.012,
+   "note": "boards with grain, growth rings, knots, butt joints, nails, grey weathering",
+   "sheen": 0.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "planks_1024_c.webp",
+       "bytes": 139526
+      },
+      "n": {
+       "file": "planks_1024_n.webp",
+       "bytes": 105128
+      },
+      "orm": {
+       "file": "planks_1024_orm.webp",
+       "bytes": 62252
+      },
+      "h": {
+       "file": "planks_1024_h.webp",
+       "bytes": 49254
+      }
+     },
+     "meanLinear": [
+      0.1806,
+      0.0965,
+      0.0471
+     ],
+     "roughMean": 0.74,
+     "metalMean": 0.003,
+     "aoMean": 0.966,
+     "seam": 0.949
+    }
+   },
+   "meanLinear": [
+    0.1806,
+    0.0966,
+    0.0471
+   ],
+   "cc0": {
+    "source": "polyhaven",
+    "asset": "weathered_brown_planks",
+    "page": "https://polyhaven.com/a/weathered_brown_planks",
+    "license": "CC0 1.0",
+    "authors": [
+     "Dimitrios Savva",
+     "Rico Cilliers"
+    ],
+    "tile_m": 1.8,
+    "sizes": {
+     "1024": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/weathered_brown_planks/weathered_brown_planks_1024_c.webp",
+        "bytes": 203820
+       },
+       "n": {
+        "file": "cc0/polyhaven/weathered_brown_planks/weathered_brown_planks_1024_n.webp",
+        "bytes": 222428
+       },
+       "orm": {
+        "file": "cc0/polyhaven/weathered_brown_planks/weathered_brown_planks_1024_orm.webp",
+        "bytes": 165234
+       }
+      },
+      "meanLinear": [
+       0.121,
+       0.0747,
+       0.0448
+      ],
+      "aoMean": 0.949,
+      "roughMean": 0.654,
+      "metalMean": 0.009,
+      "seam": 1.141
+     }
+    },
+    "meanLinear": [
+     0.121,
+     0.0747,
+     0.0448
+    ]
+   },
+   "prefer": "cc0"
+  },
+  "bark": {
+   "tile_m": 1.0,
+   "depth_m": 0.035,
+   "note": "deep vertical furrows, plated ridges, moss in the furrows",
+   "sheen": 0.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "bark_1024_c.webp",
+       "bytes": 103920
+      },
+      "n": {
+       "file": "bark_1024_n.webp",
+       "bytes": 303916
+      },
+      "orm": {
+       "file": "bark_1024_orm.webp",
+       "bytes": 146816
+      },
+      "h": {
+       "file": "bark_1024_h.webp",
+       "bytes": 59402
+      }
+     },
+     "meanLinear": [
+      0.0757,
+      0.0549,
+      0.0362
+     ],
+     "roughMean": 0.912,
+     "metalMean": 0.0,
+     "aoMean": 0.85,
+     "seam": 0.941
+    }
+   },
+   "meanLinear": [
+    0.0762,
+    0.0556,
+    0.0365
+   ],
+   "cc0": {
+    "source": "polyhaven",
+    "asset": "bark_brown_02",
+    "page": "https://polyhaven.com/a/bark_brown_02",
+    "license": "CC0 1.0",
+    "authors": [
+     "Rob Tuytel"
+    ],
+    "tile_m": 1.0,
+    "sizes": {
+     "1024": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/bark_brown_02/bark_brown_02_1024_c.webp",
+        "bytes": 353144
+       },
+       "n": {
+        "file": "cc0/polyhaven/bark_brown_02/bark_brown_02_1024_n.webp",
+        "bytes": 418956
+       },
+       "orm": {
+        "file": "cc0/polyhaven/bark_brown_02/bark_brown_02_1024_orm.webp",
+        "bytes": 190042
+       }
+      },
+      "meanLinear": [
+       0.1279,
+       0.105,
+       0.0634
+      ],
+      "aoMean": 0.588,
+      "roughMean": 0.902,
+      "metalMean": 0.008,
+      "seam": 1.494
+     }
+    },
+    "meanLinear": [
+     0.1279,
+     0.105,
+     0.0634
+    ]
+   },
+   "prefer": "cc0"
+  },
+  "plaster": {
+   "tile_m": 2.0,
+   "depth_m": 0.02,
+   "note": "lime plaster: trowel swirls, hairline cracks, rain streaks, patches fallen off to the stone",
+   "sheen": 0.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "plaster_1024_c.webp",
+       "bytes": 240244
+      },
+      "n": {
+       "file": "plaster_1024_n.webp",
+       "bytes": 110896
+      },
+      "orm": {
+       "file": "plaster_1024_orm.webp",
+       "bytes": 33724
+      },
+      "h": {
+       "file": "plaster_1024_h.webp",
+       "bytes": 32506
+      }
+     },
+     "meanLinear": [
+      0.5787,
+      0.5181,
+      0.4151
+     ],
+     "roughMean": 0.901,
+     "metalMean": 0.0,
+     "aoMean": 0.985,
+     "seam": 0.752
+    }
+   },
+   "meanLinear": [
+    0.5774,
+    0.5173,
+    0.4145
+   ],
+   "cc0": {
+    "source": "polyhaven",
+    "asset": "white_rough_plaster",
+    "page": "https://polyhaven.com/a/white_rough_plaster",
+    "license": "CC0 1.0",
+    "authors": [
+     "Rob Tuytel"
+    ],
+    "tile_m": 1.0,
+    "sizes": {
+     "1024": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/white_rough_plaster/white_rough_plaster_1024_c.webp",
+        "bytes": 407584
+       },
+       "n": {
+        "file": "cc0/polyhaven/white_rough_plaster/white_rough_plaster_1024_n.webp",
+        "bytes": 313696
+       },
+       "orm": {
+        "file": "cc0/polyhaven/white_rough_plaster/white_rough_plaster_1024_orm.webp",
+        "bytes": 118658
+       }
+      },
+      "meanLinear": [
+       0.4969,
+       0.4916,
+       0.4558
+      ],
+      "aoMean": 0.814,
+      "roughMean": 0.52,
+      "metalMean": 0.005,
+      "seam": 3.228
+     }
+    },
+    "meanLinear": [
+     0.4969,
+     0.4916,
+     0.4558
+    ]
+   },
+   "prefer": "cc0"
+  },
+  "roof_tile": {
+   "tile_m": 2.0,
+   "depth_m": 0.05,
+   "note": "fired clay barrel tiles in staggered rows, burnt ones, moss at the laps",
+   "sheen": 0.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "roof_tile_1024_c.webp",
+       "bytes": 134848
+      },
+      "n": {
+       "file": "roof_tile_1024_n.webp",
+       "bytes": 118576
+      },
+      "orm": {
+       "file": "roof_tile_1024_orm.webp",
+       "bytes": 40314
+      },
+      "h": {
+       "file": "roof_tile_1024_h.webp",
+       "bytes": 31216
+      }
+     },
+     "meanLinear": [
+      0.2966,
+      0.0792,
+      0.0292
+     ],
+     "roughMean": 0.762,
+     "metalMean": 0.0,
+     "aoMean": 0.915,
+     "seam": 0.998
+    },
+    "2048": {
+     "files": {
+      "c": {
+       "file": "roof_tile_2048_c.webp",
+       "bytes": 214348
+      },
+      "n": {
+       "file": "roof_tile_2048_n.webp",
+       "bytes": 290558
+      },
+      "orm": {
+       "file": "roof_tile_2048_orm.webp",
+       "bytes": 90030
+      },
+      "h": {
+       "file": "roof_tile_2048_h.webp",
+       "bytes": 62626
+      }
+     },
+     "meanLinear": [
+      0.2959,
+      0.0788,
+      0.0293
+     ],
+     "roughMean": 0.762,
+     "metalMean": 0.0,
+     "aoMean": 0.915,
+     "seam": 0.998
+    }
+   },
+   "meanLinear": [
+    0.2959,
+    0.0788,
+    0.0293
+   ]
+  },
+  "brick": {
+   "tile_m": 1.0,
+   "depth_m": 0.02,
+   "note": "running bond bricks with chipped arrises, burnt headers, recessed lime mortar",
+   "sheen": 0.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "brick_1024_c.webp",
+       "bytes": 173506
+      },
+      "n": {
+       "file": "brick_1024_n.webp",
+       "bytes": 256698
+      },
+      "orm": {
+       "file": "brick_1024_orm.webp",
+       "bytes": 114792
+      },
+      "h": {
+       "file": "brick_1024_h.webp",
+       "bytes": 66982
+      }
+     },
+     "meanLinear": [
+      0.2884,
+      0.1407,
+      0.0967
+     ],
+     "roughMean": 0.859,
+     "metalMean": 0.0,
+     "aoMean": 0.826,
+     "seam": 0.603
+    }
+   },
+   "meanLinear": [
+    0.2889,
+    0.1412,
+    0.0968
+   ],
+   "cc0": {
+    "source": "polyhaven",
+    "asset": "medieval_red_brick",
+    "page": "https://polyhaven.com/a/medieval_red_brick",
+    "license": "CC0 1.0",
+    "authors": [
+     "Rob Tuytel"
+    ],
+    "tile_m": 2.0,
+    "sizes": {
+     "1024": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/medieval_red_brick/medieval_red_brick_1024_c.webp",
+        "bytes": 244818
+       },
+       "n": {
+        "file": "cc0/polyhaven/medieval_red_brick/medieval_red_brick_1024_n.webp",
+        "bytes": 459080
+       },
+       "orm": {
+        "file": "cc0/polyhaven/medieval_red_brick/medieval_red_brick_1024_orm.webp",
+        "bytes": 137908
+       }
+      },
+      "meanLinear": [
+       0.2278,
+       0.1334,
+       0.0882
+      ],
+      "aoMean": 0.87,
+      "roughMean": 0.937,
+      "metalMean": 0.004,
+      "seam": 1.14
+     }
+    },
+    "meanLinear": [
+     0.2278,
+     0.1334,
+     0.0882
+    ]
+   },
+   "prefer": "cc0"
+  },
+  "iron": {
+   "tile_m": 1.0,
+   "depth_m": 0.004,
+   "note": "hand-forged iron: hammer dimples, pitting, rust blooms",
+   "sheen": 0.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "iron_1024_c.webp",
+       "bytes": 39442
+      },
+      "n": {
+       "file": "iron_1024_n.webp",
+       "bytes": 133980
+      },
+      "orm": {
+       "file": "iron_1024_orm.webp",
+       "bytes": 66466
+      },
+      "h": {
+       "file": "iron_1024_h.webp",
+       "bytes": 76874
+      }
+     },
+     "meanLinear": [
+      0.1107,
+      0.1051,
+      0.1123
+     ],
+     "roughMean": 0.584,
+     "metalMean": 0.943,
+     "aoMean": 0.994,
+     "seam": 0.784
+    }
+   },
+   "meanLinear": [
+    0.1107,
+    0.1051,
+    0.1123
+   ]
+  },
+  "steel": {
+   "tile_m": 0.5,
+   "depth_m": 0.0008,
+   "note": "brushed steel: fine linear grain, fine scratches, faint smudges",
+   "sheen": 0.0,
+   "clearcoat": 0.25,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "steel_1024_c.webp",
+       "bytes": 14652
+      },
+      "n": {
+       "file": "steel_1024_n.webp",
+       "bytes": 182990
+      },
+      "orm": {
+       "file": "steel_1024_orm.webp",
+       "bytes": 75094
+      },
+      "h": {
+       "file": "steel_1024_h.webp",
+       "bytes": 149448
+      }
+     },
+     "meanLinear": [
+      0.5264,
+      0.551,
+      0.5754
+     ],
+     "roughMean": 0.327,
+     "metalMean": 1.0,
+     "aoMean": 0.991,
+     "seam": 0.853
+    }
+   },
+   "meanLinear": [
+    0.5264,
+    0.551,
+    0.5754
+   ]
+  },
+  "gold": {
+   "tile_m": 0.5,
+   "depth_m": 0.0008,
+   "note": "polished gold: micro scratches, hammered softness, tarnish in the lows",
+   "sheen": 0.0,
+   "clearcoat": 0.6,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "gold_1024_c.webp",
+       "bytes": 16996
+      },
+      "n": {
+       "file": "gold_1024_n.webp",
+       "bytes": 113480
+      },
+      "orm": {
+       "file": "gold_1024_orm.webp",
+       "bytes": 33286
+      },
+      "h": {
+       "file": "gold_1024_h.webp",
+       "bytes": 101902
+      }
+     },
+     "meanLinear": [
+      0.9289,
+      0.6568,
+      0.187
+     ],
+     "roughMean": 0.204,
+     "metalMean": 1.0,
+     "aoMean": 0.997,
+     "seam": 0.536
+    }
+   },
+   "meanLinear": [
+    0.9289,
+    0.6568,
+    0.187
+   ]
+  },
+  "leather": {
+   "tile_m": 0.5,
+   "depth_m": 0.002,
+   "note": "full grain leather: pebble grain, pores, creases, scuffed lighter wear",
+   "sheen": 0.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "leather_1024_c.webp",
+       "bytes": 65394
+      },
+      "n": {
+       "file": "leather_1024_n.webp",
+       "bytes": 504206
+      },
+      "orm": {
+       "file": "leather_1024_orm.webp",
+       "bytes": 228760
+      },
+      "h": {
+       "file": "leather_1024_h.webp",
+       "bytes": 312152
+      }
+     },
+     "meanLinear": [
+      0.1054,
+      0.0409,
+      0.0149
+     ],
+     "roughMean": 0.6,
+     "metalMean": 0.0,
+     "aoMean": 0.924,
+     "seam": 0.966
+    }
+   },
+   "meanLinear": [
+    0.1054,
+    0.0409,
+    0.0149
+   ],
+   "cc0": {
+    "source": "polyhaven",
+    "asset": "brown_leather",
+    "page": "https://polyhaven.com/a/brown_leather",
+    "license": "CC0 1.0",
+    "authors": [
+     "Rob Tuytel"
+    ],
+    "tile_m": 0.4,
+    "sizes": {
+     "1024": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/brown_leather/brown_leather_1024_c.webp",
+        "bytes": 232138
+       },
+       "n": {
+        "file": "cc0/polyhaven/brown_leather/brown_leather_1024_n.webp",
+        "bytes": 322250
+       },
+       "orm": {
+        "file": "cc0/polyhaven/brown_leather/brown_leather_1024_orm.webp",
+        "bytes": 462250
+       }
+      },
+      "meanLinear": [
+       0.0833,
+       0.0274,
+       0.0056
+      ],
+      "aoMean": 0.88,
+      "roughMean": 0.662,
+      "metalMean": 0.022,
+      "seam": 1.285
+     }
+    },
+    "meanLinear": [
+     0.0833,
+     0.0274,
+     0.0056
+    ]
+   },
+   "prefer": "cc0"
+  },
+  "wood": {
+   "tile_m": 1.0,
+   "depth_m": 0.003,
+   "note": "sawn wood without joints: growth rings, flecks, a few small knots, soft wear",
+   "sheen": 0.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "wood_1024_c.webp",
+       "bytes": 113722
+      },
+      "n": {
+       "file": "wood_1024_n.webp",
+       "bytes": 159972
+      },
+      "orm": {
+       "file": "wood_1024_orm.webp",
+       "bytes": 50762
+      },
+      "h": {
+       "file": "wood_1024_h.webp",
+       "bytes": 93818
+      }
+     },
+     "meanLinear": [
+      0.1834,
+      0.0806,
+      0.0306
+     ],
+     "roughMean": 0.678,
+     "metalMean": 0.0,
+     "aoMean": 0.966,
+     "seam": 0.874
+    }
+   },
+   "meanLinear": [
+    0.1834,
+    0.0806,
+    0.0306
+   ],
+   "cc0": {
+    "source": "polyhaven",
+    "asset": "fine_grained_wood",
+    "page": "https://polyhaven.com/a/fine_grained_wood",
+    "license": "CC0 1.0",
+    "authors": [
+     "Rob Tuytel"
+    ],
+    "tile_m": 0.6,
+    "sizes": {
+     "1024": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/fine_grained_wood/fine_grained_wood_1024_c.webp",
+        "bytes": 113540
+       },
+       "n": {
+        "file": "cc0/polyhaven/fine_grained_wood/fine_grained_wood_1024_n.webp",
+        "bytes": 37480
+       },
+       "orm": {
+        "file": "cc0/polyhaven/fine_grained_wood/fine_grained_wood_1024_orm.webp",
+        "bytes": 232432
+       }
+      },
+      "meanLinear": [
+       0.0551,
+       0.0303,
+       0.0155
+      ],
+      "aoMean": 0.816,
+      "roughMean": 0.891,
+      "metalMean": 0.01,
+      "seam": 1.259
+     }
+    },
+    "meanLinear": [
+     0.0551,
+     0.0303,
+     0.0155
+    ]
+   },
+   "prefer": "cc0"
+  },
+  "cloth_linen": {
+   "tile_m": 0.2,
+   "depth_m": 0.0012,
+   "note": "plain-weave linen: slubbed threads, soft fuzz, faint wear",
+   "sheen": 1.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "cloth_linen_1024_c.webp",
+       "bytes": 300642
+      },
+      "n": {
+       "file": "cloth_linen_1024_n.webp",
+       "bytes": 567084
+      },
+      "orm": {
+       "file": "cloth_linen_1024_orm.webp",
+       "bytes": 267554
+      },
+      "h": {
+       "file": "cloth_linen_1024_h.webp",
+       "bytes": 298676
+      }
+     },
+     "meanLinear": [
+      0.5198,
+      0.4444,
+      0.32
+     ],
+     "roughMean": 0.898,
+     "metalMean": 0.0,
+     "aoMean": 0.876,
+     "seam": 0.968
+    }
+   },
+   "meanLinear": [
+    0.5198,
+    0.4444,
+    0.32
+   ],
+   "cc0": {
+    "source": "polyhaven",
+    "asset": "hessian_230",
+    "page": "https://polyhaven.com/a/hessian_230",
+    "license": "CC0 1.0",
+    "authors": [
+     "colormass",
+     "Rico Cilliers"
+    ],
+    "tile_m": 0.269,
+    "sizes": {
+     "1024": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/hessian_230/hessian_230_1024_c.webp",
+        "bytes": 366180
+       },
+       "n": {
+        "file": "cc0/polyhaven/hessian_230/hessian_230_1024_n.webp",
+        "bytes": 356936
+       },
+       "orm": {
+        "file": "cc0/polyhaven/hessian_230/hessian_230_1024_orm.webp",
+        "bytes": 368092
+       }
+      },
+      "meanLinear": [
+       0.2792,
+       0.1985,
+       0.1068
+      ],
+      "aoMean": 0.903,
+      "roughMean": 0.584,
+      "metalMean": 0.248,
+      "seam": 1.29
+     }
+    },
+    "meanLinear": [
+     0.2792,
+     0.1985,
+     0.1068
+    ]
+   },
+   "prefer": "cc0"
+  },
+  "cloth_wool": {
+   "tile_m": 0.2,
+   "depth_m": 0.0016,
+   "note": "2/2 twill wool: diagonal ribs, hairy fuzz, pilling",
+   "sheen": 1.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "cloth_wool_1024_c.webp",
+       "bytes": 176960
+      },
+      "n": {
+       "file": "cloth_wool_1024_n.webp",
+       "bytes": 554028
+      },
+      "orm": {
+       "file": "cloth_wool_1024_orm.webp",
+       "bytes": 263160
+      },
+      "h": {
+       "file": "cloth_wool_1024_h.webp",
+       "bytes": 260576
+      }
+     },
+     "meanLinear": [
+      0.1812,
+      0.1442,
+      0.1125
+     ],
+     "roughMean": 0.955,
+     "metalMean": 0.0,
+     "aoMean": 0.878,
+     "seam": 1.002
+    }
+   },
+   "meanLinear": [
+    0.1812,
+    0.1442,
+    0.1125
+   ],
+   "cc0": {
+    "source": "polyhaven",
+    "asset": "caban",
+    "page": "https://polyhaven.com/a/caban",
+    "license": "CC0 1.0",
+    "authors": [
+     "colormass",
+     "Rico Cilliers"
+    ],
+    "tile_m": 0.274,
+    "sizes": {
+     "1024": {
+      "files": {
+       "c": {
+        "file": "cc0/polyhaven/caban/caban_1024_c.webp",
+        "bytes": 142166
+       },
+       "n": {
+        "file": "cc0/polyhaven/caban/caban_1024_n.webp",
+        "bytes": 99150
+       },
+       "orm": {
+        "file": "cc0/polyhaven/caban/caban_1024_orm.webp",
+        "bytes": 421276
+       }
+      },
+      "meanLinear": [
+       0.6168,
+       0.1323,
+       0.0014
+      ],
+      "aoMean": 0.936,
+      "roughMean": 0.811,
+      "metalMean": 0.038,
+      "seam": 1.11
+     }
+    },
+    "meanLinear": [
+     0.6168,
+     0.1323,
+     0.0014
+    ]
+   },
+   "prefer": "cc0"
+  },
+  "skin": {
+   "tile_m": 0.08,
+   "depth_m": 0.0003,
+   "note": "skin micro detail: pores, fine crossing wrinkles, faint mottling (a detail layer, colour mean neutral)",
+   "sheen": 0.0,
+   "clearcoat": 0.0,
+   "sizes": {
+    "1024": {
+     "files": {
+      "c": {
+       "file": "skin_1024_c.webp",
+       "bytes": 265972
+      },
+      "n": {
+       "file": "skin_1024_n.webp",
+       "bytes": 703776
+      },
+      "orm": {
+       "file": "skin_1024_orm.webp",
+       "bytes": 369590
+      },
+      "h": {
+       "file": "skin_1024_h.webp",
+       "bytes": 496822
+      }
+     },
+     "meanLinear": [
+      0.5158,
+      0.3608,
+      0.2965
+     ],
+     "roughMean": 0.449,
+     "metalMean": 0.0,
+     "aoMean": 0.91,
+     "seam": 0.928
+    }
+   },
+   "meanLinear": [
+    0.5158,
+    0.3608,
+    0.2965
+   ]
+  }
+ },
+ "generator": "tools/texforge/texforge.py (procedural, no downloads; CC0 like the rest of assets3d)",
+ "normal": "OpenGL convention (+Y up the image), three.js default flipY",
+ "orm": "R ambient occlusion, G roughness, B metalness",
+ "budget": 41943040,
+ "outfit": {
+  "rep": 4,
+  "size": 1024,
+  "kinds": {
+   "cloth": {
+    "file": "outfit_cloth_1024.webp",
+    "bytes": 323318,
+    "seam": 0.97
+   },
+   "quilt": {
+    "file": "outfit_quilt_1024.webp",
+    "bytes": 332014,
+    "seam": 0.448
+   },
+   "leather": {
+    "file": "outfit_leather_1024.webp",
+    "bytes": 550022,
+    "seam": 0.895
+   },
+   "mail": {
+    "file": "outfit_mail_1024.webp",
+    "bytes": 491430,
+    "seam": 0.625
+   },
+   "plate": {
+    "file": "outfit_plate_1024.webp",
+    "bytes": 128290,
+    "seam": 0.764
+   },
+   "fur": {
+    "file": "outfit_fur_1024.webp",
+    "bytes": 508504,
+    "seam": 0.951
+   }
+  },
+  "format": "RGBA: R albedo detail (0.5 = dye), G height, B roughness detail (0.5 = kind), A metal mask (src/render3d/outfit/tex.js)"
+ }
+}

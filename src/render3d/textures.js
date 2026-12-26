@@ -45,6 +45,7 @@ export function woodTex(base = '#6a4a2c') {
         g.beginPath(); const x = R(0, w); g.moveTo(x, 0); g.bezierCurveTo(x + R(-4, 4), h / 3, x + R(-4, 4), h * 2 / 3, x + R(-3, 3), h); g.stroke();
       }
     }));
+    woods.get(base).userData.lrKind = 'wood';   // gfxmat: what the HD material layer (materials_hd.js) maps it to; no effect on drawing
   }
   return woods.get(base);
 }
@@ -56,6 +57,7 @@ export function leatherTex(base = '#4a3324') {
       for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(${rand() < 0.5 ? '255,230,200' : '0,0,0'},${R(0.03, 0.08)})`; g.fillRect(R(0, w), R(0, h), R(1, 2), R(1, 2)); }
       g.strokeStyle = 'rgba(0,0,0,0.35)'; for (let y = 4; y < h; y += 8) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y + 3); g.stroke(); }
     }, { repeat: [1, 3] }));
+    leathers.get(base).userData.lrKind = 'leather';   // gfxmat (materials_hd.js)
   }
   return leathers.get(base);
 }
@@ -80,6 +82,7 @@ export function woolTex(base, trim = null, emblem = null) {
       const gr = g.createLinearGradient(0, h * 0.75, 0, h); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.25)');
       g.fillStyle = gr; g.fillRect(0, h * 0.75, w, h * 0.25);
     }));
+    wools.get(k).userData.lrKind = 'wool';   // gfxmat (materials_hd.js)
   }
   return wools.get(k);
 }

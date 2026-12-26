@@ -25,8 +25,14 @@
 //   M.restore(e, spec) / M.saveOf(e)        save fields: mounts (owned kinds), mountPick; missing = none
 //   M.publicOf(e)                           snapshot fields: mount (kind | null), mounts (owned)
 //
-// Events: mount_learn { id, kind, name, ability, source? (a reward: its source) }, mount_fail { id, reason: none | known | level | combat | indoors },
-// dismount { id, kind, reason: cancel | action | damage | indoors | flight | cast | sit | dead }.
+// Events: mount_learn { id, kind, name, ability, source? (a reward: its source) }, mount_fail { id, reason: none | known | level | combat | indoors | water | needs_water },
+// dismount { id, kind, reason: cancel | action | damage | indoors | flight | cast | sit | dead | land }.
+//
+// The medium (Under the Water slice 2, BACKLOG 228; only with ?underwater=1): a mount kind may say `medium: 'water'` (the
+// Reef Seahorse). A water mount rides only in water (C.swim.inWater: deep water on top, or under it) and is off at the shore
+// (`dismount` reason 'land'); a land mount is as before (the swim rules take it off at the water's edge). Z (the horseshoe)
+// summons a mount of the medium you are in, and the pace rule runs separately for each medium. With no swim rules (the
+// flag off) every mount is a land mount and everything here is as it was.
 
 export const MOUNT_FLAG = 'mounted';         // the riding aura's flag (src/data/mounts.js MOUNT_FLAG says the same)
 
@@ -50,9 +56,11 @@ export function createMounts(C) {
   const BEST = !!(MT && MT.pace === 'best');
   const paced = new Map();
   const speedOfDef = (def) => { const m = (def.mods || []).find((x) => x.stat === 'speed'); return m ? m.add || 0 : 0; };
-  function bestSpeed(e) { let s = 0; for (const k of owned(e)) s = Math.max(s, kinds[k].speed || 0); return s; }
+  const mediumOf = (k) => (kinds[k] && kinds[k].medium) || 'land';
+  const hereMedium = (e) => (C.swim && C.swim.inWater && C.swim.inWater(e) ? 'water' : 'land');
+  function bestSpeed(e, medium = 'land') { let s = 0; for (const k of owned(e)) if (mediumOf(k) === medium) s = Math.max(s, kinds[k].speed || 0); return s; }
   function pace(e, a) {
-    const want = bestSpeed(e);
+    const want = bestSpeed(e, mediumOf(a.def.mount || (MT && MT.byAbility[a.id])));
     if (!(want > speedOfDef(a.def))) return;
     const key = `${a.id}@${want}`;
     let def = paced.get(key);
@@ -120,11 +128,12 @@ export function createMounts(C) {
     const fail = (reason) => { emit({ type: 'mount_fail', id: e.id, reason }); return false; };
     if (!MT || !C.combat) return fail('none');
     if (mountOf(e)) return dismount(e, 'cancel');
-    const have = owned(e);
-    if (!have.length) return fail('none');
+    const here = hereMedium(e);
+    const have = owned(e).filter((k) => mediumOf(k) === here);           // the medium: a water mount in water, a land one on land
+    if (!have.length) return fail(here === 'water' ? 'water' : owned(e).length ? 'needs_water' : 'none');   // only a water mount: not on land
     const want = cmd && cmd.kind && have.includes(cmd.kind) ? cmd.kind : have.includes(e.mountPick) ? e.mountPick : have[have.length - 1];
     if (e.inCombat) return fail('combat');
-    if (!rideable(C.zoneOf(e))) return fail('indoors');
+    if (here === 'land' && !rideable(C.zoneOf(e))) return fail('indoors');
     e.mountPick = want;
     return C.combat.cast(e, { t: 'cast', ability: kinds[want].ability });
   }
@@ -137,7 +146,8 @@ export function createMounts(C) {
     if (e.mountPick !== k) e.mountPick = k;
     if (BEST) pace(e, mountAura(e));                                        // before this tick's move reads the speed
     if (e.dead) return void dismount(e, 'dead');
-    if (!rideable(C.zoneOf(e))) return void dismount(e, 'indoors');         // through a door: off at the step
+    if (mediumOf(k) === 'water') { if (hereMedium(e) !== 'water') return void dismount(e, 'land'); }   // a water mount: off at the shore
+    else if (!rideable(C.zoneOf(e))) return void dismount(e, 'indoors');    // through a door: off at the step
     if (e.flight) return void dismount(e, 'flight');
     if (e.hearth || e.work || (e.cast && !(MT.byAbility[e.cast.ability]))) return void dismount(e, 'cast');
     if (e.sitting) return void dismount(e, 'sit');
@@ -158,7 +168,7 @@ export function createMounts(C) {
     return { mount: mountOf(e), ...(list.length ? { mounts: list } : {}) };
   }
 
-  return { isMountItem, mountOf, buy, grant, command, dismount, tickPlayer, restore, saveOf, publicOf, owned, rideable, bestSpeed };
+  return { isMountItem, mountOf, buy, grant, command, dismount, tickPlayer, restore, saveOf, publicOf, owned, rideable, bestSpeed, mediumOf };
 }
 
 /** The reward hook for a caller that holds the world's context C (C.mounts is createMounts(C); a world without combat

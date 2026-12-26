@@ -43,7 +43,7 @@ export const tests = [
   } },
   { name: 'underwater flag off: applying the underwater content to one object changes nothing shared (a fresh build is still golden)', fn() {
     const { after, onZones } = digests();
-    eq(onZones.length, 2, 'the flag-on content has the two underwater zones');
+    eq(onZones.length, 8, 'the flag-on content has the eight underwater zones (slice 2)');
     const d = diff(golden, after);
     eq(d.length, 0, `shared content changed after applyUnderwater: ${d.slice(0, 12).join(', ')}`);
   } },
@@ -70,10 +70,11 @@ export const tests = [
     const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     const main = read('src/main.js');
     assert(/q\.get\('underwater'\)\s*===\s*'1'/.test(main), 'main.js reads ?underwater=1');
-    for (const f of ['src/main.js', 'src/data/maps/index.js', 'src/sim/world.js', 'src/ui/ui.js', 'src/ui/hud.js', 'src/render3d/zone3d.js', 'src/render3d/renderer3d.js', 'src/render3d/actors.js', 'src/input/input.js']) {
+    for (const f of ['src/main.js', 'src/data/maps/index.js', 'src/sim/world.js', 'src/ui/ui.js', 'src/ui/hud.js', 'src/render3d/zone3d.js', 'src/render3d/renderer3d.js', 'src/render3d/actors.js', 'src/input/input.js',
+      'src/render3d/mount3d.js', 'src/sim/mounts.js', 'src/sim/combat.js', 'src/ui/prof_ui.js', 'src/ui/eventlog.js']) {   // slice 2: the seahorse, the medium, the recipe
       const src = read(f);
       const statics = [...src.matchAll(/^\s*import\s[^;]*?from\s+['"]([^'"]+)['"]/gm)].map((x) => x[1]);
-      const bad = statics.filter((s) => /underwater|swim|breath|larchwater|under_bridge/.test(s));
+      const bad = statics.filter((s) => /underwater|swim|breath|larchwater|under_bridge|seahorse/.test(s));
       eq(bad.length, 0, `${f} imports an underwater module statically: ${bad.join(', ')}`);
     }
   } },

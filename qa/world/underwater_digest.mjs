@@ -20,5 +20,5 @@ if (process.argv[2] === '--print') {
   const m = await import('../../src/data/underwater_content.js');
   const on = m.applyUnderwater(buildContent());
   const after = contentDigest(buildContent());
-  process.stdout.write(JSON.stringify({ before, after, onZones: Object.keys(on.zones).filter((k) => k === 'larchwater_pool' || k === 'under_bridge') }));
+  process.stdout.write(JSON.stringify({ before, after, onZones: Object.keys(on.zones).filter((k) => m.UW_ZONES[k]) }));
 }

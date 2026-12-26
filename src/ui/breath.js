@@ -74,17 +74,23 @@ export function createBreathUI({ g, send, say, toast }) {
   function onEvent(ev, me) {
     if (ev.id !== me) return;
     switch (ev.type) {
-      case 'swim_learn': say('system', W.learn); break;
+      case 'swim_learn': say('system', (W.kitLearn && W.kitLearn[ev.kit]) || W.learn); break;
+      // slice 2: the Kelp Draught, its recipe, the Chorus's air
+      case 'swim_draught': say('system', ev.swift ? W.draughtSwift : ev.under ? W.draught : W.draughtNext); break;
+      case 'swim_recipe': say('system', W.recipe); break;
+      case 'swim_air': say('system', ev.by === me ? W.chorusAirSelf : W.chorusAir(ev.byName || 'A friend')); break;
       case 'swim_dive': say('system', 'You take a deep breath and dive.'); break;
       case 'swim_rise': say('system', 'You come up for air.'); break;
       case 'swim_low': say('error', W.low); toast(W.low); break;
       case 'swim_empty': say('error', W.empty); toast(W.empty); break;
-      case 'dismount': if (ev.reason === 'water') say('system', 'Your mount will not swim. You slide off at the water.'); break;
+      case 'dismount': if (ev.reason === 'water') say('system', W.slideOffWater); else if (ev.reason === 'land') say('system', W.slideOffLand); break;
       case 'swim_wake': say('system', 'You wake on the bank, coughing up river water.'); break;
       case 'swim_page': say('loot', W.page(ev.title)); if (ev.text) say('system', ev.text); break;
       case 'swim_fail': {
         const t = ev.reason === 'cannot' ? W.cannot : ev.reason === 'level' ? W.level(ev.need) : ev.reason === 'far' ? W.far : ev.reason === 'deep' ? W.riseDeep
-          : ev.reason === 'band' ? W.band : ev.reason === 'not_under' ? W.riseNot : ev.reason === 'water' ? 'You cannot ride in deep water.' : null;
+          : ev.reason === 'band' ? W.band : ev.reason === 'not_under' ? W.riseNot : ev.reason === 'water' ? W.noWaterMount
+          : ev.reason === 'had' ? W.draughtHad : ev.reason === 'cannot_swim' ? W.draughtCannot : ev.reason === 'kelp_gone' ? W.kelpGone
+          : ev.reason === 'kelp_far' ? W.kelpFar : ev.reason === 'bag_full' ? W.bagFull : null;
         if (t) { say('error', t); toast(t); }
         break;
       }

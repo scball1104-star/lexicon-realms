@@ -80,6 +80,9 @@ import { createRealms2Fx3 } from './realms2_3d.js';   // wave 3 realms2: lantern
 import { isPlaceZone, doorMouths } from '../render/dungeon_plan.js';
 import { createSkyKit } from './sky_kit.js';     // wave 5 Track A: sky dome, light rig, 3D weather, far hills
 import { skyTier, weatherState } from './sky_rig.js';
+import { gfxHD } from './gfx_flag.js';
+import { HD } from './gfx_hd.js';   // gfxint: the HD tier's modules, fetched only with the flag on (stubs with it off)
+const { createGfxLight } = HD.light || {};   // gfxlight: the HD tier's light, sky light, shadows, fog (?gfx=hd)
 import { createTownLife } from './townlife3d.js';   // wave 7 world life: townsfolk, critters, showers (townlife_plan.js)
 import { showerAt } from './townlife_plan.js';
 import { waterTier, waterSky, setSprayScale } from './water_kit.js';   // wave 7 water kit
@@ -93,6 +96,8 @@ import { tickGround } from './ground_kit.js';   // wave 5 ground kit: the grass 
 import { groundY, setGroundY } from './ground_plan.js';
 import { createBossMarks } from './boss_marks3d.js';   // wave 10 dbosses: share, notch, letters, tether and the red slot   // the shown zone's visible ground height (gentle hills)
 import { titleText } from '../data/titles.js';   // cap 50: the title line on a hero's nameplate
+const { gfxTier, createDrs, createGpuTimer, raiseAnisotropy, hdNoteSeen } = HD.tier;   // gfxgpu: the HD tier (null with the HD flag off)
+import { gfxHD as gfxHDPost } from './gfx_flag.js';   // gfxpost: the HD post stack (?gfx=hd); its own alias, so other gfx lanes' gfxHD import merges beside it
 
 const PX = 16;
 const PITCH = THREE.MathUtils.degToRad(40);
@@ -153,6 +158,11 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   const aqUrl = q.has('aq');   // ?aq=<setting>: drivers pin the setting over Options
   let aqLast = null, aqShadow = null;
   let shadowTick = null, shadowHeld = false;   // perf60: the welcome screen's held shadow frame (draw)
+  // gfxgpu lane (2026-12-24): the HD tier (gfx_tier.js), only with the HD flag on (gfx_flag.js). Off, hd is null and
+  // nothing below changes. On: the sun's bigger shadow map, the GPU's maximum anisotropic filtering, and dynamic
+  // resolution (drs) under the Quality steps' render scale, holding the 3D draw inside the 60 fps budget
+  const hd = gfxTier();
+  if (hd) { quality.hd = hd; hdNoteSeen(); }
   quality.water = waterTier({ q3d: q.get('q3d'), water: q.get('water'), touchLow: touchDev && q.get('q3d') !== 'high' });   // wave 7 water kit
 
   // ---- canvases: WebGL under, the game canvas (2D: numbers, nameplates, HUD) over it
@@ -166,6 +176,13 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: !low, powerPreference: 'high-performance' });
   } catch (e) { gl.remove(); throw e; }
   renderer.setPixelRatio(1);
+  let drs = null, gpuT = null, hdInfo = null;   // gfxgpu: dynamic resolution and its GPU timer (HD only)
+  if (hd) {
+    drs = createDrs(hd.drs);
+    if (q.has('drs')) drs.pin(+q.get('drs') || 1);   // ?drs=<0.7..1>: drivers and stills hold the HD render scale
+    gpuT = createGpuTimer(renderer.getContext());
+    hdInfo = { anisotropy: raiseAnisotropy(THREE, renderer.capabilities.getMaxAnisotropy(), hd.anisotropy), webgl2: !!renderer.capabilities.isWebGL2, timer: !!gpuT, shadowMap: hd.shadow.mapSize };
+  }
   renderer.info.autoReset = false;   // one count per frame across the post passes
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -184,11 +201,14 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     scene.environmentIntensity = 0.25;
     pm.dispose();
   }
+  // gfxmat (2026-12-24): the HD material layer (materials_hd.js, texture sets from tools/texforge), only with the HD flag
+  let matsHD = null;
+  if (gfxHD()) import('./materials_hd.js').then((m) => { matsHD = m.createMaterialsHD({ renderer, scene, base: 'assets3d/tex_hd/' }); dev.matsHD = matsHD.dev; }, (e) => console.warn('materials_hd', e));
   const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 140);
   const hemi = new THREE.HemisphereLight('#c8d0ff', '#3a2e22', 1.0); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff2dc', 2.0);
   sun.castShadow = quality.shadows;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(hd ? hd.shadow.mapSize : 2048, hd ? hd.shadow.mapSize : 2048);   // gfxgpu: HD 4096
   { const c = sun.shadow.camera; c.left = c.bottom = -18; c.right = c.top = 18; c.near = 1; c.far = 80; }
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
   scene.add(sun); scene.add(sun.target);
@@ -201,6 +221,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   const RING_COL = { hostile: '#ff5a3c', friendly: '#ffd75a', player: '#8fe07a', neutral: '#ffd75a' };
   const pool = [];
   for (let i = 0; i < quality.maxLights; i++) { const l = new THREE.PointLight('#ffb35c', 0, 10, 1.6); scene.add(l); pool.push(l); }
+  const hdLight = gfxHD() ? createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool, quality }) : null;   // gfxlight (HD flag only)
 
   // ---- post
   let composer = null, bloom = null, grade = null;
@@ -213,6 +234,8 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     composer.addPass(new OutputPass());
     grade = new ShaderPass(GradeShader);
     composer.addPass(grade);
+    // gfxpost: ?gfx=hd swaps in the HD post stack (post/hd_post.js: MSAA, AO, PBR bloom, DOF, LUT, FXAA) once it loads
+    if (gfxHDPost()) import('./post/hd_post.js').then((m) => { composer = m.createHdPost(THREE, renderer, scene, camera, gl.width, gl.height, { replaces: [composer, bloom], q }); bloom = composer.bloom; grade = composer.grade; dev.hdPost = composer.dev; }, (e) => console.warn('gfx hd post failed to load', e));
   }
   /** the bloom and grade passes this frame: the build-time quality, Effects (view.fx) and the Quality step */
   function postOn(fx) { return !!(quality.bloom && composer && fx !== 'low' && aq.knobs.post); }
@@ -555,7 +578,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
 
   function sizeGl() {
     const dpr = window.devicePixelRatio || 1;
-    const k = Math.min(1, quality.maxScale / dpr) * aq.knobs.scale * (dev.scaleK || 1);   // dev.scaleK: drivers' extra render scale
+    const k = Math.min(1, quality.maxScale / dpr) * (drs ? Math.min(aq.knobs.scale, drs.scale) : aq.knobs.scale) * (dev.scaleK || 1);   // dev.scaleK: drivers' extra render scale; drs: gfxgpu HD dynamic resolution
     const w = Math.max(2, Math.round(canvas.width * k)), h = Math.max(2, Math.round(canvas.height * k));
     gl.style.width = canvas.style.width || '100vw'; gl.style.height = canvas.style.height || '100vh';
     if (gl.width !== w || gl.height !== h) {
@@ -779,14 +802,20 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   function stepQuality(view, t) {
     if (!aqUrl && view.quality3d && aq.setting !== 'pinned') aq.set(view.quality3d);
     const sceneNow = !!view.sceneAt;
-    if (sceneNow !== aqScene || shown !== aqShown) { aqScene = sceneNow; aqShown = shown; aq.reset(t); }
+    if (sceneNow !== aqScene || shown !== aqShown) { aqScene = sceneNow; aqShown = shown; aq.reset(t); if (drs) drs.reset(t); }
     if (state.ready && shown && !trans && aqLast != null) aq.frame(t - aqLast, t);
+    if (drs) {   // gfxgpu: HD dynamic resolution, fed the same frames plus the 3D draw's GPU time
+      const g = gpuT ? gpuT.poll() : null;
+      if (state.ready && shown && !trans && aqLast != null) drs.frame(t - aqLast, g, t);
+      dev.hd = { ...hdInfo, ...drs.dev, gpuMs: gpuT ? gpuT.last : null };
+    }
     aqLast = t;
     fpsShow = !!view.showFps;
     applyKnobs();
     dev.autoQ = aq.dev;
   }
   dev.pinQuality = (n) => aq.pin(n);   // drivers: hold one Quality step (autoquality.js LEVELS index), null lets go
+  dev.pinHd = (sc) => { if (drs) drs.pin(sc); };   // gfxgpu: hold the HD render scale (0.7 to 1), null lets go
   let fpsShow = false, fpsT = 0, fpsN = 0, fpsTxt = '';
   function drawFps() {
     const t = performance.now();
@@ -909,6 +938,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     camera.position.set(target.x + bx * hz, target.y + dist * Math.sin(pitchC), target.z + bz * hz);
     if (hpose) camera.position.y = Math.max(camera.position.y, groundY(camera.position.x, camera.position.z) + 0.35);   // never under a hill
     camera.lookAt(target);
+    if (composer && composer.hd) composer.lens(tcm ? talkCam.k : view.bossCam && !fv ? view.bossCam.k || 0 : 0, dist);   // gfxpost: depth of field in the talk and boss cameras
     // the FX kit's gentle kick on the player's own big hits and crits (Options: Screen shake off turns it off)
     // feel2: plus a short push toward the view's target on a crit (screen.punch); none with reduce motion, half on a phone
     { const mk = motionScale(view.shake === false, motionQ || !!(rmq && rmq.matches), touchDev);
@@ -993,6 +1023,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     renderer.info.reset();
     const sky = applySky(snap, tview, zone, target, area, rdt);
     if (skyKit) dev.skyKit = skyKit.frame({ f: dayFraction(snap, tview), sky, view: wview, zone, area, now, camera, focus, hemi, sun, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), dev });
+    if (hdLight) dev.gfxLight = hdLight.frame({ kit: skyKit, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), now, rdt, areaSun: dev.areaSun, view });
     if (quality.water !== 'off') { const dm = skyKit && skyKit.objects[0] && skyKit.objects[0].visible ? skyKit.objects[0].material.uniforms : null; waterSky(dm, scene.fog, sun, hemi); dev.water = quality.water; }
     dev.realms2 = r2fx.update(snap, view.zone, actors, camera, now, focus);
     if (view.dloot) { const dl = view.dloot(); dloot3 = dloot3 || createDloot3d(scene); dloot3.sync(dl.drops, view.zone, dl.now, groundY); dev.dloot = dloot3.count; }   // wave 10 dloot
@@ -1010,13 +1041,17 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     legend3.update(snap, alpha, { viewerId: view.followId != null ? view.followId : state.playerId, zone: view.zone }, actors, now, dt, at, (id) => fx3.hints(id));
     dev.legend = legend3.counts;
     assignLights(sky, target, me ? me.root.position : null);
+    if (hdLight) hdLight.lamps({ playerPos: me ? me.root.position : null, lamps: shown && shown.lamps });
     drawTelegraphs(snap);
     dev.bossMarks = bossMarks.draw(snap.bossMarks, state.zoneId, PX, now);   // wave 10 dbosses
     if (trans && trans.warm) warmBefore();
     const tr0 = performance.now();
     lastFx = view.fx;
+    if (gpuT) gpuT.begin();   // gfxgpu: the HD tier times the 3D draw on the GPU (dynamic resolution)
+    if (matsHD) matsHD.tick();   // gfxmat: upgrades materials it has not seen yet (every half second; HD flag only)
     if (postOn(view.fx)) composer.render();
     else renderer.render(scene, camera);
+    if (gpuT) gpuT.end();
     if (trans && trans.warm) warmAfter(tr0);
     // the Character window's doll (view.stage.inset): the real 3D hero drawn into the window's niche over the world
     if (view.stage && view.stage.rect && view.stage.inset) { (turntable || (turntable = createTurntable(L, { items, quality, environment: scene.environment }))).render(renderer, view.stage, layout, gl, canvas, now); dev.turntable = turntable.dev; }
