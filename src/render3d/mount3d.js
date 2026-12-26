@@ -29,6 +29,8 @@
 //   const Y = createYard(L, layer)                 Y.sync(zoneId, focus, dt)  Wynn's animals stand in her yard, the
 //                                                  Courser at the mill's hitching rail, an Elk at Brannoch's post
 //   mountFx                                        counters (wade splash bursts) the QA checks read
+// Under the Water, slice 2 (?underwater=1 only): a kind not in MOUNTS but in LAZY_MOUNTS (the Reef Seahorse) is built by its
+// own module, fetched the first time one is seen (seahorse3d.js); its liftOf(e, dt) sets how high it swims.
 import * as THREE from '../vendor/three/three.module.min.js';
 import * as SkeletonUtils from '../vendor/three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
@@ -168,7 +170,9 @@ export function mergeBody(inner, mats) {
   return out;
 }
 
+const LAZY_MOUNTS = { reef_seahorse: () => import('./seahorse3d.js').then((m) => m.createSeahorse) };
 export async function createMount(L, kind = 'bay_horse') {
+  if (!MOUNTS[kind] && LAZY_MOUNTS[kind]) return (await LAZY_MOUNTS[kind]())(L, kind);   // Under the Water: the seahorse
   const def = MOUNTS[kind] || MOUNTS.bay_horse;
   const look = def.look, mdl = MODEL[look.model] || MODEL.horse;
   const H = HEIGHT[kind] || mdl.h;
@@ -801,14 +805,14 @@ export function createRider(L, quality = {}) {
       if (cast) {
         // the summon: the animal fades in beside the hero, side on, in a ring of motes
         const fr = Math.max(0, Math.min(1, (tick - cast.startTick) / Math.max(1, cast.endTick - cast.startTick)));
-        m.o.position.set(-1.7, 0, 0.2); m.o.rotation.y = -Math.PI / 2; m.setOpacity(Math.max(0.05, Math.min(1, fr * 1.15)));
+        m.o.position.set(-1.7, m.liftOf ? m.liftOf(e, dt) : 0, 0.2); m.o.rotation.y = -Math.PI / 2; m.setOpacity(Math.max(0.05, Math.min(1, fr * 1.15)));
         fade(a, m, fr, now); m.reins(null);
         m.update(dt, false, 0);
         return;
       }
       fade(a, m, null, now);
       light(a, m);
-      m.o.position.set(0, 0, -m.seatZ); m.o.rotation.y = 0; m.setOpacity(1);
+      m.o.position.set(0, m.liftOf ? m.liftOf(e, dt) : 0, -m.seatZ); m.o.rotation.y = 0; m.setOpacity(1);
       m.update(dt, moving, a.speed || 0);
       splash(m, wadingIn(e), moving, dt);
     },

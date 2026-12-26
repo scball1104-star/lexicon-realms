@@ -7,6 +7,19 @@
 import { frame, itemTooltip } from './menus.js';
 import { itemInfo } from './gamedata.js';
 import { PROFESSIONS, PROF_ORDER, RANKS, RECIPES, RECIPES_BY_PROF, TRAINERS, NODE_KINDS, NODE_AREAS, PROF_ITEMS, recipeColor, nodeColor, recipeCost, SKILL_MAX } from '../data/professions.js';
+// Under the Water, slice 2 (?underwater=1 only): recipes the flag's content adds (the Kelp Draught), kept beside the
+// shared tables (never written into them). main.js registers them after applyUnderwater; none = today's window.
+const EXTRA = {}, EXTRA_BY = {};
+export function addProfRecipes(list) {
+  for (const r of list || []) { if (!r || !r.id || !r.prof || RECIPES[r.id] || EXTRA[r.id]) continue; EXTRA[r.id] = r; (EXTRA_BY[r.prof] = EXTRA_BY[r.prof] || []).push(r); }
+}
+const recipeOf = (id) => RECIPES[id] || EXTRA[id];
+/** The recipe card's "learned from" line (an added recipe says its own: the Kelp Draught, slice 2). */
+export function recipeSourceText(r, place = '') {
+  if (r.sourceText) return r.sourceText;
+  return r.source === 'trainer' ? 'Learned from a trainer.' : r.source === 'world' ? 'Learned from a Pattern found in the world.' : `Learned from a Pattern a boss drops in ${place}.`;
+}
+const recipesOf = (prof) => (EXTRA_BY[prof] ? [...(RECIPES_BY_PROF[prof] || []), ...EXTRA_BY[prof]] : RECIPES_BY_PROF[prof] || []);
 import { CLASS_GEAR, armorValue, weaponDamage } from '../data/items.js';
 import { inRect } from './layout.js';
 import { FISH, SKIN } from '../data/professions2.js';
@@ -214,7 +227,7 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
   function craftPage(ctx, env, v, s, body, regions, button, rowH, btnH) {
     const { g } = env;
     const sk = v.prof.skills[s.tab];
-    const knownR = (RECIPES_BY_PROF[s.tab] || []).filter((r) => v.prof.recipes.includes(r.id));
+    const knownR = recipesOf(s.tab).filter((r) => v.prof.recipes.includes(r.id));
     const list = s.filter === 'can' ? knownR.filter((r) => canMake(v.me, r) > 0) : knownR;
     const Lw = g.big ? 236 : 186;
     const Lr = { x: body.x, y: body.y + btnH + 4, w: Lw, h: body.h - btnH - 4 };
@@ -240,7 +253,7 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
     if (!knownR.length) g.text(ctx, 'No recipes yet.', Lr.x + 8, Lr.y + 8, 'gray');
     const R = { x: body.x + Lw + 6, y: body.y, w: body.w - Lw - 6, h: body.h };
     g.window(ctx, R.x, R.y, R.w, R.h, 'thin', 'slate', 0.85);
-    const r = RECIPES[s.sel];
+    const r = recipeOf(s.sel);
     if (!r) return;
     recipeCard(ctx, env, v, r, R, regions, sk.v);
     // quantity and Create / Create All
@@ -276,7 +289,7 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
 
   /** A recipe's card: the product, its difficulty, what it does, the reagents (have / need) and where it came from. */
   function recipeCard(ctx, env, v, r0, R, regions, skill) {
-    const r = RECIPES[r0.id] || r0;
+    const r = recipeOf(r0.id) || r0;
     const { g } = env;
     const it = asWorn(r.makes.item, v.me.cls) || { name: r.makes.item };
     const x0 = R.x + 8;
@@ -319,7 +332,7 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
     });
     y += Math.ceil(r.reagents.length / 2) * (g.big ? 32 : 24) + 2;
     const place = r.source.startsWith('boss:') ? (DUNGEONS[r.source.slice(5)] || {}).name || r.source.slice(5) : '';
-    const src = r.source === 'trainer' ? 'Learned from a trainer.' : r.source === 'world' ? 'Learned from a Pattern found in the world.' : `Learned from a Pattern a boss drops in ${place}.`;
+    const src = recipeSourceText(recipeOf(r.id) || r, place);
     if (y < R.y + R.h - 40) g.text(ctx, g.clip(src, R.w - 16), x0, y, 'dim');
   }
 
@@ -432,7 +445,7 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
     } else g.text(ctx, `You are a ${RANKS[RANKS.length - 1].name} ${prof.who}.`, body.x + 4, y + 3, 'gold');
     y += btnH + 6;
     if (prof.kind !== 'craft') { para(ctx, g, prof.node === 'skin' ? 'Skinning needs no recipes: skin the beasts you defeat.' : prof.node === 'fish' ? 'Fishing needs no recipes: find water and cast a line.' : 'Gathering needs no recipes: find the seams and herbs out in the world.', body.x + 4, y, body.w - 8, 'gray', 0); return; }
-    const offer = (RECIPES_BY_PROF[s.tab] || []).filter((r) => r.source === 'trainer' && !v.prof.recipes.includes(r.id)).sort((a, b) => a.skill - b.skill);
+    const offer = recipesOf(s.tab).filter((r) => r.source === 'trainer' && !v.prof.recipes.includes(r.id)).sort((a, b) => a.skill - b.skill);
     g.text(ctx, offer.length ? 'Recipes I can teach you' : 'You know every recipe I teach.', body.x + 4, y, 'gold'); y += g.ls(13);
     const Lr = { x: body.x, y, w: body.w, h: body.y + body.h - y };
     listBox(ctx, env, offer.map((r) => ({ r })), s, Lr, regions, Math.max(rowH, touch(env) ? 18 : g.ls(13)), (row, x, yy, w) => {
@@ -565,7 +578,7 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
         const p = name(ev.prof);
         if (ev.kind === 'learn') { say('system', `You learn ${p} (Novice, skill up to ${ev.cap}). Press K for your professions.`); toast(`You learn ${p}.`); }
         else if (ev.kind === 'rank') { say('system', `You are now ${/^[AEIOU]/.test(ev.rankName) ? 'an' : 'a'} ${ev.rankName} ${PROFESSIONS[ev.prof].who}. ${p} goes up to ${ev.cap}.`); toast(`${p}: ${ev.rankName}`); }
-        else if (ev.kind === 'recipe') { const r = RECIPES[ev.recipe]; say('system', `You learn how to make ${r ? r.name : ev.recipe}.`); toast(`New recipe: ${r ? r.name : ev.recipe}`); }
+        else if (ev.kind === 'recipe') { const r = recipeOf(ev.recipe); say('system', `You learn how to make ${r ? r.name : ev.recipe}.`); toast(`New recipe: ${r ? r.name : ev.recipe}`); }
         else if (ev.kind === 'unlearn') { say('system', `You set ${p} aside. Its skill (${ev.v}) and recipes are kept. Pick it up again in your professions window (K).`); toast(`${p} set aside. Its skill is kept.`); }
         else if (ev.kind === 'pickup') { say('system', `You pick up ${p} again, at skill ${ev.v}.`); toast(`${p} again: skill ${ev.v}.`); }
         return true;
@@ -578,7 +591,7 @@ export function createProfUI({ st, act, send, toast, say, hero, storage = null }
       case 'inventory_fail':
         if (ev.reason === 'unknown_prof' || ev.reason === 'skill') {
           const it = PROF_ITEMS[ev.item];
-          const r = it && it.recipe ? RECIPES[it.recipe] : null;
+          const r = it && it.recipe ? recipeOf(it.recipe) : null;
           const t = r ? (ev.reason === 'skill' ? `Needs ${name(r.prof)} ${r.skill}.` : `You need ${name(r.prof)} to learn that.`) : 'You cannot use that yet.';
           toast(t); say('error', t);
           return true;

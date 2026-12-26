@@ -8,7 +8,7 @@ import { assert, eq } from '../tests/_helpers.mjs';
 import * as THREE from '../../src/vendor/three/three.module.min.js';
 import { buildContent } from '../../src/data/maps/index.js';
 import { applyUnderwater, UW_ZONES } from '../../src/data/underwater_content.js';
-import { buildPool, buildGrotto, checkZone, reachFrom } from '../../tools/maps/zone_underwater.mjs';
+import { buildPool, buildGrotto, buildAll, checkZone, reachFrom } from '../../tools/maps/zone_underwater.mjs';
 import { DIVE_SPOTS } from '../../src/data/underwater_quests.js';
 import { SWIM, WORDS, KIT } from '../../src/data/underwater.js';
 import { createWorld } from '../../src/sim/world.js';
@@ -46,9 +46,11 @@ export const tests = [
   { name: 'underwater zones: the checked-in maps are the generator\'s, both pass its checks, both band 1 (the Shallows), no mounts, their own fog', fn() {
     eq(JSON.stringify(UW_ZONES.larchwater_pool), JSON.stringify(buildPool()), 'larchwater_pool.js is tools/maps/zone_underwater.mjs output');
     eq(JSON.stringify(UW_ZONES.under_bridge), JSON.stringify(buildGrotto()), 'under_bridge.js is tools/maps/zone_underwater.mjs output');
+    for (const z of buildAll()) eq(JSON.stringify(UW_ZONES[z.id]), JSON.stringify(z), `${z.id}.js is tools/maps/zone_underwater.mjs output (slice 2: all eight)`);
+    eq(Object.keys(UW_ZONES).length, 8, 'eight underwater zones (two from slice 1, six from slice 2)');
     for (const z of Object.values(UW_ZONES)) {
       eq(checkZone(z).length, 0, `${z.id}: ${checkZone(z).join('; ')}`);
-      assert(z.underwater.bands.every((r) => /^1+$/.test(r)), `${z.id}: band 1 only in slice 1`);
+      assert(z.underwater.bands.every((r) => /^1+$/.test(r)), `${z.id}: band 1 only (slices 1 and 2)`);
       eq(z.mounts, false, `${z.id}: no mounts`);
       eq(z.kind, 'field', `${z.id}: kind field (no dungeon copies: friends dive into the same water)`);
       assert(z.atmos && z.atmos.fog && z.atmos.far <= 40, `${z.id}: its own fog`);

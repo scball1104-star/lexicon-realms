@@ -215,6 +215,7 @@ export function createCombat(C) {
     if (r.notMoving && isMovingInput(e)) return 'moving';
     if (r.outOfCombat && e.inCombat && !S().fadeInCombat(e, ab)) return 'combat';
     if (r.rideable && !rideable(C.zoneOf(e))) return 'indoors';      // mounts: open land only (src/sim/mounts.js)
+    if (r.water && !(C.swim && C.swim.inWater(e))) return 'water';  // Under the Water: a water mount, deep water only (only with ?underwater=1)
     if (r.targetNoAura && t && stats.findAura(t, r.targetNoAura)) return 'requires';
     if (r.targetHpBelow && t && t.hp / t.hpMax >= r.targetHpBelow) return 'requires';
     if (r.aura && !stats.findAura(e, r.aura)) return 'requires';

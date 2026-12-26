@@ -85,7 +85,12 @@ async function boot() {
   // Under the Water, slice 1 (?underwater=1): the underwater content, rules and zones load only with the flag, and
   // applyUnderwater returns a new content object (buildContent()'s own tables are never touched). Flag off: today's game.
   const UNDERWATER = q.get('underwater') === '1';
-  if (UNDERWATER) { try { const m = await import('./data/underwater_content.js'); content = m.applyUnderwater(content); } catch (e) { console.warn('Lexicon Realms: the underwater content did not load', e); } }
+  if (UNDERWATER) {
+    try {
+      const m = await import('./data/underwater_content.js'); content = m.applyUnderwater(content);
+      (await import('./ui/prof_ui.js')).addProfRecipes(m.UW_RECIPES);   // slice 2: the Kelp Draught in the Cooking window
+    } catch (e) { console.warn('Lexicon Realms: the underwater content did not load', e); }
+  }
   // Quest Board (BACKLOG 236, ?questboard=1): a board in each town that posts all its quests, Take all, hand-ins there.
   // applyQuestboard returns a new content object with content.questBoard; flag off: today's game.
   const QUESTBOARD = q.get('questboard') === '1';
