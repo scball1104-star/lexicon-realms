@@ -5,6 +5,7 @@
 // talent edits applied (CONTRACTS 7.2, 5.8).
 import { TICK_HZ } from './constants.js';
 import { applyLinks } from './links.js';
+import { speciesTraitMods, speciesIdOf } from './species.js';   // species slice 1 (?species=1 only; none: no-op)
 
 export const ticks = (sec) => Math.round((sec || 0) * TICK_HZ);
 export const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -30,6 +31,7 @@ export function createData(content) {
     if (e.powers && e.powers.length) key += `|pw|${e.powers.join(',')}`;   // legendary powers that change a skill (modAbility)
     const pas = passivesKnown(e);
     if (pas.length) key += `|pas|${pas.join(',')}`;
+    if (content.species) key += `|sp|${speciesIdOf(content, e)}`;   // species slice 1: the one-time card can change it in the world
     if (!e.b2 || !e.build) return key;
     const r = e.build.ranks || {};
     return `${key}|b2|${Object.keys(r).sort().map((k) => `${k}:${r[k]}`).join(',')}`;
@@ -70,6 +72,7 @@ export function createData(content) {
       for (const m of pas.mods || []) c.mods.push({ ...m, src: 'class' });
       for (const p of pas.procs || []) c.procs.push({ ...p, src: 'class' });
     }
+    for (const m of speciesTraitMods(content, e)) c.mods.push(m);   // species slice 1: the people's traits, src 'species'
     // Builds 2 baseline strengths and weaknesses (BUILDS_2 4.x, e.g. the Mender's healing +10%)
     const base = e.b2 && b2 && b2.classes[e.cls] ? b2.classes[e.cls].baseline : null;
     if (base) {

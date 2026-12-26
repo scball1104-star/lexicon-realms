@@ -11,7 +11,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { assemble } from './hero.js';
 import { heroSpec, npcSpec, dress, seatStow, seatStowWanted, lightPos } from './gear.js';
-import { finishApp, mirrorProp } from './custom_kit.js';   // wave 6: the customization kit (a hero's own `app`) and the mirror
+import { finishApp, mirrorProp } from './custom_kit.js';
+import { finishSpecies } from './species_kit.js';   // species slice 1 (e.species: in the snapshot with ?species=1 only)   // wave 6: the customization kit (a hero's own `app`) and the mirror
 import { createCreature } from './creatures.js';
 import { radial } from './textures.js';
 import { gatherLook, animateGather, gatherPick, workClip } from './gather3d.js';
@@ -291,13 +292,14 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
 
   async function buildBody(a, e) {
     if (e.kind === 'player' || e.kind === 'npc') {
-      const spec = e.kind === 'player' ? heroSpec(e.cls, e.look, e.equip, items, e.app) : e.double && actors.get(e.owner) ? ((o) => heroSpec(o.cls, o.look, o.equip, items, o.app))(actors.get(e.owner).e) : npcSpec(e.template, e.sprite);
+      const spec = e.kind === 'player' ? heroSpec(e.cls, e.look, e.equip, items, e.app, e.species) : e.double && actors.get(e.owner) ? ((o) => heroSpec(o.cls, o.look, o.equip, items, o.app, o.species))(actors.get(e.owner).e) : npcSpec(e.template, e.sprite);
       const ch = await assemble(L, spec);
       if (e.kind === 'player') { ch.anim = createAnimKit(THREE, ch, { cls: spec.cls }); ch.lr = createClipLayer(THREE, ch); }   // before anything moves the bones
       else if (emotes.npcKit(e)) ch.npcKit = createAnimKit(THREE, ch, { cls: 'warden' });   // wave 7 anim: work loops, a look round
       const local = new THREE.Group();   // per-body world-space extras (cape, trails)
       const dressed = await dress(L, ch, spec, local, { low: !!quality.low });
       await finishApp(L, ch, spec);      // no app: nothing (today's look)
+      await finishSpecies(L, ch, spec);  // species slice 1: no spec.species, nothing
       if (e.double) inkOver(ch);
       ch.o.scale.multiplyScalar(spec.scale || 1);
       ch.o.traverse((m) => { if (m.isMesh) m.castShadow = !!quality.shadows; });
@@ -342,7 +344,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     if (b.type === 'creature') { for (const m of b.c.mats) m.dispose(); if (b.c.release) b.c.release(); if (!/^(wolf|ram|shade|human)$/.test(b.c.family)) b.c.o.traverse((m) => { if (m.isMesh && !m.geometry.userData.shared) m.geometry.dispose(); }); }
   }
   function wantSig(e) {
-    if (e.kind === 'player') return heroSpec(e.cls, e.look, e.equip, items, e.app).sig;
+    if (e.kind === 'player') return heroSpec(e.cls, e.look, e.equip, items, e.app, e.species).sig;
     return e.kind === 'npc' ? 'npc:' + e.template : e.kind === 'mob' ? 'mob' : 'obj';
   }
   function create(e, now = true) {

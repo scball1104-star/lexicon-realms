@@ -34,7 +34,8 @@ import { drawRealm2d } from './realm2d.js';   // wave 3: Emberpeak's lava, Valew
 import { isPlaceZone, doorMouths } from './dungeon_plan.js';
 import { placeLive, drawBrazier, drawFlames, drawDoorMouth, drawTelegraphs2d, drawDoorLabels2d } from './dungeon2d.js';
 import { drawBossMarks2d } from './boss_marks2d.js';   // wave 10 dbosses: the boss fight ground marks
-import { drawRealms2Ground, drawRealms2Over } from './realms2_2d.js';   // wave 3 realms2: lantern cones, fog banks, the sandstorm
+import { drawRealms2Ground, drawRealms2Over } from './realms2_2d.js';
+import { SPECIES } from '../data/species.js';   // species slice 1: the 2D view only tints a people's hero (?species=1 sends e.species)   // wave 3 realms2: lantern cones, fog banks, the sandstorm
 
 function canvas2d(w, h) {
   const c = document.createElement('canvas');
@@ -361,6 +362,8 @@ export function createRenderer(canvas, assets, { zones, abilities = null }) {
       const dx = it.x - f.ox - cam.x, dy = it.y - f.oy - cam.y - lift;
       if (stealth) g.globalAlpha = 0.45;
       blit(g, f, f.img, dx, dy);
+      { const sl = it.ent.kind === 'player' && it.ent.species && SPECIES[it.ent.species] ? SPECIES[it.ent.species].look : null;   // species slice 1
+        if (sl) { g.globalAlpha = (stealth ? 0.45 : 1) * 0.38; blit(g, { sx: 0, sy: 0, w: f.w, h: f.h, flip: f.flip }, silhouette(f.img, f.sx, f.sy, f.w, f.h, sl.tint2d), dx, dy); } }
       g.globalAlpha = 1;
       if (ride) drawMount2d(g, it.x - cam.x, it.y - cam.y, it.ent.mount, it.ent.dir, now, !!it.ent.moving, 'over');
       const hurt = fx.hurtAt(it.ent.id);

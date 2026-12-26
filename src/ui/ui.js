@@ -231,7 +231,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     },
     focusName() { nameInput.value = st.name || ''; nameInput.focus({ preventScroll: true }); st.nameFocus = true; },
     create() {
-      const r = store.add({ name: st.name, cls: st.cls, look: st.look, start: st.start === 'willowmere' ? 'willowmere' : 'realm', app: st.app || null });
+      const r = store.add({ name: st.name, cls: st.cls, look: st.look, start: st.start === 'willowmere' ? 'willowmere' : 'realm', app: st.app || null,
+        ...(hooks.species ? { species: st.species || hooks.species.DEFAULT_SPECIES } : {}) });   // species slice 1 (?species=1): Hearthkin unless picked
       if (!r.ok) { st.err = r.reason; return; }
       nameInput.blur();
       act.enter(r.char.id);
@@ -258,6 +259,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       st.charId = id; st.playMark = Date.now(); st.friendsOpen = false; st.open.delete('menu');
       playerId = hooks.enterWorld ? hooks.enterWorld(c) : null;
       st.mode = 'game'; st.open.clear(); st.dialog = null; st.trained = new Set();
+      // species slice 1 (?species=1): a hero with no species yet gets the one-time card (Hearthkin picked first)
+      st.speciesCard = hooks.species && !c.species && !(c.state && c.state.species) && playerId != null ? { char: id, pick: hooks.species.DEFAULT_SPECIES } : null;
       st.navQuest = c.navQuest || null; st.questSel = null; st.mapZone = null;
       log.length = 0;
       if (!c.state) {
@@ -268,6 +271,8 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       onb.start(c);   // wave 7: by-doing hints stand in for the controls card while they are on (Help turns them off)
       if (!c.hinted) { if (!onb.live) st.hint = { t0: st.now }; store.update(id, { hinted: true }); }
     },
+    /** species slice 1: the one-time card's choice, on the stored hero too (the sim's copy rides in state). */
+    setSpecies(id, sp) { if (store.get(id)) store.update(id, { species: sp }); },
     /** Back up hero (Heroes card, Options in the world): the copy code and file. In the world it saves the hero first. */
     backupHero(id = st.charId) { if (id == null) return; backupUi.backup(id, { before: st.mode === 'game' && id === st.charId ? () => saveProgress() : null }); },
     /** Restore hero (welcome screen with no hero, Heroes screen): paste a code, choose a file, or an automatic copy. */
@@ -496,7 +501,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     placeName: (z, tx, ty) => { const p = zones[z] ? placeAt(zones[z], tx, ty) : null; return (p && p.name) || zoneNames[z] || z; } });   // wave 9 riddles
   act.profOpen = (o) => prof.open(o);
   // the creation screen and the free mirror (src/ui/create_screen.js); the turntable request goes to main.js view.stage
-  const looks = createLookUI({ st, act, send, toast, say, has3d: () => !!(hooks.has3d && hooks.has3d()), startGear: (cls) => (hooks.startGear ? hooks.startGear(cls) : {}),
+  const looks = createLookUI({ st, act, send, toast, say, has3d: () => !!(hooks.has3d && hooks.has3d()), startGear: (cls) => (hooks.startGear ? hooks.startGear(cls) : {}), species: hooks.species || null,
     hero: () => (lastSnap && playerId != null ? lastSnap.entities.find((e) => e.id === playerId) || null : null), snap: () => lastSnap });
 
   /** Save the hero: the select-screen summary plus the full character (hooks.saveState: CONTRACTS 2.4 addPlayer restore). */
@@ -841,6 +846,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         if (st.emoteRing) sizeScope(() => emoteUi.draw(ctx, L, regions, m));   // wave 7 anim: the emote ring
         if (!st.mirror && !st.emoteRing) onTome('notes', (c) => notesUi.draw(c, L, regions));   // wave 9 notes: over the phone top bar
         if (st.mirror) looks.drawMirror(ctx, env, regions, t, centred, L);   // the free mirror covers the HUD
+        else if (st.speciesCard) looks.drawSpeciesCard(ctx, env, regions, t, centred, L);   // species slice 1: the one-time card
         // wave 10 dflow (delve_ui.js): drawn last so nothing on the bar or a badge sits over its cards
         if (m.player && !st.mirror) onTome('delve', (c) => sizeScope(() => { st.delveUp = delveUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), delveItems,
           !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing),
@@ -1404,6 +1410,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     if (route.action === 'menu') {
       const open = [...st.open];
       if (st.mirror) looks.close();
+      else if (st.speciesCard) st.speciesCard = null;   // species slice 1: asked again next time (it plays as Hearthkin meanwhile)
       else if (dlootUi.close()) { /* wave 10 dloot: Esc closes the drop card */ }
       else if (chatUi.escape()) { /* wave 9 fixes: Esc closes the Say sheet, a friend's card or the chat log */ }
       else if (notesUi.escape()) { /* wave 9 notes: Esc closes the writer, the reader or a card */ }

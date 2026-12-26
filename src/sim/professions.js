@@ -28,6 +28,7 @@ import { createRng, hashSeed } from './rng.js';
 import { TICK_HZ, TILE, SUB } from './constants.js';
 import { distPx } from './geom.js';
 import { bagAdd, bagRemove, bagCount, bagFree } from './loot.js';
+import { speciesMod } from './species.js';   // species slice 1: Quick Fingers (gatherTime), Steady Hands (craftExtra); no-ops without content.species
 
 const T = (s) => Math.round(s * TICK_HZ);
 
@@ -257,7 +258,7 @@ export function createProfessions(X) {
     if (bagFree(e, content) < 1 && !bagHasRoom(e, t.node.item)) return fail(e, 'bag_full', { node: t.id });
     e.dir = faceDir(e, t);
     const verb = P.list[g.prof].verb;
-    startWork(e, { kind: 'gather', node: t.id, prof: g.prof, label: `${verb}: ${t.name}`, ticks: T(P.gatherSec) });
+    startWork(e, { kind: 'gather', node: t.id, prof: g.prof, label: `${verb}: ${t.name}`, ticks: Math.round(T(P.gatherSec) * speciesMod(content, e, 'gatherTime').mul) });
     return true;
   }
   const bagHasRoom = (e, item) => { const st = (items[item] || {}).stack || 1; return (e.bag || []).some((s) => s.item === item && !s.inst && s.qty < st); };
@@ -328,8 +329,13 @@ export function createProfessions(X) {
     if (bagAdd(trial, m.item, m.qty, inst, content) < m.qty) { fail(e, 'bag_full', { recipe: r.id }); return false; }
     for (const [item, k] of r.reagents) bagRemove(e, item, k);
     bagAdd(e, m.item, m.qty, inst, content);
-    emit({ type: 'inventory', id: e.id, kind: 'craft', item: m.item, qty: m.qty, recipe: r.id });
-    emit({ type: 'loot', id: e.id, from: null, gold: 0, items: [{ item: m.item, qty: m.qty, ...(inst ? { inst } : {}) }], craft: r.id });
+    // species slice 1, Steady Hands: a consumable (never gear) comes out one extra `craftExtra` of the time. The roll is a hash
+    // of (hero, tick, recipe), never the world's or the professions' random stream, so no other roll moves.
+    const ex = def && def.kind === 'consumable' && !inst ? speciesMod(content, e, 'craftExtra').add : 0;
+    const extra = ex > 0 && createRng(hashSeed(`craftx:${e.id}:${state.tick}:${r.id}`)).next() < ex ? bagAdd(e, m.item, 1, null, content) : 0;
+    const qty = m.qty + extra;
+    emit({ type: 'inventory', id: e.id, kind: 'craft', item: m.item, qty, recipe: r.id, ...(extra ? { extra } : {}) });
+    emit({ type: 'loot', id: e.id, from: null, gold: 0, items: [{ item: m.item, qty, ...(inst ? { inst } : {}) }], craft: r.id });
     skillUp(e, r.prof, r.skill, false);
     if (X.onBag) X.onBag(e);
     return true;
@@ -445,7 +451,7 @@ export function createProfessions(X) {
     if (skillOf(e, 'skinning') < k.skill) return fail(e, 'skill', { prof: 'skinning', need: k.skill, node: t.id });
     if (bagFree(e, content) < 1 && !bagHasRoom(e, k.item)) return fail(e, 'bag_full', { node: t.id });
     e.dir = faceDir(e, t);
-    startWork(e, { kind: 'gather', node: t.id, prof: 'skinning', skin: true, label: `Skinning: ${t.name}`, ticks: T(P.gatherSec) });
+    startWork(e, { kind: 'gather', node: t.id, prof: 'skinning', skin: true, label: `Skinning: ${t.name}`, ticks: Math.round(T(P.gatherSec) * speciesMod(content, e, 'gatherTime').mul) });
     return true;
   }
   function finishSkin(e, w) {

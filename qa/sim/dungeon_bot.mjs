@@ -23,6 +23,7 @@ import { inJoin } from '../../src/sim/collision.js';
 import { unitTo, DIR_VEC } from '../../src/sim/geom.js';
 import { NAMED_ALL, BOTS2, MENDER_BOT, botView, botPrepare } from './builds2.mjs';
 import { PROGRESSION } from '../../src/data/progression.js';
+import { applySpecies, SPECIES_IDS } from '../../src/data/species.js';   // species slice 1: clearRun({ species })
 
 const SUB = 16, TILE = 256, MIN = 1200;
 const RANGED = { scribe: true, wayfinder: true, mender: true };
@@ -174,10 +175,12 @@ function scribeWaitsForPatrol(foes, g, near, p, waited) {
 }
 
 let BASE = null;
-const content = () => BASE || (BASE = { ...buildContent(), spawns: [], nightSpawns: [] });    // the open world's foes are not needed
+const content = () => BASE || (BASE = { ...buildContent(), spawns: [], nightSpawns: [] });
+const SPC = new WeakMap();
+const spContent = (c) => SPC.get(c) || (SPC.set(c, applySpecies(c)), SPC.get(c));   // species slice 1: one species content per base    // the open world's foes are not needed
 
-function makeHero(w, build, level) {
-  const pid = w.addPlayer({ name: 'Bot', cls: build.cls, level, gearMode: 'design' });
+function makeHero(w, build, level, species = null) {
+  const pid = w.addPlayer({ name: 'Bot', cls: build.cls, level, gearMode: 'design', ...(species ? { species } : {}) });
   const p = w.get(pid), C = w.internals;
   p.build.firstKill = true; p.build.leaning = build.id;
   for (const lv of [1, 3, 6, 14, 25, 30]) if (level >= lv && build.picks[lv]) C.b2.pick(p, { level: lv, ability: build.picks[lv] });
@@ -192,12 +195,13 @@ function makeHero(w, build, level) {
 }
 
 /** One clear: { place, cls, build, level, cleared, minutes, deaths, xpKills, bosses: { id: s } }. */
-export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 75, trace = false, depth = 0, withContent = null, probe = null, prep = null, until = null } = {}) {   // wave 10 dtiers: depth; BACKLOG 219: prep, until
+export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 75, trace = false, depth = 0, withContent = null, probe = null, prep = null, until = null, species = null } = {}) {   // wave 10 dtiers: depth; BACKLOG 219: prep, until
   // withContent: a test's own copy of the content (cap 40: qa/world/sealed_stacks.test.mjs plays the Stacks at 40 on a copy)
-  const C0 = withContent || content();
+  if (species != null && !SPECIES_IDS.includes(species)) throw new Error(`no species ${species}`);
+  const C0 = species ? spContent(withContent || content()) : withContent || content();   // species slice 1: the flag on, one people
   const w = createWorld({ seed: 7000 + seed, content: C0, day: 1 });
   const b = build || NAMED_ALL[cls][0];
-  const pid = makeHero(w, { ...b, cls }, level);
+  const pid = makeHero(w, { ...b, cls }, level, species);
   const p = w.get(pid);
   if (prep) prep(w, p);   // BACKLOG 219 (the Long Descent's class sample): the run hero's own gear instead of design gear
   const K = w.internals.combat;
@@ -561,7 +565,7 @@ if (isMain) {
   const rows = [];
   const t0 = Date.now();
   for (const [place, level] of cells) for (const cls of classes) for (const b of allBuilds ? NAMED_ALL[cls] : [NAMED_ALL[cls][0]]) for (let s = 1; s <= seeds; s++) {
-    const r = clearRun(place, cls, level, { build: b, seed: s, trace: args.includes('--trace2') ? 2 : args.includes('--trace'), depth: Number(arg('--depth', 0)) });   // wave 10 dtiers: --depth
+    const r = clearRun(place, cls, level, { build: b, seed: s, trace: args.includes('--trace2') ? 2 : args.includes('--trace'), depth: Number(arg('--depth', 0)), species: arg('--species', null) });   // wave 10 dtiers: --depth; species slice 1: --species <id>
     r.seed = s;   // gateresets: GATE_FAILED_BUILDS names the seed of a run over the reset limit
     rows.push(r);
     console.log(`| ${place} | ${level} | ${cls} | ${r.build} | ${r.cleared ? 'yes' : 'NO'} | ${r.minutes} | ${r.deaths} | ${r.low}% | ${r.xpKills} | ${Object.entries(r.bosses).map(([k, v]) => `${k} ${v}s`).join(', ')} |`);

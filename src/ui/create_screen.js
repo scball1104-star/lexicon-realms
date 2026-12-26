@@ -79,11 +79,12 @@ export function stageTop(S, nameW, rangeW, bh) {
 
 const rnd = (n) => Math.floor(Math.random() * n);     // the UI's "Surprise me" only; the sim never sees randomness
 
-export function createLookUI({ st, act, send, toast, say, has3d = () => false, startGear = () => ({}), hero = () => null, snap = () => null }) {
+export function createLookUI({ st, act, send, toast, say, has3d = () => false, startGear = () => ({}), hero = () => null, snap = () => null, species = null }) {
+  // species slice 1 (?species=1): `species` is src/data/species.js (the People tab, the one-time card); null = today's screens
   let req = null;                 // this frame's turntable request (null: no stage on screen)
   let bg = null;                  // the backdrop at layer size (the turntable draws its crop behind the hero)
   const turn = { x: null, t: 0 };
-  const stageNow = () => (req && ((req.mode === 'create' && st.mode === 'create') || (req.mode === 'mirror' && st.mode === 'game' && st.mirror)) ? req : null);
+  const stageNow = () => (req && ((req.mode === 'create' && st.mode === 'create') || (req.mode === 'mirror' && st.mode === 'game' && st.mirror) || (req.mode === 'species' && st.mode === 'game' && st.speciesCard)) ? req : null);
 
   function backdropFor(env, LW, LH) {
     if (bg && bg.width === LW && bg.height === LH) return bg;
@@ -94,7 +95,7 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
     return bg;
   }
   /** The look being edited: the screen's (create) or the mirror's working copy. */
-  const subject = () => (st.mode === 'create' ? { cls: st.cls, look: st.look || 0, app: st.app || null } : st.mirror);
+  const subject = () => (st.mode === 'create' ? { cls: st.cls, look: st.look || 0, app: st.app || null, ...(species ? { species: st.species || species.DEFAULT_SPECIES } : {}) } : st.mirror);
   function edit(key, value) {
     const s = subject();
     const a = s.app ? { ...s.app } : fromLook(s.cls, s.look);
@@ -190,7 +191,7 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
       g.text(ctx, hint, S.x + Math.floor(S.w / 2), S.y + S.h - 15, 'cream', { align: 'center' });
       tri(ctx, S.x + Math.floor((S.w + hw) / 2) + 8, S.y + S.h - 14, 1);
       const rect = { x: S.x + tr.e, y: S.y + tr.f, w: S.w, h: S.h - 18 };
-      req = { mode, rect, cls: s.cls, look: s.look || 0, app: s.app || null, equip: s.equip || startGear(s.cls) || {}, yaw: st.yaw ?? 0.5,
+      req = { mode, rect, cls: s.cls, look: s.look || 0, app: s.app || null, equip: s.equip || startGear(s.cls) || {}, yaw: st.yaw ?? 0.5, ...(s.species ? { species: s.species } : {}),
         bg: backdropFor(env, L.W, L.H), phone: !!phone };
       // the stage rect shows the 3D hero: clear it on the HUD layer so the WebGL canvas under it shows through
       ctx.clearRect(S.x, S.y, S.w, S.h - 18);
@@ -354,15 +355,16 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
     startRow(ctx, env, regions, R.start, st.cls);
     const D = R.D;
     g.window(ctx, D.x, D.y, D.w, D.h, 'std', 'blue', 0.94);
-    const tab = st.lookTab === 'class' ? 'class' : 'look';
-    [['look', 'Look'], ['class', 'Class']].forEach(([id, lab], i) => {
+    const tab = st.lookTab === 'class' ? 'class' : st.lookTab === 'people' && species ? 'people' : 'look';
+    [['look', 'Look'], ['class', 'Class'], ...(species ? [['people', species.SPECIES_UI.tab]] : [])].forEach(([id, lab], i) => {
       const tx = D.x + 6 + i * 58, on = tab === id;
       g.window(ctx, tx, D.y + 5, 54, 16, 'thin', on ? 'ember' : 'slate', 0.95);
       g.text(ctx, lab, tx + 27, D.y + 8, on ? 'cream' : 'gray', { align: 'center' });
       regions.push({ rect: { x: tx, y: D.y + 5, w: 54, h: 16 }, kind: 'button', label: `look:tab:${id}`, on: () => { st.lookTab = id; } });
     });
-    g.text(ctx, classInfo(st.cls).name, D.x + D.w - 8, D.y + 7, 'gold', { align: 'right' });
-    if (tab === 'look') {
+    if (!species) g.text(ctx, classInfo(st.cls).name, D.x + D.w - 8, D.y + 7, 'gold', { align: 'right' });   // species: the People tab sits there
+    if (tab === 'people') speciesPanel(ctx, env, regions, D.x + 9, D.y + 28, D.w - 18, R.name.y - 4 - (D.y + 28), st.species || species.DEFAULT_SPECIES, (id) => { st.species = id; }, false);
+    else if (tab === 'look') {
       const a = s.app || fromLook(s.cls, s.look);
       const y = rowsFor(ctx, env, regions, ['body', 'skin', 'eyes', 'hair', 'hairColor', 'beard', 'build', 'height', 'mark', 'markColor', 'dye', 'trim'], a, D.x + 8, R.rowsTop, D.w - 16, R.rowH, false);
       g.text(ctx, 'Dyes change your gear colour, never its stats.', D.x + Math.floor(D.w / 2), y, 'dim', { align: 'center' });
@@ -399,7 +401,7 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
   }
   function createPhone(ctx, env, regions, t, s, LW, LH) {
     const { g } = env;
-    const P = phoneRects(LW, LH, Math.max(24, env.L.minHit || 24), { safe: env.safe });
+    const P = phoneRects(LW, LH, Math.max(24, env.L.minHit || 24), { safe: env.safe, ...(species ? { tabs: PHONE_TABS.length + 1 } : {}) });
     classOrder().forEach((id, i) => {
       const r = P.cls[i], on = st.cls === id;
       g.window(ctx, r.x, r.y, r.w, r.h, 'thin', on ? 'ember' : 'slate', on ? 0.95 : 0.75);
@@ -415,13 +417,89 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
     const D = P.D;
     g.window(ctx, D.x, D.y, D.w, D.h, 'std', 'blue', 0.94);
     if (!st.lookTab) st.lookTab = 'class';     // a phone opens on the class: what it plays, where it starts (Start in)
-    phoneTabs(ctx, env, regions, P, PHONE_TABS);
-    phoneContent(ctx, env, regions, P, s);
+    phoneTabs(ctx, env, regions, P, species ? [...PHONE_TABS, ['people', species.SPECIES_UI.tab]] : PHONE_TABS);
+    if (st.lookTab === 'people' && species) speciesPanel(ctx, env, regions, P.content.x, P.content.y, P.content.w, P.content.h, st.species || species.DEFAULT_SPECIES, (id) => { st.species = id; }, true, env.L.minHit || 24);
+    else phoneContent(ctx, env, regions, P, s);
     const v = nameMessage(ctx, env, P.presets.x, P.msgY);
     presetsBar(ctx, env, regions, P.presets, s, true);
     nameField(ctx, env, regions, P.name, t);
     button(ctx, env, regions, P.back, 'Back', () => act.go(act.store.list().length ? 'select' : 'title'));
     button(ctx, env, regions, P.create, 'Create', () => act.create(), { scheme: 'forest', large: true, enabled: v.ok && !act.store.full() });
+  }
+
+  // ---------------------------------------------------------------- species slice 1: the People panel and the one-time card
+  /** Five tiles (one per people), the chosen one's name, pitch and two traits. h: the room it may use. All words: DRAFT. */
+  function speciesPanel(ctx, env, regions, x, y, w, h, sel, onPick, phone, mh = 24) {
+    const { g } = env;
+    const U = species.SPECIES_UI, ids = species.SPECIES_IDS, y1 = y + h;
+    const gap = 3, tw = Math.floor((w - gap * (ids.length - 1)) / ids.length), th = phone ? Math.max(30, Math.min(44, mh)) : 24;
+    ids.forEach((id, i) => {
+      const S = species.SPECIES[id], lk = S.look, tx = x + i * (tw + gap), on = id === sel;
+      g.window(ctx, tx, y, tw, th, 'thin', on ? 'ember' : 'slate', 0.95);
+      g.rect(ctx, tx + 3, y + 3, tw - 6, th - 6, lk ? lk.skin : '#c8906a');
+      g.rect(ctx, tx + 3, y + th - 7, tw - 6, 4, lk ? lk.sheen || lk.lines || lk.spot || lk.flame : '#8e2420');
+      g.text(ctx, S.name.charAt(0), tx + Math.floor(tw / 2), y + Math.floor(th / 2) - 8, lk && /^#1/.test(lk.skin) ? 'cream' : 'black', { align: 'center', large: true });
+      regions.push({ rect: { x: tx, y, w: tw, h: th }, kind: 'button', label: `species:${id}`, tip: { title: S.name, sub: S.traits.map((t) => t.name).join(', ') }, on: () => onPick(id) });
+    });
+    let yy = y + th + 6;
+    const S = species.speciesOf(sel);
+    g.text(ctx, S.name, x, yy, 'gold', { large: true }); yy += 18;
+    for (const ln of g.wrap(S.pitch, w).slice(0, 3)) { if (yy + 11 > y1) break; g.text(ctx, ln, x, yy, 'white'); yy += 11; }
+    yy += 4;
+    for (const t of S.traits) {
+      if (yy + 11 > y1) break;
+      g.text(ctx, `${t.kind === 'combat' ? U.combat : U.utility}: ${t.name}`, x, yy, 'green'); yy += 11;
+      for (const ln of g.wrap(t.line, w).slice(0, 2)) { if (yy + 11 > y1) break; g.text(ctx, ln, x, yy, 'cream'); yy += 11; }
+      yy += 3;
+    }
+    if (yy + 11 <= y1) g.text(ctx, U.note, x, yy, 'dim');
+    return yy;
+  }
+  /** Pure: the card's rects (desktop design 640x360, or the phone layer). */
+  function cardRects(phone, LW, LH, mh, safe) {
+    if (!phone) { const R = deskRects(); return { C: R.C, S: R.S, D: R.D, back: R.back, create: R.create, panelH: R.back.y - 6 - (R.D.y + 28) }; }
+    const P = phoneRects(LW, LH, mh, { tabs: 1, safe });
+    return { S: P.S, D: P.D, back: P.back, create: P.create, name: P.name, panelH: P.presets.y + P.presets.h - (P.D.y + 10) };
+  }
+  function pickSpecies(id) {
+    const c = st.speciesCard;
+    if (!c) return;
+    send({ t: 'set_species', species: id });
+    if (act.setSpecies) act.setSpecies(c.char, id);
+    st.speciesCard = null; st.drag = null;
+  }
+  /** The one-time card: a hero with no species, the first time it enters a ?species=1 world. Hearthkin is picked first. */
+  function drawSpeciesCard(ctx, env, regions, t, centred, L) {
+    const c = st.speciesCard;
+    const me = hero();
+    if (!c || !me || !species) return;
+    if (!c.pick) c.pick = species.DEFAULT_SPECIES;
+    if (st.yaw == null) st.yaw = 0.5;
+    const s = { cls: me.cls, look: me.look || 0, app: me.app || null, equip: me.equip || {}, species: c.pick };
+    const U = species.SPECIES_UI;
+    const draw = () => {
+      const phone = !!env.L.touch;
+      const LW = phone ? env.L.W : W, LH = phone ? env.L.H : H;
+      const tr = ctx.getTransform ? ctx.getTransform() : { e: 0, f: 0 };
+      regions.push({ rect: { x: -tr.e, y: -tr.f, w: Math.max(LW, env.L.W), h: Math.max(LH, env.L.H) }, kind: 'window', id: 'species', on: () => {} });   // the HUD under it takes no presses
+      drawBackdrop(ctx, env, 160);
+      const sf = (phone && env.safe) || { l: 0, t: 0, r: 0 };
+      env.g.text(ctx, U.title, Math.floor((LW + sf.l - sf.r) / 2), phone ? 4 + sf.t : 8, 'gold', { large: true, align: 'center' });
+      const R = cardRects(phone, LW, LH, Math.max(24, env.L.minHit || 24), env.safe);
+      const { g } = env;
+      if (R.C) {
+        g.window(ctx, R.C.x, R.C.y, R.C.w, R.C.h, 'std', 'blue', 0.94);
+        env.charArt.portrait(ctx, me.cls, me.look || 0, R.C.x + 9, R.C.y + 10, 28, 28);
+        g.text(ctx, g.clip(me.name || '', R.C.w - 50, true), R.C.x + 42, R.C.y + 10, 'cream', { large: true });
+        g.text(ctx, (classInfo(me.cls) || {}).name || me.cls, R.C.x + 42, R.C.y + 28, 'gold');
+      }
+      stageArea(ctx, env, regions, R.S, 'species', s, phone);
+      g.window(ctx, R.D.x, R.D.y, R.D.w, R.D.h, 'std', 'blue', 0.94);
+      speciesPanel(ctx, env, regions, R.D.x + 9, R.D.y + (phone ? 10 : 10), R.D.w - 18, R.panelH, c.pick, (id) => { c.pick = id; }, phone, env.L.minHit || 24);
+      button(ctx, env, regions, R.back, U.keep, () => pickSpecies(species.DEFAULT_SPECIES));
+      button(ctx, env, regions, R.create, U.choose, () => pickSpecies(c.pick), { scheme: 'forest', large: true });
+    };
+    if (L.touch) draw(); else centred(ctx, L, regions, draw, env);
   }
 
   // ---------------------------------------------------------------- the mirror (an existing hero, in the world)
@@ -512,11 +590,17 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
       return true;
     }
     if (ev.type === 'interact_fail' && ev.src === me && st.mirror && ev.id === st.mirror.ent) { close(); return false; }
+    if (ev.type === 'species_set' && species) {   // species slice 1: the one-time card's choice is in
+      if (ev.id !== me) return false;
+      const S = species.speciesOf(ev.species);
+      toast(species.SPECIES_UI.set(S.name), 3);
+      return true;
+    }
     return false;
   }
 
   return {
-    drawCreate, drawMirror, onEvent, close, keep,
+    drawCreate, drawMirror, onEvent, close, keep, drawSpeciesCard, speciesPanel, cardRects,
     /** Called at the start of every UI frame: the request is made again by whichever screen draws a stage. */
     frame() { req = null; },
     stage: stageNow,
