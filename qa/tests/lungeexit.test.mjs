@@ -1,8 +1,9 @@
 // Lane lungeexit (backlog 114, done/wordstormtarn.md): a forced move (a wolf's Lunge throw, a knockback) carried a hero
 // through a dungeon's exit join mid-fight, so the copy's boss reset and she was outside. src/sim/world.js moveEntity now
 // stops a forced move at a join. Tarn Hollow: the arrival is 21,29 and the only exit join is 21-22,31 (2 tiles south).
-// Checked here: the real Lunge data throws her toward the door and she stays in the copy; a plain knockback the same; she
-// still walks out through the same door; a forced move away from any join still runs its full distance.
+// Checked here: the real Lunge data no longer moves her at all (knock3, BACKLOG 234) and she stays in the copy; a plain
+// forced move toward the door stops at it; she still walks out through the same door; a forced move away from any join
+// still runs its full distance.
 import { assert, eq } from './_helpers.mjs';
 import { createWorld } from '../../src/sim/world.js';
 import { buildContent } from '../../src/data/maps/index.js';
@@ -26,7 +27,7 @@ const zoneEvents = (evs, id) => evs.filter((e) => e.type === 'zone' && e.id === 
 
 export const tests = [
   {
-    name: 'lungeexit: a wolf Lunge (the live data) throws the hero toward the exit join and she stays in the copy',
+    name: 'lungeexit: a wolf Lunge (the live data) beside the exit join does not move the hero at all (knock3); she stays in the copy',
     fn() {
       const { w, p, zid, wolf, K } = inTarn(21, 29, 'up');
       const y0 = p.y;
@@ -35,19 +36,21 @@ export const tests = [
       const ab = C.mobAbilities.mob_wolf_lunge;
       const move = ab.effects.filter((fx) => fx.type === 'move');
       eq(move.length, 1, 'Lunge has one move effect');
+      const x0 = p.x;
       K.runEffects(wolf, move, { target: p, ab });
-      assert(p.forced && p.forced.vy > 0, `Lunge throws her south (forced ${JSON.stringify(p.forced)})`);
+      assert(!p.forced, `knock3: the Lunge does not throw her (forced ${JSON.stringify(p.forced)})`);
       const evs = [];
       for (let i = 0; i < 40; i++) evs.push(...w.step());
       eq(zoneEvents(evs, p.id).length, 0, 'no zone change');
       eq(p.zone, zid, 'still in her Tarn Hollow copy');
       eq(inJoin(C.zones[zid], ...feetTile(p)), null, 'her feet are not in the join');
-      eq(p.forced, null, 'the throw ended');
-      assert(p.y - y0 >= TILE / 2, `the throw still moved her south toward the door (${(p.y - y0) / SUB} px)`);
+      assert(!p.forced, 'no throw running');
+      eq(p.y, y0, 'knock3: not moved south toward the door (0 px)'); eq(p.x, x0, 'nor sideways');
     },
   },
   {
-    name: 'lungeexit: a knockback toward the exit join stops at it; she walks out through the same door',
+    // peydoor2 (BACKLOG 238): the way out is solid now; she goes out by its card (Go out, leave_zone), not by walking in
+    name: 'lungeexit: a knockback toward the exit join stops at it; she goes out through the same door (Go out)',
     fn() {
       const { w, p, zid, K } = inTarn(22, 29, 'up');
       K.setForced(p, 0, 1, 64, 0.25);
@@ -55,12 +58,12 @@ export const tests = [
       for (let i = 0; i < 30; i++) evs.push(...w.step());
       eq(zoneEvents(evs, p.id).length, 0, 'the knockback does not carry her out');
       eq(p.zone, zid, 'still in the copy after the knockback');
-      // now she walks south on her own: the door works as before
-      w.enqueue(p.id, { t: 'move', dx: 0, dy: 1 });
+      // now she asks to go out (the way-out card's Go out): the door works
+      w.enqueue(p.id, { t: 'leave_zone' });
       const walk = [];
       for (let i = 0; i < 60 && p.zone === zid; i++) walk.push(...w.step());
       const z = zoneEvents(walk, p.id);
-      eq(z.length, 1, 'walking south through the join changes zone once');
+      eq(z.length, 1, 'Go out through the join changes zone once');
       eq(z[0].from, zid, 'from the copy');
       eq(p.zone, 'world', 'she is outside on the moor');
     },

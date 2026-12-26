@@ -147,6 +147,7 @@ export function drawTitle(ctx, env, st, regions, act, t) {
   if (last) items.push(['New hero', () => act.go('create'), 'blue', !act.store.full()]);
   if (last && act.host && act.join) items.push([friends ? 'Close' : 'Play with friends', () => { st.friendsOpen = !friends; }, 'violet', true]);
   if (!last && act.restoreHero) items.push(['Restore hero', () => act.restoreHero(), 'blue', true]);   // a cleared browser: bring a hero back from a code or file
+  if (act.heroCode) items.push(['Hero code', () => act.heroCode(), 'blue', true]);   // heroes lane (?accounts=1): your heroes on every device (DRAFT)
   if (act.range) items.push(['Training range', () => act.range(), 'ember', true]);   // try any class and talent before making a hero (src/range/range_open.js)
   items.push(['Options', () => { st.open.add('menu'); }, 'slate', true]);
   if (phone) {

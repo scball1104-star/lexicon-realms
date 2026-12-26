@@ -234,6 +234,10 @@ export function createClipLayer(THREE, ch) {
       // how far the bow arm is up (a draw, a hold or a loose, not the ready stance): grip_fit.js sets the wrist by it
       let aim = 0; for (const s of [prev, cur]) if (s && /^LR_Bow_(Draw|Release|Shot|Hold)/.test(s.b.name)) aim = Math.max(aim, smooth(s.w));
       ch.aimW = aim;
+      // ccphone: how much of the pose is a blow, a cast, a loose or a block (a one-shot, not a loop): grip_fit.js wristLimit
+      // leaves those arcs as authored
+      let act = 0; for (const s of [prev, cur]) if (s && !s.loop) act = Math.max(act, smooth(s.w));
+      ch.lrAct = act;
       stepBow();
       return cur ? cur.w : 0;
     },

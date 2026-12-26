@@ -166,6 +166,7 @@ export function buildHudModel(vm, snap, ctx = {}) {
     elite: !!(tE && (tE.elite || tE.rank === 'elite')), boss: !!(tE && (tE.boss || tE.rank === 'boss')), rare: !!(tE && tE.rare),
     hpPct: Math.round((vm.target.hpFrac || 0) * 100),
     head: tE ? (tE.sprite || '').replace(/^npc_/, '') : null,
+    mist: tE && tE.mist && !tE.dead ? { ...tE.mist } : null,   // mistcue: in the mist for its packs (src/ui/mist_cue.js)
   } : null;
 
   return {
@@ -215,7 +216,7 @@ function fromSimHud(vm, snap, ctx) {
   const c = h.cast;
   // your own rez cast (src/sim/party.js) uses the cast bar too
   const rz = h.group && h.group.rezCast;
-  const castBar = c ? { ability: c.ability, name: c.name, frac: c.kind === 'channel' ? 1 - c.frac : c.frac, left: c.left, channel: c.kind === 'channel' }
+  const castBar = c ? { ability: c.ability, name: c.name, frac: c.kind === 'channel' ? 1 - c.frac : c.frac, left: c.left, total: c.total, channel: c.kind === 'channel' }
     : rz ? { ability: null, name: `${rz.spell}: ${rz.name}`, frac: rz.frac, left: rz.left, channel: false } : null;
   const quests = questRows(h.quests, st.untracked || new Set(), ctx.zoneNames || {}, ctx.zones || {}, snap.tick);
   // the selected quest leads the tracker: the phone shows only 3 rows and the desktop 5, so a quest picked in the log
@@ -255,6 +256,7 @@ function fromSimHud(vm, snap, ctx) {
     head: tE ? (tE.sprite || '').replace(/^npc_/, '') : null, npc: tE && tE.kind === 'npc' ? tE.template : null,
     auras: tv ? tv.auras.map((x, i) => ({ ...x, flags: (vm.target.auras[i] && vm.target.auras[i].id === x.id && vm.target.auras[i].flags) || undefined })) : vm.target.auras, threat: tv ? tv.threat : null,
     bossFight: tE && tE.bossFight ? tE.bossFight : null,   // wave 10 dbosses: the boss frame
+    mist: tE && tE.mist && !tE.dead ? { ...tE.mist } : null,   // mistcue: in the mist for its packs (src/ui/mist_cue.js)
   } : null;
   // wave 10 dbosses: the call-out for the mechanic happening now (any boss in my place that has one)
   const bossE = meE ? ((snap && snap.entities) || []).find((e) => e.bossFight && e.bossFight.call && e.zone === meE.zone) : null;

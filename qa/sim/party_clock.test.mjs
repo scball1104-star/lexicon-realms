@@ -12,8 +12,9 @@
 // party_bot.mjs mutated to restart the clock on every reset, this test fails on seed 6 as it did on seed 12.
 // stayall (2026-12-17 night): with Kindred Light and the Ink Hounds staying, seed 6 no longer leashes with the hold step off;
 // re-pinned to seed 11 (hold off: 1 reset, 221.6 s from the first pull, 106.5 s from the last; hold on: none, 100 s, nobody dead).
-// summons (BACKLOG 240, 2026-12-25): with each summon at its own place by its owner, no seed of 1 to 40 leashes with the hold
-// step off; re-pinned to seed 42, the first of seeds 41 to 300 that leashes with it off and is clean with it on (notes/summons/pick.mjs).
+// knock3 (BACKLOG 234, 2026-12-25): a foe's Ram Charge no longer throws a hero, so Old Shep's charges no longer carry the
+// fight out of the Fold on most seeds: with the hold step off, no seed from 1 to 137 leashes. Re-pinned to seed 138, the
+// first that does (hold off: 1 reset, 224.7 s from the first pull, 99.8 s from the last; hold on: none, 103.6 s, nobody dead).
 import { partyRun } from './party_bot.mjs';
 
 const assert = (c, m) => { if (!c) throw new Error(m); };
@@ -22,7 +23,7 @@ export const tests = [
   {
     name: 'party bot clock: a boss the game resets mid-fight with the party alive is timed from its first pull, not its last',
     fn() {
-      const r = partyRun('endmarket_gate', { seed: 42, holdBoss: false });
+      const r = partyRun('endmarket_gate', { seed: 138, holdBoss: false });
       const s = r.bosses.em_old_shep, last = r.lastPull.em_old_shep, n = r.resets.em_old_shep || 0;
       const info = JSON.stringify({ cleared: r.cleared, wipes: r.wipes, bosses: r.bosses, lastPull: r.lastPull, resets: r.resets });
       assert(r.cleared && r.wipes === 0, `the run clears with no wipe: ${info}`);

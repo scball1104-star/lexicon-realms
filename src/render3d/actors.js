@@ -33,7 +33,40 @@ import { isSummon3d, summonBody, inkOver, groundSummon } from './summons3d.js'; 
 
 const PX = 16;
 const CORPSE_SECS = 4, CORPSE_FADE = 1.5;
-const GLINT = { geo: null, mat: null, heavy: null };   // the shared wind-up glint mesh parts (one geometry and material for every foe; heavy: feel2's warning orange)
+const GLINT = { geo: null, mat: null, heavy: null };
+// mistcue (2026-12-24): a boss waiting in the mist for its packs (src/sim/dungeons.js waits; snapshot `mist`) stands in
+// a slow ring of pale mist over a mist pool, his body half seen through it. Gone the moment the snapshot drops `mist`.
+// Shared parts (one sprite material, one floor material and disc for every misted foe); a few sprites per foe.
+const MIST = { puff: null, floor: null, disc: null }, MIST_PUFFS = 7, MIST_BODY_OP = 0.62;
+/** The mist on (or off) foe actor a, moved with the clock. Returns the group (or null when never made). */
+function mistShroud(a, on, now) {
+  if (!a.mistFx) {
+    if (!on) return null;
+    if (!MIST.puff) {
+      const tex = radial('rgba(255,255,255,0.9)', 'rgba(255,255,255,0.3)');
+      MIST.puff = new THREE.SpriteMaterial({ map: tex, color: '#dbe6f3', transparent: true, opacity: 0.45, depthWrite: false });
+      MIST.floor = new THREE.MeshBasicMaterial({ map: tex, color: '#c6d6ea', transparent: true, opacity: 0.55, depthWrite: false });
+      MIST.disc = new THREE.CircleGeometry(1, 32);
+    }
+    const g = new THREE.Group(), h = Math.max(0.8, a.height || 1.2);
+    const floor = new THREE.Mesh(MIST.disc, MIST.floor);
+    floor.rotation.x = -Math.PI / 2; floor.position.y = 0.05; floor.scale.setScalar(h * 1.25); floor.renderOrder = 2; g.add(floor);
+    const puffs = [];
+    for (let i = 0; i < MIST_PUFFS; i++) { const sp = new THREE.Sprite(MIST.puff); sp.renderOrder = 3; g.add(sp); puffs.push(sp); }
+    g.userData = { puffs, h };
+    a.root.add(g); a.mistFx = g;
+  }
+  const g = a.mistFx;
+  g.visible = !!on;
+  if (!on) return g;
+  const { puffs, h } = g.userData;
+  puffs.forEach((sp, i) => {
+    const t = now * 0.35 + (i * Math.PI * 2) / MIST_PUFFS, r = h * (0.55 + 0.15 * Math.sin(now * 0.7 + i));
+    sp.position.set(Math.cos(t) * r, h * (0.2 + 0.55 * ((i * 0.37) % 1)) + 0.08 * Math.sin(now + i), Math.sin(t) * r);
+    sp.scale.setScalar(h * (0.95 + 0.25 * Math.sin(now * 0.9 + i * 1.3)));
+  });
+  return g;
+}   // the shared wind-up glint mesh parts (one geometry and material for every foe; heavy: feel2's warning orange)
 const SHADOW_R = 9;          // m from the camera focus inside which bodies cast shadows
 // speed lane: eyes and the few-triangle trims inside a body add a shadow draw each and no shadow anyone can see
 const tinyCaster = (m) => {
@@ -138,6 +171,25 @@ function diveRing() {
   g.userData.h = 0.4; g.userData.ground = true; g.userData.diveBubbles = bubs; g.userData.diveRing = ring;
   return g;
 }
+/** Under the Water, slice 2: a kelp node you can cut, a bright clump of ribbons with gold tips that sway (a stub once cut). */
+function kelpClump() {
+  const g = new THREE.Group();
+  const leaf = new THREE.MeshStandardMaterial({ color: '#6aa83a', emissive: '#1e3a10', roughness: 0.6, side: THREE.DoubleSide });
+  const tip = new THREE.MeshStandardMaterial({ color: '#d8c050', emissive: '#4a3a08', roughness: 0.5 });
+  const fronds = [];
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2, r = 0.14 + (i % 2) * 0.14, h = 1.7 + (i % 3) * 0.45;   // taller than the scenery stalks' reach, so it reads as the one to cut
+    const f = new THREE.Group(); f.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); f.rotation.y = a;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.26, h, 0.025), leaf); blade.position.y = h / 2; f.add(blade);
+    const t = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 5), tip); t.position.y = h; f.add(t);
+    g.add(f); fronds.push(f);
+  }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.68, 24), new THREE.MeshBasicMaterial({ color: '#d8f088', transparent: true, opacity: 0.45, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
+  g.traverse((m) => { if (m.isMesh && m !== ring) m.castShadow = true; });
+  g.userData.h = 2.0; g.userData.kelpFronds = fronds; g.userData.kelpRing = ring;
+  return g;
+}
 function objectLook(e, low = false) {
   const g = new THREE.Group();
   const sp = String(e.sprite || '');
@@ -148,6 +200,7 @@ function objectLook(e, low = false) {
   if (e.rstone) return riddleStoneLook(e);              // wave 9 riddles: a riddle stone (riddle3d.js)
   if (e.mirror) return mirrorProp();                     // the free mirror (wave 6 customization kit)
   if (e.dive) return diveRing();                         // Under the Water: a soft ring of bubbles on deep water (swimmers only)
+  if (e.kelp) return kelpClump();                        // Under the Water, slice 2: kelp to cut
   if (/chicken/.test(sp)) { g.add(chicken()); g.userData.h = 0.7; g.userData.chicken = true; return g; }
   if (e.node && e.node.gather) return gatherLook(e);      // professions: an ore seam or a herb (gather3d.js)
   if (e.node) {
@@ -561,7 +614,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         seatStow(b.ch, seatStowWanted(b.anim.name, e));   // outfit6: the off-hand away in the chair sit (kite, chair fallback)
         emotes.pose(a, e, b, now, fdt);    // wave 7 anim: wave, cheer, the hop, weapons away, the townsfolk at work
         if (rider.pose(a, now) == null && b.ch.o.rotation.x && !a.swimLean) b.ch.o.rotation.x = 0;   // mounts: seat, legs, reins, the bounce
-        if (e.swim && (e.swim.under || e.swim.surf) && !e.dead) { a.swimLean = true; swimPose(a, e, b, now, moving, fdt); }   // Under the Water
+        if (e.swim && (e.swim.under || e.swim.surf) && !e.dead && !rider.riding(a)) { a.swimLean = true; swimPose(a, e, b, now, moving, fdt); }   // Under the Water (on a seahorse: the seat)
         else if (a.swimLean) { a.swimLean = false; b.ch.o.rotation.x = 0; if (a.swimRing) a.swimRing.visible = false; }
         if (b.ch.cape) { const S = b.ch.cape.state, seat = !!(e.flight && e.flight.ride && b.anim.name === 'Sitting_Idle_Loop'); S.flare = seat ? 0.3 : moving ? 0.55 : 0.15; S.floor = seat ? a.root.position.y + rideFloor(e.flight.ride) + 0.03 : null; }   // on a ride it lies on the boards, not through them
         if (b.ch.twoHand) b.ch.oneHand = !!(e.dead || e.sitting || e.flight || e.work || rider.riding(a));   // greatbag: when the left hand lets go of the sword
@@ -584,6 +637,14 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         st.attackT = h.attackT0; st.hurtT = h.hurtT0; st.deadT = e.dead ? (corpses.get(e.id) >= 0 ? corpses.get(e.id) : now - 1) : null;
         if (a.kind === 'object') { const o = actors.get(e.owner), t = e.target != null ? actors.get(e.target) : null; st.root = a.root; st.target = t ? t.root.position : null; st.busy = !!(t || (o && o.e.inCombat)); }   // summons3d.js
         b.c.update(fdt, st);
+        // mistcue: in the mist for its packs (snapshot `mist`): the shroud, and the body half seen through it
+        const misted = !!(e.mist && !e.dead);
+        if (misted || a.mistFx) mistShroud(a, misted, now);
+        const mOp = misted ? MIST_BODY_OP : 1;
+        if (mOp !== (a.mistOp ?? 1)) {
+          a.mistOp = mOp;
+          for (const m of a.mats) { if (m.userData.mistT == null) m.userData.mistT = !!m.transparent; m.transparent = mOp < 1 || m.userData.mistT; m.opacity = mOp * (m.userData.baseOpacity ?? 1); }
+        }
         // the wind-up tell (sim ai.js windup): a gold glint over a foe before its blow lands (Ring Block and dodging read it)
         const wu = !e.dead && e.windup && e.windup.kind !== 'cast';
         if (wu || a.glint) {
@@ -609,6 +670,11 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         if (b.o.userData.wdUpdate) b.o.userData.wdUpdate(e, now);   // word doors: lit cuts, the slab sinking
         if (b.o.userData.chicken) { b.o.children[0].position.y = moving ? Math.abs(Math.sin(now * 14)) * 0.05 : 0; }
         if (b.o.userData.diveBubbles) { b.o.userData.diveBubbles.forEach((m, i) => { m.position.y = 0.06 + ((now * 0.5 + i * 0.37) % 1) * 0.35; }); b.o.userData.diveRing.scale.setScalar(1 + 0.08 * Math.sin(now * 2)); }   // Under the Water
+        if (b.o.userData.kelpFronds) {   // Under the Water, slice 2: kelp sways; cut, it is a short stub until it grows back
+          const up = !e.kelp || e.kelp.ready;
+          b.o.userData.kelpFronds.forEach((f, i) => { f.scale.y = up ? 1 : 0.22; f.rotation.z = Math.sin(now * 1.3 + i) * 0.18; f.rotation.x = Math.sin(now * 1.1 + i * 2) * 0.12; });
+          b.o.userData.kelpRing.visible = up; b.o.userData.kelpRing.material.opacity = 0.3 + Math.sin(now * 2.4) * 0.15;
+        }
         if (b.o.userData.secretLid) {
           b.o.userData.secretLid.rotation.x = e.opened ? -1.9 : 0;
           if (b.o.userData.glow) b.o.userData.glow.visible = !e.opened;

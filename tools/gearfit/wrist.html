@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wrist check</title>
+<style>html, body { margin: 0; height: 100%; background: #2a2634; overflow: hidden; } canvas { display: block; }</style>
+</head>
+<body>
+<script type="module">
+// Wrist check (ccphone, BACKLOG 233, 2026-12-24): Scott's phone shot of the New Character screen, "Wrist is bent
+// backwards". Builds a hero exactly as the creation screen's turntable does (turntable.js heroBody: start gear, the
+// look, the body), plays a clip through the mixer frame by frame (mixer.update, then the post hooks: grip, shield arm,
+// blade lean, body guard), and measures each holding hand's wrist against its forearm. Driven by tools/gearfit/wrist.py.
+//   __build({ cls, look, body, tier })   tier: null = the class's start gear (the creation screen), else equipFor(tier)
+//   __run({ clip, preview, busy, secs, samples })  -> { hands: { r|l: { bend: max, flex: [min, max], dev: [min, max] } } } degrees
+//       preview: the turntable's own settings (the Warden's blade lean, ch.bladeOut); busy: ch.armBusy (a move playing)
+//   __shot({ yaw, at, dist, camh })     render one still (at: a bone name to look at)
+// flex: the hand's bend toward the palm (+) or back toward the back of the hand (-, "bent backwards"), from the forearm's
+// line; dev: the bend to the thumb or little finger side. Both from the bones: forearm lowerarm -> hand, the hand's line
+// hand -> middle_01, the palm's normal the curled fist's side (grip_fit.js rig.fist), so a turn of the forearm reads 0.
+import * as THREE from '../../src/vendor/three/three.module.min.js';
+import { RoomEnvironment } from '../../src/vendor/three/addons/environments/RoomEnvironment.js';
+import { createLoader } from '../../src/render3d/loader.js';
+import { heroBody, IDLE } from '../../src/render3d/turntable.js';
+import { buildContent } from '../../src/data/maps/index.js';
+import { fromLook } from '../../src/data/appearance.js';
+import { equipFor } from '../outfitforge/looks.js';
+
+const content = buildContent(), items = content.items;
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#2a2634');
+const pm = new THREE.PMREMGenerator(renderer);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.3;
+scene.add(new THREE.HemisphereLight('#dfe8ff', '#4a3a2a', 1.2));
+const sun = new THREE.DirectionalLight('#fff1dc', 2.4); sun.position.set(2.5, 4, 3); scene.add(sun);
+const back = new THREE.DirectionalLight('#9ab4ff', 1.0); back.position.set(-3, 2.5, -3); scene.add(back);
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 50);
+// ?assets=<url>: the 3D assets from elsewhere (a copy of an older tree under qa/out serves its own src only);
+// ?clips=<url>: our clip file from elsewhere (an older tree's lr_clips.json)
+const Q = new URLSearchParams(location.search);
+if (Q.get('clips')) { const f0 = window.fetch.bind(window), cu = Q.get('clips'); window.fetch = (u, o) => f0(/anim\/lr_clips\.json$/.test(String(u)) ? cu : u, o); }
+const L = createLoader(Q.get('assets') || '../../assets3d/');
+const holder = new THREE.Group(); scene.add(holder);
+let cur = null;
+const V = () => new THREE.Vector3();
+
+window.__build = async ({ cls = 'warden', look = 0, body = 0, tier = null } = {}) => {
+  if (cur) { holder.remove(cur.ch.o); scene.remove(cur.local); cur.ch.mixer.stopAllAction(); }
+  const equip = tier ? equipFor(cls, tier, items) : (content.classes[cls].startGear || {});
+  const app = { ...fromLook(cls, look), body };
+  const b = await heroBody(L, { cls, look, equip, app }, { items });
+  holder.add(b.ch.o); scene.add(b.local);
+  cur = { ...b, act: null };
+  // the palm's side in each holding hand's own frame (fixed: the fist centre off the hand's line)
+  cur.palm = {};
+  for (const s of ['r', 'l']) {
+    const rig = b.ch[`grip_${s}`], m = b.ch.bones[`middle_01_${s}`];
+    if (!rig || !rig.fist || !m) continue;
+    const F = m.position.clone().normalize(), N = rig.fist.clone(); N.addScaledVector(F, -N.dot(F)).normalize();
+    cur.palm[s] = N;
+  }
+  return { base: b.spec.base, main: b.spec.main, off: b.spec.off, hands: Object.keys(cur.palm) };
+};
+
+const holding = (ch, s) => { const rig = ch[`grip_${s}`]; return !!(rig && rig.holders.some((k) => k.visible && k.children.some((c) => c.visible))); };
+function wrist(ch, s, palm) {
+  const B = ch.bones, lo = B[`lowerarm_${s}`], hd = B[`hand_${s}`], md = B[`middle_01_${s}`];
+  const A = hd.getWorldPosition(V()).sub(lo.getWorldPosition(V())).normalize();
+  const F = md.getWorldPosition(V()).sub(hd.getWorldPosition(V())).normalize();
+  const N = palm.clone().applyQuaternion(hd.getWorldQuaternion(new THREE.Quaternion())); N.addScaledVector(F, -N.dot(F)).normalize();
+  const S = V().crossVectors(F, N).normalize();
+  const d = (x) => +(x * 180 / Math.PI).toFixed(1);
+  // the bend from the forearm's line (bend), split by its direction into toward the palm (flex) and to the side (dev)
+  const th = Math.acos(Math.max(-1, Math.min(1, A.dot(F)))), sn = Math.hypot(A.dot(N), A.dot(S)) || 1;
+  return { bend: d(th), flex: d(th * -A.dot(N) / sn), dev: d(th * -A.dot(S) / sn) };
+}
+
+window.__run = ({ clip = null, preview = true, busy = 0, secs = 1.0, samples = 12 } = {}) => {
+  const ch = cur.ch, cls = cur.spec.cls;
+  const name = clip || IDLE[cls] || 'Idle_Loop';
+  const c = ch.clip(name) || ch.clip('Idle_Loop');
+  ch.mixer.stopAllAction();
+  ch.o.rotation.y = 0.5; ch.o.updateMatrixWorld(true);   // the turntable's first yaw (create_screen.js st.yaw)
+  const act = ch.mixer.clipAction(c); act.reset(); act.play();
+  ch.bladeOut = preview && cls === 'warden' ? 0.5 : 0;   // turntable.js build(): the Warden's blade leans out past the shoulder
+  ch.armBusy = busy ? 1 : undefined; ch.aimW = /^LR_Bow_(Draw|Release|Shot|Hold)/.test(name) ? 1 : 0;
+  if (ch.guard) ch.guard.reset();
+  for (const h of ch.wristLimit || []) h.t = 0;   // ccphone's limiter eases in from the clip's own wrist
+  const dt = 1 / 60, out = { clip: name, hands: {} };
+  const step = () => { ch.mixer.update(dt); ch.applyPost(); ch.o.updateMatrixWorld(true); };
+  for (let t = 0; t < secs; t += dt) step();   // settle (the guard eases to its answer at a hand's pace)
+  const n = Math.max(1, Math.round(c.duration / dt)), every = Math.max(1, Math.floor(n / samples));
+  for (let i = 0; i < n; i++) {
+    step();
+    if (i % every) continue;
+    for (const s of Object.keys(cur.palm)) {
+      if (!holding(ch, s)) continue;
+      const w = wrist(ch, s, cur.palm[s]), h = out.hands[s] || (out.hands[s] = { bend: 0, flex: [999, -999], dev: [999, -999], worstT: 0 });
+      h.bend = Math.max(h.bend, w.bend);
+      if (w.flex < h.flex[0]) { h.flex[0] = w.flex; h.worstT = +(i * dt / c.duration).toFixed(2); }
+      h.flex[1] = Math.max(h.flex[1], w.flex);
+      h.dev[0] = Math.min(h.dev[0], w.dev); h.dev[1] = Math.max(h.dev[1], w.dev);
+    }
+  }
+  return out;
+};
+/** the wrist now (after __run left the pose): both holding hands */
+window.__now = () => { const o = {}; for (const s of Object.keys(cur.palm)) if (holding(cur.ch, s)) o[s] = wrist(cur.ch, s, cur.palm[s]); return o; };
+/** a still with the camera swung round the hero by `orbit` radians from the turntable's view (the pose is left alone) */
+window.__shot = ({ orbit = 0, at = null, dist = 4.6, camh = 1.1, fov = 30 } = {}) => {
+  const ch = cur.ch;
+  const T = at && ch.bones[at] ? ch.bones[at].getWorldPosition(V()) : V().set(0, 0.95, 0);
+  cam.fov = fov; cam.updateProjectionMatrix();
+  cam.position.set(T.x + Math.sin(orbit) * dist, at ? T.y + 0.05 : camh, T.z + Math.cos(orbit) * dist); cam.lookAt(T);
+  renderer.render(scene, cam);
+  return true;
+};
+window.__ready = true;
+</script>
+</body>
+</html>

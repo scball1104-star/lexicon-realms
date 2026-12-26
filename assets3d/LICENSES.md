@@ -27,6 +27,7 @@ three.js r170 (MIT) is vendored separately in `src/vendor/three/` with its licen
 | `dungeon/` | Fantasy Props MegaKit (Quaternius, free tier): dungeon props | CC0 1.0 | `D:\LQOnline\vendor_itch\x\Fantasy Props MegaKit` |
 | `cave/` | Stylized Nature MegaKit (Quaternius, free tier): cave props | CC0 1.0 | `D:\LQOnline\vendor_itch\x\Stylized Nature MegaKit` |
 | `tex/` | textures of the packs above (each row below names its pack) | CC0 1.0 | as its pack |
+| `tex_hd/` | texforge: Lexicon Realms' own procedural PBR texture sets for the HD tier (`?gfx=hd`), made in code by `tools/texforge` (lane gfxmat, 2026-12-24), plus scanned Poly Haven CC0 sets under `tex_hd/cc0/` (Scott OK, 12/24; credits in `tex_hd/cc0/CREDITS.md`) | original work, CC0 1.0 | `tools/texforge/recipes.py` |
 
 The four animals are Quaternius models published on poly.pizza as CC0 1.0: Wolf https://poly.pizza/m/P1gU3Qkr9r, Deer https://poly.pizza/m/T6Cs7tmMHJ, Horse https://poly.pizza/m/qvTrSG9pZF (the Bay Horse and Grey Charger mounts), Stag https://poly.pizza/m/tQdzbZ1Cmw (the Moor Stag mount).
 
@@ -282,6 +283,8 @@ Total size: 25.5 MB in 302 files.
 | `tex/T_WoodTrim_Normal.jpg` | Medieval Village MegaKit (Quaternius, free tier) | CC0 1.0 |
 | `tex/T_WoodTrim_Roughness.jpg` | Medieval Village MegaKit (Quaternius, free tier) | CC0 1.0 |
 | `anim/lr_clips.json` | AnimForge (our own, tools/animforge) | original work, CC0 1.0 |
+| `tex_hd/*.webp` (listed in `tex_hd/manifest.json`) | texforge (our own, tools/texforge) | original work, CC0 1.0 |
+| `tex_hd/cc0/polyhaven/*` (listed in `tex_hd/manifest.json`, one line per asset with authors in `tex_hd/cc0/CREDITS.md`) | Poly Haven (polyhaven.com), web-compressed to WebP by `texforge.py cc0` | CC0 1.0 |
 | `ual/UAL_clips.glb` | Universal Animation Library (Quaternius, free tier) | CC0 1.0 |
 | `ubc/Superhero_Female_FullBody.bin` | Universal Base Characters (Quaternius, free tier) | CC0 1.0 |
 | `ubc/Superhero_Female_FullBody.gltf` | Universal Base Characters (Quaternius, free tier) | CC0 1.0 |

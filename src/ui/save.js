@@ -160,39 +160,161 @@ export function settleWal(storage) {
 export const HERO_FIELDS = Object.freeze(['state', 'level', 'xp', 'zone', 'zoneName', 'x', 'y', 'build', 'cls', 'name']);
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
-export function createCharStore(storage) {
+// ---------------------------------------------------------------- heroes lane (BACKLOG 239, part 1): heroes going back
+// Three guards, none of which changes the save format (SAVE_VERSION is unchanged; `ws` is an optional hero field):
+// 1. Two tabs. The store used to read the list once, at page load, and write that whole list on every save (every 5 s).
+//    A second tab of the game (an invite link opened in a new tab, a tab left open, an installed app and a browser tab on
+//    Android) then wrote its old copy of the list over the other tab's: heroes made there went missing and heroes played
+//    there went back to where the old tab last saw them. Now every write first reads the list as stored (sync) and takes
+//    it when another tab changed it, and a hero carries the stamp of the tab that last entered it (`ws`, given by touch,
+//    which the game calls on entering the world). A tab whose stamp is no longer the stored one does not save that hero
+//    over the newer one: update() returns null and opts.onConflict(id, hero) is called once. The newest tab to enter wins.
+//    A stale tab takes the hero back (verify fix, Medium 1) once the other tab has let go of it: it closed or left the
+//    world (release() takes its stamp off), or it has not played the hero for STALE_QUIET_MS (the hero's played time and
+//    stamp stand still: the tab is in the background, or closed without saying so). It takes it back only when the stored
+//    hero holds no play this tab lacks (progressOf is what this tab last saved or entered with), so a newer save is never
+//    written over; opts.onResume(id, hero) says so. Until then the stale tab saves nothing of that hero.
+// 2. A write the browser refused (storage full or blocked) is no longer silent: opts.onWriteFail() is called.
+// 3. The last good copy (LAST_KEY, keepLast): the list as last kept whole, under its own key. A list that is missing or
+//    cannot be read at load comes back from it (store.restored says so). A list from a newer game version is never
+//    replaced (it is a newer save, not a broken one).
+export const LAST_KEY = CHAR_KEY + '.last';
+export const STALE_QUIET_MS = 20000;            // the other tab has not played the hero this long: it has let go of it
+// what a save carries that is not play: the time it was written, where the hero stands, health and power, cooldowns,
+// buffs, the rest XP banked by the clock, a lamp's hold that counts down by the second (src/sim/lamps.js, found in the
+// browser: a tab that only stood in Lampfall changed it), and this lane's bookkeeping
+const LOOSE = new Set(['savedAt', 'zone', 'tx', 'ty', 'hp', 'res', 'cdLeft', 'auras', 'rest', 'lamps', 'played', 'ws', 'lastPlayedSeq']);
+/** A hero's play as a string: two copies with the same progressOf hold the same play (see LOOSE for what is left out). */
+export function progressOf(c) {
+  if (!isObj(c)) return '';
+  const st = isObj(c.state) ? Object.fromEntries(Object.entries(c.state).filter(([k]) => !LOOSE.has(k))) : null;
+  return JSON.stringify([c.name, c.cls, c.level | 0, c.xp | 0, st]);
+}
+/** The last good copy, in today's shape, or null. */
+export function loadLast(storage) {
+  let o = null;
+  try { o = JSON.parse((storage && storage.getItem(LAST_KEY)) || 'null'); } catch { o = null; }
+  if (!isObj(o) || o.v !== 1 || !isObj(o.list)) return null;
+  const m = migrate(o.list);
+  return m.bad ? null : { data: m.data, at: Number(o.at) || 0 };
+}
+/** Keep `data` (a hero list, CHAR_KEY schema) as the last good copy. false when storage refused it. */
+export function keepLast(storage, data, now = Date.now()) {
+  if (!storage || !isObj(data) || !Array.isArray(data.chars) || !data.chars.every(validChar)) return false;
+  try { storage.setItem(LAST_KEY, JSON.stringify({ v: 1, at: now, list: data })); return true; } catch { return false; }
+}
+/** A stored blob that reads as a whole list of an unknown or newer version (never replaced by the last good copy). */
+const newerList = (raw) => { try { const o = JSON.parse(raw); return isObj(o) && Array.isArray(o.chars) && o.v !== 1 && o.v !== SAVE_VERSION; } catch { return false; } };
+
+export function createCharStore(storage, { onConflict = null, onWriteFail = null, onResume = null, now = () => Date.now(), quietMs = STALE_QUIET_MS } = {}) {
   const locks = new Map();                       // hero id -> the lock's token (BACKLOG 219)
+  let lastRaw = null;                            // heroes lane: the list as this tab last read or wrote it
+  let restored = null;                           // heroes lane: { n, why, at } when the load came from the last good copy
   const read = () => {
     settleWal(storage);                          // BACKLOG 219: a locked write a tab died inside (WAL_KEY above)
     let raw = null;
     try { raw = storage ? storage.getItem(CHAR_KEY) : null; } catch { raw = null; }
     const { data, bad, migrated } = migrate(raw);
+    lastRaw = raw;
+    restored = null;
     if (bad && raw != null) { try { storage.setItem(CHAR_KEY + '.bad', String(raw)); } catch { /* full or blocked */ } }
+    // heroes lane: a list that is missing or unreadable comes back from the last good copy (a newer version's list stays)
+    if (raw == null || (bad && !newerList(raw))) {
+      const back = loadLast(storage);
+      if (back && back.data.chars.length) {
+        restored = { n: back.data.chars.length, why: raw == null ? 'missing' : 'unreadable', at: back.at };
+        try { const s = JSON.stringify(back.data); storage.setItem(CHAR_KEY, s); lastRaw = s; } catch { /* it still loads from memory */ }
+        return back.data;
+      }
+    }
     // keep the old blob once, then write the new one so the next load is a plain v2 load
     if (migrated && raw != null) {
       try { if (storage.getItem(CHAR_KEY + '.v1') == null) storage.setItem(CHAR_KEY + '.v1', String(raw)); } catch { /* full or blocked */ }
       // every hero as it was before the format changed, in the automatic backups (Restore hero lists them by date)
       try { const old = JSON.parse(String(raw)); for (const c of (old && Array.isArray(old.chars) ? old.chars : []).filter(validChar)) takeSnap(storage, c, 'update', { sv: old.v | 0 }); } catch { /* unreadable: the .v1 copy still has it */ }
-      try { storage.setItem(CHAR_KEY, JSON.stringify(data)); } catch { /* the migrated list still loads from memory */ }
+      try { const s = JSON.stringify(data); storage.setItem(CHAR_KEY, s); lastRaw = s; } catch { /* the migrated list still loads from memory */ }
     }
     return data;
   };
   let data = read();
   let lockSeq = 0;
+  // heroes lane: the list as stored, when another tab changed it since this tab last read or wrote it. A missing, torn or
+  // newer blob is not taken (this tab keeps its own list; its next write mends a torn one, as it always did).
+  const sync = () => {
+    if (!storage) return false;
+    let raw = null;
+    try { raw = storage.getItem(CHAR_KEY); } catch { return false; }
+    if (raw == null || raw === lastRaw) return false;
+    const m = migrate(raw);
+    if (m.bad) return false;
+    data = m.data; lastRaw = raw;
+    return true;
+  };
+  // heroes lane: this tab's stamps. A hero this tab entered (touch) is saved only while the stored stamp is still this one.
+  const tab = Math.random().toString(36).slice(2, 8) || 'tab';
+  let stampSeq = 0;
+  const stamp = () => `${tab}.${++stampSeq}`;
+  const taken = new Map();                       // hero id -> the stamp this tab gave it when it entered
+  const conflicts = new Set();                   // heroes this tab stopped saving (another tab entered them since)
+  const stale = (c) => taken.has(c.id) && c.ws !== taken.get(c.id);
+  const mine = new Map();                        // hero id -> progressOf the hero as this tab last saved or entered it
+  const seen = new Map();                        // hero id -> { sig, at }: the other tab's stamp and played time, and since when
+  const keepMine = (c) => { if (taken.has(c.id)) mine.set(c.id, progressOf(c)); };
+  // heroes this tab let go of (release): it does not take them back by itself. A closing page saves once more AFTER
+  // pagehide (visibilitychange comes later), and that save must not put the stamp back (found in the browser).
+  const letGo = new Set();
+  // verify fix (Medium 1): take a stale hero back when the other tab has let go and the stored hero has no newer play
+  // (read from the list as stored: this tab adds its own play time to the copy in memory before it saves)
+  const storedHero = (id) => { try { const o = JSON.parse(lastRaw); return (o && Array.isArray(o.chars) ? o.chars : []).find((x) => isObj(x) && x.id === id) || null; } catch { return null; } };
+  const retake = (c) => {
+    if (letGo.has(c.id)) return false;
+    const was = storedHero(c.id) || c;
+    if (mine.get(c.id) !== progressOf(was)) return false;   // played since in the other tab: never written over
+    const sig = `${was.ws || ''}|${was.played || 0}`, t = now(), s = seen.get(c.id);
+    if (!s || s.sig !== sig) seen.set(c.id, { sig, at: t });
+    if (was.ws && !(s && s.sig === sig && t - s.at >= quietMs)) return false;
+    c.ws = stamp(); taken.set(c.id, c.ws); seen.delete(c.id);
+    if (conflicts.delete(c.id) && onResume) try { onResume(c.id, c); } catch { /* the caller's notice only */ }
+    return true;
+  };
+  const failed = () => { if (onWriteFail) try { onWriteFail(); } catch { /* the caller's notice only */ } };
   // descentfix1: away = locked in memory, or a live Descent run stored for this very hero (a reload starts with no locks, and
   // the Heroes screen comes before the run is put back: a delete or a restore over the hero then would leave the run to
   // resume against another hero). A stored run whose hero has since changed (its fingerprint) holds nothing back.
   const away = (id) => locks.has(id) || !!storedLiveRun(storage, data.chars.find((c) => c.id === id));
   const awayIds = () => { const s = liveRunIds(storage, data.chars); for (const id of locks.keys()) s.add(id); return s; };   // descentfix2
-  const write = () => { try { if (storage) storage.setItem(CHAR_KEY, JSON.stringify(data)); return true; } catch { return false; } };
+  const write = () => {
+    try { if (storage) { const s = JSON.stringify(data); storage.setItem(CHAR_KEY, s); lastRaw = s; } return true; } catch { failed(); return false; }
+  };
   return {
     get data() { return data; },
     reload() { data = read(); return data; },
+    /** heroes lane: take the list as stored when another tab changed it (a 'storage' event, the Heroes screen). */
+    sync() { return sync(); },
+    /** heroes lane: { n, why: 'missing' | 'unreadable', at } when this load brought the list back from the last good copy. */
+    get restored() { return restored; },
+    /** heroes lane: this tab stopped saving hero `id` because another tab entered it since. */
+    conflicted(id) { return conflicts.has(id); },
+    /** heroes lane: this tab lets go of hero `id` (the tab closes or leaves the world): its stamp comes off the stored hero,
+     *  so a tab still holding the hero takes it back at its next save (when it holds all the stored play). */
+    release(id) {
+      sync();
+      const c = data.chars.find((o) => o.id === id);
+      if (!c || !taken.has(id) || c.ws !== taken.get(id)) return false;
+      letGo.add(id); delete c.ws; write();
+      return true;
+    },
+    /** heroes lane: the page is shown again after release (the back-forward cache): its next save may take the hero
+     *  back, on the same terms as any stale tab (no newer play stored). */
+    reclaim(id) { return letGo.delete(id); },
+    /** heroes lane: keep the list as it is now as the last good copy (LAST_KEY). */
+    keepLast(now = Date.now()) { sync(); return keepLast(storage, data, now); },
     /** Most recently played first. */
     list() { return [...data.chars].sort((a, b) => b.lastPlayedSeq - a.lastPlayedSeq || a.id - b.id); },
     get(id) { return data.chars.find((c) => c.id === id) || null; },
     full() { return data.chars.length >= MAX_CHARS; },
     add({ name, cls, look, start = null, app = null }) {
+      sync();                                    // heroes lane: a hero made in another tab counts (its name, the slots)
       if (data.chars.length >= MAX_CHARS) return { ok: false, reason: `You can keep ${MAX_CHARS} heroes on this PC.` };
       const v = validateName(name, data.chars);
       if (!v.ok) return v;
@@ -205,11 +327,29 @@ export function createCharStore(storage) {
       write();
       return { ok: true, char: c };
     },
-    remove(id) { if (away(id)) return false; const n = data.chars.length; data.chars = data.chars.filter((c) => c.id !== id); write(); return data.chars.length < n; },
+    remove(id) {
+      sync();
+      if (away(id)) return false;
+      const n = data.chars.length;
+      data.chars = data.chars.filter((c) => c.id !== id);
+      write();
+      // heroes lane: a deleted hero leaves the last good copy too, so a later restore from it never brings it back
+      if (data.chars.length < n) { try { if (storage && storage.getItem(LAST_KEY) != null) keepLast(storage, data); } catch { /* full or blocked */ } }
+      return data.chars.length < n;
+    },
     update(id, patch) {
+      sync();                                    // heroes lane: never write another tab's newer list back to an old one
       const c = data.chars.find((o) => o.id === id); if (!c) return null;
-      if (isObj(patch) && HERO_FIELDS.some((k) => own(patch, k)) && away(id)) return null;   // BACKLOG 219: put away for a run (descentfix2: or stored live)
-      Object.assign(c, patch); if (patch && isObj(patch.state)) mirrorTitles(data, awayIds()); write(); return c;
+      const heroPatch = isObj(patch) && HERO_FIELDS.some((k) => own(patch, k));
+      if (heroPatch && away(id)) return null;   // BACKLOG 219: put away for a run (descentfix2: or stored live)
+      // heroes lane: another tab entered this hero since this tab did: its save is newer, so this tab stops saving the hero
+      if (heroPatch && stale(c) && !retake(c)) {
+        if (!conflicts.has(id)) { conflicts.add(id); if (onConflict) try { onConflict(id, c); } catch { /* the caller's notice only */ } }
+        return null;
+      }
+      Object.assign(c, patch); if (patch && isObj(patch.state)) mirrorTitles(data, awayIds());
+      if (heroPatch) keepMine(c);
+      write(); return c;
     },   // cap 50: titles mirror on a save
     /** BACKLOG 219: lock hero `id` for a Long Descent run; returns the token unlock() and writeLocked() need. */
     lock(id) { if (!data.chars.some((o) => o.id === id)) return null; const t = { id, at: ++lockSeq }; locks.set(id, t); return t; },
@@ -219,6 +359,7 @@ export function createCharStore(storage) {
      *  hero in place, once, and it is written at once. false without the lock's token or when storage refused. */
     writeLocked(id, token, mutate) {
       if (!token || locks.get(id) !== token || typeof mutate !== 'function') return false;
+      sync();                                    // heroes lane: the change goes onto the list as stored
       const c = data.chars.find((o) => o.id === id);
       if (!c) return false;
       const before = JSON.stringify(c);
@@ -232,13 +373,24 @@ export function createCharStore(storage) {
       try { storage.removeItem(WAL_KEY); } catch { /* settled on the next load */ }
       return true;
     },
-    touch(id) { return this.update(id, { lastPlayedSeq: ++data.seq }); },
+    /** The hero was picked to play (ui.js enter): last played order, and (heroes lane) this tab's stamp on it, so an older
+     *  tab still holding the hero stops saving it. */
+    touch(id) {
+      sync();
+      const c = data.chars.find((o) => o.id === id); if (!c) return null;
+      c.lastPlayedSeq = ++data.seq;
+      c.ws = stamp(); taken.set(id, c.ws); conflicts.delete(id); seen.delete(id); letGo.delete(id); keepMine(c);
+      write();
+      return c;
+    },
     /** Bring a hero from a backup (src/ui/backup.js decodeHero gives a v2 hero). Never overwrites unasked:
      *  { as: 'new', name? } adds it with a new id on this device (name defaults to the hero's own; it must be free);
      *  { as: 'replace', id } puts it in place of hero `id` (same id; the caller snapshots the old one first). */
     importChar(hero, { as = 'new', id = null, name = null } = {}) {
       if (!validChar(hero)) return { ok: false, reason: 'That is not a hero.' };
+      sync();
       const c = JSON.parse(JSON.stringify(hero));
+      c.ws = stamp();                            // heroes lane: a tab still playing the hero it replaces stops saving it
       if (as === 'replace') {
         if (away(id)) return { ok: false, reason: 'That hero is away in the Long Descent.' };   // BACKLOG 219 (descentfix1: also right after a reload)
         const old = data.chars.find((o) => o.id === id);
@@ -379,3 +531,29 @@ export function loadOptions(storage) {
   return { ...JSON.parse(JSON.stringify(DEFAULT_OPTIONS)), ...o, binds: { ...(o.binds || {}) } };
 }
 export function saveOptions(storage, o) { try { storage.setItem(OPTIONS_KEY, JSON.stringify(o)); return true; } catch { return false; } }
+
+// ---------------------------------------------------------------- heroes lane: ask the browser to keep the saves
+/** Ask the browser not to clear this site's storage when the device runs low (navigator.storage.persist). Never throws.
+ *  Resolves to true (kept), false (not granted), or null (not asked: no such thing, Firefox, or asked before).
+ *  verify fix (Medium 2): asked at most ONCE A DEVICE (PERSIST_KEY in `storage` is set before the ask, so a thrown or
+ *  hung ask counts too), and never on Firefox, the one browser that may show the player a permission prompt for it
+ *  (Chrome and Safari decide by themselves, with no prompt). Without `storage` it is once a page. ui.js asks only once
+ *  a hero has 10 minutes of play (Chrome grants it to a site that is used, so an ask on the first minute is wasted). */
+export const PERSIST_KEY = 'lexicon_realms.persist_asked';
+export const mayPrompt = (nav) => /Firefox\/|FxiOS/.test(String((nav && nav.userAgent) || ''));
+let persistAsk = null;
+export function askPersist(nav = typeof navigator !== 'undefined' ? navigator : null, storage = null, now = Date.now()) {
+  if (persistAsk) return persistAsk;
+  const s = nav && nav.storage;
+  if (!s || typeof s.persist !== 'function' || mayPrompt(nav)) return (persistAsk = Promise.resolve(null));
+  let before = false;
+  try { before = !!storage && storage.getItem(PERSIST_KEY) != null; } catch { before = true; }   // unreadable: do not ask
+  if (before) return (persistAsk = Promise.resolve(null));
+  try { if (storage) storage.setItem(PERSIST_KEY, String(now)); } catch { return (persistAsk = Promise.resolve(null)); }   // cannot mark it: do not ask
+  persistAsk = (async () => {
+    try { if (typeof s.persisted === 'function' && (await s.persisted())) return true; return !!(await s.persist()); } catch { return false; }
+  })();
+  return persistAsk;
+}
+/** Tests only: forget that persist was asked. */
+export function _resetPersistAsk() { persistAsk = null; }

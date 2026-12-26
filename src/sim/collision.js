@@ -6,7 +6,8 @@
 //
 // Ledges (v > <) are one-way: a ledge cell is enterable only while moving in its direction, or when the box already
 // overlaps it (so an actor standing on one is never stuck). Join cells (zone exits) are walkable for players and
-// solid for mobs (opts.noJoins), so wandering mobs never leave their zone.
+// solid for mobs (opts.noJoins), so wandering mobs never leave their zone. opts.doors (peydoor2): the cells of a dungeon or
+// cave door, solid to a hero who is not already on one (she goes through with the door card, not by walking in).
 // opts.swim (Under the Water, ?underwater=1 only): deep water '~' is open to a hero who knows Swim; foes never get it.
 import { SUB, TILE, BODY_HALF_W, BODY_DEPTH, WALK, LEDGE_DIR } from './constants.js';
 
@@ -31,6 +32,9 @@ function cellBlocks(zone, tx, ty, mdx, mdy, wasIn, opts) {
   const c = cellAt(zone, tx, ty);
   if (opts && opts.noJoins && inJoin(zone, tx, ty)) return true;
   if (opts && opts.shut && opts.shut.has(tx + ty * 4096)) return true;   // a shut word door (src/sim/worddoor.js)
+  // peydoor2 (BACKLOG 238): a dungeon or cave door is solid to a hero (world.js doorCells); the door card takes her through.
+  // A box already on one (an old save, a forced landing) may still step off it.
+  if (opts && opts.doors && !wasIn && opts.doors.has(tx + ty * 4096)) return true;
   if (c === WALK) return false;
   if (c === '~' && opts && opts.swim) return false;                      // Under the Water: deep water is open to a hero who can swim (src/sim/swim.js)
   const ld = LEDGE_DIR[c];

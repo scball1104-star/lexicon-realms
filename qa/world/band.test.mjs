@@ -161,9 +161,13 @@ export const tests = [
       const w = world(11);
       const dr = C.zones.larchhill.doors.find((d) => d.id === 'larch_mine');
       const id = w.addPlayer({ name: 'Ann', cls: 'warden', zone: 'larchhill', x: dr.out[0], y: dr.out[1], level: 20 });
+      // peydoor2 (BACKLOG 238): the door is solid; walking into it does nothing and the door card's Go in takes her in
       w.enqueue(id, { t: 'move', dx: 1, dy: 0 });
+      eq(run(w, 40).filter((x) => x.type === 'zone' && x.id === id).length, 0, 'walking into the door: nothing');
+      w.enqueue(id, { t: 'stop' });
+      w.enqueue(id, { t: 'delve_enter', door: 'larch_mine' });
       const ev = run(w, 120, (x) => x.type === 'zone' && x.id === id).find((x) => x.type === 'zone' && x.id === id);
-      w.enqueue(id, { t: 'stop' }); run(w, 2);
+      run(w, 2);
       assert(ev && ev.from === 'larchhill' && /^larch_mine#/.test(ev.to), `into a copy (${JSON.stringify(ev)})`);
       eq(ev.kind, 'cave');
       const e = w.get(id);
@@ -171,8 +175,11 @@ export const tests = [
       const id2 = w.addPlayer({ name: 'Bea', cls: 'warden', ...s, zone: e.zone, x: e.x, y: e.y });
       eq(w.get(id2).zone, 'larchhill', 'a save made inside loads in Larchhill');
       eq(tile(w.get(id2)).join(','), dr.out.join(','), 'at the door`s out');
-      // walk out: the exit join is under the entry
+      // out: the exit join is under the entry (peydoor2: walking into it does nothing; Go out, leave_zone, goes through it)
       w.enqueue(id, { t: 'move', dx: 0, dy: 1 });
+      eq(run(w, 40).filter((x) => x.type === 'zone' && x.id === id).length, 0, 'walking into the way out: nothing');
+      w.enqueue(id, { t: 'stop' });
+      w.enqueue(id, { t: 'leave_zone' });
       const ev2 = run(w, 120, (x) => x.type === 'zone' && x.id === id).find((x) => x.type === 'zone' && x.id === id);
       assert(ev2 && ev2.to === 'larchhill', `out to Larchhill (${JSON.stringify(ev2)})`);
       eq(tile(e).join(','), dr.out.join(','));

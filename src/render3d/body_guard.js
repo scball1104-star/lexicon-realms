@@ -125,6 +125,9 @@ function capsules(ch, key) {
     radiiCache.set(key, radii);
   }
   for (const c of list) { if (radii[c.name]) c.r = radii[c.name]; c.k0 = thickOf(c.A) || 1; }
+  // ccphone: placed now whether or not the radii were measured (cached for this body, they were not, and the capsules sat
+  // at the origin until the first hook: fit3's test read that when another hero of the same body had been guarded first)
+  place(ch, list);
   return list;
 }
 const sR = V(), sU = V();
@@ -263,6 +266,22 @@ export function guardProps(ch, key = 'body') {
       it.assist.keep.end();
       it.assist.up.updateMatrixWorld(true);
     }
+  };
+  /** ccphone: how deep the thing held in socket `s` is in the body now (metres past the skin), or -1 when the guard has
+   *  no such item. For grip_fit.js wristLimit, which runs before this hook and must not turn a blade into the body. */
+  //  (with the guard's own last turn put on first, as its hook will: where it starts from is what it can get out of)
+  const dP = V(), dQ = new THREE.Quaternion(), dY = new THREE.Quaternion();
+  rec.depth = (s) => {
+    const it = items.find((x) => x.s === s); if (!it || it.arm) return -1;
+    place(ch, caps); s.updateMatrixWorld(true);
+    ch.o.getWorldQuaternion(dY); dQ.copy(dY).multiply(it.shown).multiply(dY.invert());
+    dP.setFromMatrixPosition(it.b.matrixWorld);
+    let deep = 0;
+    for (let i = 0; i < it.local.length; i++) {
+      aq.copy(it.local[i]).applyMatrix4(s.matrixWorld).sub(dP).applyQuaternion(dQ).add(dP);
+      for (const c of it.caps) { const R = c.r * c.k + GUARD.skin, d = toSegment(aq, c.a, c.b, a1); if (R - d > deep) deep = R - d; }
+    }
+    return deep;
   };
   const hook = () => {
     place(ch, caps); rec.deep = 0; rec.assist = 0;

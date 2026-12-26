@@ -292,7 +292,8 @@ function wrap(state, content0, rng, systems) {
   // Under the Water (?underwater=1 only): swimming, diving, breath. content.swim comes from the lazily loaded underwater
   // content (src/data/underwater_content.js -> src/sim/swim.js); without it nothing here runs and no field is added.
   const SW = combatOn && content.swim && typeof content.swim.create === 'function' ? content.swim.create(C, { state, emit, get: (id) => index.get(id) || null,
-    tileToSub, distPx, moveTo: (e, to, tx, ty, dir) => moveTo(e, to, tx, ty, dir) }) : null;
+    tileToSub, distPx, moveTo: (e, to, tx, ty, dir) => moveTo(e, to, tx, ty, dir),
+    bagAdd: (e, item, n) => bagAdd(e, item, n, null, content), onBag: (e) => { if (QS) QS.onBag(e); } }) : null;   // slice 2: kelp
   C.swim = SW;
   if (SW) { const prevEmit = onEmit; onEmit = (ev) => { if (prevEmit) prevEmit(ev); SW.observe(ev); }; }   // the kit from a quest, a found page
   function questKill(mob0, killer0) {
@@ -887,7 +888,7 @@ function wrap(state, content0, rng, systems) {
           if (t.dchest) WD.openChest(e, t); else WD.interact(e, t);
           return;
         }
-        if (SW && t.kind === 'object' && t.dive) { SW.interact(e, t); return; }   // Under the Water: a dive spot
+        if (SW && t.kind === 'object' && (t.dive || t.kelp)) { SW.interact(e, t); return; }   // Under the Water: a dive spot, kelp (slice 2)
         if (RD && t.kind === 'object' && t.rstone) { if (distPx(e, t) > INTERACT_RANGE_PX + 24) emit({ type: 'interact_fail', src: id, id: t.id, reason: 'range' }); else RD.interact(e, t); return; }   // wave 9 riddles
         if (t.kind === 'object' && t.node) {
           if (distPx(e, t) > INTERACT_RANGE_PX) { emit({ type: 'interact_fail', src: id, id: t.id, reason: 'range' }); return; }
@@ -1173,6 +1174,7 @@ function wrap(state, content0, rng, systems) {
     else if (u.kind === 'rest_food') { if (e.inCombat) return invFail(e, cmd, 'combat'); e.restFood = u.amount || 0.1; e.mx = 0; e.my = 0; e.sitting = state.tick; emit({ type: 'sit', id: e.id, food: def.id }); }
     else if (u.kind === 'dispel') { for (const a of [...e.auras]) if (a.def.dispel === (u.dispel || 'poison') && a.def.kind === 'debuff') C.combat.removeAura(e, a, 'dispel'); }
     else if (RAID && u.kind === 'lot_ticket') { const why = RAID.useTicket(e, def, u); if (why) return invFail(e, cmd, why); }   // wave 10 draid
+    else if (SW && u.kind === 'swim_draught') { const why = SW.useDraught(e, def, u); if (why) return invFail(e, cmd, why); }   // Under the Water: the Kelp Draught
     else if (PF && PF.canUse(u)) { const why = PF.useItem(e, def, u); if (why) return invFail(e, cmd, why); }   // professions: elixirs, food, bandages, Patterns
     else return invFail(e, cmd, 'not_usable');
     if (u.cooldown) e.cd[key] = state.tick + Math.round(u.cooldown * 20);
@@ -1208,6 +1210,7 @@ function wrap(state, content0, rng, systems) {
     const keep = DS && e.kind === 'mob' ? DS.doorShut(e) : null;   // descentfix1: the Long Descent's door ring keeps plain foes out (src/sim/descent.js)
     if (keep) shut = shut ? new Set([...shut, ...keep]) : keep;
     if (shut) opts = { ...(opts || {}), shut };
+    if (e.kind === 'player') { const dc = doorCells(e.zone); if (dc) opts = { ...(opts || {}), doors: dc }; }   // peydoor2: dungeon and cave doors are solid
     if (SW && e.kind === 'player') {                 // Under the Water: deep water opens to a swimmer; a band not ready is a wall
       const so = SW.moveOpts(e);
       if (so) opts = { ...(opts || {}), swim: !!so.swim, ...(so.shut ? { shut: opts && opts.shut ? new Set([...opts.shut, ...so.shut]) : so.shut } : {}) };
@@ -1245,6 +1248,11 @@ function wrap(state, content0, rng, systems) {
       // lungeexit (backlog 114): a forced move (a wolf's Lunge throw, a knockback, her own charge) stops at a zone join, so it
       // never carries a hero out of a dungeon mid-fight; she walks through a door, she is never shoved through one
       if (e.kind === 'player' && e.forced && (mx || my)) { const [jx, jy] = feetTile(e); if (inJoin(zone, jx, jy)) { e.x = ox; e.y = oy; mx = 0; my = 0; e.forced.left = 0; } }
+      // peydoor2: she is walking into a solid door (the HUD block's door and way-out cards show again: delve.js hudOf `push`)
+      if (opts && opts.doors && !e.forced && (dx || dy)) {
+        const [fx, fy] = feetTile(e);
+        if ((dx && !mx && opts.doors.has(fx + dx + fy * 4096)) || (dy && !my && opts.doors.has(fx + (fy + dy) * 4096))) { e.doorPush = state.tick; e.doorPushZ = e.zone; }
+      }
     }
     if (e.forced && e.forced.left <= 0) {
       const arrive = e.forced.arrive;
@@ -1315,6 +1323,7 @@ function wrap(state, content0, rng, systems) {
       else if (!j || String(j.to).split('#')[0] === jw.from) return;
     }
     if (!j || !content.zones[j.to]) return;          // a join to a zone that is not loaded: just the map edge
+    if (isDoorJoin(e.zone, j)) return;               // peydoor2: a dungeon or cave door never takes a step through (the door card does)
     if (j.needs && !(e.questsDone || []).includes(j.needs)) { if (combatOn && C.realms2) C.realms2.notYet(e, j); return; }   // realms2: the ride out waits for the boss
     // a door with a level gate (cap 30: the Barrow Deep Halls at 26) stays shut to a lower hero; one line every 5 s
     if (j.minLevel && (e.level || 1) < j.minLevel) { if (!(e.doorSaidAt > state.tick - 100)) { e.doorSaidAt = state.tick; emit({ type: 'door_locked', id: e.id, door: j.door || j.to, need: j.minLevel }); } return; }
@@ -1324,6 +1333,31 @@ function wrap(state, content0, rng, systems) {
   }
 
   const JOIN_FREE_TILES = 6;
+
+  // ---------------------------------------------------------------- solid doors (peydoor2, BACKLOG 238)
+  // Peyton 2026-12-24: out of a dungeon, walking straight down took him "right back in", and he asked to "block all the
+  // dungeons entrances, like you can just run into 'em and it doesn't do anything... and just have that pop up when you go
+  // near a door." Every join into or out of a dungeon or cave is solid to a hero: near one the door card asks (outside:
+  // delve_enter, wave 10 dflow; inside: the way-out card, leave_zone through that door). Other joins (zone edges, the
+  // Millrace pass, town gates) are walked through as before. Only when the door card exists (DV: combat on and party data);
+  // a world without it keeps walking through doors, so there is always a way in.
+  const doorCellCache = new Map();
+  function isDoorJoin(zid, j) { return !!(DV && DG && j && content.zones[j.to] && (DG.isPlace(zid) || DG.isPlace(j.to))); }
+  /** The cells (tx + ty * 4096) of the dungeon and cave doors in zone `zid`, or null. Cached per base zone. */
+  function doorCells(zid) {
+    if (!DV || !DG || zid == null) return null;
+    const base = String(zid).split('#')[0];
+    if (doorCellCache.has(base)) return doorCellCache.get(base);
+    const z = content.zones[base];
+    let set = null;
+    for (const j of (z && z.joins) || []) {
+      if (!isDoorJoin(base, j)) continue;
+      set = set || new Set();
+      for (let y = j.y; y < j.y + (j.h || 1); y++) for (let x = j.x; x < j.x + (j.w || 1); x++) set.add(x + y * 4096);
+    }
+    doorCellCache.set(base, set);
+    return set;
+  }
   /** The hero steps into zone `to` at tile (tx, ty), facing `dir`: the one way through a door (a join, leave_zone). */
   function zoneTo(e, to, tx, ty, dir, extra = {}) {
     const from = e.zone;
@@ -1364,6 +1398,8 @@ function wrap(state, content0, rng, systems) {
     if (!DG || !DG.isPlace(e.zone)) return reject(e.id, cmd, 'not_in_place');
     if (e.leaving) return reject(e.id, cmd, 'busy');
     if (!placeExit(e.zone)) return reject(e.id, cmd, 'no_exit');
+    const at = DV ? DV.exitAt(e) : null;             // peydoor2: at a way out, that door (the Fair Streets have two)
+    if (at && at.needs && !(e.questsDone || []).includes(at.needs)) { if (combatOn && C.realms2) C.realms2.notYet(e, at); return reject(e.id, cmd, 'not_yet'); }
     if (combatOn && e.inCombat) {
       if (e.cast) C.combat.cancelCast(e, 'cancel');
       e.mx = 0; e.my = 0; e.sitting = 0;
@@ -1374,7 +1410,8 @@ function wrap(state, content0, rng, systems) {
     leaveNow(e);
   }
   function leaveNow(e) {
-    const j = placeExit(e.zone);
+    const at = DV ? DV.exitAt(e) : null;
+    const j = at && !(at.needs && !(e.questsDone || []).includes(at.needs)) ? at : placeExit(e.zone);
     if (!j) return;
     const [tx, ty] = standTile(content.zones[j.to], j.tx, j.ty);
     zoneTo(e, j.to, tx, ty, j.dir || 'down', { leave: true });
@@ -1393,10 +1430,13 @@ function wrap(state, content0, rng, systems) {
   }
 
   // ---------------------------------------------------------------- dash (peydoor, BACKLOG 227): Space, every class
-  // A short burst (48 px = 3 tiles over 0.2 s) the way she is moving, or facing when she stands, through the forced-move
-  // path, so it stops at walls and at a zone join (lungeexit). Usable in a fight; it cancels a cast. 6 s cooldown
-  // (e.cd.dash). No invulnerability. Refused while dead, flying (applyCommand), mounted, sitting, rooted or stunned.
-  const DASH = { px: 48, sec: 0.2, cd: 120 };
+  // A short burst (48 px = 3 tiles over 0.2 s) the way she is moving, or straight back from her facing when she stands
+  // (peydoor2, BACKLOG 238: Peyton, "it literally just gives you distance because melee you have to be like on somebody"),
+  // through the forced-move path, so it stops at walls and at a zone join (lungeexit). A forced move keeps her facing, so
+  // she still faces the foe she stepped back from. Usable in a fight; it cancels a cast. 5 s cooldown (e.cd.dash; Scott:
+  // "good for every five seconds"). No invulnerability. Refused while dead, flying (applyCommand), mounted, sitting, rooted
+  // or stunned.
+  const DASH = { px: 48, sec: 0.2, cd: 100 };
   const DIRV = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
   function dash(e, cmd) {
     if (!combatOn) return reject(e.id, cmd, 'off');
@@ -1406,7 +1446,7 @@ function wrap(state, content0, rng, systems) {
     if (e.forced) return reject(e.id, cmd, 'busy');
     if ((e.cd.dash || 0) > state.tick) return reject(e.id, cmd, 'cooldown');
     let dx = e.mx, dy = e.my;
-    if (!dx && !dy) [dx, dy] = DIRV[e.dir] || [0, 1];
+    if (!dx && !dy) { const [fx, fy] = DIRV[e.dir] || [0, 1]; dx = -fx; dy = -fy; }   // peydoor2: standing, back from her facing
     const f = dx && dy ? DIAG / 256 : 1;
     if (e.cast) C.combat.cancelCast(e, 'dash');
     e.cd.dash = state.tick + DASH.cd;
@@ -1466,10 +1506,14 @@ function wrap(state, content0, rng, systems) {
       // the wind-up tell (src/sim/ai.js): the glint before a swing, a heavy blow or a telegraphed cast (Ring Block reads it)
       if (PF && e.dead) { const sk = PF.skinView(e); if (sk) o.skin = sk; }     // professions: a corpse that can be skinned
       if (DG && e.ai && e.ai.bm && !e.dead) { const bf = DG.bossView(e); if (bf) o.bossFight = bf; }   // wave 10 dbosses: the boss frame
+      // mistcue: a boss waiting in the mist for its packs (src/sim/dungeons.js waits), and how many of those foes still stand.
+      // Read only: the HUD's mist mark, the 3D shroud, the MIST word and the one-time lines (src/ui/mist_cue.js)
+      if (e.spawn && e.spawn.waits && !e.dead) { const g = e.spawn.waits; o.mist = { left: state.ents.filter((f) => f.kind === 'mob' && f.zone === e.zone && !f.dead && f.spawn && g.includes(f.spawn.group)).length }; }
       o.windup = e.windup && !e.dead && state.tick <= e.windup.at ? { kind: e.windup.kind, start: e.windup.start, at: e.windup.at, target: e.windup.target ?? null } : null;
     }
     if (WD && e.kind === 'object' && (e.wdoor || e.wstone)) Object.assign(o, WD.publicOf(e) || {});   // word doors
     if (e.kind === 'object' && e.dive) o.dive = { ...e.dive };          // Under the Water: a dive spot (drawn only for a swimmer)
+    if (e.kind === 'object' && e.kelp) o.kelp = { ready: state.tick >= e.kelp.readyAt };   // Under the Water: kelp (slice 2)
     if (RD && (e.kind === 'player' || e.rstone)) Object.assign(o, RD.publicOf(e) || {});   // wave 9 riddles: a stone, a hero's solved count
     if (e.kind === 'object' && e.dsc) o.dsc = { kind: e.dsc.kind, shut: !!e.dsc.shut };   // BACKLOG 219: a Long Descent chest or stair
     if (e.kind === 'object' && e.node) {

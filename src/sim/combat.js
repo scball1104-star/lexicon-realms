@@ -190,7 +190,10 @@ export function createCombat(C) {
     const tid = cmd.target !== undefined && cmd.target !== null ? cmd.target : e.target;
     const t = tid != null ? get(tid) : null;
     switch (ab.target) {
-      case 'enemy': return t && alive(t) && sameZone(e, t) && isHostile(e, t) && !stats.hasFlag(t, 'untargetable') ? { t } : { fail: 'target' };
+      case 'enemy':
+        // mistcue: a boss waiting in the mist for its packs (src/sim/dungeons.js waits) says so, not "you need a target"
+        if (t && alive(t) && sameZone(e, t) && isHostile(e, t) && t.spawn && t.spawn.waits && stats.hasFlag(t, 'untargetable')) return { fail: 'mist' };
+        return t && alive(t) && sameZone(e, t) && isHostile(e, t) && !stats.hasFlag(t, 'untargetable') ? { t } : { fail: 'target' };
       case 'ally': return { t: t && alive(t) && sameZone(e, t) && isFriendly(e, t) && (t.kind !== 'npc' || t.escort) ? t : e };
       case 'any': return { t: t && alive(t) && sameZone(e, t) && isUnit(t) && t.kind !== 'npc' ? t : e };
       case 'self': return { t: e };
@@ -217,6 +220,7 @@ export function createCombat(C) {
     if (r.notMoving && isMovingInput(e)) return 'moving';
     if (r.outOfCombat && e.inCombat && !S().fadeInCombat(e, ab)) return 'combat';
     if (r.rideable && !rideable(C.zoneOf(e))) return 'indoors';      // mounts: open land only (src/sim/mounts.js)
+    if (r.water && !(C.swim && C.swim.inWater(e))) return 'water';  // Under the Water: a water mount, deep water only (only with ?underwater=1)
     if (r.targetNoAura && t && stats.findAura(t, r.targetNoAura)) return 'requires';
     if (r.targetHpBelow && t && t.hp / t.hpMax >= r.targetHpBelow) return 'requires';
     if (r.aura && !stats.findAura(e, r.aura)) return 'requires';
@@ -375,12 +379,35 @@ export function createCombat(C) {
     return true;
   }
 
-  function pushback(e) {
+  // knock3 (BACKLOG 234): a hit pushes a cast back PC.pushback s (0.25), at most PC.pushbackMax (2) hits a cast, as before.
+  // A foe's knockback ability on a hero (knockHero) now pushes her cast back FOE_KNOCK_PUSH s (0.5) instead of throwing her,
+  // and a hero's cast is pushed back HERO_PUSH_MAX s (1) at most in all, so a pack cannot hold her bar in place. One ability
+  // that both hits and knocks (a Lunge, a Ram Charge) pushes 0.5 s, not 0.75: a hit and a knock from the same foe in the same
+  // tick count once, as the bigger of the two. A knock never pushes the bar back past its start (attempt 3: a Ram Charge
+  // lands as her bolt does, so 0.5 s on a cast just begun cost the Barrow's Scribe Wordstorm, dodgetie). The asked-for 0.1 s a hit is not used: it made the solo casters too fast for
+  // the Builds 2 target band (done/knock3.md). Talents that cut pushback (Clear Voice, Steady Line, Final Draft) and
+  // `nopushback` cut both kinds.
+  const FOE_KNOCK_PUSH = 0.5, HERO_PUSH_MAX = 1.0;
+  function pushback(e, sec = null, src = null) {
     const c = e.cast;
-    if (!c || c.kind !== 'cast' || c.pushes >= PC.pushbackMax) return;
+    if (!c || c.kind !== 'cast') return;
+    const hero = e.kind === 'player';
+    if (!hero && c.pushes >= PC.pushbackMax) return;
     if (stats.hasFlag(e, 'nopushback')) return;
     const m = stats.mod(e, 'pushback', { ability: c.ability });      // Builds 2 Final Draft: an Inkbolt is never pushed back
-    const add = Math.round(T(PC.pushback) * m.mul);
+    let add = Math.round(T(sec == null ? PC.pushback : sec) * m.mul);
+    if (hero) {
+      const knock = sec != null, last = c.lastPush;
+      if (!knock && (c.hitPushes || 0) >= PC.pushbackMax) return;
+      const same = !!(last && src && last.src === src.id && last.tick === now() && (knock || last.knock));
+      if (knock) add = Math.min(add, Math.max(0, now() - c.startTick - (c.pushTicks || 0) + (same ? last.add : 0)));   // never past the bar's start
+      if (same) add -= last.add;
+      add = Math.min(add, T(HERO_PUSH_MAX) - (c.pushTicks || 0));
+      if (add <= 0) return;
+      c.pushTicks = (c.pushTicks || 0) + add;
+      if (!knock) c.hitPushes = (c.hitPushes || 0) + 1;
+      c.lastPush = { src: src ? src.id : null, tick: now(), add: same ? last.add + add : add, knock: knock || (same && last.knock) };
+    }
     if (add <= 0) return;
     c.endTick += add; c.pushes++;
   }
@@ -1029,7 +1056,7 @@ export function createCombat(C) {
         if (a.data.taken >= PC.rootBreakPct * dst.hpMax) removeAura(dst, a, 'break');
       }
     }
-    if (dst.cast && total > 0 && !info.periodic) pushback(dst);
+    if (dst.cast && total > 0 && !info.periodic) pushback(dst, null, src);
     if (dst.kind === 'mob' && info.melee) dst.lastMeleeHit = t;
     if (dst.kind === 'player' && C.onDamaged) C.onDamaged(dst);
     // resource on hits (Warden: +3 per hit taken, +5 per block)
@@ -1355,25 +1382,34 @@ export function createCombat(C) {
   function comboFor(e, t) { return e.combo && t && e.combo.target === t.id && e.combo.until > now() ? e.combo.n : 0; }
 
   // ------------------------------------------------------------------------------------------------ movement effects
-  // knock2 (BACKLOG 222, Peyton 2026-12-22: a foe's knockback "threw him halfway across the map"). Every shove a foe gives a
-  // hero (a wolf's Lunge throw, a ram's knockback, a gust, a pull) draws on one budget: FOE_SHOVE_MAX px in FOE_SHOVE_WINDOW s
-  // from the first. One Lunge (64 px, the biggest single shove in the data) still lands in full, and the boss alone, every 8 s,
-  // throws her each time; a pack lunging in a row no longer passes her along (three wolves threw her about 12 tiles). The
-  // move itself stops at walls (collision.moveAxis) and at a zone join (world.js moveEntity, lungeexit). Heroes' own moves
-  // and their knockbacks on foes do not come through here. The Lunge still throws the hero: rideknock's "the wolf leaps"
-  // moved Tarn Hollow's pack fights next to Hollowfang (done/knock2.md).
-  const FOE_SHOVE_MAX = 64, FOE_SHOVE_WINDOW = 5;
+  // knock3 (BACKLOG 234, the player who asked for knock2, 2026-12-24: "I just think there should be no knockback. Period";
+  // Scott: "It shouldn't throw you more than two tiles"). A foe's ability never moves a hero: a wolf's Lunge, a ram's
+  // knockback and a foe's pull leave her where she stands, and do not break her cast. In their place, if she is casting,
+  // the cast bar is pushed back FOE_KNOCK_PUSH s (his 0.5 s, `pushback`), and the foe springs back off her by the throw's
+  // distance (a ram still charging stops that much short), so the gap the throw made is still there but she is never
+  // carried: Tarn Hollow's casters lived on that gap (done/knock3.md). A knockback immunity (Inscriptions: OAK, a shield
+  // wall) stops both, as it stopped the throw. The data has no stagger on these abilities, so none is added. Heroes' own
+  // moves and their knockbacks and pulls on foes run as before. This replaces knock2's shove budget (64 px per 5 s).
   const foeShoves = (src, r) => r.kind === 'player' && r !== src && src.kind !== 'player' && isHostile(src, r);
-  /** Start a foe's shove of hero `r` (direction vx, vy; `distance` px over `time` s), cut to what is left of her budget.
-   *  False when nothing is left (or she is on a ride): she is not moved and the effect does nothing more. */
-  function shoveHero(r, vx, vy, distance, time) {
-    if (r.flight) return false;
-    if (!r.shoved || now() >= r.shoved.until) r.shoved = { until: now() + T(FOE_SHOVE_WINDOW), used: 0 };
-    const d = Math.min(distance, FOE_SHOVE_MAX - r.shoved.used);
-    if (d <= 0) return false;
-    r.shoved.used += d;
-    setForced(r, vx, vy, d, distance > 0 ? time * (d / distance) : time);
-    return true;
+  /** A foe's knockback, Lunge or pull on hero `r`: she is not moved; her cast is pushed back; the foe springs `dist` px off her. */
+  function knockHero(src, r, dist = 0, time = 0.25) {
+    if (immuneTo(r, 'knockback')) return;
+    pushback(r, FOE_KNOCK_PUSH, src);
+    const tpl = (src.mob && ((C.content && C.content.mobs) || {})[src.template]) || {};
+    if (!(dist > 0) || src.dead || src.zone !== r.zone || tpl.stationary || tpl.speed === 0) return;
+    const f = src.forced;
+    if (f && f.left > 0) {
+      // mid-charge at her (Ram Charge: charge, hit, knockback in one ability): it stops `dist` px short of where it was going.
+      // A foe already being moved off her (her own knockback on it) keeps that move.
+      if (f.vx * (r.x - src.x) + f.vy * (r.y - src.y) <= 0) return;
+      const per = Math.hypot(f.vx, f.vy) / SUB;
+      const left = per > 0 ? Math.round((per * f.left - dist) / per) : 0;
+      if (left > 0) f.left = left; else src.forced = null;
+    } else {
+      const [ux, uy] = unitTo(r, src, src.dir);
+      setForced(src, ux, uy, dist, time);
+    }
+    emit({ type: 'leap', id: src.id, kind: 'spring', dx: 0, dy: 0 });
   }
   function moveEffect(src, r, fx, ctx) {
     const t = ctx.target;
@@ -1389,17 +1425,17 @@ export function createCombat(C) {
       }
       else if (fx.dir !== 'back' && t && t !== r) { [vx, vy] = unitTo(r, t, r.dir); dist = Math.max(0, Math.min(fx.distance, distPx(r, t) - 16)); }
       else { const [fx_, fy_] = facingVec(r); vx = -fx_; vy = -fy_; }
-      if (foeShoves(src, r)) { if (!shoveHero(r, vx, vy, dist, timeOf(dist))) return; }
-      else setForced(r, vx, vy, dist, timeOf(dist), land);
+      if (foeShoves(src, r)) { knockHero(src, r, dist, timeOf(dist)); return; }
+      setForced(r, vx, vy, dist, timeOf(dist), land);
       emit({ type: 'leap', id: r.id, kind: 'leap', dx: Math.round(vx * fx.distance), dy: Math.round(vy * fx.distance) });
     } else if (fx.kind === 'pull' && t && r !== src) {
       // Builds 2 Iron Chain, Grapple Line: drag the foe to the hero
+      if (foeShoves(src, r)) { knockHero(src, r); return; }
       if (immuneTo(r, 'knockback')) return;
       const d = Math.max(0, distPx(src, r) - 20);
       if (d > 0) {
         const [vx, vy] = unitTo(r, src, r.dir);
-        if (foeShoves(src, r)) { if (!shoveHero(r, vx, vy, d, fx.time || 0.3)) return; }
-        else setForced(r, vx, vy, d, fx.time || 0.3);
+        setForced(r, vx, vy, d, fx.time || 0.3);
         cancelCast(r, 'interrupt');
       }
       emit({ type: 'leap', id: r.id, kind: 'pull', dx: 0, dy: 0 });
@@ -1415,11 +1451,11 @@ export function createCombat(C) {
       src.forced = null;
       emit({ type: 'leap', id: src.id, kind: 'blink', dx: 0, dy: 0 });
     } else if (fx.kind === 'knockback') {
-      if (immuneTo(r, 'knockback') || r === src) return;
+      if (r === src) return;
+      if (foeShoves(src, r)) { knockHero(src, r, fx.distance, fx.time || (fx.speed ? fx.distance / fx.speed : 0.25)); return; }
+      if (immuneTo(r, 'knockback')) return;
       const [vx, vy] = unitTo(src, r, src.dir);
-      const time = fx.time || (fx.speed ? fx.distance / fx.speed : 0.25);
-      if (foeShoves(src, r)) { if (!shoveHero(r, vx, vy, fx.distance, time)) return; }
-      else setForced(r, vx, vy, fx.distance, time);
+      setForced(r, vx, vy, fx.distance, fx.time || (fx.speed ? fx.distance / fx.speed : 0.25));
       cancelCast(r, 'interrupt');
     } else if (fx.kind === 'blink_behind' && t) {
       const [vx, vy] = unitTo(src, t, src.dir);

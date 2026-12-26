@@ -83,7 +83,7 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
   const sysLog = [];                    // system actions besides joins: { tick, sys: 'party', id, party }
   // drop-in (src/net/dropin.js): invite links, and watchers (no hero; the camera follows the host's)
   let invited = typeof window !== 'undefined' ? readInvite(window.location) : null;
-  const drop = createDropFlow({ nui, ui, kind, iceServers, WHY, heroBlob: (c) => heroBlob(c), startGuest: (...a) => startGuest(...a),
+  const drop = createDropFlow({ nui, ui, kind, iceServers, WHY, heroBlob: (c) => heroBlob(freshHero(c)), startGuest: (...a) => startGuest(...a),
     hostGame: (c) => hostGame(c), hostPanel: () => hostPanel(), openChat: () => openChat(), heroId,
     st: { get role() { return role; }, set role(v) { role = v; }, get sess() { return guestSess; }, set sess(v) { guestSess = v; },
       get host() { return guestHost; }, set host(v) { guestHost = v; }, set charId(v) { guestCharId = v; }, get roomCode() { return roomCode; } } });
@@ -253,6 +253,12 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
   }
 
   // ---------------------------------------------------------------- guest
+  // heroes lane (BACKLOG 239): the hero as stored now, not as this tab first read it (another tab may have played it since):
+  // the host builds the hero from this blob and its saves come back over the stored one
+  const freshHero = (c0) => {
+    try { if (ui.store && ui.store.sync && c0 && c0.id != null) { ui.store.sync(); return ui.store.get(c0.id) || c0; } } catch { /* the copy we have */ }
+    return c0;
+  };
   const heroBlob = (c) => ({ name: c.name, cls: c.cls, look: c.look, state: c.state || null, build: c.build || null, app: c.app || null });
   let joinApi = null;
   function joinGame(c) {
@@ -321,7 +327,7 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
   function startGuest(link, c, api, watch = false, code = null, resume = null) {
     api.status(watch ? 'Connected. Watching while you choose.' : 'Connected. Joining...', 'ok');
     let sess = null;
-    sess = createGuestSession({ link, hero: c ? heroBlob(c) : null, build, watch, resume, on: {
+    sess = createGuestSession({ link, hero: c ? heroBlob(freshHero(c)) : null, build, watch, resume, on: {
       welcome: (w) => {
         if (w.watch) { drop.startWatching(sess, w); talk.start(false); return; }      // drop-in: a watcher first (no hero)
         if (rc && resume) { reconnected(sess, w, code); return; }   // netfix: back in after a drop (same game, or the next host's)

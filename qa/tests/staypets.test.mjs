@@ -109,8 +109,9 @@ export const tests = [
     stepN(w, 40);
     const j = w.content.zones[zid].joins[0];
     const [jx, jy, jw = 1, jh = 1] = j.rect || [j.x, j.y, j.w, j.h]; void jw; void jh;
-    p.x = jx * 256 + 128; p.y = (jy + 1) * 256 - 16;
-    for (let i = 0; i < 40 && p.zone === zid; i++) { const k = i % 4; w.enqueue(pid, { t: 'move', dx: [0, 0, 1, -1][k], dy: [1, -1, 0, 0][k] }); w.step(); }
+    p.x = jx * 256 + 128; p.y = jy * 256 - 16;   // peydoor2 (BACKLOG 238): beside the way out (it is solid now), and Go out
+    w.enqueue(pid, { t: 'leave_zone' });
+    for (let i = 0; i < 40 && p.zone === zid; i++) w.step();
     eq(p.zone, 'world', 'back outside');
     eq(birds(w, pid).length, 1); eq(bird.zone, 'world', 'and the bird with her');
   } },

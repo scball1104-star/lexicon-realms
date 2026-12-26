@@ -152,6 +152,11 @@ export const tests = [
         w.enqueue(id, { t: 'move', dx: 0, dy: -1 });
         const evs = [];
         for (let i = 0; i < 40 && e.zone === 'world'; i++) evs.push(...w.step());
+        // peydoor2 (BACKLOG 238): the door is solid; walking into it does nothing and the door card's Go in asks
+        eq(evs.filter((x) => x.type === 'zone').length, 0, 'walking into the door does not zone');
+        w.enqueue(id, { t: 'move', dx: 0, dy: 0 });
+        w.enqueue(id, { t: 'delve_enter', door: 'barrow_deep' });
+        for (let i = 0; i < 3 && e.zone === 'world'; i++) evs.push(...w.step());
         return { e, evs };
       };
       const lo = tryDoor(25);

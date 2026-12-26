@@ -13,6 +13,7 @@ import { bossFrameRect, drawBossFrame } from './boss_hud.js';   // wave 10 dboss
 import { xfRect } from './hud_move.js';   // hudmove: pieces the player moved
 import { cleanZoom, canStep, viewOrigin, pixelZoomBoxes, zoomRegion } from './minizoom.js';   // minizoom (row 230): zoom in and out
 import { createTomeHud } from './tome/hud_tome.js';   // hudgrand: the Grand tome HUD (smooth, device resolution)
+import { mistLines, shortName } from './mist_cue.js';   // mistcue: the mist veil on a boss waiting for its packs
 
 const MENU_ICON = { character: 'icon_helm', bags: 'icon_bag', quests: 'icon_quest', talents: 'icon_star', map: 'icon_scroll', help: 'emote_question_0', menu: 'icon_gear' };
 /** Quest marks drawn in code (CRITIQUE_1 item 1): a gold ! (quest to take) or ? (ready to turn in), grey when trivial or
@@ -70,6 +71,9 @@ const CH_COLOR = { system: 'gold', combat: 'gray', damage_in: 'red', damage_out:
 
 // world life (src/data/worldlife.js): the rare foe's silver and the rested blue
 export const RARE_SILVER = '#d4dce8', REST_BLUE = '#9fc4ff';
+// mistcue: the ink of the classic target frame's mist words, and its tooltip (the tome HUD has its own, the same words)
+const MIST_INK = '#cfe4ff';
+const mistTipOf = (t) => ({ title: mistLines.tipTitle, titleColor: 'blue', body: mistLines.tip({ short: shortName(t.name), template: t.template, left: t.mist ? t.mist.left : null }) });
 // speed2 (2026-11-28): the same text as Math.round(n).toLocaleString('en-US') (qa/tests/speed2.test.mjs checks it), built
 // by hand: the locale call was the HUD's biggest single cost (every bar's numbers, every frame)
 export function fmtInt(n) {
@@ -211,8 +215,11 @@ export function createHud(env) {
     g.text(ctx, g.clip(t.name, r.w - 22 - 7 - lvW - 4), r.x + 22, r.y + 4, t.elite || t.boss ? 'gold' : t.rare ? RARE_SILVER : 'white');
     g.text(ctx, lv, r.x + r.w - 7, r.y + 4, hostile ? 'orange' : 'gold', { align: 'right' });
     g.gauge(ctx, r.x + 22, r.y + 17, r.w - 66, t.hpFrac, 'hp');
-    g.text(ctx, t.dead ? 'Dead' : `${t.hpPct}%`, r.x + r.w - 7, r.y + 15, 'white', { align: 'right' });
-    if (t.elite && !t.boss) g.text(ctx, 'Elite', r.x + 22, r.y + 22, 'gold');
+    // mistcue: a boss in the mist for its packs: the bar under a pale veil and the words under it (src/ui/mist_cue.js)
+    if (t.mist && !t.dead) g.rect(ctx, r.x + 23, r.y + 18, r.w - 68, g.gaugeHeight(false) - 2, 'rgba(206,224,244,0.72)');
+    g.text(ctx, t.dead ? 'Dead' : t.mist ? 'Mist' : `${t.hpPct}%`, r.x + r.w - 7, r.y + 15, t.mist && !t.dead ? MIST_INK : 'white', { align: 'right' });
+    if (t.mist && !t.dead) g.text(ctx, mistLines.barWord, r.x + 22, r.y + 22, MIST_INK);
+    else if (t.elite && !t.boss) g.text(ctx, 'Elite', r.x + 22, r.y + 22, 'gold');
     else if (t.rare) g.text(ctx, 'Rare', r.x + 22, r.y + 22, RARE_SILVER);
   }
 
@@ -417,11 +424,21 @@ export function createHud(env) {
     g.text(ctx, label, r.x + 2, r.y, 'gold');
   }
 
+  // knock3 (BACKLOG 234): a hit pushes a hero's cast back 0.25 s and a foe's knockback 0.5 s (src/sim/combat.js pushback).
+  // The bar already slides back; the seconds also turn red for the next 0.5 s of the cast so the push is seen. A push is a
+  // grown total with `left` grown by no more than that (a new cast jumps `left` by its whole length).
+  let castSeen = null;
   function castBar(ctx, L, c) {
     const { x, y, w } = L.cast;
+    const prev = castSeen;
+    const same = !!prev && c.ability === prev.ability;
+    const grew = same && c.total != null && prev.total != null ? c.total - prev.total : 0;
+    const push = grew >= 0.04 && grew <= 1.05 && c.left - prev.left <= grew + 0.05;
+    const flashTo = push ? c.left - 0.5 : same && c.left <= prev.left + 0.05 ? prev.flashTo : Infinity;
+    castSeen = { ability: c.ability, total: c.total, left: c.left, flashTo };
     g.scrim(ctx, x - 2, y - 12, w + 4, 22, 150);
     g.text(ctx, g.clip(c.name, w - 40), x + 1, y - 12, 'cream');
-    g.text(ctx, `${c.left.toFixed(1)}s`, x + w - 1, y - 12, 'gray', { align: 'right' });
+    g.text(ctx, `${c.left.toFixed(1)}s`, x + w - 1, y - 12, !c.channel && c.left > flashTo ? 'red' : 'gray', { align: 'right' });
     g.gauge(ctx, x, y, w, c.channel ? 1 - c.frac : c.frac, 'atb');
   }
 
@@ -621,7 +638,8 @@ export function createHud(env) {
       }));
       at('player', (ctx) => { playerFrame(ctx, L, { ...m.player, groupDeath: !!(m.group && m.group.death) }); regions.push({ rect: L.player, kind: 'player' }); });
       if (L.buffs) at('buffs', (ctx) => buffRow(g, ctx, L.buffs.x, L.buffs.y, m.myAuras, regions));
-      if (m.target) at('target', (ctx) => { targetFrame(ctx, L, m.target); regions.push({ rect: L.target, kind: 'target' }); if (deb) debuffStrip(g, ctx, deb.x, deb.y, deb.w, m.target.auras, regions); groupTarget(ctx, L, m, regions, act); });
+      if (m.target) at('target', (ctx) => { targetFrame(ctx, L, m.target); regions.push({ rect: L.target, kind: 'target' });
+        if (m.target.mist && !m.target.bossFight) regions.push({ rect: { x: L.target.x + 22, y: L.target.y + 14, w: L.target.w - 29, h: L.target.h - 14 }, kind: 'aura', id: 'mist', tip: mistTipOf(m.target) }); if (deb) debuffStrip(g, ctx, deb.x, deb.y, deb.w, m.target.auras, regions); groupTarget(ctx, L, m, regions, act); });
       at('minimap', (ctx) => minimap(ctx, L, m.minimap, m.zone && m.zone.name, regions, XF.minimap, act));
       at('quest', (ctx) => sized(() => tracker(ctx, L, m, st, regions, fadeAt('quest'))));
       if (!L.touch) {
