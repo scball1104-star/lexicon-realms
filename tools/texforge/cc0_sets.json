@@ -1,0 +1,171 @@
+{
+ "note": "Scanned CC0 sets that stand in for texforge's where they look better (lane gfxmat, 2026-12-24). Poly Haven only, image files only. ship: sizes packed into assets3d/tex_hd/cc0/polyhaven/<asset>/ (2K only for the five ground sets, the biggest surfaces). h: keep a height map (ground: gfxworld blends on it). tile_m and authors from Poly Haven's asset list.",
+ "source": "polyhaven",
+ "sets": {
+  "stone": {
+   "asset": "rock_face_03",
+   "ship": [
+    1024,
+    2048
+   ],
+   "h": true,
+   "tile_m": 2.7,
+   "authors": [
+    "Dario Barresi",
+    "Rico Cilliers"
+   ]
+  },
+  "cobble": {
+   "asset": "cobblestone_floor_04",
+   "ship": [
+    1024,
+    2048
+   ],
+   "h": true,
+   "tile_m": 1.5,
+   "authors": [
+    "Rob Tuytel"
+   ]
+  },
+  "dirt": {
+   "asset": "rocky_trail",
+   "ship": [
+    1024,
+    2048
+   ],
+   "h": true,
+   "tile_m": 2.0,
+   "authors": [
+    "Amal Kumar"
+   ]
+  },
+  "grass_ground": {
+   "asset": "leafy_grass",
+   "ship": [
+    1024,
+    2048
+   ],
+   "h": true,
+   "tile_m": 2.0,
+   "authors": [
+    "Charlotte Baglioni"
+   ]
+  },
+  "sand": {
+   "asset": "sand_01",
+   "ship": [
+    1024,
+    2048
+   ],
+   "h": true,
+   "tile_m": 1.5,
+   "authors": [
+    "Rob Tuytel"
+   ]
+  },
+  "planks": {
+   "asset": "weathered_brown_planks",
+   "ship": [
+    1024
+   ],
+   "h": false,
+   "tile_m": 1.8,
+   "authors": [
+    "Dimitrios Savva",
+    "Rico Cilliers"
+   ]
+  },
+  "plaster": {
+   "asset": "white_rough_plaster",
+   "ship": [
+    1024
+   ],
+   "h": false,
+   "tile_m": 1.0,
+   "authors": [
+    "Rob Tuytel"
+   ]
+  },
+  "brick": {
+   "asset": "medieval_red_brick",
+   "ship": [
+    1024
+   ],
+   "h": false,
+   "tile_m": 2.0,
+   "authors": [
+    "Rob Tuytel"
+   ]
+  },
+  "bark": {
+   "asset": "bark_brown_02",
+   "ship": [
+    1024
+   ],
+   "h": false,
+   "tile_m": 1.0,
+   "authors": [
+    "Rob Tuytel"
+   ]
+  },
+  "wood": {
+   "asset": "fine_grained_wood",
+   "ship": [
+    1024
+   ],
+   "h": false,
+   "tile_m": 0.6,
+   "authors": [
+    "Rob Tuytel"
+   ]
+  },
+  "leather": {
+   "asset": "brown_leather",
+   "ship": [
+    1024
+   ],
+   "h": false,
+   "tile_m": 0.4,
+   "authors": [
+    "Rob Tuytel"
+   ]
+  },
+  "cloth_linen": {
+   "asset": "hessian_230",
+   "ship": [
+    1024
+   ],
+   "h": false,
+   "tile_m": 0.269,
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ]
+  },
+  "cloth_wool": {
+   "asset": "caban",
+   "ship": [
+    1024
+   ],
+   "h": false,
+   "tile_m": 0.274,
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ]
+  }
+ },
+ "texforge_only": [
+  "iron",
+  "steel",
+  "gold",
+  "skin",
+  "outfit packs"
+ ],
+ "dropped": {
+  "roof_tile": {
+   "asset": "ceramic_roof_01",
+   "why": "does not tile vertically (a visible row seam when repeated, checked 2026-12-24); texforge roof_tile stays"
+  }
+ }
+}
