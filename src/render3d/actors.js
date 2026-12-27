@@ -19,6 +19,7 @@ import { createRider, createYard } from './mount3d.js';
 import { gaitFor, reportFeet, GAITS } from '../core/footfall.js';   // partyfix: the step sounds follow the drawn feet
 import { createLean, leanStep, leanPose } from './anim_lean.js';   // animpolish: a lean into turns, starts and stops
 import { createAnimKit } from './anim_kit.js';   // heroes' combat moments over the clips (approved 2026-11-23)
+import { gfxHD } from './gfx_flag.js';   // heroart: the HD bodies' look (heroart/index.js) loads only behind the HD flag
 // animforge (2026-11-28): our own clips (tools/animforge) over the library: bow, shield, daggers, casts, hits, emotes
 import { createClipLayer, LR_COMBAT_IDLE, LR_SIT, LR_RIDE, attackClipFor, castClipFor, releaseClipFor, hitClipFor } from './anim_clips.js';
 import { groundY } from './ground_plan.js';   // wave 5 ground kit: the visible ground height
@@ -288,6 +289,9 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
   const tmp = new THREE.Vector3();
   const rider = createRider(L, quality), yard = createYard(L, layer);   // mounts (mount3d.js): the animal under a hero, Wynn's yard
   const emotes = createEmoteKit(THREE, L, quality, { off: typeof location !== 'undefined' && new URLSearchParams(location.search).get('anim') === '0' });   // ?anim=0: today's look
+  // heroart (BACKLOG 245): skin, eyes, hair, rim and contact shadows on the bodies, HD flag only (null with it off)
+  let heroArt = null;
+  if (gfxHD()) import('./heroart/index.js').then((m) => { heroArt = m.createHeroArt({ scene, layer, actors }); }, (e) => console.warn('heroart', e));
 
   async function buildBody(a, e) {
     if (e.kind === 'player' || e.kind === 'npc') {
@@ -690,6 +694,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       const list = [...waiting].sort((p, q) => (focus ? p.root.position.distanceToSquared(focus) - q.root.position.distanceToSquared(focus) : 0));
       for (const a of list.slice(0, 2 - inflight)) rebuild(a, a.e);
     }
+    if (heroArt) heroArt.frame(now);   // heroart: HD flag only
   }
 
   const handBone = (a) => {
@@ -703,6 +708,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     /** Under the Water: the hero whose swimming decides if dive spots show (renderer3d.js, each frame). */
     set viewer(id) { viewer = id; },
     list: () => [...actors.values()],
+    get heroArt() { return heroArt ? heroArt.dev : null; },   // heroart: drivers
     get: (id) => actors.get(id) || null,
     /** Remove every body except keepId's (the hero walks through a zone edge with its body). */
     clear(keepId = null) { for (const id of [...actors.keys()]) if (id !== keepId) remove(id); },
