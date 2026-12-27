@@ -941,10 +941,19 @@ sfx_table sound. `audio.setSynth(bool)` is the Settings switch (`options.synth`,
 
 ```
 node qa/run.mjs                       all tests (prints REALMS_QA: pass=<n> fail=<n>)
+node qa/run.mjs --serial              the same in one process, file by file (--jobs N: at most N files at once)
 python tools/dev/serve.py             http://127.0.0.1:8790
 python qa/shot.py --scenario all      headless screenshots into qa/out/ (boot, walk, collide, zoom, target)
 node tools/dev/import_lq_maps.mjs     re-import Willowmere + the valley from Lexicon Quest (add ids to import more)
 ```
+
+**Parallel tests** (lane qaspeed 2026-12-27): `node qa/run.mjs` runs each test file in its own child process, up to
+max(2, cores - 2) at once, longest file first. A file's lines print as one block when it finishes (files in finish
+order), and the summary and `REALMS_QA:` lines are the same as a serial run. A file that touches something shared (a
+file in the repo, a fixed port, a machine-wide resource) or that times itself goes on `SERIAL_ONLY` in `qa/run.mjs`, with
+its reason; those run after the parallel batch with nothing beside them. Since each file has its own process, a test
+can no longer lean on state another file left behind. `--record-times` always runs serially. `qa/tests/qaspeed.test.mjs`
+checks that parallel, `--jobs 2` and `--serial` agree.
 
 Dev URL options: `?seed=`, `?zoom=1|1.5|2`, `?zone=valley&x=6&y=33` (start spot), `?paused=1` (drivers step the sim
 with `window.__realms.step(n)`).
