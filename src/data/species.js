@@ -58,7 +58,7 @@ export const SPECIES = Object.freeze({
     pitch: 'Folded from the margins of old books. Light, quick, and hard to pin down.',
     traits: [
       { kind: 'utility', name: 'Quick Fingers', line: 'Mining, herb gathering and skinning take 20% less time.', mods: [mod('gatherTime', { mul: 0.8 })] },
-      { kind: 'combat', name: 'Edge-On', line: '+2% chance to dodge attacks from the front.', mods: [mod('dodge', { add: 0.02 })] },
+      { kind: 'combat', name: 'Edge-On', line: '+1% chance to dodge attacks from the front.', mods: [mod('dodge', { add: 0.01 })] },
     ],
     look: { skin: '#e8e4da', lines: '#2a4f9a', ribbon: '#a8401e', scale: 1.03, build: 0, hair: 'paper_crest', parts: ['paper_crest', 'ribbon'], tint2d: '#e8e4da' },
   },
@@ -66,8 +66,8 @@ export const SPECIES = Object.freeze({
     id: 'lampwing', draft: true, name: 'Lampwings', one: 'Lampwing',
     pitch: 'Moth-folk who follow the lamps. Soft-footed, fast on the road, first into a fight.',
     traits: [
-      { kind: 'utility', name: 'Lamp-Led', line: 'Out of combat you move 5% faster, on foot and mounted.', mods: [mod('speed', { add: 0.05, when: { outOfCombat: true } })] },
-      { kind: 'combat', name: 'Flutter In', line: 'The first 4 seconds of a fight, you deal 5% more damage.', mods: [mod('damageDone', { mul: 1.05, when: { combatUnder: 4 } })] },
+      { kind: 'utility', name: 'Lamp-Led', line: 'Out of combat you move 2.5% faster, on foot and mounted.', mods: [mod('speed', { add: 0.025, when: { outOfCombat: true } })] },
+      { kind: 'combat', name: 'Flutter In', line: 'The first 4 seconds of a fight, you deal 2.5% more damage.', mods: [mod('damageDone', { mul: 1.025, when: { combatUnder: 4 } })] },
     ],
     look: { skin: '#a7957a', fur: '#c9b48c', dust: '#6a4a2a', spot: '#c89a2c', scale: 1, build: 0, hair: 'antennae', parts: ['antennae', 'fur_collar', 'wings'], tint2d: '#c9b48c' },
   },

@@ -22,9 +22,9 @@ const CHECKS = [
   ['hearthkin', 'damageTaken', 'mul', 0.96, (e) => { e.hp = Math.floor(e.hpMax * 0.3); }],
   ['inkborn', 'resist', 'add', 0.08, null, { school: 'ink' }],
   ['inkborn', 'resist', 'add', 0.08, null, { school: 'shadow' }],
-  ['pageling', 'dodge', 'add', 0.02, null],
-  ['lampwing', 'speed', 'add', 0.05, (e) => { e.inCombat = false; }],
-  ['lampwing', 'damageDone', 'mul', 1.05, (e, w) => { e.inCombat = true; e.combatSince = w.tick; }],
+  ['pageling', 'dodge', 'add', 0.01, null],
+  ['lampwing', 'speed', 'add', 0.025, (e) => { e.inCombat = false; }],
+  ['lampwing', 'damageDone', 'mul', 1.025, (e, w) => { e.inCombat = true; e.combatSince = w.tick; }],
   ['wickfolk', 'hpRegenPct', 'add', 0.002, null],
 ];
 
@@ -63,7 +63,7 @@ export const tests = [
       assert(near(S.mod(l, 'speed').add, 0), 'Lamp-Led off in combat');
       run(w, 4 * 20); l.inCombat = true;
       assert(near(S.mod(l, 'damageDone').mul, 1), 'Flutter In gone at 4 s');
-      l.combatSince = w.tick - 79; assert(near(S.mod(l, 'damageDone').mul, 1.05), 'on at 3.95 s');
+      l.combatSince = w.tick - 79; assert(near(S.mod(l, 'damageDone').mul, 1.025), 'on at 3.95 s');
       const i = heroIn(w, 'inkborn');
       assert(near(S.mod(i, 'resist', { school: 'fire' }).add, 0), 'no fire resist');
     },
