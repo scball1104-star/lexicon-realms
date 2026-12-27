@@ -1,4 +1,4 @@
-// Render-only physics, the pure part (phys lane, 2026-12-26, BACKLOG 246; ?phys=1, src/render3d/gfx_flag.js physOn).
+// Render-only physics, the pure part (phys lane, 2026-12-26, BACKLOG 246; ?phys=1, src/render3d/phys_flag.js physOn).
 // No three.js, no Rapier, no sim writes: which corpses tumble, the few shapes that stand in for a body, the knock a
 // death or a blast gives, and the frame budget. phys3d.js builds the Rapier bodies from these numbers.
 //

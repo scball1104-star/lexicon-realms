@@ -98,7 +98,7 @@ import { createBossMarks } from './boss_marks3d.js';   // wave 10 dbosses: share
 import { titleText } from '../data/titles.js';   // cap 50: the title line on a hero's nameplate
 const { gfxTier, createDrs, createGpuTimer, raiseAnisotropy, hdNoteSeen } = HD.tier;   // gfxgpu: the HD tier (null with the HD flag off)
 import { gfxHD as gfxHDPost } from './gfx_flag.js';   // gfxpost: the HD post stack (?gfx=hd); its own alias, so other gfx lanes' gfxHD import merges beside it
-import { physOn, PHYS_GATE } from './gfx_flag.js';   // phys lane: render-only physics (?phys=1, desktop; src/render3d/phys/)
+import { physOn, PHYS_GATE } from './phys_flag.js';   // phys lane: render-only physics (?phys=1, desktop; src/render3d/phys/)
 
 const PX = 16;
 const PITCH = THREE.MathUtils.degToRad(40);

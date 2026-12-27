@@ -1,4 +1,4 @@
-// phys lane (2026-12-26, BACKLOG 246): render-only physics behind ?phys=1 (src/render3d/gfx_flag.js physOn, desktop).
+// phys lane (2026-12-26, BACKLOG 246): render-only physics behind ?phys=1 (src/render3d/phys_flag.js physOn, desktop).
 // Flag off: nothing of it is reached by a static import, and zone3d.js merges as before. On: Rapier 0.21.0 (vendored,
 // hash as its README says) tumbles corpses onto the drawn ground and knocks loose props; the body caps hold; and a seeded
 // fight hashes the same on every tick with the physics fed its events and stepped as without it (it never writes the sim).
@@ -53,7 +53,7 @@ export const tests = [
   {
     name: 'phys: flag off reaches no physics module or Rapier by a static import; the hooks are guarded and the vendored build is the hashed one',
     async fn() {
-      const { physOn, PHYS_GATE } = await import('../../src/render3d/gfx_flag.js');
+      const { physOn, PHYS_GATE } = await import('../../src/render3d/phys_flag.js');
       eq(physOn(), false, 'off in node (no ?phys=1)');
       eq(PHYS_GATE.on, false, 'the zone gate starts off');
       const seen = new Set(), todo = ['src/main.js', 'src/render3d/renderer3d.js'];
