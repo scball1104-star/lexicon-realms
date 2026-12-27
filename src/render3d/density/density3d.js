@@ -303,6 +303,21 @@ const LAMP_MAT = {
   iron: new THREE.MeshStandardMaterial({ color: '#2c2a2a', roughness: 0.6, metalness: 0.5, name: 'lr_dense_iron' }),
   glass: new THREE.MeshStandardMaterial({ color: '#ffd08a', emissive: '#ffb35c', emissiveIntensity: 0.6, roughness: 0.3, name: 'lr_dense_glass' }),
 };
+// the wooden bucket's iron hoops are a full-metal trim material: with no reflections to show it renders solid black.
+// A matte copy (its own key in the batcher) keeps the wood and greys the hoops
+const matteCache = new WeakMap();
+export function matteProto(pr) {
+  if (matteCache.has(pr)) return matteCache.get(pr);
+  const parts = pr.parts.map((q) => {
+    const m = q.material.clone();
+    m.metalness = 0; m.metalnessMap = null; m.roughness = Math.max(0.75, m.roughness ?? 1);
+    if (/metal/i.test(m.name || '') && m.color) m.color.multiplyScalar(0.8);
+    return { ...q, material: m };
+  });
+  const out = { ...pr, parts, url: `lr:dense_matte:${pr.url}` };
+  matteCache.set(pr, out);
+  return out;
+}
 function lampGroup(x, y, z) {
   const g = new THREE.Group(); g.position.set(x, y, z);
   const add = (geo, mat, px, py, pz) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); g.add(m); return m; };
@@ -320,6 +335,7 @@ export async function denseZoneProps(o) {
   const fence = await o.P(PROP_URL.fence);
   const fb = fence.box, fLen = Math.max(fb.max.x - fb.min.x, fb.max.z - fb.min.z), fAlongX = (fb.max.x - fb.min.x) >= (fb.max.z - fb.min.z);
   const rocks = await Promise.all(PROP_URL.rock.map((u) => o.P(u)));
+  const bucket = matteProto(await o.P(PROP_URL.bucket));
   const jobs = [], st = {}, H = o.zone.h;
   let n = 0, total = 0, ms = 0;
   // a band of rows at a time, yielding between bands (a big zone's far part is built while the hero walks)
@@ -341,8 +357,11 @@ export async function denseZoneProps(o) {
         const bw = Math.max(0.3, pr.box.max.x - pr.box.min.x, pr.box.max.z - pr.box.min.z), bh = Math.max(0.1, pr.box.max.y - pr.box.min.y);
         const xz = Math.min(1, (0.95 / bw) / (p.h / bh));   // no wider than about a tile
         jobs.push(o.placeModel(PROP_URL.rock[i], p.x, p.z, { h: p.h, xz, ry: p.ry, tint: p.tint, y: -0.04 }));
+      } else if (p.kind === 'bucket') {
+        const k = p.h / Math.max(0.05, bucket.box.max.y - bucket.box.min.y);
+        o.B.instance(bucket, new THREE.Matrix4().compose(new THREE.Vector3(p.x, y - bucket.box.min.y * k, p.z), new THREE.Quaternion().setFromAxisAngle(UP, p.ry), new THREE.Vector3(k, k, k)), { cast: false, small: true });
       } else {
-        const small = p.kind === 'fernL' || p.kind === 'bucket';
+        const small = p.kind === 'fernL';
         jobs.push(o.placeModel(PROP_URL[p.kind], p.x, p.z, { h: p.h, ry: p.ry, tint: p.tint || null, cast: !small, small }));
       }
       DSTATS.propKinds[p.kind] = (DSTATS.propKinds[p.kind] || 0) + 1;
@@ -374,4 +393,4 @@ export function denseDungeon(o) {
   return total;
 }
 
-export const _test = { fillGrassMat, clutterMat, GEO, FADE_FROM, UD };
+export const _test = { matteProto, fillGrassMat, clutterMat, GEO, FADE_FROM, UD };

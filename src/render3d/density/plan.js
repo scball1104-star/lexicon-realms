@@ -21,6 +21,7 @@
 //   CAPS                               the instance ceilings (tests hold them)
 import { hash2 } from '../ground_plan.js';
 import { regionInfo } from '../../data/maps/compose.js';
+import { buildContent } from '../../data/maps/index.js';
 import { densityLevel, DENSITY_NAMES } from './setting.js';
 
 export { densityLevel };
@@ -66,6 +67,32 @@ const HARDT = /cliff|ledge|crag|stairs|drystone|bridge/;
 // reach (tiles) kept clear round each kind of spot: the click targets and the places a player must read
 const KEEP_R = { npcs: 2, nodes: 2, signs: 1.5, hooks: 2, lanterns: 2, camps: 3, marks: 2, lamps: 2, spots: 2, millProps: 2, chimes: 2, mounts: 2 };
 const keepCache = new WeakMap();
+// the quest spots (explore objectives' `where`, world px) by zone id, in that zone's own tiles (a region's spots move
+// onto the world map). Read once from the content tables, render side only.
+const QUEST_KEEP_R = 2;
+let questSpotsMemo = null;
+export function questSpots() {
+  if (questSpotsMemo) return questSpotsMemo;
+  const by = new Map();
+  try {
+    const C = buildContent(), seen = new Set();
+    const put = (w) => {
+      let zone = w.zone, tx = w.x / 16, ty = w.y / 16;
+      if (C.regionAt && C.regionAt[zone] && !(C.zones && C.zones[zone])) { const [ox, oy] = C.regionAt[zone]; zone = C.worldId; tx += ox; ty += oy; }
+      if (!by.has(zone)) by.set(zone, []);
+      by.get(zone).push([tx, ty]);
+    };
+    const walk = (v, d) => {
+      if (!v || typeof v !== 'object' || d > 6 || seen.has(v)) return;
+      seen.add(v);
+      if (Array.isArray(v.where)) for (const w of v.where) if (w && typeof w.zone === 'string' && Number.isFinite(w.x) && Number.isFinite(w.y)) put(w);
+      for (const k of Object.keys(v)) walk(v[k], d + 1);
+    };
+    for (const k of ['quests', 'sideQuests', 'bounties', 'lampQuests', 'inkQuests']) walk(C[k], 0);
+  } catch (e) { /* no content: no quest spots */ }
+  questSpotsMemo = by;
+  return by;
+}
 /** Per tile masks for the scatter (cached per zone): { W, H, walk, keep, road, bld, door } (Uint8Array each). */
 export function denseKeep(zone, terr, masks, tilesDb = null) {
   if (keepCache.has(zone)) return keepCache.get(zone);
@@ -95,6 +122,7 @@ export function denseKeep(zone, terr, masks, tilesDb = null) {
   for (const g of zone.rootGates || []) for (const [cx, cy] of g.cells || []) disc(keep, cx, cy, 2);
   for (const s of zone.secrets || []) { for (const [cx, cy] of s.passage || []) disc(keep, cx, cy, 1); if (Array.isArray(s.hint)) disc(keep, s.hint[0], s.hint[1], 1.5); }
   if (Array.isArray(zone.arrival)) disc(keep, zone.arrival[0], zone.arrival[1], 3);
+  for (const [qx, qy] of questSpots().get(zone.id) || []) disc(keep, qx, qy, QUEST_KEEP_R);
   const objs = (tilesDb && tilesDb.objects) || {};
   for (const d of zone.decor || []) {
     const meta = objs[d.t];
@@ -215,6 +243,11 @@ export function denseClutterChunk(K, masks, hf, Z, zone, terr, ci, cj, CH, lv) {
 
 // ---------- props ----------
 const TOWN_KINDS = ['barrel', 'crate', 'barrel', 'sack', 'crate', 'bucket', 'apples', 'fcrate'];
+// each town prop at its own real height (m): a bucket is a bucket, not a barrel-sized tub
+export const TOWN_H = Object.freeze({ barrel: 0.95, apples: 0.95, crate: 0.75, fcrate: 0.5, sack: 0.6, bucket: 0.32 });
+// a wall-hugging prop on walkable ground only where the open ground across it is at least this many tiles (so a
+// passage keeps 3 clear tiles; a 2-tile gap between houses gets nothing)
+export const WALL_SPAN = 4;
 /** The props for a zone (or one build part: inPart(x, y)): [{ kind, x, z, ry, h, tint? }]. rows [y0, y1) and a state
  *  object st shared between calls let a build take the zone a band of rows at a time (it yields between bands); the
  *  caps count across the bands. Returns the props of this call. */
@@ -238,6 +271,13 @@ export function denseProps(zone, terr, masks, tilesDb, lv, inPart = null, rows =
   // a prop on a tile with walkable ground just north of it stands between the camera and that ground: keep it low
   // (fences and lamp posts are open: rails and a post, they hide little)
   const capH = (x, y, h) => (at(walk, x, y - 1) || at(walk, x, y - 2) ? Math.min(h, LOW_H) : h);
+  // the walkable run through (x, y) along (dx, dy), capped at WALL_SPAN
+  const span = (x, y, dx, dy) => {
+    let n = 1;
+    for (let k = 1; n < WALL_SPAN && at(walk, x - dx * k, y - dy * k); k++) n++;
+    for (let k = 1; n < WALL_SPAN && at(walk, x + dx * k, y + dy * k); k++) n++;
+    return n;
+  };
   for (let y = ya; y < yb; y++) {
     if (inPart && inPart.row && !inPart.row(y)) continue;
     for (let x = 1; x < W - 1; x++) {
@@ -254,7 +294,7 @@ export function denseProps(zone, terr, masks, tilesDb, lv, inPart = null, rows =
         const nearRoad = at(road, x - 1, y) || at(road, x + 1, y) || at(road, x, y - 1) || at(road, x, y + 1);
         if (bio === 'town') {
           if (nearRoad && r(1) < 0.12 * lv.props && (x + y) % 5 === 0) { add({ kind: 'lamp', x: x + 0.5, z: y + 0.5, ry: 0, h: 2.9 }); continue; }
-          if (r(2) < 0.5 * lv.props) add({ kind: TOWN_KINDS[Math.floor(r(3) * TOWN_KINDS.length)], x: x + 0.3 + r(4) * 0.4, z: y + 0.3 + r(5) * 0.4, ry: r(6) * 6.283, h: capH(x, y, 0.95) });
+          if (r(2) < 0.5 * lv.props) { const kind = TOWN_KINDS[Math.floor(r(3) * TOWN_KINDS.length)]; add({ kind, x: x + 0.3 + r(4) * 0.4, z: y + 0.3 + r(5) * 0.4, ry: r(6) * 6.283, h: capH(x, y, TOWN_H[kind] * (0.9 + r(14) * 0.2)) }); }
           continue;
         }
         // fence runs where blocked meadow meets walkable ground along one axis (a field's edge)
@@ -279,10 +319,12 @@ export function denseProps(zone, terr, masks, tilesDb, lv, inPart = null, rows =
       if (road[i]) continue;
       const wallW = at(bld, x - 1, y), wallE = at(bld, x + 1, y), wallN = at(bld, x, y - 1);
       if (!(wallW || wallE || wallN)) continue;
+      if (span(x, y, wallN ? 0 : 1, wallN ? 1 : 0) < WALL_SPAN) continue;
       if (r(20) > 0.6 * lv.props) continue;
       // hug the wall: a third of a tile from it
       const ox = wallW ? 0.22 : wallE ? 0.78 : 0.3 + r(21) * 0.4, oz = wallN ? 0.22 : 0.3 + r(22) * 0.4;
-      add({ kind: TOWN_KINDS[Math.floor(r(23) * TOWN_KINDS.length)], x: x + ox, z: y + oz, ry: r(24) * 6.283, h: capH(x, y, 0.85), wall: true });
+      const kind = TOWN_KINDS[Math.floor(r(23) * TOWN_KINDS.length)];
+      add({ kind, x: x + ox, z: y + oz, ry: r(24) * 6.283, h: capH(x, y, Math.min(0.85, TOWN_H[kind] * (0.9 + r(25) * 0.2))), wall: true });
     }
   }
   return out.slice(from);
@@ -298,6 +340,15 @@ export function dungeonClutter(zone, lv) {
   for (const j of [...(zone.joins || []), ...(zone.doors || [])]) for (let y = j.y; y < j.y + (j.h || 1); y++) for (let x = j.x; x < j.x + (j.w || 1); x++) mark(x, y, 2);
   for (const k of ['npcs', 'nodes', 'signs', 'hooks', 'lanterns']) for (const o of zone[k] || []) if (Number.isFinite(o.x)) mark(Math.floor(o.x), Math.floor(o.y), 2);
   if (Array.isArray(zone.arrival)) mark(zone.arrival[0], zone.arrival[1], 3);
+  // a dungeon's chests and word doors (their cells, the carved face, the stones): click targets, kept bare
+  const D = zone.dungeon || {};
+  for (const c of D.chests || []) if (Number.isFinite(c.x)) mark(c.x, c.y, 1);
+  for (const wd of D.wordDoors || []) {
+    for (const [cx, cy] of wd.cells || []) mark(cx, cy, 1);
+    if (wd.face) for (let fx = wd.face.x; fx < wd.face.x + (wd.face.w || 1); fx++) mark(fx, wd.face.y, 1);
+    for (const [sx, sy] of wd.stones || []) mark(sx, sy, 1);
+    if (wd.chest && Number.isFinite(wd.chest.x)) mark(wd.chest.x, wd.chest.y, 1);
+  }
   const rock = (x, y) => x < 0 || y < 0 || x >= W || y >= H || (col[y] || '')[x] === '#';
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if ((col[y] || '')[x] !== '.' || keep[y * W + x]) continue;
@@ -319,4 +370,4 @@ export function dungeonClutter(zone, lv) {
   return { rubble: new Float32Array(out.rubble), bone: new Float32Array(out.bone) };
 }
 
-export const _test = { vnoise, smooth, zsalt, KEEP_R };
+export const _test = { vnoise, smooth, zsalt, KEEP_R, QUEST_KEEP_R };

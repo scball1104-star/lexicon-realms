@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { assert, eq } from './_helpers.mjs';
 import { ZONES } from '../../src/data/maps/index.js';
 import { groundMasks, terrainGrid } from '../../src/render3d/ground_plan.js';
-import { CAPS, CLUTTER_KINDS, CLUTTER_R, LEVELS, LOW_H, denseClutterChunk, denseGrassChunk, denseKeep, denseProps, densityOn, dungeonClutter } from '../../src/render3d/density/plan.js';
+import { CAPS, CLUTTER_KINDS, CLUTTER_R, LEVELS, LOW_H, TOWN_H, WALL_SPAN, denseClutterChunk, denseGrassChunk, denseKeep, denseProps, densityOn, dungeonClutter, questSpots, _test as PT } from '../../src/render3d/density/plan.js';
 import { densityLevel } from '../../src/render3d/density/setting.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -16,7 +16,7 @@ const TILES = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets', 'tiles', 'til
 const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const prep = (id) => { const z = ZONES[id], terr = terrainGrid(z, TILES); return { z, terr, masks: groundMasks(z, terr, { tilesDb: TILES }) }; };
 const HDQ = { low: false, grass: true, ground: true, hd: { name: 'hd' } };
-const OUT = ['world', 'valewyn', 'emberpeak', 'millrace', 'saffron', 'rootbound'].filter((id) => ZONES[id]);
+const OUT = ['world', 'valewyn', 'emberpeak', 'millrace', 'saffron', 'rootbound', 'far_margin'].filter((id) => ZONES[id]);
 function withCanvas(fn) {
   const prev = globalThis.document;
   const ctx = new Proxy({}, { get: (o, k) => (k === 'createImageData' || k === 'getImageData' ? (w, h) => ({ data: new Uint8ClampedArray((w.width || w) * (h || w.height || 1) * 4) }) : o[k] !== undefined ? o[k] : () => ({ addColorStop() {} })), set: (o, k, v) => { o[k] = v; return true; } });
@@ -87,7 +87,17 @@ export const tests = [
           const tx = Math.floor(p.x), ty = Math.floor(p.z), i = ty * W + tx, t = terr[ty][tx];
           assert(!K.keep[i] && !K.road[i] && !K.door[i] && !K.bld[i] && !masks.busy[i] && !masks.plaza[i], `${id}: ${p.kind} on a kept tile ${tx},${ty}`);
           assert(!/^(water|shallow|x1_tarn|ink)$/.test(t), `${id}: ${p.kind} in water ${tx},${ty}`);
-          if (K.walk[i]) { assert(p.wall, `${id}: ${p.kind} on a walkable tile away from a wall ${tx},${ty}`); assert(p.h <= 0.85, `${id}: a tall prop on a walkable tile`); }
+          if (K.walk[i]) {
+            assert(p.wall, `${id}: ${p.kind} on a walkable tile away from a wall ${tx},${ty}`); assert(p.h <= 0.85, `${id}: a tall prop on a walkable tile`);
+            // never in a passage: the open ground across the prop's tile is at least WALL_SPAN tiles (a 2-tile gap stays bare)
+            const along = K.bld[i - 1] || K.bld[i + 1] ? [1, 0] : [0, 1];
+            let n = 1;
+            for (let k = 1; n < WALL_SPAN && K.walk[(ty - along[1] * k) * W + tx - along[0] * k]; k++) n++;
+            for (let k = 1; n < WALL_SPAN && K.walk[(ty + along[1] * k) * W + tx + along[0] * k]; k++) n++;
+            assert(n >= WALL_SPAN, `${id}: ${p.kind} in a ${n}-tile passage ${tx},${ty}`);
+          }
+          if (TOWN_H[p.kind]) assert(p.h <= TOWN_H[p.kind] * 1.1 + 1e-9, `${id}: ${p.kind} ${p.h} m is taller than a real one`);
+          if (p.kind === 'bucket') assert(p.h <= 0.4, `${id}: a bucket ${p.h} m tall`);
           if (p.kind !== 'lamp' && p.kind !== 'fence' && ((ty > 0 && K.walk[i - W]) || (ty > 1 && K.walk[i - 2 * W]))) assert(p.h <= LOW_H + 1e-9, `${id}: ${p.kind} ${p.h} m on the camera side of a path ${tx},${ty}`);
           const ck = `${Math.floor(p.x / 48)},${Math.floor(p.z / 48)}`; cell.set(ck, (cell.get(ck) || 0) + 1);
         }
@@ -96,7 +106,11 @@ export const tests = [
         // and nothing within reach of a click target or a door
         for (const o of [...(z.npcs || []), ...(z.nodes || []), ...(z.signs || [])]) for (const p of P) assert(Math.hypot(p.x - (o.x + 0.5), p.z - (o.y + 0.5)) > 1.4, `${id}: ${p.kind} at a click target ${o.x},${o.y}`);
         for (const j of [...(z.joins || []), ...(z.doors || [])]) for (const p of P) assert(!(p.x > j.x - 2 && p.x < j.x + (j.w || 1) + 2 && p.z > j.y - 2 && p.z < j.y + (j.h || 1) + 2), `${id}: ${p.kind} at a door or join`);
+        // quest spots (explore objectives): no prop within 2 tiles
+        for (const [qx, qy] of questSpots().get(id) || []) for (const p of P) { const dx = Math.floor(p.x) - Math.floor(qx), dy = Math.floor(p.z) - Math.floor(qy); assert(dx * dx + dy * dy > PT.QUEST_KEEP_R ** 2, `${id}: ${p.kind} at a quest spot ${qx},${qy}`); }
       }
+      // the Far Margin road spot the verifier found a crate beside (64, 74) is in the list
+      assert((questSpots().get('far_margin') || []).some(([x, y]) => Math.floor(x) === 64 && Math.floor(y) === 74), 'Far Margin quest spot 64,74 read');
     },
   },
   {
@@ -128,6 +142,14 @@ export const tests = [
             const tx = Math.floor(d[k][q]), ty = Math.floor(d[k][q + 2]);
             eq(z.collision[ty][tx], '.', `${id}: ${k} on the floor`);
             for (const j of [...(z.joins || []), ...(z.doors || [])]) assert(!(tx >= j.x - 2 && tx < j.x + (j.w || 1) + 2 && ty >= j.y - 2 && ty < j.y + (j.h || 1) + 2), `${id}: ${k} at an exit`);
+            // chests and word doors (closed cells, face, stones, its chest) stay bare
+            const D = z.dungeon || {}, near = (x, y) => Math.abs(tx - x) <= 1 && Math.abs(ty - y) <= 1;
+            for (const c of D.chests || []) assert(!near(c.x, c.y), `${id}: ${k} at chest ${c.id}`);
+            for (const wd of D.wordDoors || []) {
+              for (const [cx, cy] of wd.cells || []) assert(!near(cx, cy), `${id}: ${k} in word door ${wd.id}`);
+              for (const [sx, sy] of wd.stones || []) assert(!near(sx, sy), `${id}: ${k} at a stone of ${wd.id}`);
+              if (wd.chest) assert(!near(wd.chest.x, wd.chest.y), `${id}: ${k} at ${wd.chest.id}`);
+            }
           }
         }
       }
@@ -181,6 +203,12 @@ export const tests = [
       const s2 = sh(); cm.onBeforeCompile(s2);
       assert(s2.vertexShader.includes('lrTint') && s2.vertexShader.includes('uDnC.z * 0.6'), 'clutter patched');
       assert(!s2.vertexShader.includes('#include <color_vertex>'), 'color_vertex replaced');
+      // the bucket's matte copy: no metal left (a full-metal trim renders black without reflections), its own batch key
+      const metal = new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.3, name: 'MI_Trim_Metal' }); metal.metalnessMap = new THREE.Texture();
+      const pr = { url: 'props/Bucket_Wooden_1.gltf', box: new THREE.Box3(), parts: [{ geometry: new THREE.BufferGeometry(), material: metal, matrix: new THREE.Matrix4() }] };
+      const mp = D3._test.matteProto(pr);
+      eq(mp.parts[0].material.metalness, 0, 'matte'); eq(mp.parts[0].material.metalnessMap, null, 'no metal map'); eq(metal.metalness, 1, 'the shared material untouched');
+      assert(mp.url !== pr.url && D3._test.matteProto(pr) === mp, 'own key, cached');
       for (const k of [...CLUTTER_KINDS, 'rubble', 'bone']) { const g = D3._test.GEO[k](); assert(g.attributes.lrTint && g.attributes.lrSway && g.attributes.color, `${k} attributes`); assert(g.attributes.position.count < 2000, `${k} is light (${g.attributes.position.count})`); }
     }); },
   },

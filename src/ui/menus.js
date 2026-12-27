@@ -1052,7 +1052,10 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   // speed lane (2026-11-28): the right column is full; on desktop the last choice rows (Quality, Frame rate) go under the
   // key list, which gives up the room for them (it scrolls)
   // title2d lane: with Large text the 2D line under the switch pushes one more row (Quest scenes) under the key list
-  const KEY_ROOM = touch ? 0 : (big ? (hudRow ? 4 : 3) : 2) * ((big ? 18 : 11) + (big ? 3 : 5)) + 2;
+  // density lane (2026-12-27): the HD graphics and HD density rows, when shown, also flow under the key list (they ran
+  // off the bottom of the window before)
+  const hdRows = touch ? 0 : (hdMenuShown() ? 1 : 0) + (gfxHD() ? 1 : 0);
+  const KEY_ROOM = touch ? 0 : ((big ? (hudRow ? 4 : 3) : 2) + hdRows) * ((big ? 18 : 11) + (big ? 3 : 5)) + 2;
   let keysEnd = null;
   if (!touch) {
     g.text(ctx, 'Key bindings', kx, r.y + 26, 'gold');
