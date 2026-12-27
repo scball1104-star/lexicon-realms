@@ -92,6 +92,10 @@ export const tests = [
   {
     name: 'species one-time card: Keep as I am and Choose fit, five tiles; Choose sends set_species once and stores it; Keep picks Hearthkin',
     fn() {
+      // the 2D backdrop canvas is made only where a document exists; other files leave a stub document on globalThis
+      const doc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+      if (doc) delete globalThis.document;
+      try {
       for (const phone of [false, true]) {
         const { looks, S, sent, set } = ui(SP, { mode: 'game', speciesCard: { char: 9, pick: 'hearthkin' } });
         const env = fakeEnv(phone, phone ? 844 : 640, phone ? 390 : 360);
@@ -123,6 +127,7 @@ export const tests = [
       k.looks.drawSpeciesCard(fakeCtx(), env, regions, 0, centred, env.L);
       regions.find((r) => r.label === SP.SPECIES_UI.keep).on();
       eq(J(k.sent), J([{ t: 'set_species', species: 'hearthkin' }]), 'Keep as I am = Hearthkin (today\'s look)');
+      } finally { if (doc) Object.defineProperty(globalThis, 'document', doc); }
     },
   },
   {

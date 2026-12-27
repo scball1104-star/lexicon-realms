@@ -401,7 +401,8 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
   }
   function createPhone(ctx, env, regions, t, s, LW, LH) {
     const { g } = env;
-    const P = phoneRects(LW, LH, Math.max(24, env.L.minHit || 24), { safe: env.safe, ...(species ? { tabs: PHONE_TABS.length + 1 } : {}) });
+    const P = species ? phoneRects(LW, LH, Math.max(24, env.L.minHit || 24), { safe: env.safe, tabs: PHONE_TABS.length + 1 })
+      : phoneRects(LW, LH, Math.max(24, env.L.minHit || 24), { safe: env.safe });
     classOrder().forEach((id, i) => {
       const r = P.cls[i], on = st.cls === id;
       g.window(ctx, r.x, r.y, r.w, r.h, 'thin', on ? 'ember' : 'slate', on ? 0.95 : 0.75);
