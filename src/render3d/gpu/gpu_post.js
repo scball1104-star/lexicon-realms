@@ -22,7 +22,7 @@ const LUM601 = vec3(0.299, 0.587, 0.114);
 
 export function createGpuPost(THREE_, renderer, scene, camera, w, h, { q = null, touch = false, extras = null } = {}) {
   const off = new Set(String((q && q.get && q.get('gpupost')) || '').split(',').filter(Boolean));
-  const opts = { ao: !off.has('noao'), bloom: !off.has('nobloom'), lut: !off.has('nolut'), aa: !off.has('noaa'), shafts: !off.has('noshafts'), msaa: off.has('msaa') };
+  const opts = { ao: !off.has('noao'), bloom: !off.has('nobloom'), lut: !off.has('nolut'), aa: !off.has('noaa'), shafts: !off.has('noshafts'), msaa: off.has('msaa'), bare: off.has('bare'), none: off.has('none') };
   const dev = { opts, frames: 0, builds: 0, errors: [] };
 
   const lut = new THREE.Data3DTexture(buildLut(LUT_SIZE), LUT_SIZE, LUT_SIZE, LUT_SIZE);
@@ -42,6 +42,10 @@ export function createGpuPost(THREE_, renderer, scene, camera, w, h, { q = null,
     const scenePass = pass(scene, camera, opts.msaa && !touch ? { samples: 4 } : {});
     let col = scenePass.getTextureNode('output');
     let c = vec4(col);
+    if (opts.bare) {   // dev: the scene pass alone, tone mapped (?gpupost=bare)
+      pipe.outputNode = renderOutput(c, renderer.toneMapping, THREE.SRGBColorSpace); pipe.needsUpdate = true;
+      built = { tm: renderer.toneMapping, key: JSON.stringify(opts), xr: true }; dev.builds++; return;
+    }
     if (opts.ao) {
       try {
         const depth = scenePass.getTextureNode('depth');
@@ -78,6 +82,7 @@ export function createGpuPost(THREE_, renderer, scene, camera, w, h, { q = null,
   }
 
   function render() {
+    if (opts.none) { renderer.render(scene, camera); dev.frames++; return; }   // dev: no post at all (?gpupost=none)
     if (!built || built.tm !== renderer.toneMapping || built.key !== JSON.stringify(opts) || (extras && !built.xr && extras.ready())) build();
     pipe.render();
     dev.frames++;
