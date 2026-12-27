@@ -14,6 +14,7 @@
 // node-material ports in the renderer's material library, so they are picked up as the scene is drawn.
 import { installGpuMaterials, GPU_MATS } from './gpu_mats.js';
 import { createGpuPost } from './gpu_post.js';
+import { installClustered, gpuExtrasOpts, createGpuExtras, GPU_LIGHTS } from './gpu_extras.js';
 
 const FAIL_KEY = 'lr_gpu_fail';
 
@@ -86,13 +87,17 @@ export async function bootGpu(THREE) {
   renderer.onDeviceLost = (info) => { failBack('device lost: ' + (info && info.message)); };
 
   installGpuMaterials(THREE, renderer);
+  const xo = gpuExtrasOpts(q);   // slice 4, WebGPU only: clustered lights, sun shafts (?gpux=off for neither)
+  let clustered = false;
+  try { clustered = installClustered(renderer, xo); } catch (e) { console.warn('gfxwebgpu: clustered lighting', e); xo.lights = false; }
 
-  const dev = { backend: 'webgpu', gpu: gpuName, three: THREE.REVISION, mats: GPU_MATS.dev };
+  const dev = { backend: 'webgpu', gpu: gpuName, three: THREE.REVISION, mats: GPU_MATS.dev, extras: { ...xo, clustered } };
   if (typeof window !== 'undefined' && q.get('dev') === '1') window.__lrGpu = { renderer, dev };
   return {
     renderer,
     canvas: renderer.domElement,
     dev,
-    post: (scene, camera, w, h, opts) => createGpuPost(THREE, renderer, scene, camera, w, h, opts),
+    lights: clustered ? GPU_LIGHTS : 0,   // renderer3d.js: the point-light pool on this path (0: today's)
+    post: (scene, camera, w, h, opts) => createGpuPost(THREE, renderer, scene, camera, w, h, { ...opts, extras: createGpuExtras(renderer, scene, camera, xo) }),
   };
 }

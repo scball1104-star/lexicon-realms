@@ -171,6 +171,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   // resolution (drs) under the Quality steps' render scale, holding the 3D draw inside the 60 fps budget
   const hd = gfxTier();
   if (hd) { quality.hd = hd; hdNoteSeen(); }
+  if (GPU && GPU.lights && !low) quality.maxLights = GPU.lights;   // gfxwebgpu: clustered lights, a bigger lamp pool
   quality.water = waterTier({ q3d: q.get('q3d'), water: q.get('water'), touchLow: touchDev && q.get('q3d') !== 'high' });   // wave 7 water kit
 
   // ---- canvases: WebGL under, the game canvas (2D: numbers, nameplates, HUD) over it

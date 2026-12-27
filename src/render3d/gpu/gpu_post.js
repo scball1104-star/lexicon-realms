@@ -72,12 +72,13 @@ export function createGpuPost(THREE_, renderer, scene, camera, w, h, { q = null,
     if (opts.aa) { try { o = fxaa(o); } catch (e) { dev.errors.push('fxaa: ' + e.message); } }
     pipe.outputNode = o;
     pipe.needsUpdate = true;
-    built = { tm, key: JSON.stringify(opts) };
+    built = { tm, key: JSON.stringify(opts), xr: !!(extras && extras.ready()) };
+    if (extras) dev.extras = extras.dev;
     dev.builds++;
   }
 
   function render() {
-    if (!built || built.tm !== renderer.toneMapping || built.key !== JSON.stringify(opts)) build();
+    if (!built || built.tm !== renderer.toneMapping || built.key !== JSON.stringify(opts) || (extras && !built.xr && extras.ready())) build();
     pipe.render();
     dev.frames++;
   }
