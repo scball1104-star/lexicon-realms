@@ -4,7 +4,7 @@
 // A zone is drawn on x 0..w (east) and z 0..h (south) in metres (zone3d.js: one tile, one metre). The look4 apron climbs
 // into fogged hills just past every edge, and the camera's far plane ends at the fog's far end, so a far layer must stand
 // past that (about 200 m out) and rise above the fogged apron (about 6 degrees at the horizon camera's lowest tilt) to
-// show. Today's fixed camera looks north at 40 degrees and never sees the horizon; the horizon camera, the photo mode
+// show, and stay under about 12 degrees (run A: 500 m peaks at 1.3 km left the frame's top). Today's fixed camera looks north at 40 degrees and never sees the horizon; the horizon camera, the photo mode
 // and the talk camera do, in any direction.
 //
 //   EDGE_KINDS                 per kind of edge, the layers from near to far: { k, dist (m past the edge), height (m) }
@@ -17,13 +17,13 @@
 //                              only), 'test' (code-built matte cards and a splat ridge), 'matte', 'splat', 'off'
 
 export const EDGE_KINDS = {
-  forest: [{ k: 'forest', dist: 240, height: 100 }, { k: 'hills', dist: 600, height: 210 }, { k: 'mountains', dist: 1200, height: 560 }],
-  moor: [{ k: 'moor', dist: 260, height: 110 }, { k: 'hills', dist: 650, height: 220 }, { k: 'mountains', dist: 1300, height: 540 }],
-  hills: [{ k: 'hills', dist: 250, height: 120 }, { k: 'hills', dist: 640, height: 240 }, { k: 'mountains', dist: 1300, height: 540 }],
-  mountains: [{ k: 'forest', dist: 240, height: 100 }, { k: 'mountains', dist: 640, height: 480 }, { k: 'mountains', dist: 1250, height: 760 }],
-  dunes: [{ k: 'dunes', dist: 240, height: 80 }, { k: 'dunes', dist: 600, height: 150 }, { k: 'mountains', dist: 1400, height: 380 }],
+  forest: [{ k: 'forest', dist: 240, height: 100 }, { k: 'hills', dist: 600, height: 210 }, { k: 'mountains', dist: 1200, height: 300 }],
+  moor: [{ k: 'moor', dist: 260, height: 110 }, { k: 'hills', dist: 650, height: 220 }, { k: 'mountains', dist: 1300, height: 300 }],
+  hills: [{ k: 'hills', dist: 250, height: 120 }, { k: 'hills', dist: 640, height: 200 }, { k: 'mountains', dist: 1300, height: 300 }],
+  mountains: [{ k: 'forest', dist: 240, height: 100 }, { k: 'mountains', dist: 640, height: 230 }, { k: 'mountains', dist: 1250, height: 400 }],
+  dunes: [{ k: 'dunes', dist: 240, height: 80 }, { k: 'dunes', dist: 600, height: 150 }, { k: 'mountains', dist: 1400, height: 220 }],
   sea: [{ k: 'sea', dist: 20 }, { k: 'headland', dist: 1600, height: 150 }],
-  lake: [{ k: 'sea', dist: 20, far: 760 }, { k: 'forest', dist: 760, height: 120 }, { k: 'mountains', dist: 1400, height: 600 }],
+  lake: [{ k: 'sea', dist: 20, far: 760 }, { k: 'forest', dist: 760, height: 120 }, { k: 'mountains', dist: 1400, height: 320 }],
   none: [],
 };
 
@@ -101,7 +101,7 @@ export function backdropPlan(zone, mode = 'auto', { underAt = null, budget = 150
   }
   if (mode === 'test' || mode === 'splat') {
     const edge = (row && row.test) || 'n';
-    splats.push({ edge, procedural: true, dist: 420, along: 0, y: -4, budget, test: true });
+    splats.push({ edge, procedural: true, dist: 340, along: 0, y: -4, budget, test: true });
   }
   if (mode === 'auto') {
     const A = (id && BACKDROP_ASSETS[id]) || {};

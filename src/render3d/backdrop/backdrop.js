@@ -52,7 +52,7 @@ export function createBackdrop(THREE, scene, { q = null } = {}) {
     uBdZ: { value: Z_MAX }, uBdFade: { value: 0 },
     uBdFog: { value: new THREE.Color() }, uBdSun: { value: new THREE.Color() }, uBdSky: { value: new THREE.Color() }, uBdGround: { value: new THREE.Color() },
     uBdSunDir: { value: new THREE.Vector3(0, 1, 0) }, uBdGlow: { value: new THREE.Color(0, 0, 0) }, uBdGlowDir: { value: new THREE.Vector4(0, 1, 0, 0) },
-    uBdHaze: { value: new THREE.Vector4(K.haze0 != null ? K.haze0 : 0.42, K.hazeL || 1100, K.hazeMax || 0.94, 0.6) },
+    uBdHaze: { value: new THREE.Vector4(K.haze0 != null ? K.haze0 : 0.32, K.hazeL || 1500, K.hazeMax || 0.94, 0.6) },
   };
   const dev = { mode, ready: false, zone: null, layers: 0, splats: 0, points: 0, budget, sort: null, z: null, fade: 0, loaded: [], failed: [], calls: 0, kinds: null };
   let cur = null;          // { id, plan, meshes, splat objects, disposers, ready, t0 }

@@ -178,7 +178,7 @@ function fbm(x, y, s, o = 5) { let t = 0, a = 0.5, f = 1; for (let i = 0; i < o;
 /** Code-built test content (no assets): a ridge `len` m long and `deep` m deep, up to `high` m, its local frame x along,
  *  z away from the viewer, y up. Flat splats lie on the surface (thin along its normal), grass low, rock on the steep and
  *  high parts, a little snow on the crest. Returns SPLATS (its own frame; placeSplats puts it in the world). */
-export function proceduralRidge({ n = 40000, len = 700, deep = 160, high = 120, seed = 7 } = {}) {
+export function proceduralRidge({ n = 40000, len = 420, deep = 160, high = 140, seed = 7 } = {}) {
   const s = alloc(n);
   const hAt = (x, z) => {
     const u = x / len, v = z / deep;
@@ -208,7 +208,8 @@ export function proceduralRidge({ n = 40000, len = 700, deep = 160, high = 120, 
     r += (118 + 30 * nz2 - r) * rk; g += (114 + 28 * nz2 - g) * rk; b += (108 + 26 * nz2 - b) * rk;
     const sn = Math.min(1, Math.max(0, (hk - 0.86) * 9 - slope * 2));                  // snow on the crest
     r += (232 - r) * sn; g += (236 - g) * sn; b += (240 - b) * sn;
-    s.rgba[i * 4] = r; s.rgba[i * 4 + 1] = g; s.rgba[i * 4 + 2] = b; s.rgba[i * 4 + 3] = 235;
+    const dk = 0.62;   // darker than an albedo: run A's ridge read as pale haze next to the cards
+    s.rgba[i * 4] = r * dk; s.rgba[i * 4 + 1] = g * dk; s.rgba[i * 4 + 2] = b * dk; s.rgba[i * 4 + 3] = 235;
   }
   return s;
 }
