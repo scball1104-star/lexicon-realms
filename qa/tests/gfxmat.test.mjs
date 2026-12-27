@@ -34,7 +34,7 @@ export const tests = [
     eq(gfxHD(), false, 'off in node (no location, no storage)');
     const r = src('src/render3d/renderer3d.js');
     assert(!/^import[^;]*materials_hd/m.test(r), 'no static import of materials_hd.js');
-    assert(/if \(gfxHD\(\)\) import\('\.\/materials_hd\.js'\)/.test(r), 'the dynamic import sits behind gfxHD()');
+    assert(/if \(gfxHD\(\)(?: && !GPU)?\) import\('\.\/materials_hd\.js'\)/.test(r), 'the dynamic import sits behind gfxHD() (gfxwebgpu: and the WebGL path)');
     assert(/if \(matsHD\) matsHD\.tick\(\)/.test(r), 'the per-frame hook is a null check when off');
   } },
   { name: 'gfxmat: the pack ships every set (texforge, and the scanned CC0 stand-ins with credits), within 50 MB', fn() {

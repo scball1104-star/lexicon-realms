@@ -98,6 +98,14 @@ import { createBossMarks } from './boss_marks3d.js';   // wave 10 dbosses: share
 import { titleText } from '../data/titles.js';   // cap 50: the title line on a hero's nameplate
 const { gfxTier, createDrs, createGpuTimer, raiseAnisotropy, hdNoteSeen } = HD.tier;   // gfxgpu: the HD tier (null with the HD flag off)
 import { gfxHD as gfxHDPost } from './gfx_flag.js';   // gfxpost: the HD post stack (?gfx=hd); its own alias, so other gfx lanes' gfxHD import merges beside it
+// gfxwebgpu (2026-12-26): ?gfx=hd&gpu=webgpu draws with WebGPU (src/render3d/gpu/). index.html maps three.js to r188 only
+// then, so THREE.WebGPURenderer exists only then and gpu_boot.js is fetched only then; the flag off, plain ?gfx=hd and a
+// browser without WebGPU (gpu_boot.js reloads into today's path) leave GPU null and nothing below changes
+const GPU = THREE.WebGPURenderer ? await import('./gpu/gpu_boot.js').then((m) => m.bootGpu(THREE), (e) => {
+  console.warn('gfxwebgpu: could not load the WebGPU path', e);
+  try { sessionStorage.setItem('lr_gpu_fail', 'load'); } catch { /* no storage */ }
+  location.reload(); return new Promise(() => {});
+}) : null;
 
 const PX = 16;
 const PITCH = THREE.MathUtils.degToRad(40);
@@ -166,14 +174,14 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   quality.water = waterTier({ q3d: q.get('q3d'), water: q.get('water'), touchLow: touchDev && q.get('q3d') !== 'high' });   // wave 7 water kit
 
   // ---- canvases: WebGL under, the game canvas (2D: numbers, nameplates, HUD) over it
-  const gl = document.createElement('canvas');
+  const gl = GPU ? GPU.canvas : document.createElement('canvas');   // gfxwebgpu: WebGPU's canvas
   gl.id = 'game3d';
   gl.style.cssText = 'position:fixed;left:0;top:0;display:block;pointer-events:none;';
   canvas.parentNode.insertBefore(gl, canvas);
   const ctx = canvas.getContext('2d');
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: !low, powerPreference: 'high-performance' });
+    renderer = GPU ? GPU.renderer : new THREE.WebGLRenderer({ canvas: gl, antialias: !low, powerPreference: 'high-performance' });
   } catch (e) { gl.remove(); throw e; }
   renderer.setPixelRatio(1);
   let drs = null, gpuT = null, hdInfo = null;   // gfxgpu: dynamic resolution and its GPU timer (HD only)
@@ -203,7 +211,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   }
   // gfxmat (2026-12-24): the HD material layer (materials_hd.js, texture sets from tools/texforge), only with the HD flag
   let matsHD = null;
-  if (gfxHD()) import('./materials_hd.js').then((m) => { matsHD = m.createMaterialsHD({ renderer, scene, base: 'assets3d/tex_hd/' }); dev.matsHD = matsHD.dev; }, (e) => console.warn('materials_hd', e));
+  if (gfxHD() && !GPU) import('./materials_hd.js').then((m) => { matsHD = m.createMaterialsHD({ renderer, scene, base: 'assets3d/tex_hd/' }); dev.matsHD = matsHD.dev; }, (e) => console.warn('materials_hd', e));
   const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 140);
   const hemi = new THREE.HemisphereLight('#c8d0ff', '#3a2e22', 1.0); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff2dc', 2.0);
@@ -226,6 +234,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   // ---- post
   let composer = null, bloom = null, grade = null;
   function setupPost(w, h) {
+    if (GPU) { composer = GPU.post(scene, camera, w, h, { q, touch: low }); bloom = composer.bloom; grade = composer.grade; dev.gpuPost = composer.dev; return; }   // gfxwebgpu: the TSL post chain
     composer = new EffectComposer(renderer);
     composer.setPixelRatio(1); composer.setSize(w, h);
     composer.addPass(new RenderPass(scene, camera));
@@ -340,6 +349,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   let layout = layoutFor(canvas.width, canvas.height, 1, { fill: true });
   let dloot3 = null;   // wave 10 dloot (src/render3d/dloot3d.js)
   const dev = { clock: null, stats: { ms: 0, avg: 0, n: 0 }, sky: null, quality, info: null, camDist: null };   // camDist: drivers' close-up
+  if (GPU) dev.gpu = GPU.dev;   // gfxwebgpu: backend, adapter, the ported and unported materials
   dev.nums = nums3;   // drivers (qa/ui/foedebuff_shots.py): the numbers on screen and their colours
   dev.three = () => ({ THREE, scene, camera, renderer, shown });   // drivers (speed lane bench and probes): the live scene
   let lastNow = null;
