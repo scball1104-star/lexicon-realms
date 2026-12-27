@@ -62,9 +62,11 @@ export function createGpuPost(THREE_, renderer, scene, camera, w, h, { q = null,
       try { const B = bloomNode(c, BLOOM_STRENGTH, 0.35, 0); c = vec4(c.rgb.mul(1 - BLOOM_STRENGTH).add(B.rgb), c.a); } catch (e) { dev.errors.push('bloom: ' + e.message); }
     }
     const tm = renderer.toneMapping;
-    let o = renderOutput(c, tm, THREE.SRGBColorSpace);
-    o = Fn(() => {
-      let g = clamp(o.rgb, 0, 1);
+    // its own name: the Fn below is built lazily, so a closure over a reassigned "o" read the chain's own output
+    // (FXAA on: the texture fed back into itself, every desktop frame black; FXAA off: endless recursion)
+    const toned = renderOutput(c, tm, THREE.SRGBColorSpace);
+    let o = Fn(() => {
+      let g = clamp(toned.rgb, 0, 1);
       const l = dot(g, LUM601);
       g = clamp(mix(g, vec3(l), U.desat).mul(U.tint), 0, 1);
       if (opts.lut) g = mix(g, texture3D(lut, g.mul((LUT_SIZE - 1) / LUT_SIZE).add(0.5 / LUT_SIZE)).rgb, U.lutOn);
