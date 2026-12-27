@@ -20,8 +20,8 @@
 //     light space, so they do not shimmer as the camera moves; a shader patch gives each fragment its cascade with a
 //     short blend. Soft shadows with a contact-hardening penumbra (PCSS: a blocker search, then a filter sized by the
 //     blocker's height).
-//  4. Fog: the game's own fog (its far end still hides what the far plane culls) plus aerial perspective, thicker near
-//     the ground (height fog), with the sun's forward glow in it (the haze lights up toward a low sun).
+//  4. Fog: the game's own fog (its far end still hides what the far plane culls) plus aerial perspective from HAZE_CLEAR m
+//     out, thicker near the ground (height fog), with the sun's forward glow in it (the haze lights up toward a low sun).
 //  5. Tone mapping and exposure: ACES (or ?tm=agx|neutral for look-dev), exposure eased by the scene's light.
 //  6. Lamps and torches: inverse-square falloff (decay 2), a longer reach, the same pool of 6, and one that casts shadows
 //     (the strongest fixed lamp or torch, never the hero's own light).
@@ -32,7 +32,7 @@ import { loadHdris } from './gfx_hdri.js';
 // shared uniform values: Float32Arrays are not copied by UniformsUtils.clone, so every material reads these four
 export const HAZE_A = new Float32Array(4);   // sun direction xyz, w: on
 export const HAZE_B = new Float32Array(4);   // sun glow rgb (fog), w: Mie g
-export const HAZE_C = new Float32Array(4);   // aerial density /m, height falloff /m, base height, most aerial
+export const HAZE_C = new Float32Array(4);   // aerial density /m, height falloff /m, clear distance m, most aerial
 export const CSM = new Float32Array(4);      // split depth (view m), blend width, on, spare
 
 const HD_POOL = 6;           // point lights in the HD pool: today's desktop 6 (every light is looped in every pixel, lit
@@ -40,7 +40,7 @@ const HD_POOL = 6;           // point lights in the HD pool: today's desktop 6 (
 const HD_SHADOW_LAMPS = 1;   // of them, casting shadows (each is a cube lookup in every pixel it reaches: one, measured)
 const LAMP_K = 1.9;          // inverse-square needs more power at the same reach (decay 1.6 -> 2)
 const HEMI_K = 0.22;         // the hemisphere fill's share once the sky lights the scene
-const HEMI_NIGHT = 0.8;      // and at night
+const HEMI_NIGHT = 0.8;      // and at night (more, 1.0 or 1.2, made f 0.74 brighter than 0.73 with EXP_MAX 2.6: gfxint F1)
 const HDRI_MIX = 0.75;       // how much of the environment's sky is the photographed sky's detail (gfx_hdri.js)
 const ENV_K = 1.0;           // environment intensity outdoors
 const TW_HOR = 0.35;         // the share of the rig's dusk horizon in the light's sky before the night (see frame())
@@ -53,9 +53,19 @@ const FAR_CSM_MIN = 100;     // the far cascade only when the view reaches this 
                              // (far plane 70 to 80 m) fits one cascade, and the second shadow pass cost 5 ms on the UHD 630
 const LIGHT_MIN_Y = 0.3;     // the sun light's lowest height (sin of 17 degrees): long shadows, but ground still lit
 const E_REF = 4.2;           // the light on the scene at a clear noon (exposure 1 there)
-const EXP_MAX = 2.0;         // the most the camera opens up by day (dusk, storms)
-const EXP_NIGHT = 1.8;       // and at night
+const EXP_MAX = 2.6;         // the most the camera opens up by day (dusk, storms; 2.0 left the dusk dim once the haze no
+                             // longer lit it, gfxlook)
+const EXP_NIGHT = 2.4;       // and at night (1.8 left the town's edges, away from the lamps, near black: gfxlook)
 const EXP_UNDER = 1.1;       // underground (1.25 flattened the Barrow: the torches already reach further)
+// gfxlook (2026-12-26): the aerial haze starts this far from the camera. The game's own top-down views see the ground
+// from 15 to about 35 m, where real air is clear; at 0.0035 /m from the lens the haze laid a 6 to 10% veil of the bright
+// horizon colour over the whole frame (measured, town noon: saturation 0.29 with it, 0.43 without; the 5th percentile
+// 48 of 255 with it, 28 without). Long views (the low camera, flight: 100 m and more) still fade into it. Mist and rain bring it in to the lens.
+const HAZE_CLEAR = 35;
+// gfxlook: in the blue hour, before the true night, the key light is the sunset's afterglow (warm, from the west's
+// glowing sky), not yet the moon; it cools to the moon as the night comes in. Colour only: its strength is unchanged.
+const GLOW_COL = '#ffb07c';
+const MOON_COL = '#8fa2ff';
 
 let installed = false;
 /** Patch three's shader chunks and built-in uniforms once (HD only), before any program compiles. */
@@ -63,6 +73,18 @@ let installed = false;
  *  far into the blue hour and the night (0 by day, 1 at night). dk follows the sky's twilight weight (twK), which comes
  *  in as the sun sets, not the rig's day count, which only falls after it: so the moon and the night fill arrive while
  *  the sun goes and the light falls without a hole between them (gfxint F1: f 0.76 was darker than the night). */
+/** The share of the afterglow's warm colour in the handed-over key light (the rest is the moon's): all of it in the
+ *  blue hour, none once the true night is in (nightK 0.55). */
+export function hdGlowShare(nightK) { return 1 - Math.min(1, Math.max(0, nightK) / 0.55); }
+/** The aerial haze for one frame (HAZE_C): density /m, height falloff /m, clear distance m, most aerial. */
+export function hdHaze(mist = 0, rain = 0) { return [0.0035 * (1 + 2.5 * mist + 1.2 * rain), 0.035, HAZE_CLEAR * (1 - mist), 0.4 + 0.3 * mist]; }
+/** The aerial share the fog shader gives a point len m from a camera camY m up, the ray dropping dy m (the GLSL in
+ *  installHdShaders, written out for the tests). */
+export function hdAerialShare(hz, len, camY, dy) {
+  const k = hz[1], h0 = Math.max(camY, 0), e0 = Math.exp(-k * h0);
+  const int = Math.abs(dy) > 0.05 ? (e0 - Math.exp(-k * Math.max(h0 + dy, -20))) / (k * dy) : e0;
+  return Math.min(1 - Math.exp(-hz[0] * Math.max(len - hz[2], 0) * Math.max(int, 0)), hz[3]);
+}
 export function hdKeyLight(hs) {
   const dk = Math.min(1, (hs.twK != null ? hs.twK : hs.nightK) / 0.55);
   const sunI = Math.max(hs.sunG.r, hs.sunG.g, hs.sunG.b);
@@ -96,11 +118,11 @@ export function installHdShaders(THREE) {
 	if ( lrHazeA.w > 0.5 ) {
 		float lrLen = length( vLrFogDir );
 		vec3 lrDir = vLrFogDir / max( lrLen, 1e-4 );
-		float lrH0 = max( cameraPosition.y - lrHazeC.z, 0.0 );
+		float lrH0 = max( cameraPosition.y, 0.0 );
 		float lrDy = vLrFogDir.y, lrK = lrHazeC.y;
 		float lrE0 = exp( - lrK * lrH0 );
 		float lrInt = abs( lrDy ) > 0.05 ? ( lrE0 - exp( - lrK * max( lrH0 + lrDy, - 20.0 ) ) ) / ( lrK * lrDy ) : lrE0;
-		float lrAer = min( 1.0 - exp( - lrHazeC.x * lrLen * max( lrInt, 0.0 ) ), lrHazeC.w );
+		float lrAer = min( 1.0 - exp( - lrHazeC.x * max( lrLen - lrHazeC.z, 0.0 ) * max( lrInt, 0.0 ) ), lrHazeC.w );
 		fogFactor = 1.0 - ( 1.0 - fogFactor ) * ( 1.0 - lrAer );
 		float lrG = lrHazeB.w, lrMu = dot( normalize( vec3( lrDir.x, 0.05, lrDir.z ) ), lrHazeA.xyz );
 		lrFogCol += lrHazeB.rgb * ( 0.0795775 * ( 1.0 - lrG * lrG ) / pow( 1.0 + lrG * lrG - 2.0 * lrG * lrMu, 1.5 ) );
@@ -264,7 +286,7 @@ export function createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool
 
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), fwd = new THREE.Vector3(), ctr = new THREE.Vector3(), dirV = new THREE.Vector3();
   const basis = new THREE.Matrix4(), right = new THREE.Vector3(), upV = new THREE.Vector3(), zV = new THREE.Vector3();
-  const tmpC = new THREE.Color(), baseCol = new THREE.Color(), moonC = new THREE.Color('#8fa2ff');
+  const tmpC = new THREE.Color(), baseCol = new THREE.Color(), moonC = new THREE.Color(MOON_COL), glowC = new THREE.Color(GLOW_COL);
   const addC = (c, o, k) => { c.r += o.r * k; c.g += o.g * k; c.b += o.b * k; return c; };
   let exposure = 1, lastUnder = null, farN = 0, wasFar = false, farOn = false;
 
@@ -371,7 +393,7 @@ export function createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool
         // one key light handed from the sun to the moon by their strengths (the direction turns as the sun fades)
         const w = moonI / (moonI + sunI);
         dirV.lerp(v1.set(m[0], m[1], m[2]).normalize(), w).normalize();
-        sun.color.lerp(moonC, w); sun.intensity = sunI + moonI;
+        sun.color.lerp(tmpC.copy(moonC).lerp(glowC, hdGlowShare(hs.nightK)), w); sun.intensity = sunI + moonI;
       }
       if (areaSun > 0) {                                                                    // the mill yard's held evening sun
         dirV.lerp(v2, areaSun).normalize();
@@ -384,7 +406,7 @@ export function createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool
       // ---- the haze
       HAZE_A[0] = s[0]; HAZE_A[1] = s[1]; HAZE_A[2] = s[2]; HAZE_A[3] = 1;
       HAZE_B[0] = hs.mie.r; HAZE_B[1] = hs.mie.g; HAZE_B[2] = hs.mie.b; HAZE_B[3] = 0.6;   // a broader, lower glow than the clear sky's (the dome's band uses the same g)
-      HAZE_C[0] = 0.0035 * (1 + 2.5 * hs.mist + 1.2 * hs.rain); HAZE_C[1] = 0.035; HAZE_C[2] = 0; HAZE_C[3] = 0.4 + 0.3 * hs.mist;
+      HAZE_C.set(hdHaze(hs.mist, hs.rain));
     } else {
       HAZE_A[3] = 0;
       v2.subVectors(sun.position, sun.target.position).normalize();
