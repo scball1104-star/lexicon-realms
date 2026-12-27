@@ -20,7 +20,7 @@ export const CINEMATIC = {
   pivot: 0.32,          // display value the S curve turns about (low, so a dark dungeon does not sink: 0.42 did)
   shadowTint: [-0.010, 0.004, 0.016],
   highTint: [0.016, 0.005, -0.014],
-  vibrance: 0.10,
+  vibrance: 0.25,       // 0.10 left the HD town less colourful than the base look (gfxlook: saturation 0.43 -> 0.45)
   lift: 0.006,
 };
 
