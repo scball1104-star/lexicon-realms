@@ -17,6 +17,7 @@ import { scrollLines } from './textscroll.js';   // Large text: long quest text 
 import { statRegion, statCard } from './stat_tips.js';   // backlog 178: what each stat does for this hero
 import { gfxHD } from '../render3d/gfx_flag.js';   // gfxgpu: the hidden HD graphics row
 import { hdMenuShown, setHd } from '../render3d/gfx_setting.js';
+import { densityLevel, setDensity } from '../render3d/density/setting.js';   // density lane: the HD density row
 import { drawTitleRow, standingText, recallLabel } from './titles_ui.js';   // cap 50: titles, Standing, Lantern Recall
 
 const FLIGHT_POINTS = Object.values(FLIGHT.points);
@@ -1161,6 +1162,8 @@ export function drawOptions(ctx, env, m, st, regions, act, options) {
   // once, until Scott says players may see it. Its state is localStorage lr_gfx (not an option in the save); a press
   // reloads the page. Words are drafts for Scott
   if (!touch && hdMenuShown()) choice(big ? 'HD' : 'HD graphics', 'gfxhd', [false, true], ['Off', 'On'], false, gfxHD(), null, (v) => { if (v !== gfxHD()) setHd(v); });
+  // density lane (2026-12-26): how full the HD world is (grass, ground clutter, props); with HD on only, a press reloads
+  if (!touch && gfxHD()) choice(big ? 'Density' : 'HD density', 'gfxdensity', ['off', 'low', 'med', 'high'], ['Off', 'Low', 'Med', 'High'], false, densityLevel(), null, (v) => { if (v !== densityLevel()) setDensity(v); });
   if (touch) note(R3D_NOTE_SHORT);
   placeChoices();               // new choice(...) rows go above this line
   if (touch && !rows.some((o) => o.col === 1) && cols[1].y + g.lh <= by - 4) g.text(ctx, g.clip('Phone controls: see Help.', ow), ox, cols[1].y + 2, 'dim');
