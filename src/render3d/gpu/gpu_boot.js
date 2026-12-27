@@ -36,21 +36,30 @@ function fakeGl(gpuName) {
   };
 }
 
+/** a WebGPU step that never answers (a stuck GPU process) counts as a failure: the page goes on with WebGL */
+const step = (p, what, ms = 8000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('WebGPU ' + what + ': no answer in ' + ms / 1000 + ' s')), ms))]);
+
 export async function bootGpu(THREE) {
   const q = new URLSearchParams(location.search);
   if (!navigator.gpu) return failBack('no navigator.gpu');
-  let renderer;
+  let renderer, adapterInfo = null;
   try {
+    // the adapter and device asked for here (core WebGPU): three's own request asks for a 'compatibility' adapter, which
+    // headless Chrome on Windows (ANGLE D3D11) does not give, and then falls back to WebGL2 without saying why
+    const adapter = await step(navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }), 'adapter');
+    if (!adapter) return failBack('no WebGPU adapter');
+    adapterInfo = adapter.info || null;
+    const device = await step(adapter.requestDevice({ requiredFeatures: Array.from(adapter.features).filter((f) => typeof f === 'string' && !f.startsWith('chromium')) }), 'device');
     const touch = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || q.get('q3d') === 'low';
-    renderer = new THREE.WebGPURenderer({ antialias: !touch, powerPreference: 'high-performance', forceWebGL: false });
-    await renderer.init();
+    renderer = new THREE.WebGPURenderer({ device, antialias: !touch, forceWebGL: false });
+    await step(renderer.init(), 'init', 15000);
   } catch (e) { return failBack(e && e.message ? e.message : e); }
   if (!renderer.backend || !renderer.backend.isWebGPUBackend) { try { renderer.dispose(); } catch { /* gone */ } return failBack('no WebGPU adapter (three fell back to WebGL2)'); }
 
   const backend = renderer.backend;
   let gpuName = 'webgpu';
   try {
-    const a = backend.adapter || (backend.device && backend.device.adapterInfo) || null;
+    const a = adapterInfo || backend.adapter || (backend.device && backend.device.adapterInfo) || null;
     const info = a && (a.info || a);
     if (info) gpuName = ['webgpu', info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ');
   } catch { /* unknown */ }
