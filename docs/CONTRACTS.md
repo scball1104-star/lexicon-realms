@@ -2237,4 +2237,7 @@ main.js imports the data lazily and `applySpecies(content)` returns a new conten
   content.species): `stoneCooldown` (mul, travel.js useStone), `gatherTime` (mul, professions.js gather and skin),
   `craftExtra` (add, professions.js finishCraft: a consumable, never gear; the roll is a hash of hero, tick and recipe,
   never a random stream), `wdoorFirst` (add, worddoor.js lit: the most any hero in the copy has).
+- **Paused traits.** A trait with `paused: '<reason>'` stays in the data and the picker (greyed, `SPECIES_UI.paused`) and
+  gives nothing: `applySpecies` drops it. 12/27: Edge-On, Lamp-Led, Flutter In and Slow Burn (each broke a balance bar
+  after one shrink; done/species1.md).
 - **Bots.** `node qa/sim/builds2.mjs --species <id>`; `clearRun(place, cls, level, { species })`, dungeon_bot `--species`.
