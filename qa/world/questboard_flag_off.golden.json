@@ -1,5 +1,5 @@
 {
- "from": "1b9f288 (live main, re-pinned at merge 2026-12-25: knock2 changed dungeons)",
+ "from": "1b9f288 (live main, re-pinned at merge 2026-12-25: knock2 changed dungeons; re-pinned 2026-12-27 duelistkit: Quick Hand Bracket ward changed builds2)",
  "content": {
   "abilities": "fa9f757c677d1d1b:25276",
   "affixes": "70762049c93e864e:3737",
@@ -8,7 +8,7 @@
   "bossFights": "2a200f93b6674b7b:11587",
   "bossRules": "ef1a25b91efddeea:393",
   "bounties": "4483396aa0509faf:1754",
-  "builds2": "28f8cadd3ed1aa5a:212675",
+  "builds2": "d1e5f6a050e203f9:214021",
   "classGear": "749326bc433b6dba:327",
   "classes": "a4c9abee347b9caa:6201",
   "comingLater": "a0b978cad8c918af:70",
