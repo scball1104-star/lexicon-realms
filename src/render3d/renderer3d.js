@@ -222,6 +222,9 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   const pool = [];
   for (let i = 0; i < quality.maxLights; i++) { const l = new THREE.PointLight('#ffb35c', 0, 10, 1.6); scene.add(l); pool.push(l); }
   const hdLight = gfxHD() ? createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool, quality }) : null;   // gfxlight (HD flag only)
+  // scanned (BACKLOG 248): the HD far views past each outdoor zone's edge (backdrop/backdrop.js), HD flag on desktop only
+  let backdrop = null;
+  if (gfxHD() && !low && skyKit && skyKit.tier === 'full') import('./backdrop/backdrop.js').then((m) => { backdrop = m.createBackdrop(THREE, scene, { q }); }, (e) => console.warn('backdrop', e));
 
   // ---- post
   let composer = null, bloom = null, grade = null;
@@ -1024,6 +1027,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     const sky = applySky(snap, tview, zone, target, area, rdt);
     if (skyKit) dev.skyKit = skyKit.frame({ f: dayFraction(snap, tview), sky, view: wview, zone, area, now, camera, focus, hemi, sun, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), dev });
     if (hdLight) dev.gfxLight = hdLight.frame({ kit: skyKit, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), now, rdt, areaSun: dev.areaSun, view });
+    if (backdrop) dev.backdrop = backdrop.frame({ zoneId: view.zone, zone, camera, kit: skyKit, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), fx: view.fx, now });   // scanned
     if (quality.water !== 'off') { const dm = skyKit && skyKit.objects[0] && skyKit.objects[0].visible ? skyKit.objects[0].material.uniforms : null; waterSky(dm, scene.fog, sun, hemi); dev.water = quality.water; }
     dev.realms2 = r2fx.update(snap, view.zone, actors, camera, now, focus);
     if (view.dloot) { const dl = view.dloot(); dloot3 = dloot3 || createDloot3d(scene); dloot3.sync(dl.drops, view.zone, dl.now, groundY); dev.dloot = dloot3.count; }   // wave 10 dloot
