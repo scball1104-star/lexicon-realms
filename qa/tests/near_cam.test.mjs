@@ -1,11 +1,11 @@
 // Near camera (nearcam lane, BACKLOG 244): the flag, the state machine (near in town, out in combat, back in after,
-// phones and the horizon camera ignore it), the pull-in before walls, and the ground pick through the near camera.
+// phones and the horizon camera ignore it), the crane in front of walls (never in or over a house), and the ground pick through the near camera.
 import { assert, eq } from './_helpers.mjs';
 import * as THREE from '../../src/vendor/three/three.module.min.js';
 import { camNear } from '../../src/render3d/near_cam.js';
 import { horizonPose } from '../../src/render3d/horizon_cam.js';
 import {
-  createNearCam, nearWant, nearPose, clearDist, NEAR, NEAR_PLACE, EASE_IN, EASE_OUT, CALM, PULL_MIN,
+  createNearCam, nearWant, nearPose, clearRun, cranePose, NEAR, NEAR_PLACE, EASE_IN, EASE_OUT, CALM, PULL_MIN, PULL_GAP, LENS_W, CRANE_MAX, SEE_Y,
 } from '../../src/render3d/near_cam.js';
 
 const D2R = Math.PI / 180;
@@ -136,24 +136,50 @@ export const tests = [
     },
   },
   {
-    name: 'near camera: a wall right behind the hero pulls the lens in and cranes it up; open ground leaves it',
+    name: 'near camera: open ground leaves the pose; the clear strip behind stops PULL_GAP short of a wall',
     fn() {
-      const fx = 10.5, fz = 10.5, pr = NEAR.pitch * D2R;
-      eq(clearDist(fx, fz, pr, NEAR.dist, () => false), NEAR.dist, 'open');
-      eq(clearDist(fx, fz, pr, NEAR.dist, null), NEAR.dist, 'no map');
-      const wall = (tx, ty) => ty >= 14;   // a wall 3.5 m south (the lens's side)
-      const d = clearDist(fx, fz, pr, NEAR.dist, wall);
-      assert(d < NEAR.dist && d >= PULL_MIN, `pulled in to ${d}`);
-      const d5 = clearDist(fx, fz, pr, NEAR.dist, (tx, ty) => ty >= 16) * Math.cos(pr);   // a wall 5.5 m back: the lens's ground run
-      assert(d5 >= 5.5 - 0.5 && d5 <= 5.5 - 0.5 + 0.25, `stops PULL_GAP short of a wall 5.5 m back (${d5.toFixed(2)})`);
-      eq(clearDist(fx, fz, pr, NEAR.dist, (tx, ty) => ty >= 11), PULL_MIN, 'never closer than PULL_MIN');
-      const cam = createNearCam();
-      const o = { ...opts, solid: wall };
-      let f = null; for (let i = 0; i < 40; i++) f = cam.frame(TOWN, DT, BASE(), o);
-      assert(f.dist < NEAR.dist - 0.5 && f.pitch > NEAR.pitch * D2R + 2 * D2R, `in ${f.dist.toFixed(2)} m, up ${(f.pitch / D2R).toFixed(1)} deg`);
-      const first = createNearCam(); first.frame(TOWN, DT, BASE(), opts);
-      const g = first.frame(TOWN, DT, BASE(), o);
-      assert(g.dist > f.dist, 'eased in, not snapped');
+      const fx = 10.5, fz = 10.5, run0 = NEAR.dist * Math.cos(NEAR.pitch * D2R);
+      eq(clearRun(fx, fz, run0, () => false), run0, 'open');
+      eq(clearRun(fx, fz, run0, null), run0, 'no map');
+      const r5 = clearRun(fx, fz, run0, (tx, ty) => ty >= 16);   // a wall whose north face is 5.5 m south of the look point
+      assert(r5 <= 5.5 - PULL_GAP && r5 >= 5.5 - PULL_GAP - 0.25, `PULL_GAP short of a wall 5.5 m back (${r5.toFixed(2)})`);
+      const side = clearRun(fx, fz, run0, (tx, ty) => tx === 11 && ty >= 13);   // a wall corner 0.5 m to the lens's right
+      assert(side <= 2.5 - PULL_GAP, `the strip is LENS_W wide (${side.toFixed(2)})`);
+      eq(cranePose(run0, 1.9, run0 + 1).run, run0, 'room enough: the near pose as it is');
+    },
+  },
+  {
+    name: 'near camera: a house 1 to 7 m behind the hero: the lens never stands in or over it, cranes up toward the top-down, hero in frame',
+    fn() {
+      const hero = { x: 164.5, z: 131.5 };
+      let lastPitch = 0;
+      for (const d of [7, 5, 4, 3, 2, 1]) {
+        const solid = (tx, ty) => ty >= 131 + d;   // the verifier's d: the d-th cell south of the hero's is a wall, and all past it
+        const cam = createNearCam(), o = { ...opts, solid };
+        let f = null; for (let i = 0; i < 120; i++) f = cam.frame({ on: true, hero, zoom: 1 }, DT, BASE(), o);
+        const run = f.dist * Math.cos(f.pitch), lens = { x: f.target.x, y: f.target.y + f.dist * Math.sin(f.pitch), z: f.target.z + run };
+        for (const dx of [-LENS_W, 0, LENS_W]) assert(!solid(Math.floor(lens.x + dx), Math.floor(lens.z)), `d ${d}: lens over the house at ${lens.x.toFixed(2)}, ${lens.z.toFixed(2)}`);
+        assert(f.dist >= PULL_MIN - 1e-6, `d ${d}: ${f.dist.toFixed(2)} m from the look point`);
+        assert(f.pitch <= CRANE_MAX * D2R + 1e-6, `d ${d}: tilt ${(f.pitch / D2R).toFixed(1)}`);
+        assert(f.pitch >= lastPitch - 1e-9, `d ${d}: the closer the wall, the steeper (${(f.pitch / D2R).toFixed(1)} after ${(lastPitch / D2R).toFixed(1)})`);
+        lastPitch = f.pitch;
+        const c = place(f);
+        for (const y of [0, 1.9]) {
+          const v = new THREE.Vector3(hero.x, y, hero.z).project(c);
+          assert(Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.9 && v.z < 1, `d ${d}: hero ${y ? 'head' : 'feet'} in frame (${v.x.toFixed(2)}, ${v.y.toFixed(2)})`);
+        }
+        if (d === 1) assert(f.pitch > 70 * D2R, `a wall right behind: close to the top-down (${(f.pitch / D2R).toFixed(1)})`);
+        if (d === 7) assert(Math.abs(f.pitch - NEAR.pitch * D2R) < 1e-6, 'room enough: the low view');
+      }
+      // eased, not snapped: a camera that was in the open walks up to the wall over a few frames
+      const cam = createNearCam(), wall = { ...opts, solid: (tx, ty) => ty >= 132 };
+      cam.frame({ on: true, hero, zoom: 1 }, DT, BASE(), opts);
+      const steps = []; for (let i = 0; i < 30; i++) steps.push(cam.frame({ on: true, hero, zoom: 1 }, DT, BASE(), wall).pitch);
+      assert(steps[0] < steps[29] - 20 * D2R, 'it climbs');
+      for (let i = 1; i < steps.length; i++) assert(steps[i] - steps[i - 1] < 12 * D2R, `no snap (frame ${i}: ${((steps[i] - steps[i - 1]) / D2R).toFixed(1)} deg)`);
+      // near in, the see-through aims at the legs and waist (low props thin there); the renderer's 1.0 when out
+      const fin = run(createNearCam(), TOWN, 3).pop();
+      assert(Math.abs(fin.hpose.seeY - SEE_Y) < 1e-9, `see focus ${fin.hpose.seeY}`);
     },
   },
   {

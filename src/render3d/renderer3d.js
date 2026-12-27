@@ -1016,7 +1016,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     const tgA = view.targetId != null && view.targetId !== view.followId ? actors.get(view.targetId) : null;
     SEE.uCam.value.copy(camera.position);
     SEE.uNearR.value = hpose ? hpose.nearR : 0;   // horizon camera: lamp posts, trunks and roof corners at the lens fade out
-    SEE.uFocus.value.copy(me ? me.root.position : focus).setY(1.0); SEE.uSeeR.value = me ? 3.2 : 0;
+    SEE.uFocus.value.copy(me ? me.root.position : focus).setY(hpose && hpose.seeY != null ? hpose.seeY : 1.0); SEE.uSeeR.value = me ? 3.2 : 0;
     if (tgA && tgA.e && !tgA.e.dead && tgA.kind !== 'object') { SEE.uFocus2.value.copy(tgA.root.position).setY(Math.min(1.2, tgA.height * 0.55)); SEE.uSeeR2.value = 1.9; } else SEE.uSeeR2.value = 0;
     if (photoClean) { SEE.uSeeR.value = 0; SEE.uSeeR2.value = 0; }   // wave 8 photo: no see-through hole round the hero (the shot is framed by hand)
     cutBuildings(snap, view, photoClean ? null : me, photoClean ? null : tgA, rdt);
@@ -1253,17 +1253,17 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   function pick(devX, devY) {
     if (fallback) return fallback.pick(devX, devY);
     const pad = layout.touch ? 8 * (window.devicePixelRatio || 1) : 0;
-    let best = null;
+    let best = null, self = null;
     for (const [id, an] of anchors) {
       const e = an.a.e;
       if (!e || (e.dead && e.kind === 'mob') || (an.a.body && an.a.body.type === 'object' && an.a.body.o.userData.ground)) continue;
-      if (nearCam && nearCam.k > 0 && id === state.playerId) continue;   // nearcam: the hero's own back is in front of what the player clicks
       const d = an.dev;
       const top = Math.min(d.hy, d.fy) - pad, bot = d.fy + Math.max(6, d.hw * 0.3) + pad;
       if (devX < d.fx - d.hw - pad || devX > d.fx + d.hw + pad || devY < top || devY > bot) continue;
+      if (nearCam && nearCam.k > 0 && id === state.playerId) { self = id; continue; }   // nearcam: the hero's back stands in front of what is clicked; itself only if nothing else is there
       if (!best || d.z < best.z) best = { id, z: d.z };
     }
-    return best ? best.id : null;
+    return best ? best.id : self;
   }
 
   const api = {

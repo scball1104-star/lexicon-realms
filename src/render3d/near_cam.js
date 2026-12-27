@@ -16,8 +16,12 @@
 //       boss: the boss intro card is up (view.bossCam: the entrance is shot close even though the fight has begun);
 //       place: indoors or below ground (only the boss entrance comes in there, to the NEAR_PLACE pose)
 //   nearPose({ place, zoom }) -> { pitch (deg), dist (m) }   the full near pose; the zoom keys still move it a little
-//   clearDist(fx, fz, pitch (rad), dist, solid) -> m   how far back the lens may stand before a wall or a house
-//       (solid(tx, ty): a blocked map cell, 1 m cells): the lens stops PULL_GAP short of the first one, PULL_MIN at least
+//   clearRun(fx, fz, run, solid) -> m   how far south (the lens's side, yaw 0) of the look point (fx, fz) the lens may
+//       stand: PULL_GAP short of the first blocked cell (solid(tx, ty), 1 m cells) in a strip LENS_W wide, run at most
+//   cranePose(run0, y0, room) -> { run, y, shift }   the lens's ground run back and its height over the look point when only
+//       room m are clear behind (room >= run0: the near pose as it is). It never stands over the building: the run
+//       shrinks to the room and the lens climbs toward CRANE_Y (toward today's top-down), PULL_MIN from the look point
+//       at least, tilt CRANE_MAX at most
 //   createNearCam() -> { frame(spec, dt, base, opts), k, want, dev }
 //       spec: nearWant's input plus { hero: { x, z } (m), zoom }; base: today's camera this frame
 //       { pitch (rad), dist (m), fov (deg), target { x, y, z } (m) }; opts: { horizonPose, groundY, solid, lite }.
@@ -25,9 +29,11 @@
 //       hpose (outdoors) is the horizon camera's view settings at the blended tilt, so the fog, far cells, grass and
 //       the scenery fade at the lens (zone3d.js SEE.uNearR) are the ones a low view needs.
 //
-// Occluders: (1) outdoors the lens pulls in before a wall or house cell behind the hero and cranes up as it does (PULL_LIFT),
-// eased fast in and slow out so it never pops; (2) scenery within the horizon pose's nearR of the lens fades out;
-// (3) the cutaway (renderer3d.js) fades any roof or upper wall that covers the hero, the target or a quest giver.
+// Occluders: (1) outdoors, a wall or house cell behind the hero: the lens comes forward to stand in front of it and
+// cranes up (cranePose), eased fast in and slow out so it never pops, so it is never inside or over the building; (2) scenery within the horizon pose's nearR of the lens fades out;
+// (3) the cutaway (renderer3d.js) fades any roof or upper wall that covers the hero, the target or a quest giver;
+// (4) low props (bushes, fences, carts: cutaway.js lrLow) thin where they cover the hero's body: near in, the band is
+// aimed lower (hpose.seeY, the hero's legs and waist instead of the chest), since a low lens looks at the legs through them.
 
 const D2R = Math.PI / 180, R2D = 180 / Math.PI;
 // The flag. On with ?cam=near, or localStorage lr_cam = 'near'. Desktop only: nearWant drops it on a touch device.
@@ -48,11 +54,14 @@ export const LOOK_Y = 1.2;                              // m over the ground at 
 export const EASE_IN = 0.9;                             // s: in, once the fight is over (and at a talk or a boss card)
 export const EASE_OUT = 0.45;                           // s: out, when a fight starts (quick: the fight needs the view)
 export const CALM = 0.8;                                // s out of combat before it comes back in (no flicker between pulls)
-export const PULL_MIN = 4.5;                            // m: the closest the lens comes when a wall is right behind (closer
-                                                        // and the hero fills the screen: past this the fades take over)
+export const PULL_MIN = 4.5;                            // m: the closest the lens comes to the look point (closer and the
+                                                        // hero fills the screen): with a wall close behind it climbs instead
 export const PULL_GAP = 0.5;                            // m: kept between the lens and the first blocked cell
-export const PULL_LIFT = 26;                            // degrees: the most the tilt rises when the lens is pulled in
-const PULL_IN = 14, PULL_OUT = 2.5;                     // 1/s
+export const LENS_W = 0.5;                              // m each side of the lens's line: the strip that must be clear
+export const CRANE_Y = 7.5;                             // m over the look point with a wall right behind: the view from above
+export const CRANE_MAX = 85;                            // degrees: the steepest tilt (straight down has no up for lookAt)
+export const SEE_Y = 0.35;                              // m over the ground: the see-through's focus near in (renderer: 1.0)
+const PULL_IN = 8, PULL_OUT = 2.5;                      // 1/s
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (k) => { const t = clamp(k, 0, 1); return t * t * (3 - 2 * t); };
@@ -70,13 +79,22 @@ export function nearPose({ place = false, zoom = 1 } = {}) {
   return { pitch: NEAR.pitch, dist: clamp(NEAR.dist / Math.sqrt(zoom || 1), NEAR_DIST[0], NEAR_DIST[1]) };
 }
 
-export function clearDist(fx, fz, pitch, dist, solid) {
-  if (!solid) return dist;
-  const c = Math.cos(pitch) || 1, run = dist * c;   // the lens's ground run back (south: yaw 0) from the look point
-  for (let s = 0.6; s <= run + PULL_GAP; s += 0.25) {
-    if (solid(Math.floor(fx), Math.floor(fz + s))) return clamp((s - PULL_GAP) / c, Math.min(PULL_MIN, dist), dist);
+export function clearRun(fx, fz, run, solid) {
+  if (!solid) return run;
+  for (let s = 0.25; s <= run + PULL_GAP; s += 0.25) {
+    const ty = Math.floor(fz + s);
+    if (solid(Math.floor(fx - LENS_W), ty) || solid(Math.floor(fx), ty) || solid(Math.floor(fx + LENS_W), ty)) return clamp(s - 0.25 - PULL_GAP, 0, run);
   }
-  return dist;
+  return run;
+}
+
+export function cranePose(run0, y0, room) {
+  if (!(room < run0)) return { run: run0, y: y0, shift: 0 };
+  const r = Math.max(0, room), t = 1 - r / run0;
+  let y = Math.max(y0 + (CRANE_Y - y0) * smooth(t), Math.sqrt(Math.max(0, PULL_MIN * PULL_MIN - r * r)));
+  y = Math.max(y, y0);
+  const run = Math.max(r, y / Math.tan(CRANE_MAX * D2R));   // the steepest tilt
+  return { run, y, shift: run - r };   // shift: the look point steps north by this, so the lens still stands in front of the wall
 }
 
 export function createNearCam() {
@@ -99,14 +117,16 @@ export function createNearCam() {
       const P = nearPose({ place, zoom: s0.zoom });
       const gy = (x, z) => { const v = groundY ? groundY(x, z) : 0; return Number.isFinite(v) ? v : 0; };
       const hp0 = !place && horizonPose ? horizonPose({ yaw: 0, pitch: P.pitch, dist: P.dist, lite }, { lite }) : null;
-      // a wall or a house behind the hero: pull in (fast) and crane up; let go slowly
+      // a wall or a house behind the hero: come forward of it and crane up (fast); let go slowly
       const lift = hp0 ? hp0.lift : 0.3, side = hp0 ? hp0.side : 0;
-      const pr = P.pitch * D2R, room = place ? 1 : clearDist(s0.hero.x + side, s0.hero.z, pr, P.dist, solid) / P.dist;   // below ground: no pull (the boss push-in frames it)
+      const pr = P.pitch * D2R, run0 = P.dist * Math.cos(pr), y0 = P.dist * Math.sin(pr);
+      const room = place ? 1 : clearRun(s0.hero.x + side, s0.hero.z, run0, solid) / run0;   // below ground: no crane (the boss push-in frames it)
       pull = room < pull ? lerp(pull, room, 1 - Math.exp(-step * PULL_IN)) : lerp(pull, room, 1 - Math.exp(-step * PULL_OUT));
       if (Math.abs(pull - room) < 0.002) pull = room;
       dev.pull = +pull.toFixed(3);
-      const nPitch = pr + (1 - pull) * PULL_LIFT * D2R, nDist = P.dist * pull;
-      const tt = { x: s0.hero.x + side, y: gy(s0.hero.x, s0.hero.z) + (hp0 ? LOOK_Y : 0.9 + lift), z: s0.hero.z };
+      const cp = cranePose(run0, y0, run0 * pull);
+      const nPitch = Math.atan2(cp.y, cp.run), nDist = Math.hypot(cp.run, cp.y);
+      const tt = { x: s0.hero.x + side, y: gy(s0.hero.x, s0.hero.z) + (hp0 ? LOOK_Y : 0.9 + lift), z: s0.hero.z - cp.shift };
       const pitch = lerp(base.pitch, nPitch, s), dist = lerp(base.dist, nDist, s);
       const fov = lerp(base.fov, hp0 ? hp0.fov : base.fov, s);
       const out = {
@@ -114,7 +134,10 @@ export function createNearCam() {
         target: { x: lerp(base.target.x, tt.x, s), y: lerp(base.target.y, tt.y, s), z: lerp(base.target.z, tt.z, s) },
       };
       // outdoors: the horizon camera's view settings at the blended tilt (fog, far cells, grass, the fade at the lens)
-      if (hp0) out.hpose = { ...horizonPose({ yaw: 0, pitch: pitch * R2D, dist, lite }, { lite }), yaw: 0, pitch, dist, fov };
+      if (hp0) {
+        out.hpose = { ...horizonPose({ yaw: 0, pitch: pitch * R2D, dist, lite }, { lite }), yaw: 0, pitch, dist, fov };
+        out.hpose.seeY = lerp(1.0, gy(s0.hero.x, s0.hero.z) + SEE_Y, s);   // the see-through's focus (renderer: 1.0 today)
+      }
       return out;
     },
   };
