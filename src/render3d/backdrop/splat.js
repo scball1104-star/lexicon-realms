@@ -178,7 +178,7 @@ function fbm(x, y, s, o = 5) { let t = 0, a = 0.5, f = 1; for (let i = 0; i < o;
 /** Code-built test content (no assets): a ridge `len` m long and `deep` m deep, up to `high` m, its local frame x along,
  *  z away from the viewer, y up. Flat splats lie on the surface (thin along its normal), grass low, rock on the steep and
  *  high parts, a little snow on the crest. Returns SPLATS (its own frame; placeSplats puts it in the world). */
-export function proceduralRidge({ n = 40000, len = 420, deep = 160, high = 140, seed = 7 } = {}) {
+export function proceduralRidge({ n = 40000, len = 600, deep = 160, high = 60, seed = 7 } = {}) {
   const s = alloc(n);
   const hAt = (x, z) => {
     const u = x / len, v = z / deep;
@@ -192,7 +192,7 @@ export function proceduralRidge({ n = 40000, len = 420, deep = 160, high = 140, 
     const e = 1.5, dx = (hAt(x + e, z) - hAt(x - e, z)) / (2 * e), dz = (hAt(x, z + e) - hAt(x, z - e)) / (2 * e);
     const nl = Math.hypot(dx, 1, dz), nx = -dx / nl, ny = 1 / nl, nz = -dz / nl;   // the surface normal
     s.pos[i * 3] = x; s.pos[i * 3 + 1] = y; s.pos[i * 3 + 2] = z;
-    const flat = 2.2 + 3.2 * h2(i, 3, seed);
+    const flat = 0.7 + 0.9 * h2(i, 3, seed);   // run D: 2-5 m sigmas overlapped ~100 deep and blurred to one grey wall
     s.scale[i * 3] = flat; s.scale[i * 3 + 1] = 0.35; s.scale[i * 3 + 2] = flat * (0.6 + 0.5 * h2(i, 4, seed));
     // the quaternion that turns +y onto the normal (then a random spin about it)
     const ax = nz, az = -nx, ad = ny, ang = Math.acos(Math.max(-1, Math.min(1, ad))), al = Math.hypot(ax, az) || 1;
