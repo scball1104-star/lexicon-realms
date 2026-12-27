@@ -25,7 +25,7 @@ const CHECKS = [
   ['pageling', 'dodge', 'add', 0.01, null],
   ['lampwing', 'speed', 'add', 0.025, (e) => { e.inCombat = false; }],
   ['lampwing', 'damageDone', 'mul', 1.025, (e, w) => { e.inCombat = true; e.combatSince = w.tick; }],
-  ['wickfolk', 'hpRegenPct', 'add', 0.002, null],
+  ['wickfolk', 'hpRegenPct', 'add', 0.0005, null],
 ];
 
 export const tests = [

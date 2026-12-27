@@ -76,7 +76,7 @@ export const SPECIES = Object.freeze({
     pitch: 'Candle-folk. Broad and warm, and their flame comes back however often it gutters.',
     traits: [
       { kind: 'utility', name: 'Steady Hands', line: 'Food, potions and bandages you make come out one extra 10% of the time (never gear).', mods: [mod('craftExtra', { add: 0.1 })] },
-      { kind: 'combat', name: 'Slow Burn', line: 'In combat you heal 0.2% of your health every second.', mods: [mod('hpRegenPct', { add: 0.002 })] },
+      { kind: 'combat', name: 'Slow Burn', line: 'In combat you heal 0.05% of your health every second.', mods: [mod('hpRegenPct', { add: 0.0005 })] },
     ],
     look: { skin: '#ecc7a8', flame: '#f2c060', scale: 1, build: 2, hair: 'wick', parts: ['wick', 'wax_drips'], tint2d: '#ecc7a8' },
   },
