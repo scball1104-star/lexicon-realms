@@ -28,6 +28,9 @@ const CHECKS = [
   ['wickfolk', 'hpRegenPct', 'add', 0.0005, null],
 ];
 
+// a trait paused for balance (12/27) gives nothing
+const live = (id, stat) => !SPECIES[id].traits.some((t) => t.paused && t.mods.some((m) => m.stat === stat));
+
 export const tests = [
   {
     name: 'species: each combat trait applies to its own people only, in its condition (all five x every trait stat)',
@@ -42,7 +45,7 @@ export const tests = [
           if (setup) { setup(e, w); setup(e0, w0); }
           const got = S.mod(e, stat, ctx || {})[k], off = S0.mod(e0, stat, ctx || {})[k];
           const delta = k === 'mul' ? got / off : got - off;
-          const want = sp === own ? v : k === 'mul' ? 1 : 0;
+          const want = sp === own && live(own, stat) ? v : k === 'mul' ? 1 : 0;
           assert(near(delta, want), `${sp} ${stat}${ctx ? ` ${ctx.school}` : ''}: ${delta} wants ${want}`);
           e.hp = e.hpMax; e.inCombat = false; e0.hp = e0.hpMax; e0.inCombat = false;
         }
@@ -63,7 +66,8 @@ export const tests = [
       assert(near(S.mod(l, 'speed').add, 0), 'Lamp-Led off in combat');
       run(w, 4 * 20); l.inCombat = true;
       assert(near(S.mod(l, 'damageDone').mul, 1), 'Flutter In gone at 4 s');
-      l.combatSince = w.tick - 79; assert(near(S.mod(l, 'damageDone').mul, 1.025), 'on at 3.95 s');
+      l.combatSince = w.tick - 79; assert(near(S.mod(l, 'damageDone').mul, live('lampwing', 'damageDone') ? 1.025 : 1), 'on at 3.95 s (1 while paused)');
+      l.inCombat = false; assert(near(S.mod(l, 'speed').add, live('lampwing', 'speed') ? 0.025 : 0), 'Lamp-Led out of combat (0 while paused)');
       const i = heroIn(w, 'inkborn');
       assert(near(S.mod(i, 'resist', { school: 'fire' }).add, 0), 'no fire resist');
     },

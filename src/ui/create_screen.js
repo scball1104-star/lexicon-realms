@@ -449,8 +449,8 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
     yy += 4;
     for (const t of S.traits) {
       if (yy + 11 > y1) break;
-      g.text(ctx, `${t.kind === 'combat' ? U.combat : U.utility}: ${t.name}`, x, yy, 'green'); yy += 11;
-      for (const ln of g.wrap(t.line, w).slice(0, 2)) { if (yy + 11 > y1) break; g.text(ctx, ln, x, yy, 'cream'); yy += 11; }
+      g.text(ctx, `${t.kind === 'combat' ? U.combat : U.utility}: ${t.name}`, x, yy, t.paused ? 'dim' : 'green'); yy += 11;
+      for (const ln of g.wrap(t.paused ? U.paused : t.line, w).slice(0, 2)) { if (yy + 11 > y1) break; g.text(ctx, ln, x, yy, 'cream'); yy += 11; }
       yy += 3;
     }
     if (yy + 11 <= y1) g.text(ctx, U.note, x, yy, 'dim');

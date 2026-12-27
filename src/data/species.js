@@ -27,6 +27,7 @@ export const SPECIES_UI = Object.freeze({
   utility: 'Utility',
   combat: 'Combat',
   note: 'Draft names and traits.',
+  paused: 'Paused while we balance it.',
   card: 'Pick your people once. Keep as I am stays Hearthkin, the look you have today.',
   set: (name) => `You are one of the ${name}.`,
 });
@@ -58,7 +59,7 @@ export const SPECIES = Object.freeze({
     pitch: 'Folded from the margins of old books. Light, quick, and hard to pin down.',
     traits: [
       { kind: 'utility', name: 'Quick Fingers', line: 'Mining, herb gathering and skinning take 20% less time.', mods: [mod('gatherTime', { mul: 0.8 })] },
-      { kind: 'combat', name: 'Edge-On', line: '+1% chance to dodge attacks from the front.', mods: [mod('dodge', { add: 0.01 })] },
+      { kind: 'combat', name: 'Edge-On', paused: '12/27 balance: W19 Stormcaller deaths +29% after one shrink (0.02 to 0.01)', line: '+1% chance to dodge attacks from the front.', mods: [mod('dodge', { add: 0.01 })] },
     ],
     look: { skin: '#e8e4da', lines: '#2a4f9a', ribbon: '#a8401e', scale: 1.03, build: 0, hair: 'paper_crest', parts: ['paper_crest', 'ribbon'], tint2d: '#e8e4da' },
   },
@@ -66,8 +67,8 @@ export const SPECIES = Object.freeze({
     id: 'lampwing', draft: true, name: 'Lampwings', one: 'Lampwing',
     pitch: 'Moth-folk who follow the lamps. Soft-footed, fast on the road, first into a fight.',
     traits: [
-      { kind: 'utility', name: 'Lamp-Led', line: 'Out of combat you move 2.5% faster, on foot and mounted.', mods: [mod('speed', { add: 0.025, when: { outOfCombat: true } })] },
-      { kind: 'combat', name: 'Flutter In', line: 'The first 4 seconds of a fight, you deal 2.5% more damage.', mods: [mod('damageDone', { mul: 1.025, when: { combatUnder: 4 } })] },
+      { kind: 'utility', name: 'Lamp-Led', paused: '12/27 balance: 12-seed deaths +33% and W19 Stormcaller +57% after one shrink (0.05 to 0.025)', line: 'Out of combat you move 2.5% faster, on foot and mounted.', mods: [mod('speed', { add: 0.025, when: { outOfCombat: true } })] },
+      { kind: 'combat', name: 'Flutter In', paused: '12/27 balance: builds2 gate still FAIL (Mender Tidehammer L5 8.8 s) after one shrink (1.05 to 1.025)', line: 'The first 4 seconds of a fight, you deal 2.5% more damage.', mods: [mod('damageDone', { mul: 1.025, when: { combatUnder: 4 } })] },
     ],
     look: { skin: '#a7957a', fur: '#c9b48c', dust: '#6a4a2a', spot: '#c89a2c', scale: 1, build: 0, hair: 'antennae', parts: ['antennae', 'fur_collar', 'wings'], tint2d: '#c9b48c' },
   },
@@ -89,7 +90,7 @@ export function speciesOf(id) { return SPECIES[id] || SPECIES[DEFAULT_SPECIES]; 
 
 /** ?species=1: a new content object with the species table (the sim reads content.species). Never edits `content`. */
 export function applySpecies(content) {
-  return { ...content, species: { ids: [...SPECIES_IDS], def: DEFAULT_SPECIES, list: Object.fromEntries(SPECIES_IDS.map((id) => [id, { id, traits: SPECIES[id].traits.map((t) => ({ kind: t.kind, mods: t.mods.map((m) => ({ ...m })) })) }])) } };
+  return { ...content, species: { ids: [...SPECIES_IDS], def: DEFAULT_SPECIES, list: Object.fromEntries(SPECIES_IDS.map((id) => [id, { id, traits: SPECIES[id].traits.filter((t) => !t.paused).map((t) => ({ kind: t.kind, mods: t.mods.map((m) => ({ ...m })) })) }])) } };
 }
 
 /** Every player-facing string, for the done report and the DRAFT test (qa/tests/species_data.test.mjs). */
@@ -100,7 +101,7 @@ export function speciesStrings() {
     out.push([`${id}.name`, s.name], [`${id}.one`, s.one], [`${id}.pitch`, s.pitch]);
     for (const t of s.traits) out.push([`${id}.${t.kind}.name`, t.name], [`${id}.${t.kind}.line`, t.line]);
   }
-  for (const k of ['tab', 'title', 'keep', 'choose', 'utility', 'combat', 'note', 'card']) out.push([`ui.${k}`, SPECIES_UI[k]]);
+  for (const k of ['tab', 'title', 'keep', 'choose', 'utility', 'combat', 'note', 'paused', 'card']) out.push([`ui.${k}`, SPECIES_UI[k]]);
   out.push(['ui.set', SPECIES_UI.set('<people>')]);
   return out;
 }
