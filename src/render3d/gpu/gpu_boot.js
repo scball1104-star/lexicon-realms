@@ -91,8 +91,23 @@ export async function bootGpu(THREE) {
     }
   };
   // every draw of a scene: its lights' shadow flags first (the post chain's scene pass comes through here too)
+  // gfx_light.js's far cascade is a second sun at the sun's intensity; its GLSL light chunk gives each pixel one cascade
+  // or the other by view depth. WebGPU's own lighting would add both (twice the sun, half-dark shadows), so here it
+  // draws dark and casts nothing: the near cascade alone carries the sun (beyond its shadow box, unshadowed sunlight)
+  const lightDev = { far: 0, sun: 0, hemi: 0, exposure: 0, env: 0 };
   const render0 = renderer.render.bind(renderer);
-  renderer.render = (scene, camera) => { if (scene && scene.isScene) sync(scene); return render0(scene, camera); };
+  renderer.render = (scene, camera) => {
+    if (!scene || !scene.isScene) return render0(scene, camera);
+    sync(scene);
+    let far = null, fi = 0;
+    for (const o of scene.children) {
+      if (o.isDirectionalLight && o.name === 'gfx:sunFar') { far = o; if (o.castShadow) o.castShadow = false; fi = o.intensity; o.intensity = 0; }
+      else if (o.isDirectionalLight && o.castShadow) lightDev.sun = +o.intensity.toFixed(3);
+      else if (o.isHemisphereLight) lightDev.hemi = +o.intensity.toFixed(3);
+    }
+    lightDev.far = +fi.toFixed(3); lightDev.exposure = +renderer.toneMappingExposure.toFixed(3); lightDev.env = +(scene.environmentIntensity || 0).toFixed(3);
+    try { return render0(scene, camera); } finally { if (far) far.intensity = fi; }
+  };
   renderer.onDeviceLost = (info) => { failBack('device lost: ' + (info && info.message)); };
 
   installGpuMaterials(THREE, renderer);
@@ -100,7 +115,7 @@ export async function bootGpu(THREE) {
   let clustered = false;
   try { clustered = installClustered(renderer, xo); } catch (e) { console.warn('gfxwebgpu: clustered lighting', e); xo.lights = false; }
 
-  const dev = { backend: 'webgpu', gpu: gpuName, three: THREE.REVISION, mats: GPU_MATS.dev, extras: { ...xo, clustered } };
+  const dev = { backend: 'webgpu', gpu: gpuName, three: THREE.REVISION, mats: GPU_MATS.dev, extras: { ...xo, clustered }, light: lightDev };
   if (typeof window !== 'undefined' && q.get('dev') === '1') window.__lrGpu = { renderer, dev };
   return {
     renderer,
