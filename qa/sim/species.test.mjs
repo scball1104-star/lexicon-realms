@@ -107,7 +107,7 @@ export const tests = [
       ev = run(w, 1);
       assert(ev.some((x) => x.type === 'cmd_reject'), 'never twice');
       eq(e.species, 'wickfolk');
-      eq(w.internals.data.talentInfo(e).mods.filter((m) => m.src === 'species').map((m) => m.stat).join(','), 'craftExtra,hpRegenPct', 'the traits follow (cache key has the species)');
+      eq(w.internals.data.talentInfo(e).mods.filter((m) => m.src === 'species').map((m) => m.stat).join(','), SPECIES.wickfolk.traits.filter((t) => !t.paused).flatMap((t) => t.mods.map((m) => m.stat)).join(','), 'the traits follow (cache key has the species; a paused trait gives none)');
       const off = createWorld({ seed: 3, content: base() });
       const o = heroIn(off, null);
       off.enqueue(o.id, { t: 'set_species', species: 'wickfolk' });
