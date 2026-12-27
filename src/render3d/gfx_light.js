@@ -55,7 +55,8 @@ const LIGHT_MIN_Y = 0.3;     // the sun light's lowest height (sin of 17 degrees
 const E_REF = 4.2;           // the light on the scene at a clear noon (exposure 1 there)
 const EXP_MAX = 2.6;         // the most the camera opens up by day (dusk, storms; 2.0 left the dusk dim once the haze no
                              // longer lit it, gfxlook)
-const EXP_NIGHT = 2.4;       // and at night (1.8 left the town's edges, away from the lamps, near black: gfxlook)
+const EXP_NIGHT = 2.8;       // and at night (1.8 left the town's edges, away from the lamps, near black: gfxlook;
+                             // 2.85 and up would make the night brighter than the dusk: gfxint F1)
 const EXP_UNDER = 1.1;       // underground (1.25 flattened the Barrow: the torches already reach further)
 // gfxlook (2026-12-26): the aerial haze starts this far from the camera. The game's own top-down views see the ground
 // from 15 to about 35 m, where real air is clear; at 0.0035 /m from the lens the haze laid a 6 to 10% veil of the bright

@@ -4,7 +4,7 @@
 //      out (gfx_light.js hdHaze, the fog shader), so the game's own views are clear and long views still fade
 //   2. the dusk (f 0.76) was lit by a blue moon key at the exposure cap, purple and dim once the haze stopped lighting it:
 //      the blue hour's key is the afterglow's warm colour (hdGlowShare) and the camera opens further (EXP_MAX 2.6)
-//   3. the night's edges, away from the lamps, sank to black: the camera opens further at night (EXP_NIGHT 2.4); the night
+//   3. the night's edges, away from the lamps, sank to black: the camera opens further at night (EXP_NIGHT 2.8, the most gfxint F1 allows); the night
 //      fill stays 0.8 (1.0 or more made f 0.74 brighter than 0.73 with EXP_MAX 2.6, gfxint F1)
 //   4. the colour stayed under the base look's: the LUT's vibrance 0.10 -> 0.25 (dull colours only; greys stay grey)
 import fs from 'node:fs';
@@ -87,10 +87,10 @@ export const tests = [
     },
   },
   {
-    name: 'gfxlook 2 and 3: the camera opens to 2.6 at the dusk and 2.4 at night; noon and the fills are unchanged',
+    name: 'gfxlook 2 and 3: the camera opens to 2.6 at the dusk and 2.8 at night; noon and the fills are unchanged',
     fn() {
       assert(Math.abs(hdExposureWant(0.5, 0) - 2.6) < 1e-9, `dusk cap ${hdExposureWant(0.5, 0)}`);
-      assert(Math.abs(hdExposureWant(0.3, 0.55) - 2.4) < 1e-9, `night cap ${hdExposureWant(0.3, 0.55)}`);
+      assert(Math.abs(hdExposureWant(0.3, 0.55) - 2.8) < 1e-9, `night cap ${hdExposureWant(0.3, 0.55)}`);
       assert(Math.abs(hdExposureWant(3.58, 0) - Math.pow(4.2 / 3.58, 0.8)) < 1e-9, 'a clear noon as before (about 1.14)');
       const night = hdKeyLight({ twK: 0.55, nightK: 0.55, sunG: { r: 0, g: 0, b: 0 }, cover: 0 });
       assert(Math.abs(night.hemiK - 0.8) < 1e-9, `night fill unchanged ${night.hemiK}`);
