@@ -31,6 +31,38 @@ export const tests = [
       eq(statics.filter((s) => /data\/species/.test(s)).length, 0, `${f} imports the species data statically`);
     }
   } },
+  { name: 'species flag off: no static import path from main.js reaches species_kit.js; the bodies load it only for a people (spec.species), and the two static species files are pure', fn() {
+    const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+    // every module main.js loads with static imports (import ... from / export ... from), walked from src/main.js
+    const seen = new Set(), todo = ['src/main.js', 'src/render3d/renderer3d.js'];   // the game, and the 3D view it loads
+    while (todo.length) {
+      const f = todo.pop();
+      if (seen.has(f)) continue;
+      seen.add(f);
+      const txt = read(f).replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const m of txt.matchAll(/^\s*(?:import|export)\s[^;'"]*?from\s+['"](\.[^'"]+)['"]|^\s*import\s+['"](\.[^'"]+)['"]/gm)) {
+        const to = path.posix.normalize(path.posix.join(path.posix.dirname(f), m[1] || m[2]));
+        if (/\.m?js$/.test(to) && fs.existsSync(path.join(ROOT, to))) todo.push(to);
+      }
+    }
+    assert(seen.size > 50 && seen.has('src/ui/ui.js'), `the walk found the game (${seen.size} modules)`);
+    assert(seen.has('src/render3d/actors.js') && seen.has('src/render3d/turntable.js'), 'the walk reaches the bodies');
+    assert(!seen.has('src/render3d/species_kit.js'), 'species_kit.js is reached by a static import');
+    const all = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((x) => (x.isDirectory() ? all(`${d}/${x.name}`) : /\.m?js$/.test(x.name) ? [`${d}/${x.name}`] : []));
+    for (const f of all('src')) assert(!/^\s*import\s[^;]*?from\s+['"][^'"]*species_kit\.js['"]/m.test(read(f)), `${f} imports species_kit.js statically`);
+    for (const f of ['src/render3d/actors.js', 'src/render3d/turntable.js']) {
+      const t = read(f);
+      assert(/if \(spec\.species\) await speciesKit\(\)/.test(t), `${f}: the kit only for a people`);
+      assert(/import\('\.\/species_kit\.js'\)/.test(t), `${f}: a dynamic import`);
+    }
+    // the two files the flag-off game does load: no imports of their own, nothing runs at load but declarations
+    for (const f of ['src/sim/species.js', 'src/data/species.js']) {
+      const t = read(f);
+      eq([...t.matchAll(/^\s*import\s/gm)].length, 0, `${f} imports nothing`);
+      const top = t.split('\n').filter((l) => /^[A-Za-z]/.test(l) && !/^(export )?(const|function|let) /.test(l) && !/^export (async )?function /.test(l));
+      eq(top.length, 0, `${f}: top-level statements other than declarations: ${top.join(' | ')}`);
+    }
+  } },
   { name: 'species flag off: a seeded command log hashes to the a7c3ce6 golden; a stored species changes nothing else', fn() {
     const d = digests();
     eq(d.plain, GOLDEN_A7C3CE6, 'flag-off state hash (no species)');

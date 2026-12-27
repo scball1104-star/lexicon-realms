@@ -11,7 +11,8 @@ import { createCharStore, migrate, CHAR_KEY, SAVE_VERSION } from '../../src/ui/s
 import { fpOf, heroBlob, readBlob } from '../../src/net/accounts.js';
 import { createWorld } from '../../src/sim/index.js';
 import { buildContent } from '../../src/data/maps/index.js';
-import { applySpecies } from '../../src/data/species.js';
+import { applySpecies, speciesOf } from '../../src/data/species.js';
+import { speciesEntry, speciesTraitMods } from '../../src/sim/species.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = (p) => fs.readFileSync(path.join(here, '..', '..', p), 'utf8');
@@ -104,6 +105,35 @@ export const tests = [
       assert(/heroBlob = \(c\) => \(\{[^\n]*species: c\.species/.test(coop), 'co-op hero blob');
       assert(/typeof hero\.species === 'string' \? \{ species: hero\.species \}/.test(coop), 'co-op guest spec');
       assert(/species: st\.species \|\| hooks\.species\.DEFAULT_SPECIES/.test(ui), 'New Character stores the pick (Hearthkin by default)');
+    },
+  },
+  {
+    name: 'species ids that are not peoples (constructor, toString, __proto__, a newer id) from a save, a hero code and a co-op friend play as Hearthkin, flag on, and never crash',
+    async fn() {
+      const odd = ['constructor', 'toString', 'hasownproperty', 'valueOf', '__proto__', 'newfolk9'];
+      const hk = speciesTraitMods(spContent(), { kind: 'player', species: 'hearthkin' }).map((m) => m.stat).join(',');
+      for (const id of odd) {
+        eq(speciesOf(id).name, 'Hearthkin', `${id}: drawn as Hearthkin`);
+        eq(speciesEntry(spContent(), { kind: 'player', species: id }).id, 'hearthkin', `${id}: plays as Hearthkin`);
+        // a save: the stored hero (record and state) restored by the sim
+        const h = { ...playedHero(null), species: id, state: { ...playedHero(null).state, species: id } };
+        const r = migrate(J({ v: 2, nextId: 2, seq: 1, chars: [h] }));
+        assert(!r.bad, `${id}: the list loads`);
+        // a hero code
+        const back = await decodeHero(await encodeHero(h, { zip: false }));
+        assert(back && back.ok !== false, `${id}: the code decodes`);
+        // the sim, as main.js specFor (restored) and coop.js spawnGuest (a friend's hero) hand it over
+        for (const sp of [r.data.chars[0].species, (back.char || back.hero || back).species, h.species]) {
+          const w = createWorld({ seed: 4, content: spContent() });
+          const pid = w.addPlayer({ name: 'Odd', cls: 'warden', level: 9, ...(sp !== undefined ? { species: sp } : {}) });
+          for (let i = 0; i < 40; i++) w.step();
+          const e = w.get(pid);
+          eq(w.internals.data.talentInfo(e).mods.filter((m) => m.src === 'species').map((m) => m.stat).join(','), hk, `${id}: Hearthkin's traits`);
+          assert(w.snapshot().entities.some((x) => x.id === pid), `${id}: in the snapshot`);
+          w.enqueue(pid, { t: 'set_species', species: id });
+          for (let i = 0; i < 2; i++) w.step();
+        }
+      }
     },
   },
 ];

@@ -11,7 +11,7 @@ export const cleanSpeciesId = (raw) => (typeof raw === 'string' && /^[a-z][a-z0-
 export function speciesEntry(content, e) {
   const S = content && content.species;
   if (!S || !e || e.kind !== 'player') return null;
-  return S.list[e.species] || S.list[S.def] || null;
+  return (typeof e.species === 'string' && Object.hasOwn(S.list, e.species) ? S.list[e.species] : null) || S.list[S.def] || null;   // own keys only ('constructor' is not a people)
 }
 /** The id a hero plays as with the flag on (an unknown or missing id: the default); null with the flag off. */
 export function speciesIdOf(content, e) { const s = speciesEntry(content, e); return s ? s.id : null; }

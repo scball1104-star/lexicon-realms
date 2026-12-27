@@ -429,6 +429,7 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
   }
 
   // ---------------------------------------------------------------- species slice 1: the People panel and the one-time card
+  const dark = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 110; };   // the tile letter: cream on a dark skin
   /** Five tiles (one per people), the chosen one's name, pitch and two traits. h: the room it may use. All words: DRAFT. */
   function speciesPanel(ctx, env, regions, x, y, w, h, sel, onPick, phone, mh = 24) {
     const { g } = env;
@@ -439,7 +440,7 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
       g.window(ctx, tx, y, tw, th, 'thin', on ? 'ember' : 'slate', 0.95);
       g.rect(ctx, tx + 3, y + 3, tw - 6, th - 6, lk ? lk.skin : '#c8906a');
       g.rect(ctx, tx + 3, y + th - 7, tw - 6, 4, lk ? lk.sheen || lk.lines || lk.spot || lk.flame : '#8e2420');
-      g.text(ctx, S.name.charAt(0), tx + Math.floor(tw / 2), y + Math.floor(th / 2) - 8, lk && /^#1/.test(lk.skin) ? 'cream' : 'black', { align: 'center', large: true });
+      g.text(ctx, S.name.charAt(0), tx + Math.floor(tw / 2), y + Math.floor(th / 2) - 8, lk && dark(lk.skin) ? 'cream' : 'black', { align: 'center', large: true });
       regions.push({ rect: { x: tx, y, w: tw, h: th }, kind: 'button', label: `species:${id}`, tip: { title: S.name, sub: S.traits.map((t) => t.name).join(', ') }, on: () => onPick(id) });
     });
     let yy = y + th + 6;

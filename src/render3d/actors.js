@@ -11,8 +11,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { assemble } from './hero.js';
 import { heroSpec, npcSpec, dress, seatStow, seatStowWanted, lightPos } from './gear.js';
-import { finishApp, mirrorProp } from './custom_kit.js';
-import { finishSpecies } from './species_kit.js';   // species slice 1 (e.species: in the snapshot with ?species=1 only)   // wave 6: the customization kit (a hero's own `app`) and the mirror
+import { finishApp, mirrorProp } from './custom_kit.js';   // wave 6: the customization kit (a hero's own `app`) and the mirror
 import { createCreature } from './creatures.js';
 import { radial } from './textures.js';
 import { gatherLook, animateGather, gatherPick, workClip } from './gather3d.js';
@@ -31,6 +30,8 @@ import { bodyWalk } from './lod_kit.js';   // perf60: hidden bodies stay out of 
 import { tollingHammersLook, wearsLegend } from './legend_kit.js';   // the skill legendaries (2026-11-27): Tolling Hammers
 
 import { isSummon3d, summonBody, inkOver, groundSummon } from './summons3d.js';   // the heroes' summons (playtest 12/22)
+let spKit = null;   // species slice 1: species_kit.js, loaded on the first body with a people (spec.species: ?species=1 only)
+const speciesKit = () => spKit || (spKit = import('./species_kit.js').catch((err) => { spKit = null; throw err; }));
 
 const PX = 16;
 const CORPSE_SECS = 4, CORPSE_FADE = 1.5;
@@ -299,7 +300,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       const local = new THREE.Group();   // per-body world-space extras (cape, trails)
       const dressed = await dress(L, ch, spec, local, { low: !!quality.low });
       await finishApp(L, ch, spec);      // no app: nothing (today's look)
-      await finishSpecies(L, ch, spec);  // species slice 1: no spec.species, nothing
+      if (spec.species) await speciesKit().then((m) => m.finishSpecies(L, ch, spec), (err) => console.warn('species kit', err));   // species slice 1: lazy
       if (e.double) inkOver(ch);
       ch.o.scale.multiplyScalar(spec.scale || 1);
       ch.o.traverse((m) => { if (m.isMesh) m.castShadow = !!quality.shadows; });

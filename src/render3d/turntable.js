@@ -14,7 +14,8 @@ import { assemble } from './hero.js';
 import { heroSpec, dress, lightPos } from './gear.js';
 const LP = new THREE.Vector3();   // visuals4: the body's place, for lightPos
 import { finishApp } from './custom_kit.js';
-import { finishSpecies } from './species_kit.js';   // species slice 1: the picker's turntable shows the people
+let spKit = null;   // species slice 1: species_kit.js, loaded on the first body with a people (spec.species: ?species=1 only)
+const speciesKit = () => spKit || (spKit = import('./species_kit.js').catch((err) => { spKit = null; throw err; }));
 
 const PLAIN = new THREE.Color('#14101e');
 // bodyfit: the Warden stands sword up and shield forward. In Sword_Idle the blade points out to the side: the Character
@@ -60,7 +61,7 @@ export async function heroBody(L, stage, { items = null, quality = {}, sig = nul
   const local = new THREE.Group();
   const dressed = await dress(L, ch, spec, local);
   await finishApp(L, ch, spec);
-  await finishSpecies(L, ch, spec);
+  if (spec.species) await speciesKit().then((m) => m.finishSpecies(L, ch, spec), (err) => console.warn('species kit', err));   // species slice 1: lazy
   ch.o.scale.multiplyScalar(spec.scale || 1);
   ch.o.traverse((m) => { if (m.isMesh) { m.castShadow = !!quality.shadows; m.receiveShadow = true; } });
   return { ch, local, spec, sig: sig == null ? spec.sig : sig, lights: dressed.lights || [] };

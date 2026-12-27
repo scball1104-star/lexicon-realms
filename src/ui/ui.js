@@ -844,7 +844,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         onb.frame(st, m, snap, playerId, t, L, !!(st.open.size || st.trayOpen || st.dialog || st.bossUp || st.levelUp || st.chest || st.mirror || st.barPick || st.emoteRing || st.slotCard || st.hint || st.story || m.player.dead || (m.group && (m.group.trade || m.group.ready))));
         sizeScope(() => onb.draw(ctx, L, regions, t));
         if (st.emoteRing) sizeScope(() => emoteUi.draw(ctx, L, regions, m));   // wave 7 anim: the emote ring
-        if (!st.mirror && !st.emoteRing) onTome('notes', (c) => notesUi.draw(c, L, regions));   // wave 9 notes: over the phone top bar
+        if (!st.mirror && !st.emoteRing && !st.speciesCard) onTome('notes', (c) => notesUi.draw(c, L, regions));   // wave 9 notes: over the phone top bar
         if (st.mirror) looks.drawMirror(ctx, env, regions, t, centred, L);   // the free mirror covers the HUD
         else if (st.speciesCard) looks.drawSpeciesCard(ctx, env, regions, t, centred, L);   // species slice 1: the one-time card
         // wave 10 dflow (delve_ui.js): drawn last so nothing on the bar or a badge sits over its cards

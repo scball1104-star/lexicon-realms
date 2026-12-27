@@ -79,7 +79,7 @@ export function heroSpec(cls, look, equip = {}, items = null, app = null, specie
   const C = LOOKS[cls] ? cls : 'warden';
   // species slice 1: a people with its own look rides on a kit app (custom_kit.js tones the skin); Hearthkin, an unknown
   // id or none (every hero with the flag off: the snapshot carries no species then) is today's spec, byte for byte
-  const sl = species && SPECIES[species] && SPECIES[species].look ? SPECIES[species].look : null;
+  const sl = typeof species === 'string' && Object.hasOwn(SPECIES, species) && SPECIES[species].look ? SPECIES[species].look : null;
   if (sl && !app) app = fromLook(C, look);
   // wave 6: a hero's own appearance (src/data/appearance.js) laid over its look; no app = today's look, unchanged
   const a = appFor(C, look, app);

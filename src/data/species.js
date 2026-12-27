@@ -86,7 +86,7 @@ export const SPECIES = Object.freeze({
 /** A stored species id, kept as it is (an unknown, newer id is never lost on an older build); null when not an id. */
 export function cleanSpecies(raw) { return typeof raw === 'string' && /^[a-z][a-z0-9_]{0,23}$/.test(raw) ? raw : null; }
 /** The people a stored id plays and draws as: an unknown or missing id is Hearthkin. */
-export function speciesOf(id) { return SPECIES[id] || SPECIES[DEFAULT_SPECIES]; }
+export function speciesOf(id) { return typeof id === 'string' && Object.hasOwn(SPECIES, id) ? SPECIES[id] : SPECIES[DEFAULT_SPECIES]; }   // own keys only
 
 /** ?species=1: a new content object with the species table (the sim reads content.species). Never edits `content`. */
 export function applySpecies(content) {

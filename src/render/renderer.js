@@ -362,7 +362,7 @@ export function createRenderer(canvas, assets, { zones, abilities = null }) {
       const dx = it.x - f.ox - cam.x, dy = it.y - f.oy - cam.y - lift;
       if (stealth) g.globalAlpha = 0.45;
       blit(g, f, f.img, dx, dy);
-      { const sl = it.ent.kind === 'player' && it.ent.species && SPECIES[it.ent.species] ? SPECIES[it.ent.species].look : null;   // species slice 1
+      { const sl = it.ent.kind === 'player' && typeof it.ent.species === 'string' && Object.hasOwn(SPECIES, it.ent.species) ? SPECIES[it.ent.species].look : null;   // species slice 1
         if (sl) { g.globalAlpha = (stealth ? 0.45 : 1) * 0.38; blit(g, { sx: 0, sy: 0, w: f.w, h: f.h, flip: f.flip }, silhouette(f.img, f.sx, f.sy, f.w, f.h, sl.tint2d), dx, dy); } }
       g.globalAlpha = 1;
       if (ride) drawMount2d(g, it.x - cam.x, it.y - cam.y, it.ent.mount, it.ent.dir, now, !!it.ent.moving, 'over');
