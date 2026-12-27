@@ -1,5 +1,5 @@
 // Near camera (nearcam lane, BACKLOG 244, Scott 2026-12-25 "approved for all recs"). An OPTION behind ?cam=near
-// (gfx_flag.js camNear); with the flag off renderer3d.js never calls this file and today's camera is untouched.
+// (camNear below, read the same way as gfx_flag.js; gfx_flag.js itself stays the shared file byte for byte); with the flag off renderer3d.js never calls this file and today's camera is untouched.
 // Pure: no THREE, no DOM, no sim (tests run it in Node).
 //
 // Out of combat on a desktop the camera comes in close and low behind the hero's right shoulder: the town, a talk
@@ -30,6 +30,15 @@
 // (3) the cutaway (renderer3d.js) fades any roof or upper wall that covers the hero, the target or a quest giver.
 
 const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+// The flag. On with ?cam=near, or localStorage lr_cam = 'near'. Desktop only: nearWant drops it on a touch device.
+export function camNear() {
+  try {
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('cam') === 'near') return true;
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('lr_cam') === 'near') return true;
+  } catch (e) { /* no storage */ }
+  return false;
+}
+
 export const NEAR = { pitch: 18, dist: 6.2 };          // outdoors: a little over head height and a few steps back
 export const NEAR_PLACE = { pitch: 28, dist: 13 };     // indoors and below ground (boss entrances only): lower than today's
                                                         // 40 degrees but far enough back that boss_cam.js fits the hero and

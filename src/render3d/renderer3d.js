@@ -92,8 +92,7 @@ import { createPrepass, horizonLod, SHADOW_TRIM } from './lod_kit.js';   // wave
 import { createTurntable } from './turntable.js';   // wave 6: the creation screen's 3D hero (view.stage)   // wave 5b: the optional horizon camera (view.cam)
 import { createTalkCam } from './talk_cam.js';   // wave 6 quest scenes: the talk camera (view.talk)
 import { bossFrame } from './boss_cam.js';   // wave 6: the boss intro push-in (view.bossCam, src/ui/boss_card.js)
-import { createNearCam } from './near_cam.js';   // nearcam: the close low camera out of combat (?cam=near, desktop only)
-import { camNear } from './gfx_flag.js';   // nearcam: its own import line, so other gfx lanes' gfx_flag imports merge beside it
+import { createNearCam, camNear } from './near_cam.js';   // nearcam: the close low camera out of combat (?cam=near, desktop only)
 import { tickGround } from './ground_kit.js';   // wave 5 ground kit: the grass wind clock
 import { groundY, setGroundY } from './ground_plan.js';
 import { createBossMarks } from './boss_marks3d.js';   // wave 10 dbosses: share, notch, letters, tether and the red slot   // the shown zone's visible ground height (gentle hills)

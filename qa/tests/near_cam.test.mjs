@@ -2,7 +2,7 @@
 // phones and the horizon camera ignore it), the pull-in before walls, and the ground pick through the near camera.
 import { assert, eq } from './_helpers.mjs';
 import * as THREE from '../../src/vendor/three/three.module.min.js';
-import { camNear } from '../../src/render3d/gfx_flag.js';
+import { camNear } from '../../src/render3d/near_cam.js';
 import { horizonPose } from '../../src/render3d/horizon_cam.js';
 import {
   createNearCam, nearWant, nearPose, clearDist, NEAR, NEAR_PLACE, EASE_IN, EASE_OUT, CALM, PULL_MIN,
