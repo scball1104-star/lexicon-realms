@@ -38,8 +38,9 @@ export function createGpuPost(THREE_, renderer, scene, camera, w, h, { q = null,
   pipe.outputColorTransform = false;   // the tone map and sRGB happen below, before the grade (as hd_post.js)
   let built = null;
   function build() {
-    // MSAA only on request (?gpupost=msaa): the AO reads the pass's depth, and a multisampled depth is not sampled here
-    const scenePass = pass(scene, camera, opts.msaa && !touch ? { samples: 4 } : {});
+    // MSAA only on request (?gpupost=msaa). samples must be said: left out, PassNode takes renderer.samples (4 with
+    // antialias on desktop), and the multisampled scene target broke every desktop frame (texture usage errors, black)
+    const scenePass = pass(scene, camera, { samples: opts.msaa && !touch ? 4 : 0 });
     let col = scenePass.getTextureNode('output');
     let c = vec4(col);
     if (opts.bare) {   // dev: the scene pass alone, tone mapped (?gpupost=bare)
