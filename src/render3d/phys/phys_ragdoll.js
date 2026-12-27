@@ -7,6 +7,8 @@
 //   rd.pose()       bones from the bodies (every frame after the physics step)
 //   rd.bodies       [RigidBody] (rd.bodies[0] is the pelvis)
 //   rd.free()       remove the bodies (and their joints)
+//   rd.bake()       the pose now, kept: returns hold() to put the bones back in it every frame (past the corpse cap)
+//   rd.shift(dx, dz) every body moved (out of a wall)
 
 // [name, from bone, to bone (or '+' an extension), radius m, parent segment, joint]
 const SEGS = [
@@ -94,5 +96,14 @@ export function makeRagdoll(RAP, THREE, world, o, root, { v = [0, 0, 0], w = [0,
     asleep: () => bodies.every((b) => b.isSleeping()),
     free() { for (const b of bodies) world.removeRigidBody(b); bodies.length = 0; },
     restore() { for (const x of all) { x.b.position.copy(x.p); x.b.quaternion.copy(x.q); x.b.scale.copy(x.s); } },
+    /** The pose the bodies hold now, kept: returns hold(), which puts every bone back in it (a ragdoll retired past the
+     *  cap is held there after the clip player each frame, so it stays where it lies until the fade; verify 12/27). */
+    bake() {
+      if (bodies.length) pose();   // from the bodies, not the bones (the clip player may have run on them this frame)
+      const held = []; o.traverse((b) => { if (b.isBone) held.push({ b, p: b.position.clone(), q: b.quaternion.clone(), s: b.scale.clone() }); });
+      return () => { for (const x of held) { x.b.position.copy(x.p); x.b.quaternion.copy(x.q); x.b.scale.copy(x.s); } };
+    },
+    /** Move every body by dx, dz (out of a wall it starts in). */
+    shift(dx, dz) { for (const b of bodies) { const t = b.translation(); b.setTranslation({ x: t.x + dx, y: t.y, z: t.z + dz }, true); } },
   };
 }

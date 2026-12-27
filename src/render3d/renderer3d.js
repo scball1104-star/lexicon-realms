@@ -973,7 +973,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     // hit stop slows the drawn bodies only, never the sim (Options: "Screen shake and hit stop" Off turns it off)
     actors.viewer = view.followId != null ? view.followId : state.playerId;   // Under the Water: dive spots show to a swimmer
     actors.sync(prevSnap, snap, alpha, view.zone, now, fx3.screen.hitstop > 0 && view.shake !== false ? dt * fx3.stopRate : dt, fx3, focus, hpose ? dev.actorR || hpose.actorR : (14 + 18 / (view.zoom || 1)) * distK, inView);
-    if (phys) phys.step(fx3.screen.hitstop > 0 && view.shake !== false ? dt * fx3.stopRate : dt, now, { zoneKey: keyOf(view.zone), zone, group: shown && shown.group });   // phys lane
+    if (phys) phys.step(fx3.screen.hitstop > 0 && view.shake !== false ? dt * fx3.stopRate : dt, now, { zoneKey: keyOf(view.zone), zone, group: shown && shown.group, actors: actors.list });   // phys lane
     const me = view.followId != null ? actors.get(view.followId) : null;
     rideKites(snap, view, now, rdt);
     // wave 7 world life (townlife3d.js): passing showers from the sim tick when no weather is set (?showers=0 off), and

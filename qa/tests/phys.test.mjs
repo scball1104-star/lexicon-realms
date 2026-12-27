@@ -210,6 +210,122 @@ export const tests = [
     },
   },
   {
+    name: 'phys: a death beside a wall never ends inside the wall (ragdoll and tumbling body, killer on the far side)',
+    async fn() {
+      // verify 12/27: the walls a body started overlapping were dropped, and a foe dying half a step from one fell into it
+      const zone = { w: 24, h: 24, collision: Array.from({ length: 24 }, () => '.'.repeat(11) + '#' + '.'.repeat(12)) };   // solid column x 11..12
+      const P = await phys();
+      let worst = -Infinity, runs = 0;
+      for (const x0 of [10.3, 10.5, 10.7]) for (let id = 2; id < 6; id++) {
+        const ctx = { zoneKey: `wall${x0}_${id}`, zone }, scene = new THREE.Scene(), a = fakeHuman(scene, id, x0, 10.5);
+        const at = (i) => (i === 1 ? new THREE.Vector3(x0 - 1.3, 0, 10.5) : i === id ? a.root.position.clone() : null);
+        scene.updateMatrixWorld(true);   // (as a drawn frame leaves it)
+        P.step(1 / 60, 0, ctx);
+        P.feed([{ type: 'death', id, killer: 1 }], 0, at);
+        P.corpse(a, { id, dead: true }, 0, 0.01);
+        run(P, 180, ctx, 1 / 60, 0.02);
+        a.root.updateMatrixWorld(true);
+        let mx = -Infinity; a.root.traverse((b) => { if (b.isBone) mx = Math.max(mx, new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).x); });
+        worst = Math.max(worst, mx); runs++;
+      }
+      assert(worst < 11.05, `no ragdoll bone past the wall face at x 11 (worst ${worst.toFixed(3)} over ${runs} deaths)`);
+      assert(P.dev.walls > 0, 'the wall stood as boxes');
+      // a wide beast whose box starts 5 cm into the wall: moved out, then falls against it
+      let worstB = -Infinity;
+      for (let id = 20; id < 24; id++) {
+        const ctx = { zoneKey: `wallB${id}`, zone }, scene = new THREE.Scene(), a = fakeFoe(scene, id, 10.6, 10.5, { size: [0.9, 1.0, 1.6] });
+        const at = (i) => (i === 1 ? new THREE.Vector3(9.3, 0, 10.5) : i === id ? a.root.position.clone() : null);
+        P.step(1 / 60, 0, ctx);
+        P.feed([{ type: 'death', id, killer: 1 }], 0, at);
+        P.corpse(a, { id, dead: true }, 0, 0.01);
+        for (let i = 0; i < 180; i++) { P.corpse(a, { id, dead: true }, 0, 0.02 + i / 60); P.step(1 / 60, 0.02 + i / 60, ctx); }
+        const mesh = a.body.c.o.children[0]; a.root.updateMatrixWorld(true);
+        const g = mesh.geometry; g.computeBoundingBox();
+        for (const cx of [g.boundingBox.min.x, g.boundingBox.max.x]) for (const cy of [g.boundingBox.min.y, g.boundingBox.max.y]) for (const cz of [g.boundingBox.min.z, g.boundingBox.max.z]) worstB = Math.max(worstB, new THREE.Vector3(cx, cy, cz).applyMatrix4(mesh.matrixWorld).x);
+      }
+      assert(P.dev.pushed >= 4, `the beasts that started in the wall were moved out (${P.dev.pushed})`);
+      assert(worstB < 11.05, `no beast corner past the wall face (worst ${worstB.toFixed(3)})`);
+    },
+  },
+  {
+    name: 'phys: past the cap a ragdoll keeps the pose it fell in (held over the clip player) until its fade',
+    async fn() {
+      // verify 12/27: the 9th corpse froze the oldest, whose bones went back to the death clip (it stood up again)
+      const P = await phys(), scene = new THREE.Scene(), ctx = { zoneKey: 'hold' };
+      const clip = new THREE.AnimationClip('Death01', 2, [new THREE.VectorKeyframeTrack('pelvis.position', [0, 2], [0, 0.95, 0, 0, 0.3, 0])]);
+      const all = []; let t = 0;
+      const spawn = (id) => { const a = fakeHuman(scene, id, id * 3, 0); const mixer = new THREE.AnimationMixer(a.body.c.o); const act = mixer.clipAction(clip); act.setLoop(THREE.LoopOnce); act.clampWhenFinished = true; act.play(); scene.updateMatrixWorld(true); all.push({ a, id, mixer, t0: t }); };
+      const py = (c) => { scene.updateMatrixWorld(true); let y; c.a.root.traverse((b) => { if (b.name === 'pelvis') y = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).y; }); return y; };
+      const frame = () => { t += 1 / 60; for (const c of all) { c.mixer.update(1 / 60); P.corpse(c.a, { id: c.id, dead: true }, c.t0, t); } P.step(1 / 60, t, ctx); };
+      P.step(1 / 60, 0, ctx);
+      for (let id = 1; id <= 8; id++) spawn(id);
+      for (let i = 0; i < 45; i++) frame();
+      const before = all.map(py);
+      for (let id = 9; id <= 12; id++) spawn(id);
+      for (let i = 0; i < 60; i++) frame();
+      const later = all.slice(0, 8).map(py);
+      eq(P.dev.frozen, 4, 'four retired past the cap');
+      eq(all.slice(0, 8).filter((c) => c.a.lrPhys && c.a.lrPhys.hold).length, 4, 'and their poses held');
+      for (let i = 0; i < 8; i++) assert(later[i] < 0.3 && Math.abs(later[i] - before[i]) < 0.1, `corpse ${i + 1} stays down (pelvis ${before[i].toFixed(2)} -> ${later[i].toFixed(2)}; the clip alone would hold it at 0.38)`);
+    },
+  },
+  {
+    name: 'phys: a prop on a solid (sim) cell only rocks in place and settles back; one on an open cell slides; props stop at a live body',
+    async fn() {
+      // verify 12/27: a knocked barrel left its sim collision behind (the hero blocked by an empty spot, through the barrel)
+      const zone = { w: 40, h: 40, collision: Array.from({ length: 40 }, (_, z) => (z === 31 ? '.'.repeat(31) + '#' + '.'.repeat(8) : '.'.repeat(40))) };
+      const P = await phys({ abilities: { quake: { id: 'quake', area: { radius: 48, at: 'target' } } } });
+      const geo = new THREE.CylinderGeometry(0.3, 0.3, 0.8), mat = new THREE.MeshBasicMaterial();
+      const part = { geometry: geo, matrix: new THREE.Matrix4().makeTranslation(0, 0.4, 0), material: mat };
+      const pr = { parts: [part], box: new THREE.Box3(new THREE.Vector3(-0.3, 0, -0.3), new THREE.Vector3(0.3, 0.8, 0.3)) };
+      const mkGroup = (spots) => {
+        const group = new THREE.Group(), im = new THREE.InstancedMesh(geo, mat, spots.length); group.add(im); group.userData.physLoose = [];
+        spots.forEach(([x, z], i) => { const m4 = new THREE.Matrix4().makeTranslation(x, 0, z); im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(m4, part.matrix)); group.userData.physLoose.push({ url: 'props/Barrel.gltf', pr, m4 }); });
+        im.computeBoundingSphere();
+        return { group, im };
+      };
+      const { group, im } = mkGroup([[31.5, 31.5], [33.5, 31.5]]);
+      const ctx = { zoneKey: 'obst', zone, group };
+      P.step(1 / 60, 0, ctx);
+      eq(P.dev.mapped, 2); eq(P.dev.obstacles, 1, 'the barrel on the solid cell is an obstacle');
+      const start = new THREE.Matrix4(); im.getMatrixAt(0, start);
+      // an area spell between them and a plain hit beside the obstacle
+      P.feed([{ type: 'damage', src: 1, dst: 2, ability: 'quake', amount: 40, result: 'hit' }, { type: 'damage', src: 1, dst: 3, ability: 'quake', amount: 40, result: 'hit' }], 0.01,
+        (id) => (id === 1 ? new THREE.Vector3(28, 0, 31.5) : id === 2 ? new THREE.Vector3(32.4, 0, 31.4) : new THREE.Vector3(32.6, 0, 31.6)));
+      const m = new THREE.Matrix4(); let maxTilt = 0, outside = 0, bodied = 0;
+      for (let i = 0; i < 180; i++) {
+        P.step(1 / 60, 0.02 + i / 60, ctx);
+        im.getMatrixAt(0, m);
+        maxTilt = Math.max(maxTilt, Math.acos(Math.min(1, m.elements[5])));
+        const fx = m.elements[12], fz = m.elements[14];
+        if (fx < 31 || fx > 32 || fz < 31 || fz > 32) outside++;
+        if (P.props.list[0].L) bodied++;
+      }
+      assert(maxTilt > 0.08, `the obstacle rocked (${maxTilt.toFixed(3)} rad)`);
+      eq(outside, 0, 'never left its cell'); eq(bodied, 0, 'never a free body');
+      im.getMatrixAt(0, m);
+      assert(m.elements.every((v, k) => Math.abs(v - start.elements[k]) < 1e-6), 'and stands exactly where it stood');
+      eq(P.dev.wobbles, 0, 'settled');
+      im.getMatrixAt(1, m);
+      assert(Math.hypot(m.elements[12] - 33.5, m.elements[14] - 31.5) > 0.3, `the decorative barrel slid off (${Math.hypot(m.elements[12] - 33.5, m.elements[14] - 31.5).toFixed(2)} m)`);
+      // a live body 1.2 m down the kick: the barrel stops at it (and without it, goes past)
+      const fly = async (withActor) => {
+        const Q = await phys(), g = mkGroup([[10, 10]]), scene = new THREE.Scene();
+        const npc = { id: 60, kind: 'npc', e: { id: 60, dead: false }, height: 1.8, root: new THREE.Group() }; npc.root.position.set(11.2, 0, 10); scene.add(npc.root);
+        const c = { zoneKey: 'npc', group: g.group, actors: withActor ? () => [npc] : null };
+        Q.step(1 / 60, 0, c);
+        Q.feed([{ type: 'death', id: 50, killer: null }], 0.01, (id) => (id === 50 ? new THREE.Vector3(9.5, 0, 10) : null));
+        let mx = -Infinity;
+        for (let i = 0; i < 420; i++) { Q.step(1 / 60, 0.02 + i / 60, c); g.im.getMatrixAt(0, m); mx = Math.max(mx, m.elements[12]); }
+        return { mx, actors: Q.dev.actors };
+      };
+      const free = await fly(false), blocked = await fly(true);
+      assert(free.mx > 11.3, `the control: with no body there the barrel flies past x 11.3 (${free.mx.toFixed(2)})`);
+      assert(blocked.mx < 11.0, `stopped at the live body at x 11.2 (barrel centre reached ${blocked.mx.toFixed(2)})`);
+      eq(blocked.actors, 0, 'its capsule went when the barrel stopped moving (asleep or past its life)');
+    },
+  },
+  {
     name: 'phys: a seeded fight hashes the same on every tick with the physics fed its events and stepped (render only)',
     async fn() {
       const C0 = buildContent();
