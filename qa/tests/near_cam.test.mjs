@@ -5,7 +5,7 @@ import * as THREE from '../../src/vendor/three/three.module.min.js';
 import { camNear } from '../../src/render3d/near_cam.js';
 import { horizonPose } from '../../src/render3d/horizon_cam.js';
 import {
-  createNearCam, nearWant, nearPose, clearRun, cranePose, NEAR, NEAR_PLACE, EASE_IN, EASE_OUT, CALM, PULL_MIN, PULL_GAP, LENS_W, CRANE_MAX, SEE_Y,
+  createNearCam, nearWant, nearPose, clearRun, cranePose, NEAR, NEAR_PLACE, EASE_IN, EASE_OUT, CALM, PULL_MIN, PULL_GAP, LENS_W, CRANE_MAX, SEE_Y, buildingSolid,
 } from '../../src/render3d/near_cam.js';
 
 const D2R = Math.PI / 180;
@@ -177,6 +177,17 @@ export const tests = [
       const steps = []; for (let i = 0; i < 30; i++) steps.push(cam.frame({ on: true, hero, zoom: 1 }, DT, BASE(), wall).pitch);
       assert(steps[0] < steps[29] - 20 * D2R, 'it climbs');
       for (let i = 1; i < steps.length; i++) assert(steps[i] - steps[i - 1] < 12 * D2R, `no snap (frame ${i}: ${((steps[i] - steps[i - 1]) / D2R).toFixed(1)} deg)`);
+      // a house beside the hero on the shoulder side, right behind: the lens steps over the hero, not over the house
+      const beside = (tx, ty) => tx >= 165 && ty >= 131;   // hero at 164.5, 131.5: the cell east of the hero's is a house
+      const sc = createNearCam(); let sf = null;
+      for (let i = 0; i < 200; i++) sf = sc.frame({ on: true, hero, zoom: 1 }, DT, BASE(), { ...opts, solid: beside });
+      const sl = { x: sf.target.x, z: sf.target.z + sf.dist * Math.cos(sf.pitch) };
+      assert(!beside(Math.floor(sl.x), Math.floor(sl.z)), `lens at ${sl.x.toFixed(2)}, ${sl.z.toFixed(2)} stands over the house`);
+      // only buildings count (a bush or a rock is a blocked map cell, but the lens looks over it): footprint plus eaves
+      const bs = buildingSolid([{ x0: 10, z0: 20, w: 4, d: 3 }]);
+      assert(bs(9, 19) && bs(14, 23) && bs(12, 21), 'the footprint and the eaves');
+      assert(!bs(8, 21) && !bs(15, 21) && !bs(12, 18) && !bs(12, 24), 'nothing past the eaves');
+      assert(!buildingSolid([])(0, 0) && !buildingSolid(null)(0, 0), 'no buildings');
       // near in, the see-through aims at the legs and waist (low props thin there); the renderer's 1.0 when out
       const fin = run(createNearCam(), TOWN, 3).pop();
       assert(Math.abs(fin.hpose.seeY - SEE_Y) < 1e-9, `see focus ${fin.hpose.seeY}`);

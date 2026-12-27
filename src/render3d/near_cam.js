@@ -22,6 +22,9 @@
 //       room m are clear behind (room >= run0: the near pose as it is). It never stands over the building: the run
 //       shrinks to the room and the lens climbs toward CRANE_Y (toward today's top-down), PULL_MIN from the look point
 //       at least, tilt CRANE_MAX at most
+//   buildingSolid(buildings, pad = EAVES) -> (tx, ty) => bool   the cells a building stands on, its eaves (pad m) too, from
+//       the zone's building list ([{ x0, z0, w, d }] m, renderer3d.js shown.buildings). Only buildings count: a bush or a
+//       rock is a blocked map cell too, but the lens looks over it (and the see-through thins it over the hero's legs)
 //   createNearCam() -> { frame(spec, dt, base, opts), k, want, dev }
 //       spec: nearWant's input plus { hero: { x, z } (m), zoom }; base: today's camera this frame
 //       { pitch (rad), dist (m), fov (deg), target { x, y, z } (m) }; opts: { horizonPose, groundY, solid, lite }.
@@ -60,6 +63,7 @@ export const PULL_GAP = 0.5;                            // m: kept between the l
 export const LENS_W = 0.5;                              // m each side of the lens's line: the strip that must be clear
 export const CRANE_Y = 7.5;                             // m over the look point with a wall right behind: the view from above
 export const CRANE_MAX = 85;                            // degrees: the steepest tilt (straight down has no up for lookAt)
+export const EAVES = 0.6;                               // m: a roof stands this far out past a building's walls
 export const SEE_Y = 0.35;                              // m over the ground: the see-through's focus near in (renderer: 1.0)
 const PULL_IN = 8, PULL_OUT = 2.5;                      // 1/s
 
@@ -88,6 +92,16 @@ export function clearRun(fx, fz, run, solid) {
   return run;
 }
 
+export function buildingSolid(buildings, pad = EAVES) {
+  const cells = new Set();
+  for (const b of buildings || []) {
+    for (let ty = Math.floor(b.z0 - pad); ty < Math.ceil(b.z0 + b.d + pad); ty++) {
+      for (let tx = Math.floor(b.x0 - pad); tx < Math.ceil(b.x0 + b.w + pad); tx++) cells.add(tx * 4096 + ty);
+    }
+  }
+  return (tx, ty) => cells.has(tx * 4096 + ty);
+}
+
 export function cranePose(run0, y0, room) {
   if (!(room < run0)) return { run: run0, y: y0, shift: 0 };
   const r = Math.max(0, room), t = 1 - r / run0;
@@ -98,7 +112,7 @@ export function cranePose(run0, y0, room) {
 }
 
 export function createNearCam() {
-  let k = null, calm = CALM, pull = 1, want = 0;
+  let k = null, calm = CALM, pull = 1, want = 0, sideK = 1;
   const dev = { k: 0, want: 0, pull: 1, calm: CALM };
   return {
     get k() { return k || 0; },
@@ -112,19 +126,26 @@ export function createNearCam() {
       if (k == null) k = want;   // the first frame lands where it should (a load into town starts close)
       else k = want ? Math.min(1, k + step / EASE_IN) : Math.max(0, k - step / EASE_OUT);
       Object.assign(dev, { k: +k.toFixed(3), want, calm: +calm.toFixed(2) });
-      if (k <= 0 || !s0.hero) { pull = 1; dev.pull = 1; return null; }
+      if (k <= 0 || !s0.hero) { pull = 1; sideK = 1; dev.pull = 1; return null; }
       const s = smooth(k), place = !!s0.place;
       const P = nearPose({ place, zoom: s0.zoom });
       const gy = (x, z) => { const v = groundY ? groundY(x, z) : 0; return Number.isFinite(v) ? v : 0; };
       const hp0 = !place && horizonPose ? horizonPose({ yaw: 0, pitch: P.pitch, dist: P.dist, lite }, { lite }) : null;
       // a wall or a house behind the hero: come forward of it and crane up (fast); let go slowly
-      const lift = hp0 ? hp0.lift : 0.3, side = hp0 ? hp0.side : 0;
+      const lift = hp0 ? hp0.lift : 0.3, side0 = hp0 ? hp0.side : 0, side = side0 * sideK;
       const pr = P.pitch * D2R, run0 = P.dist * Math.cos(pr), y0 = P.dist * Math.sin(pr);
       const room = place ? 1 : clearRun(s0.hero.x + side, s0.hero.z, run0, solid) / run0;   // below ground: no crane (the boss push-in frames it)
       pull = room < pull ? lerp(pull, room, 1 - Math.exp(-step * PULL_IN)) : lerp(pull, room, 1 - Math.exp(-step * PULL_OUT));
       if (Math.abs(pull - room) < 0.002) pull = room;
       dev.pull = +pull.toFixed(3);
       const cp = cranePose(run0, y0, run0 * pull);
+      // the shoulder offset would hang the lens over a building beside the hero: step it over the hero (eased)
+      if (solid && !place) {
+        const lz = Math.floor(s0.hero.z - cp.shift + cp.run), over = solid(Math.floor(s0.hero.x + side0), lz) || solid(Math.floor(s0.hero.x + side0 - LENS_W), lz) || solid(Math.floor(s0.hero.x + side0 + LENS_W), lz);
+        const sw = over ? 0 : 1;
+        sideK = lerp(sideK, sw, 1 - Math.exp(-step * (sw < sideK ? PULL_IN : PULL_OUT)));
+        if (Math.abs(sideK - sw) < 0.002) sideK = sw;
+      }
       const nPitch = Math.atan2(cp.y, cp.run), nDist = Math.hypot(cp.run, cp.y);
       const tt = { x: s0.hero.x + side, y: gy(s0.hero.x, s0.hero.z) + (hp0 ? LOOK_Y : 0.9 + lift), z: s0.hero.z - cp.shift };
       const pitch = lerp(base.pitch, nPitch, s), dist = lerp(base.dist, nDist, s);
