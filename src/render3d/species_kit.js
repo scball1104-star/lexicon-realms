@@ -66,13 +66,13 @@ export async function finishSpecies(L, ch, spec) {
   const chest = local('spine_03') || new THREE.Vector3(0, 1.3, 0);
   const neck = local('neck_01') || new THREE.Vector3(0, 1.5, 0);
   if (sp.parts.includes('ink_crown') && head) {
-    const ink = std(sp.skin, { roughness: 0.22, metalness: 0.15, emissive: new THREE.Color(sp.sheen), emissiveIntensity: 0.12 });
+    const ink = std(sp.ink || sp.skin, { roughness: 0.22, metalness: 0.15, emissive: new THREE.Color(sp.sheen), emissiveIntensity: 0.12 });
     put(new THREE.SphereGeometry(s * 3.05, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), ink, 'Head', 0, top - s * 1.55, back + s * 2.9);
     put(new THREE.SphereGeometry(s * 0.9, 12, 10), ink, 'Head', 0, top + s * 0.95, back + s * 1.7, 0, 0, 0);
     put(new THREE.ConeGeometry(s * 0.55, s * 2.2, 10), ink, 'Head', 0, top - s * 0.4, back + s * 0.2, Math.PI, 0, 0);   // the drip
   }
   if (sp.parts.includes('ink_ring')) {
-    const ring = new THREE.MeshBasicMaterial({ color: sp.skin, transparent: true, opacity: 0.72, depthWrite: false }); ring.userData.baseOpacity = 0.72;
+    const ring = new THREE.MeshBasicMaterial({ color: sp.ink || sp.skin, transparent: true, opacity: 0.72, depthWrite: false }); ring.userData.baseOpacity = 0.72;
     const m = put(new THREE.RingGeometry(0.2, 0.36, 28), ring, null, 0, 0.012, 0, -Math.PI / 2, 0, 0);
     m.castShadow = false;
   }
@@ -95,19 +95,19 @@ export async function finishSpecies(L, ch, spec) {
   }
   if (sp.parts.includes('antennae') && head) {
     const stalk = std(sp.dust, { roughness: 0.8 });
-    const plume = std(sp.skin, { roughness: 1, side: THREE.DoubleSide });
+    const plume = std(sp.fur || sp.skin, { roughness: 1, side: THREE.DoubleSide });
     for (const side of [-1, 1]) {
       const p0 = new THREE.Vector3(side * s * 1.0, top - s * 0.6, eye.z - s * 0.4);
-      const curve = new THREE.CatmullRomCurve3([p0, p0.clone().add(new THREE.Vector3(side * s * 1.2, s * 2.6, s * 0.6)), p0.clone().add(new THREE.Vector3(side * s * 3.0, s * 4.6, -s * 0.8))]);
-      put(new THREE.TubeGeometry(curve, 10, s * 0.12, 5, false), stalk, 'Head', 0, 0, 0);
+      const curve = new THREE.CatmullRomCurve3([p0, p0.clone().add(new THREE.Vector3(side * s * 1.8, s * 4.2, s * 1.0)), p0.clone().add(new THREE.Vector3(side * s * 4.6, s * 7.2, -s * 1.2))]);
+      put(new THREE.TubeGeometry(curve, 12, s * 0.16, 5, false), stalk, 'Head', 0, 0, 0);
       const tip = curve.getPoint(0.8);
-      const f = put(new THREE.SphereGeometry(s * 1.0, 10, 8), plume, 'Head', tip.x, tip.y, tip.z, 0.3, 0, side * 0.6);
-      f.scale.set(0.35, 1.5, 0.9);
+      const f = put(new THREE.SphereGeometry(s * 1.5, 10, 8), plume, 'Head', tip.x, tip.y, tip.z, 0.3, 0, side * 0.6);
+      f.scale.set(0.35, 1.7, 1.0);
     }
   }
   if (sp.parts.includes('fur_collar')) {
-    const fur = std(sp.skin, { roughness: 1 });
-    const m = put(new THREE.TorusGeometry(0.1, 0.045, 8, 18), fur, 'spine_03', 0, neck.y - 0.03, neck.z - 0.01, Math.PI / 2, 0, 0);
+    const fur = std(sp.fur || sp.skin, { roughness: 1 });
+    const m = put(new THREE.TorusGeometry(0.125, 0.06, 8, 18), fur, 'spine_03', 0, neck.y - 0.02, neck.z - 0.01, Math.PI / 2, 0, 0);
     m.scale.set(1.25, 1, 1);
   }
   if (sp.parts.includes('wings')) {
@@ -115,12 +115,12 @@ export async function finishSpecies(L, ch, spec) {
     const wing = std('#ffffff', { map: tex, roughness: 0.95, side: THREE.DoubleSide });
     for (const side of [-1, 1]) {
       const sh = new THREE.Shape();
-      sh.moveTo(0, 0); sh.bezierCurveTo(side * 0.3, 0.05, side * 0.32, -0.45, side * 0.12, -0.78); sh.lineTo(0, -0.62); sh.lineTo(0, 0);
+      sh.moveTo(0, 0); sh.bezierCurveTo(side * 0.42, 0.08, side * 0.46, -0.55, side * 0.16, -0.95); sh.lineTo(0, -0.74); sh.lineTo(0, 0);
       const geo = new THREE.ShapeGeometry(sh, 12);
       // uv from the shape's box, so the painted band and eye-spot land on every wing the same way
       geo.computeBoundingBox(); const bb = geo.boundingBox, uv = geo.attributes.uv, pos = geo.attributes.position;
       for (let i = 0; i < pos.count; i++) uv.setXY(i, (Math.abs(pos.getX(i)) - 0) / Math.max(1e-3, Math.abs(bb.max.x - bb.min.x)), (pos.getY(i) - bb.min.y) / (bb.max.y - bb.min.y));
-      put(geo, wing, 'spine_03', side * 0.02, chest.y + 0.12, chest.z - 0.17, 0.12, side * -0.35, 0);
+      put(geo, wing, 'spine_03', side * 0.03, chest.y + 0.16, chest.z - 0.2, 0.22, side * -0.5, 0);
     }
   }
   if (sp.parts.includes('wick') && head) {

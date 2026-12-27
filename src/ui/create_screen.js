@@ -492,6 +492,7 @@ export function createLookUI({ st, act, send, toast, say, has3d = () => false, s
         env.charArt.portrait(ctx, me.cls, me.look || 0, R.C.x + 9, R.C.y + 10, 28, 28);
         g.text(ctx, g.clip(me.name || '', R.C.w - 50, true), R.C.x + 42, R.C.y + 10, 'cream', { large: true });
         g.text(ctx, (classInfo(me.cls) || {}).name || me.cls, R.C.x + 42, R.C.y + 28, 'gold');
+        g.wrap(U.card, R.C.w - 18).forEach((ln, i) => g.text(ctx, ln, R.C.x + 9, R.C.y + 52 + i * 11, 'white'));
       }
       stageArea(ctx, env, regions, R.S, 'species', s, phone);
       g.window(ctx, R.D.x, R.D.y, R.D.w, R.D.h, 'std', 'blue', 0.94);

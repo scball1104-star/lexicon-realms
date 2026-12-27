@@ -27,6 +27,7 @@ export const SPECIES_UI = Object.freeze({
   utility: 'Utility',
   combat: 'Combat',
   note: 'Draft names and traits.',
+  card: 'Pick your people once. Keep as I am stays Hearthkin, the look you have today.',
   set: (name) => `You are one of the ${name}.`,
 });
 
@@ -50,7 +51,7 @@ export const SPECIES = Object.freeze({
       { kind: 'utility', name: 'Well-Read', line: 'At a word door, the slab lights its first letter one wrong word sooner.', mods: [mod('wdoorFirst', { add: 1 })] },
       { kind: 'combat', name: 'Ink in the Veins', line: 'You shrug off 8% more ink and shadow damage on average.', mods: [mod('resist', { add: 0.08, school: 'ink' }), mod('resist', { add: 0.08, school: 'shadow' })] },
     ],
-    look: { skin: '#15131c', sheen: '#35577f', eye: '#c89a2c', eyes: 5, scale: 0.95, build: 3, hair: 'ink_crown', parts: ['ink_crown', 'ink_ring'], tint2d: '#35577f' },
+    look: { skin: '#262b4d', ink: '#15131c', sheen: '#35577f', eye: '#c89a2c', eyes: 5, scale: 0.95, build: 3, hair: 'ink_crown', parts: ['ink_crown', 'ink_ring'], tint2d: '#35577f' },
   },
   pageling: {
     id: 'pageling', draft: true, name: 'Pagelings', one: 'Pageling',
@@ -68,7 +69,7 @@ export const SPECIES = Object.freeze({
       { kind: 'utility', name: 'Lamp-Led', line: 'Out of combat you move 5% faster, on foot and mounted.', mods: [mod('speed', { add: 0.05, when: { outOfCombat: true } })] },
       { kind: 'combat', name: 'Flutter In', line: 'The first 4 seconds of a fight, you deal 5% more damage.', mods: [mod('damageDone', { mul: 1.05, when: { combatUnder: 4 } })] },
     ],
-    look: { skin: '#c9b48c', dust: '#6a4a2a', spot: '#c89a2c', scale: 1, build: 0, hair: 'antennae', parts: ['antennae', 'fur_collar', 'wings'], tint2d: '#c9b48c' },
+    look: { skin: '#a7957a', fur: '#c9b48c', dust: '#6a4a2a', spot: '#c89a2c', scale: 1, build: 0, hair: 'antennae', parts: ['antennae', 'fur_collar', 'wings'], tint2d: '#c9b48c' },
   },
   wickfolk: {
     id: 'wickfolk', draft: true, name: 'Wickfolk', one: 'Wickfolk',
@@ -99,7 +100,7 @@ export function speciesStrings() {
     out.push([`${id}.name`, s.name], [`${id}.one`, s.one], [`${id}.pitch`, s.pitch]);
     for (const t of s.traits) out.push([`${id}.${t.kind}.name`, t.name], [`${id}.${t.kind}.line`, t.line]);
   }
-  for (const k of ['tab', 'title', 'keep', 'choose', 'utility', 'combat', 'note']) out.push([`ui.${k}`, SPECIES_UI[k]]);
+  for (const k of ['tab', 'title', 'keep', 'choose', 'utility', 'combat', 'note', 'card']) out.push([`ui.${k}`, SPECIES_UI[k]]);
   out.push(['ui.set', SPECIES_UI.set('<people>')]);
   return out;
 }
