@@ -90,7 +90,7 @@ export const tests = [
       const up = fitBody({ min: [-0.3, 0, -0.25], max: [0.3, 1.8, 0.25] });
       eq(up.length, 2); eq(up[0].axis, 'y'); assert(up[0].hh + up[0].r <= 0.9 + 1e-9, 'standing capsule inside the height');
       const low = fitBody({ min: [-0.25, 0, -0.6], max: [0.25, 0.8, 0.6] });
-      eq(low[0].shape, 'rbox'); eq(low[1].axis, 'z');
+      eq(low[0].shape, 'rbox'); eq(low[1].axis, 'z'); eq(low[1].roll, 'z');
       assert(low[0].hz + low[0].b <= 0.6 && low[0].hx + low[0].b <= 0.25, 'rounded box inside the box');
       const k = knock([0, 0], [1, 0], 1, 3);
       assert(k.v[0] > 0 && Math.abs(k.v[2]) < 1e-9 && k.v[1] > 0, 'pushed away from the blow and up');
@@ -127,10 +127,10 @@ export const tests = [
         P.step(1 / 60, 0.02, { zoneKey: 'test' });
         eq(P.dev.corpses, 1, 'the corpse has a body');
         for (let i = 0; i < 240; i++) { P.corpse(a, e, 0, i / 60); P.step(1 / 60, i / 60, { zoneKey: 'test' }); }
-        const wp = new THREE.Vector3(); a.body.c.o.getWorldPosition(wp);
+        const wp = new THREE.Vector3(); a.body.c.o.children[0].getWorldPosition(wp);   // the body's middle (its feet swing round in a roll)
         const piv = a.root.children.find((c) => c.name === 'phys_corpse');
         assert(piv, 'the body hangs from a pivot under its root');
-        assert(wp.x > 4.05, `pushed away from the killer (x ${wp.x.toFixed(2)})`);
+        assert(wp.x > 4.15, `pushed away from the killer (x ${wp.x.toFixed(2)})`);
         // the lowest corner of the body's box sits on the drawn ground under that corner (a swapped x and z would not)
         const mesh = a.body.c.o.children[0]; mesh.updateMatrixWorld(true);
         const g = mesh.geometry; g.computeBoundingBox();

@@ -48,7 +48,7 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 /** Two shapes for a body from its box in root space (metres; +z is the way it faces, +y up). Upright bodies get a
  *  standing capsule and a shoulder capsule across them (so they fall flat and do not roll like a log); long, low ones
- *  a rounded box for the trunk and a capsule along the spine. Every shape sits inside the box. */
+ *  a rounded box for the trunk and a capsule along the spine (rolled onto a side by phys3d). Every shape sits inside the box. */
 export function fitBody(box) {
   const w = Math.max(0.12, box.max[0] - box.min[0]), h = Math.max(0.12, box.max[1] - box.min[1]), d = Math.max(0.12, box.max[2] - box.min[2]);
   const cx = (box.min[0] + box.max[0]) / 2, cz = (box.min[2] + box.max[2]) / 2, y0 = box.min[1];
@@ -60,12 +60,14 @@ export function fitBody(box) {
       { shape: 'capsule', hh: hh2, r: r2, at: [cx, y0 + h * 0.74, cz], axis: 'x' },
     ];
   }
+  // `roll`: the spine's axis. phys3d rolls the body about it onto its side (pitched over its head alone, the box landed
+  // back on its feet, browser strip 12/27); lying on a side its base is the body's height, wider than its feet
   const long = d >= w ? 'z' : 'x', L = Math.max(w, d), S = Math.min(w, d);
   const hy = h * 0.4, b = clamp(Math.min(S, h) * 0.18, 0.02, 0.2);
   const r = clamp(Math.min(S, h) * 0.3, 0.05, 0.5), hh = Math.max(0.02, L * 0.42 - r);
   return [
     { shape: 'rbox', hx: Math.max(0.03, (long === 'x' ? L : S) * 0.4 - b), hy: Math.max(0.03, hy - b), hz: Math.max(0.03, (long === 'z' ? L : S) * 0.4 - b), b, at: [cx, y0 + h * 0.45, cz] },
-    { shape: 'capsule', hh, r, at: [cx, y0 + h * 0.55, cz], axis: long },
+    { shape: 'capsule', hh, r, at: [cx, y0 + h * 0.55, cz], axis: long, roll: long },
   ];
 }
 

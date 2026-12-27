@@ -39,6 +39,7 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
   const patches = new Map(), walls = new Map();
   const deaths = new Map(), hits = new Map();   // id -> { from: [x, z], k, t }
   let sources = [];             // knocks waiting for the next step: { at: [x, y, z], r, k, t }
+  const lastKnocks = [], missed = [];   // the last knocks, loose props not found among the instances (dev.look)
   let acc = 0, zoneKey = null, zone = null, props = null, idleT = 0, lastNow = 0;
   const v3 = new THREE.Vector3(), q = new THREE.Quaternion(), qi = new THREE.Quaternion(), m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4();
   const sc = new THREE.Vector3(), box = new THREE.Box3(), mb = new THREE.Box3();
@@ -152,7 +153,13 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
     for (const s of shapes) world.createCollider(collider(s).setTranslation(s.at[0], s.at[1], s.at[2]).setFriction(0.95).setRestitution(0.12).setDensity(1).setCollisionGroups(GROUPS.solid), rb);
     const kv = knock(from, [p.x, p.z], (d && d.k) || (h && h.k) || 1, e.id);
     rb.setLinvel({ x: kv.v[0], y: kv.v[1], z: kv.v[2] }, true);
-    rb.setAngvel({ x: kv.w[0], y: kv.w[1], z: kv.w[2] }, true);
+    const rollS = shapes.find((x) => x.roll);
+    if (rollS) {   // a beast: rolled about its spine onto the side away from the blow (omega x up along the push)
+      const ax = new THREE.Vector3(rollS.roll === 'x' ? 1 : 0, 0, rollS.roll === 'z' ? 1 : 0).applyQuaternion(rq);
+      const push = new THREE.Vector3(kv.v[0], 0, kv.v[2]), side = new THREE.Vector3().crossVectors(ax, new THREE.Vector3(0, 1, 0));
+      const wr = 5.5 * (side.dot(push) >= 0 ? 1 : -1);
+      rb.setAngvel({ x: ax.x * wr + kv.w[0] * 0.3, y: kv.w[1], z: ax.z * wr + kv.w[2] * 0.3 }, true);
+    } else rb.setAngvel({ x: kv.w[0], y: kv.w[1], z: kv.w[2] }, true);
     // the ground and walls where it falls (world box of the start shape, so a body against a wall is not shot out)
     const wb = new THREE.Box3().copy(b).applyMatrix4(a.root.matrixWorld);
     ground(p.x, p.z);
@@ -193,31 +200,32 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
     const list = group.userData.physLoose || [];
     const byPos = new Map();
     group.traverse((m) => { if (m.isInstancedMesh && m.geometry && m.geometry.attributes.position) { const k = m.geometry.attributes.position; if (!byPos.has(k)) byPos.set(k, []); byPos.get(k).push(m); } });
-    const out = { list: [], cells: new Set(), group }, tmp = new THREE.Matrix4(), got = new THREE.Matrix4();
-    const bumped = new Set();
+    const out = { list: [], cells: new Set(), group, n: list.length }, tmp = new THREE.Matrix4(), got = new THREE.Matrix4();
+    missed.length = 0;
     list.forEach((rec, idx) => {
       const pr = rec.pr, parts = [];
       for (const part of pr.parts) {
         const cand = byPos.get(part.geometry.attributes.position) || [];
         tmp.multiplyMatrices(rec.m4, part.matrix);
-        let hit = null;
+        let hit = null, best = Infinity;
         for (const im of cand) {
           for (let i = 0; i < im.count && !hit; i++) {
             im.getMatrixAt(i, got);
-            let ok = true;
-            for (let k = 0; k < 16 && ok; k++) if (Math.abs(got.elements[k] - tmp.elements[k]) > 1e-4) ok = false;
-            if (ok && !parts.some((x) => x.im === im && x.idx === i)) hit = { im, idx: i, pm: part.matrix };
+            let d = 0;
+            for (let k = 0; k < 16; k++) d = Math.max(d, Math.abs(got.elements[k] - tmp.elements[k]));
+            if (d < best) best = d;
+            if (d <= 1e-4 && !parts.some((x) => x.im === im && x.idx === i)) hit = { im, idx: i, pm: part.matrix };
           }
           if (hit) break;
         }
-        if (!hit) return;                              // not found (another lane changed the batcher): the prop stays put
+        if (!hit) { if (missed.length < 12) missed.push([rec.url.replace(/^props\//, ''), +rec.m4.elements[12].toFixed(1), +rec.m4.elements[14].toFixed(1), cand.length, +best.toFixed(4)]); return; }   // not found: the prop stays put
         parts.push(hit);
       }
       const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
       rec.m4.decompose(pos, quat, scl);
       const size = new THREE.Vector3().subVectors(pr.box.max, pr.box.min).multiply(scl);
       const ctr = new THREE.Vector3().addVectors(pr.box.min, pr.box.max).multiplyScalar(0.5).multiply(scl);   // box centre from the root, in the root's (unrotated) frame
-      for (const pt of parts) if (!bumped.has(pt.im)) { bumped.add(pt.im); if (pt.im.boundingSphere) pt.im.boundingSphere.radius += LOOSE_BOUND; }
+      for (const pt of parts) if (!pt.im.userData.lrPhysBound) { pt.im.userData.lrPhysBound = true; if (!pt.im.boundingSphere && pt.im.computeBoundingSphere) pt.im.computeBoundingSphere(); if (pt.im.boundingSphere) pt.im.boundingSphere.radius += LOOSE_BOUND; }   // once (a zone may be mapped again)
       out.list.push({ i: idx, url: rec.url, parts, pos, quat, scl, size, ctr, shape: propShape(rec.url, [size.x, size.y, size.z]), L: null });
       out.cells.add(`${Math.floor(pos.x)},${Math.floor(pos.z)}`);
     });
@@ -245,6 +253,8 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
     return true;
   }
   function knockProps() {
+    for (const s of sources) lastKnocks.push([f2(s.at[0]), f2(s.at[1]), f2(s.at[2]), s.r, s.k]);
+    if (lastKnocks.length > 40) lastKnocks.splice(0, lastKnocks.length - 40);
     if (!props || !sources.length) { sources = []; return; }
     const kicked = [];
     for (const s of sources) {
@@ -293,7 +303,12 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
       newWorld(); zoneKey = ctx.zoneKey; props = null; sources = []; acc = 0;
     }
     zone = ctx.zone || null;
-    if (ctx.group && (!props || props.group !== ctx.group)) props = ctx.group.userData.physLoose ? mapProps(ctx.group) : { list: [], cells: new Set(), group: ctx.group };
+    // (a big zone is built in passes: map again when it has more loose props, once none is moving)
+    const nLoose = ctx.group && ctx.group.userData.physLoose ? ctx.group.userData.physLoose.length : 0, kids = ctx.group ? ctx.group.children.length : 0;
+    if (ctx.group && (!props || props.group !== ctx.group || ((props.n !== nLoose || props.kids !== kids) && !live.some((L) => L.kind === 'prop')))) {
+      props = nLoose ? mapProps(ctx.group) : { list: [], cells: new Set(), group: ctx.group, n: 0 };
+      props.kids = kids;
+    }
     knockProps();
     // corpses whose actor is gone (faded out, out of reach, the zone left) lose their body
     for (const L of [...live]) if (L.kind === 'corpse' && (!L.a.root.parent || L.a.lrPhys !== L)) remove(L);
@@ -329,5 +344,19 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
     dev.stepMs = dev.stepMs + (ms - dev.stepMs) * 0.1;
   }
 
+  // dev only (?dev=1 probes): where the live bodies and the loose props are, and the last knocks
+  const f2 = (x) => Math.round(x * 100) / 100, wp = new THREE.Vector3();
+  dev.look = () => ({
+    corpses: live.filter((L) => L.kind === 'corpse').map((L) => {
+      const t = L.rb.translation(), r = L.a.root.position;
+      let bone = null; if (L.rag) { L.o.traverse((b) => { if (!bone && b.isBone && b.name === 'pelvis') bone = b; }); }
+      const bw = bone ? bone.getWorldPosition(wp) : null;
+      let meshes = 0, shown = 0; L.o.traverse((m) => { if (m.isMesh) { meshes++; let v = true; for (let x = m; x; x = x.parent) if (!x.visible) v = false; if (v) shown++; } });
+      return { id: L.a.id, rag: !!L.rag, body: [f2(t.x), f2(t.y), f2(t.z)], root: [f2(r.x), f2(r.y), f2(r.z)], pelvisBone: bw && [f2(bw.x), f2(bw.y), f2(bw.z)], meshes, shown, inScene: !!L.a.root.parent, asleep: L.rag ? L.rag.asleep() : L.rb.isSleeping() };
+    }),
+    props: props ? props.list.slice(0, 60).map((P) => [P.url.replace(/^props\//, '').replace('.gltf', ''), f2(P.pos.x), f2(P.pos.y), f2(P.pos.z), !!P.L]) : null,
+    knocks: lastKnocks.slice(-12),
+    missed: missed.slice(),
+  });
   return { corpse, feed, step, dev, ready, get on() { return !!RAP; }, get world() { return world; }, get props() { return props; } };
 }
