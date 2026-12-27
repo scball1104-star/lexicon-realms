@@ -1,0 +1,112 @@
+// Near camera (nearcam lane, BACKLOG 244, Scott 2026-12-25 "approved for all recs"). An OPTION behind ?cam=near
+// (gfx_flag.js camNear); with the flag off renderer3d.js never calls this file and today's camera is untouched.
+// Pure: no THREE, no DOM, no sim (tests run it in Node).
+//
+// Out of combat on a desktop the camera comes in close and low behind the hero's right shoulder: the town, a talk
+// scene (talk_cam.js eases from this camera, so a talk starts from the close view) and a boss entrance (boss_cam.js
+// pushes in from it, so the boss card is shot low). When a fight starts it eases back out to today's top-down camera,
+// and once the fight has been over for CALM seconds it eases in again. It stays north-up (yaw 0: screen up is world
+// north), so the keys, the minimap and click-to-move mean what they mean today; the click picks the ground through
+// the live camera (renderer3d.js devToGround), so it follows this one too. While it is in, a click never picks the
+// hero's own body (from behind the shoulder it stands in front of whoever the player clicks: renderer3d.js pick).
+//
+//   nearWant({ on, touch, flight, horizon, combat, boss, place }) -> 0 | 1   the camera this frame wants
+//       on: the flag; touch: a phone or tablet (never: phones keep today's camera); flight: the Lantern Kite;
+//       horizon: the player's own horizon camera is on (it wins); combat: the followed hero is in combat;
+//       boss: the boss intro card is up (view.bossCam: the entrance is shot close even though the fight has begun);
+//       place: indoors or below ground (only the boss entrance comes in there, to the NEAR_PLACE pose)
+//   nearPose({ place, zoom }) -> { pitch (deg), dist (m) }   the full near pose; the zoom keys still move it a little
+//   clearDist(fx, fz, pitch (rad), dist, solid) -> m   how far back the lens may stand before a wall or a house
+//       (solid(tx, ty): a blocked map cell, 1 m cells): the lens stops PULL_GAP short of the first one, PULL_MIN at least
+//   createNearCam() -> { frame(spec, dt, base, opts), k, want, dev }
+//       spec: nearWant's input plus { hero: { x, z } (m), zoom }; base: today's camera this frame
+//       { pitch (rad), dist (m), fov (deg), target { x, y, z } (m) }; opts: { horizonPose, groundY, solid, lite }.
+//       Returns null when fully out (k = 0: today's camera exactly), else { yaw: 0, pitch, dist, fov, target, hpose? }:
+//       hpose (outdoors) is the horizon camera's view settings at the blended tilt, so the fog, far cells, grass and
+//       the scenery fade at the lens (zone3d.js SEE.uNearR) are the ones a low view needs.
+//
+// Occluders: (1) outdoors the lens pulls in before a wall or house cell behind the hero and cranes up as it does (PULL_LIFT),
+// eased fast in and slow out so it never pops; (2) scenery within the horizon pose's nearR of the lens fades out;
+// (3) the cutaway (renderer3d.js) fades any roof or upper wall that covers the hero, the target or a quest giver.
+
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+export const NEAR = { pitch: 18, dist: 6.2 };          // outdoors: a little over head height and a few steps back
+export const NEAR_PLACE = { pitch: 28, dist: 13 };     // indoors and below ground (boss entrances only): lower than today's
+                                                        // 40 degrees but far enough back that boss_cam.js fits the hero and
+                                                        // the boss in the band (closer, the boss leaves the top of the frame)
+export const NEAR_DIST = [4.4, 7.6];                    // m: the zoom keys move the outdoor pose inside this
+export const LOOK_Y = 1.2;                              // m over the ground at the hero: the whole body stands above the action bar
+export const EASE_IN = 0.9;                             // s: in, once the fight is over (and at a talk or a boss card)
+export const EASE_OUT = 0.45;                           // s: out, when a fight starts (quick: the fight needs the view)
+export const CALM = 0.8;                                // s out of combat before it comes back in (no flicker between pulls)
+export const PULL_MIN = 4.5;                            // m: the closest the lens comes when a wall is right behind (closer
+                                                        // and the hero fills the screen: past this the fades take over)
+export const PULL_GAP = 0.5;                            // m: kept between the lens and the first blocked cell
+export const PULL_LIFT = 26;                            // degrees: the most the tilt rises when the lens is pulled in
+const PULL_IN = 14, PULL_OUT = 2.5;                     // 1/s
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (k) => { const t = clamp(k, 0, 1); return t * t * (3 - 2 * t); };
+const lerp = (a, b, s) => a + (b - a) * s;
+
+export function nearWant({ on = false, touch = false, flight = false, horizon = false, combat = false, boss = false, place = false } = {}) {
+  if (!on || touch || flight || horizon) return 0;
+  if (boss) return 1;
+  if (place || combat) return 0;
+  return 1;
+}
+
+export function nearPose({ place = false, zoom = 1 } = {}) {
+  if (place) return { pitch: NEAR_PLACE.pitch, dist: NEAR_PLACE.dist };
+  return { pitch: NEAR.pitch, dist: clamp(NEAR.dist / Math.sqrt(zoom || 1), NEAR_DIST[0], NEAR_DIST[1]) };
+}
+
+export function clearDist(fx, fz, pitch, dist, solid) {
+  if (!solid) return dist;
+  const c = Math.cos(pitch) || 1, run = dist * c;   // the lens's ground run back (south: yaw 0) from the look point
+  for (let s = 0.6; s <= run + PULL_GAP; s += 0.25) {
+    if (solid(Math.floor(fx), Math.floor(fz + s))) return clamp((s - PULL_GAP) / c, Math.min(PULL_MIN, dist), dist);
+  }
+  return dist;
+}
+
+export function createNearCam() {
+  let k = null, calm = CALM, pull = 1, want = 0;
+  const dev = { k: 0, want: 0, pull: 1, calm: CALM };
+  return {
+    get k() { return k || 0; },
+    get want() { return want; },
+    dev,
+    frame(spec, dt, base, { horizonPose = null, groundY = null, solid = null, lite = false } = {}) {
+      const step = clamp(dt || 0, 0, 0.1);
+      const s0 = spec || {};
+      calm = s0.combat ? 0 : Math.min(CALM, calm + step);
+      want = nearWant(s0) && (s0.boss || calm >= CALM) ? 1 : 0;
+      if (k == null) k = want;   // the first frame lands where it should (a load into town starts close)
+      else k = want ? Math.min(1, k + step / EASE_IN) : Math.max(0, k - step / EASE_OUT);
+      Object.assign(dev, { k: +k.toFixed(3), want, calm: +calm.toFixed(2) });
+      if (k <= 0 || !s0.hero) { pull = 1; dev.pull = 1; return null; }
+      const s = smooth(k), place = !!s0.place;
+      const P = nearPose({ place, zoom: s0.zoom });
+      const gy = (x, z) => { const v = groundY ? groundY(x, z) : 0; return Number.isFinite(v) ? v : 0; };
+      const hp0 = !place && horizonPose ? horizonPose({ yaw: 0, pitch: P.pitch, dist: P.dist, lite }, { lite }) : null;
+      // a wall or a house behind the hero: pull in (fast) and crane up; let go slowly
+      const lift = hp0 ? hp0.lift : 0.3, side = hp0 ? hp0.side : 0;
+      const pr = P.pitch * D2R, room = place ? 1 : clearDist(s0.hero.x + side, s0.hero.z, pr, P.dist, solid) / P.dist;   // below ground: no pull (the boss push-in frames it)
+      pull = room < pull ? lerp(pull, room, 1 - Math.exp(-step * PULL_IN)) : lerp(pull, room, 1 - Math.exp(-step * PULL_OUT));
+      if (Math.abs(pull - room) < 0.002) pull = room;
+      dev.pull = +pull.toFixed(3);
+      const nPitch = pr + (1 - pull) * PULL_LIFT * D2R, nDist = P.dist * pull;
+      const tt = { x: s0.hero.x + side, y: gy(s0.hero.x, s0.hero.z) + (hp0 ? LOOK_Y : 0.9 + lift), z: s0.hero.z };
+      const pitch = lerp(base.pitch, nPitch, s), dist = lerp(base.dist, nDist, s);
+      const fov = lerp(base.fov, hp0 ? hp0.fov : base.fov, s);
+      const out = {
+        yaw: 0, pitch, dist, fov,
+        target: { x: lerp(base.target.x, tt.x, s), y: lerp(base.target.y, tt.y, s), z: lerp(base.target.z, tt.z, s) },
+      };
+      // outdoors: the horizon camera's view settings at the blended tilt (fog, far cells, grass, the fade at the lens)
+      if (hp0) out.hpose = { ...horizonPose({ yaw: 0, pitch: pitch * R2D, dist, lite }, { lite }), yaw: 0, pitch, dist, fov };
+      return out;
+    },
+  };
+}
