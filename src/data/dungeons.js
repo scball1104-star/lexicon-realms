@@ -71,6 +71,7 @@ export const DUNGEONS = {
   },
   tarn_hollow: {
     id: 'tarn_hollow', flavour: "A bell rings under the black water, and the mist wolves come when it does.", name: 'Tarn Hollow', kind: 'cave', levels: [14, 16],
+    adds: { hp: 0.4, dmg: 0.4 },            // leashhold: a Bracketed wolf no longer evades when its hold ends, so both his wolves stay on a lone hero when he falls: lighter, as the Watchtower's
     trash: { hp: 0.75, dmg: 0.55 },               // packs in a copy: lighter than the open world's (a solo hero, no second pull)
     door: { area: 'moor', x: 42, y: 47, w: 1, h: 1, out: [42, 48], dir: 'up' },     // the tarn's south shore, High Moor
     bosses: ['hollowfang'], last: 'hollowfang',
