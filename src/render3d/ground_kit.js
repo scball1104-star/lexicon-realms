@@ -21,6 +21,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { groundMasks, grassChunk, hash2, heightField, kitOn, planGround, planSquare } from './ground_plan.js';
 import { HD } from './gfx_hd.js';
+import { DN } from './density/index.js';   // density lane: denser HD worlds (?gfx=hd, desktop high tier); null with the flag off
 const { HDW, hdClutter, hdGrass, hdGrassRing, hdGroundMaterial, hdHeightField, hdKitExtras, tickWorldHD } = HD.world;   // gfxworld: the HD tier (?gfx=hd), off by default (world_hd.js fetched only with it)
 
 const U_TIME = { value: 0 };
@@ -426,12 +427,13 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
       flowerMesh = new THREE.InstancedMesh(flowerGeo(), swayMat({ groundTex, W, H, flower: true }), 1);
       for (const m of [grassMesh, flowerMesh]) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3).fill(1), 3); m.count = 0; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.name = 'lr_kit_grass'; group.add(m); }
       if (kit.hd) kit.hd.clutter = hdClutter(kit.hd, group, GCH);   // gfxworld HD: pebbles, stones, twigs, litter, mushrooms
+      if (kit.hd && DN) kit.hd.dense = DN.attachDense(kit, group, { quality, groundTex, zone, terr, tilesDb, CH: GCH });   // density: fill grass, clutter by biome
     },
     view: null,
     cull(x, z) {
       if (!grassMesh) return;
       const keys = [], v = kit.view, GR = v ? v.r : GRASS_R;
-      if (kit.hd) { hdGrassRing(x + (v ? v.dx : 0), z + (v ? v.dz : 0), GR, x, h(x, z), z); if (kit.hd.clutter) kit.hd.clutter.cull(x, z); }
+      if (kit.hd) { hdGrassRing(x + (v ? v.dx : 0), z + (v ? v.dz : 0), GR, x, h(x, z), z); if (kit.hd.clutter) kit.hd.clutter.cull(x, z); if (kit.hd.dense) kit.hd.dense.cull(x, z, kit.density == null ? 1 : kit.density); }
       if (v) { x += v.dx; z += v.dz; }
       const i0 = Math.floor((x - GR) / GCH), i1 = Math.floor((x + GR) / GCH), j0 = Math.floor((z - GR) / GCH), j1 = Math.floor((z + GR) / GCH);
       for (let j = Math.max(0, j0); j <= Math.min(Math.ceil(H / GCH) - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(Math.ceil(W / GCH) - 1, i1); i++) {
@@ -484,7 +486,7 @@ export function createGroundKit(zone, { terr, quality, place = false, tilesDb = 
     },
     dispose() {
       if (mask) mask.dispose();
-      if (kit.hd) { kit.hd.aux.dispose(); if (kit.hd.clutter) kit.hd.clutter.dispose(); }
+      if (kit.hd) { kit.hd.aux.dispose(); if (kit.hd.clutter) kit.hd.clutter.dispose(); if (kit.hd.dense) kit.hd.dense.dispose(); }
       for (const m of [grassMesh, flowerMesh]) if (m) { m.geometry.dispose(); m.material.dispose(); m.dispose(); }
       chunks.clear();
     },

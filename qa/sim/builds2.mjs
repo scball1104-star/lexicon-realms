@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { duelWorld, addMob, fixtureMobs } from './_fixtures.mjs';
 import { BUILDS2, PICK_LEVELS } from '../../src/data/builds2.js';
+import { applySpecies, SPECIES_IDS } from '../../src/data/species.js';   // species slice 1: --species <id> (none: flag off, today's numbers)
 
 const SUB = 16, TILE = 256;
 const MAX_TICKS = 20 * 120;
@@ -49,8 +50,10 @@ const auraOn = (t, id, src) => t.auras.some((a) => a.id === id && (src == null |
 /** A Builds 2 Mender at `level` with `build` spent through the real rules. Returns the duel world. */
 export function makeHero(build, level, seed = 1, { x = 40, y = 15 } = {}) {
   const cls = build.cls || 'mender';
-  const d = duelWorld({ seed, cls, level, x, y, learnAll: false, builds2: true, hitTable: process.env.NO_HIT_TABLE !== '1', extra: heroExtra(HERO_EXTRA) });   // the live game's hit table (src/data/hittable.js)
+  const ex = heroExtra(HERO_EXTRA);
+  const d = duelWorld({ seed, cls, level, x, y, learnAll: false, builds2: true, hitTable: process.env.NO_HIT_TABLE !== '1', extra: B2_SPECIES ? { ...(ex || {}), species: applySpecies({}).species } : ex });   // the live game's hit table (src/data/hittable.js)
   const { world, p, C } = d;
+  if (B2_SPECIES) p.species = B2_SPECIES;   // species slice 1: the people's traits (data.js talentInfo reads content.species)
   p.build.firstKill = true;
   p.build.leaning = build.id;
   for (const lv of PICK_LEVELS) if (level >= lv && build.picks[lv]) { if (!C.b2.pick(p, { level: lv, ability: build.picks[lv] })) throw new Error(`${build.id} L${level}: pick ${build.picks[lv]} refused`); }
@@ -68,6 +71,9 @@ export function makeHero(build, level, seed = 1, { x = 40, y = 15 } = {}) {
   return d;
 }
 let HERO_HOOK = null, HERO_EXTRA = null;
+let B2_SPECIES = null;
+/** species slice 1: every hero makeHero builds is this people (null: the flag off). The dungeon bot passes its own. */
+export function setB2Species(id) { if (id != null && !SPECIES_IDS.includes(id)) throw new Error(`no species ${id}`); B2_SPECIES = id || null; }
 /** Run fn(duelWorld, build, level) on every hero makeHero builds, in a world with `extra` content merged in (null to
  *  clear both). The gate itself never sets one. */
 export function setHeroHook(fn, extra = null) { HERO_HOOK = fn || null; HERO_EXTRA = fn ? extra : null; }
@@ -473,6 +479,7 @@ if (isMain) {
   const levels = args.includes('--levels') ? args[args.indexOf('--levels') + 1].split(',').map(Number) : B2_LEVELS;
   const withPack = args.includes('--pack');
   const withStruggle = args.includes('--struggle');
+  if (args.includes('--species')) setB2Species(args[args.indexOf('--species') + 1]);
   const t0 = Date.now();
   const rows = [];
   for (const cls of only) for (const L of levels) for (const b of NAMED_ALL[cls]) rows.push({ cls, ...runBuild(b, L, runs) });
@@ -514,6 +521,7 @@ if (isMain) {
   const full = only.length === B2_CLASSES.length && levels.length === B2_LEVELS.length;
   const pass = full && ok === rows.length && tgt === rows.length && deaths === 0 && spreadOk === spreadN && strugOk === strugN;
   for (const r of rows) if (!bandOk(r) || !targetOk(r)) console.log(`MISS: ${r.cls} ${r.build} L${r.level} ttk ${f1(r.ttk)} s, deaths ${r.deaths}, wins ${r.wins}/${r.runs}`);
+  if (B2_SPECIES) console.log(`species: ${B2_SPECIES}`);
   console.log(`BUILDS2_DONE: classes=${only.length} cells=${rows.length} runs=${runs} solo_ok=${ok} deaths=${deaths} target_ok=${tgt} spread_ok=${spreadOk}/${spreadN}${withStruggle ? ` struggle_ok=${strugOk}/${strugN}` : ''} gate=${pass ? 'pass' : full ? 'FAIL' : 'partial'}`);
   process.exitCode = pass ? 0 : 1;
 }
