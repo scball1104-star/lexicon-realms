@@ -2216,3 +2216,28 @@ A sealed sandbox where any class, skill and talent is tried on target dummies. I
   while you are dead. `hud.group.rez = { way, sec, pct }` replaces `canRez`. New `group_fail` reason `zone`, new `rez`
   stop reason `released`. src/ui/group_ui.js `rezButton` is the one button for every HUD style. Input: right-click, tap
   or Interact on the body sends `rez`. A woken hero gets the lantern's `wakeGrace`.
+
+## Species, slice 1 (BACKLOG 249, 2026-12-26, behind `?species=1`; design D:/LQOnline/roadmap/notes/species/SPECIES_DESIGN.md)
+
+Five peoples: Hearthkin (today's heroes, the default), Inkborn, Pagelings, Lampwings, Wickfolk. Every name and line is a
+DRAFT for Scott, all in `src/data/species.js` (`draft: true` on each entry). The flag off is today's game byte for byte:
+main.js imports the data lazily and `applySpecies(content)` returns a new content object with `content.species`
+(buildContent() never has it; qa/world/species_flag_off.test.mjs pins a flag-off state hash taken from a7c3ce6).
+
+- **Hero field.** `e.species`: a clean id (`/^[a-z][a-z0-9_]{0,23}$/`) kept exactly as stored, even one this build does
+  not know (it plays and draws as Hearthkin), and even with the flag off (no trait, not in the snapshot, written back by
+  `saveFields`). Optional on the stored hero (`store.add({ species })`) and in its `state`; SAVE_VERSION stays 2. Hero
+  codes, account blobs (fpOf hashes state, so a change syncs) and co-op hero blobs carry it. addPlayer `spec.species`.
+- **Command.** `{ t: 'set_species', species }`: the one-time card. Only with content.species, only a known id, only for
+  a hero with none; emits `species_set { id, species }`; refused as `cmd_reject reason 'species'`.
+- **Snapshot.** `species` on a player entity, with the flag on only (renderer3d heroSpec 6th arg; the 2D view tints).
+- **Traits** are stats.mod entries pushed in data.js talentInfo with `src: 'species'` (the training range traces them);
+  talentKey adds `|sp|<id>` when content.species exists. Combat: damageTaken, resist (ink, shadow), dodge, damageDone,
+  hpRegenPct, speed. Four new keys, each read in one place through `src/sim/species.js speciesMod` (a no-op without
+  content.species): `stoneCooldown` (mul, travel.js useStone), `gatherTime` (mul, professions.js gather and skin),
+  `craftExtra` (add, professions.js finishCraft: a consumable, never gear; the roll is a hash of hero, tick and recipe,
+  never a random stream), `wdoorFirst` (add, worddoor.js lit: the most any hero in the copy has).
+- **Paused traits.** A trait with `paused: '<reason>'` stays in the data and the picker (greyed, `SPECIES_UI.paused`) and
+  gives nothing: `applySpecies` drops it. 12/27: Edge-On, Lamp-Led, Flutter In and Slow Burn (each broke a balance bar
+  after one shrink; done/species1.md).
+- **Bots.** `node qa/sim/builds2.mjs --species <id>`; `clearRun(place, cls, level, { species })`, dungeon_bot `--species`.

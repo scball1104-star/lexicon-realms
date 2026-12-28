@@ -30,6 +30,8 @@ import { bodyWalk } from './lod_kit.js';   // perf60: hidden bodies stay out of 
 import { tollingHammersLook, wearsLegend } from './legend_kit.js';   // the skill legendaries (2026-11-27): Tolling Hammers
 
 import { isSummon3d, summonBody, inkOver, groundSummon } from './summons3d.js';   // the heroes' summons (playtest 12/22)
+let spKit = null;   // species slice 1: species_kit.js, loaded on the first body with a people (spec.species: ?species=1 only)
+const speciesKit = () => spKit || (spKit = import('./species_kit.js').catch((err) => { spKit = null; throw err; }));
 
 const PX = 16;
 const CORPSE_SECS = 4, CORPSE_FADE = 1.5;
@@ -292,13 +294,14 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
 
   async function buildBody(a, e) {
     if (e.kind === 'player' || e.kind === 'npc') {
-      const spec = e.kind === 'player' ? heroSpec(e.cls, e.look, e.equip, items, e.app) : e.double && actors.get(e.owner) ? ((o) => heroSpec(o.cls, o.look, o.equip, items, o.app))(actors.get(e.owner).e) : npcSpec(e.template, e.sprite);
+      const spec = e.kind === 'player' ? heroSpec(e.cls, e.look, e.equip, items, e.app, e.species) : e.double && actors.get(e.owner) ? ((o) => heroSpec(o.cls, o.look, o.equip, items, o.app, o.species))(actors.get(e.owner).e) : npcSpec(e.template, e.sprite);
       const ch = await assemble(L, spec);
       if (e.kind === 'player') { ch.anim = createAnimKit(THREE, ch, { cls: spec.cls }); ch.lr = createClipLayer(THREE, ch); }   // before anything moves the bones
       else if (emotes.npcKit(e)) ch.npcKit = createAnimKit(THREE, ch, { cls: 'warden' });   // wave 7 anim: work loops, a look round
       const local = new THREE.Group();   // per-body world-space extras (cape, trails)
       const dressed = await dress(L, ch, spec, local, { low: !!quality.low });
       await finishApp(L, ch, spec);      // no app: nothing (today's look)
+      if (spec.species) await speciesKit().then((m) => m.finishSpecies(L, ch, spec), (err) => console.warn('species kit', err));   // species slice 1: lazy
       if (e.double) inkOver(ch);
       ch.o.scale.multiplyScalar(spec.scale || 1);
       ch.o.traverse((m) => { if (m.isMesh) m.castShadow = !!quality.shadows; });
@@ -343,7 +346,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     if (b.type === 'creature') { for (const m of b.c.mats) m.dispose(); if (b.c.release) b.c.release(); if (!/^(wolf|ram|shade|human)$/.test(b.c.family)) b.c.o.traverse((m) => { if (m.isMesh && !m.geometry.userData.shared) m.geometry.dispose(); }); }
   }
   function wantSig(e) {
-    if (e.kind === 'player') return heroSpec(e.cls, e.look, e.equip, items, e.app).sig;
+    if (e.kind === 'player') return heroSpec(e.cls, e.look, e.equip, items, e.app, e.species).sig;
     return e.kind === 'npc' ? 'npc:' + e.template : e.kind === 'mob' ? 'mob' : 'obj';
   }
   function create(e, now = true) {

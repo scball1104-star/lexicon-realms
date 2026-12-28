@@ -313,7 +313,7 @@ export function createCharStore(storage, { onConflict = null, onWriteFail = null
     list() { return [...data.chars].sort((a, b) => b.lastPlayedSeq - a.lastPlayedSeq || a.id - b.id); },
     get(id) { return data.chars.find((c) => c.id === id) || null; },
     full() { return data.chars.length >= MAX_CHARS; },
-    add({ name, cls, look, start = null, app = null }) {
+    add({ name, cls, look, start = null, app = null, species = null }) {
       sync();                                    // heroes lane: a hero made in another tab counts (its name, the slots)
       if (data.chars.length >= MAX_CHARS) return { ok: false, reason: `You can keep ${MAX_CHARS} heroes on this PC.` };
       const v = validateName(name, data.chars);
@@ -322,7 +322,8 @@ export function createCharStore(storage, { onConflict = null, onWriteFail = null
       const c = { id: data.nextId++, name: v.name, cls, look: Math.max(0, Math.min(LOOKS - 1, look | 0)), level: 1, xp: 0,
         zone: null, x: null, y: null, createdSeq: ++data.seq, lastPlayedSeq: data.seq,
         ...(start === 'realm' || start === 'willowmere' ? { start } : {}),     // big world: the class's start realm or Willowmere (optional)
-        ...(clampApp(app) ? { app: clampApp(app) } : {}) };                    // wave 6: the hero's own look (optional; the save version is unchanged)
+        ...(clampApp(app) ? { app: clampApp(app) } : {}),                      // wave 6: the hero's own look (optional; the save version is unchanged)
+        ...(typeof species === 'string' && /^[a-z][a-z0-9_]{0,23}$/.test(species) ? { species } : {}) };   // species slice 1 (?species=1; optional, old builds ignore it)
       data.chars.push(c);
       write();
       return { ok: true, char: c };

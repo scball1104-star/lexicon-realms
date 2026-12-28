@@ -14,6 +14,8 @@ import { assemble } from './hero.js';
 import { heroSpec, dress, lightPos } from './gear.js';
 const LP = new THREE.Vector3();   // visuals4: the body's place, for lightPos
 import { finishApp } from './custom_kit.js';
+let spKit = null;   // species slice 1: species_kit.js, loaded on the first body with a people (spec.species: ?species=1 only)
+const speciesKit = () => spKit || (spKit = import('./species_kit.js').catch((err) => { spKit = null; throw err; }));
 
 const PLAIN = new THREE.Color('#14101e');
 // bodyfit: the Warden stands sword up and shield forward. In Sword_Idle the blade points out to the side: the Character
@@ -54,11 +56,12 @@ function plinth(low) {
 /** The hero as the turntable builds it (look, appearance, gear, scale, shadows), no clip playing. The training range's
  *  3D stage (range3d.js) builds its hero with this too, so both show the same body. -> { ch, local, spec, sig, lights } */
 export async function heroBody(L, stage, { items = null, quality = {}, sig = null } = {}) {
-  const spec = heroSpec(stage.cls, stage.look, stage.equip || {}, items, stage.app || null);
+  const spec = heroSpec(stage.cls, stage.look, stage.equip || {}, items, stage.app || null, stage.species || null);
   const ch = await assemble(L, spec);
   const local = new THREE.Group();
   const dressed = await dress(L, ch, spec, local);
   await finishApp(L, ch, spec);
+  if (spec.species) await speciesKit().then((m) => m.finishSpecies(L, ch, spec), (err) => console.warn('species kit', err));   // species slice 1: lazy
   ch.o.scale.multiplyScalar(spec.scale || 1);
   ch.o.traverse((m) => { if (m.isMesh) { m.castShadow = !!quality.shadows; m.receiveShadow = true; } });
   return { ch, local, spec, sig: sig == null ? spec.sig : sig, lights: dressed.lights || [] };
@@ -101,7 +104,7 @@ export function createTurntable(L, { items = null, quality = {}, environment = n
     return b;
   }
   function ask(stage) {
-    const sig = heroSpec(stage.cls, stage.look, stage.equip || {}, items, stage.app || null).sig;
+    const sig = heroSpec(stage.cls, stage.look, stage.equip || {}, items, stage.app || null, stage.species || null).sig;
     want = sig;
     if (building || (body && body.sig === sig)) return;
     dev.building = true;
