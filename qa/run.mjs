@@ -28,7 +28,12 @@
 // folder; else qa/smoke_times.json). A child's stdout and stderr go to a file, printed as one block when that file is
 // done, so a file's lines stay together (files appear in the order they finish). The files in SERIAL_ONLY run after the
 // parallel batch, one at a time, with nothing beside them. The summary and REALMS_QA lines are the same in both modes.
-// A crash (a file that will not load, a stray rejection) stops the run as it always has: no REALMS_QA line.
+// A crash (a file that will not load, a stray rejection) stops the run as it always has: no REALMS_QA line, and the
+// runner names the file that was running and the process's exit code.
+//
+// After the last test a child waits for leftover work (up to DRAIN_MS, env REALMS_QA_DRAIN_MS, or until nothing is
+// left): an unhandled rejection or a thrown timer then is a FAIL "<file> :: (after its last test)", not a pass. Lane
+// qaspeed fix 1: with a child per file, every file's last test is a "last test" (the old runner exited at once after it).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -61,7 +66,8 @@ const CORES = typeof os.availableParallelism === 'function' ? os.availableParall
 const JOBS = rest.includes('--serial') || RECORD ? 1 : jobsArg !== null ? Math.floor(+jobsArg) : Math.max(2, CORES - 2);
 const TIMES_FILE = path.join(here, 'smoke_times.json');
 // last measured ms per test file (only the order of the parallel batch reads it; a missing or bad file changes nothing else)
-const FILE_MS_CACHE = path.join(os.tmpdir(), 'realms_qa_file_ms.json');
+const FILE_MS_CACHE = process.env.REALMS_QA_FILE_MS_CACHE || path.join(os.tmpdir(), 'realms_qa_file_ms.json');
+const DRAIN_MS = Math.max(0, +(process.env.REALMS_QA_DRAIN_MS ?? 2000) || 0);
 // set only in the child this file starts; read once and removed, so a test that runs qa/run.mjs itself gets a normal run
 const CHILD_LOG = process.env.REALMS_QA_CHILD, RESUME = process.env.REALMS_QA_RESUME || '0:0', CHILD_FILES = process.env.REALMS_QA_FILES;
 delete process.env.REALMS_QA_CHILD; delete process.env.REALMS_QA_RESUME; delete process.env.REALMS_QA_FILES;
@@ -88,9 +94,16 @@ async function runChild() {
   process.on('disconnect', () => process.exit(1));
   if (process.channel) process.channel.unref();
   const [rf, rt] = RESUME.split(':').map(Number);
-  let current = 'run.mjs';
-  process.on('uncaughtException', (e) => { ghNote(`uncaught in ${current}`, e); console.log(`  CRASH ${current}: ${e && e.stack || e}`); process.exit(1); });
-  process.on('unhandledRejection', (e) => { ghNote(`unhandled rejection in ${current}`, e); console.log(`  CRASH ${current}: ${e && e.stack || e}`); process.exit(1); });
+  let current = 'run.mjs', draining = false, lastFi = 0;
+  // while draining (after the last test) an error is a FAIL of the last file (record F) and the drain goes on
+  const late = (kind, e) => {
+    console.log(`  FAIL ${current} :: (after its last test)\n       ${kind}: ${String(e && e.stack || e).split('\n').slice(0, 4).join('\n       ')}`);
+    if (process.env.GITHUB_ACTIONS) console.log(`::error title=${current}::(after its last test) :: ${kind}: ${String(e && e.stack || e).split('\n').slice(0, 3).join(' | ').replace(/[\r\n%]/g, ' ')}`);
+    put({ k: 'F', fi: lastFi, key: `${current}::(after its last test)` });
+  };
+  process.on('uncaughtException', (e) => { if (draining) return late('uncaught exception', e); ghNote(`uncaught in ${current}`, e); console.log(`  CRASH ${current}: ${e && e.stack || e}`); process.exit(1); });
+  process.on('unhandledRejection', (e) => { if (draining) return late('unhandled rejection', e); ghNote(`unhandled rejection in ${current}`, e); console.log(`  CRASH ${current}: ${e && e.stack || e}`); process.exit(1); });
+  let lastLen = 0;
   for (let fi = rf; fi < files.length; fi++) {
     const f = files[fi];
     current = path.basename(f);
@@ -99,6 +112,7 @@ async function runChild() {
     let mod;
     try { mod = await import(pathToFileURL(f).href); } catch (e) { ghNote(`load ${current}`, e); throw e; }
     const list = mod.tests || [];
+    lastFi = fi; lastLen = list.length;
     for (let ti = fi === rf ? rt : 0; ti < list.length; ti++) {
       const t = list[ti];
       const key = `${name}::${t.name}`;
@@ -126,6 +140,15 @@ async function runChild() {
       }
     }
   }
+  if (files.length && DRAIN_MS) {
+    // leftover work of the last test (a timer, an unawaited promise): wait until the event loop is empty or DRAIN_MS.
+    // An S record, so the wall clock guard covers a leftover timer that never yields; D ends it.
+    draining = true;
+    const d0 = Date.now();
+    put({ k: 'S', fi: lastFi, ti: lastLen, file: current, test: '(after its last test)', t: d0 });
+    await new Promise((res) => { const t = setTimeout(res, DRAIN_MS); t.unref(); process.once('beforeExit', () => { clearTimeout(t); res(); }); });
+    put({ k: 'D', ms: Date.now() - d0 });
+  }
   put({ k: 'E', t: Date.now() });
   process.exit(0);
 }
@@ -141,8 +164,8 @@ function killTree(child) {
 async function runParent() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'realms_qa-'));
   const tot = { pass: 0, fail: 0, skipped: 0 };
-  const timings = {}, fileMs = {};
-  const live = new Set();
+  const timings = {}, fileMs = {}, drainMs = { n: 0, ms: 0 };
+  const live = new Map();   // child -> its file name(s), for a crash message
   let seq = 0, stopping = false;
   const t0 = Date.now();
   // exit once stdout has taken everything written to it (a pipe may still hold a big block of a file's lines)
@@ -151,7 +174,14 @@ async function runParent() {
     setTimeout(() => process.exit(code), 5000);
     process.stdout.write('', () => process.exit(code));
   };
-  const crash = (code) => { stopping = true; for (const c of live) killTree(c); bye(code); };
+  // stop the run: the other files still running are stopped and named (their lines are not printed)
+  const crash = (code) => {
+    stopping = true;
+    const others = [...live.values()];
+    for (const c of live.keys()) killTree(c);
+    if (others.length) console.log(`  stopped with it (still running, lines not shown): ${others.join(', ')}`);
+    bye(code);
+  };
   process.on('uncaughtException', (e) => { console.log(`  CRASH run.mjs: ${e && e.stack || e}`); crash(1); });
 
   // One job: a child runs `list` (null = every file) from the start; a test past WALL_MS is cut and a fresh child goes
@@ -170,9 +200,9 @@ async function runParent() {
       const env = { ...process.env, REALMS_QA_CHILD: log, REALMS_QA_RESUME: resume };
       if (list) env.REALMS_QA_FILES = JSON.stringify(list);
       const child = fork(fileURLToPath(import.meta.url), argv, { env, stdio: buffered ? ['ignore', outFd, outFd, 'ipc'] : 'inherit' });
-      live.add(child);
+      live.set(child, list ? list.map((f) => path.basename(f)).join(', ') : 'every file');
       const res = await new Promise((resolve) => {
-        let off = 0, rest = '', cur = null, ended = false, cut = null, lastL = null;
+        let off = 0, rest = '', cur = null, ended = false, cut = null, lastL = null, at = null;
         const read = () => {
           let buf;
           try { const size = fs.fstatSync(logFd).size; buf = Buffer.alloc(Math.max(0, size - off)); off += fs.readSync(logFd, buf, 0, buf.length, off); } catch { return; }
@@ -183,19 +213,22 @@ async function runParent() {
             const r = JSON.parse(line);
             if ((r.k === 'L' || r.k === 'E') && lastL) { fileMs[lastL.file] = (fileMs[lastL.file] || 0) + (r.t - lastL.t); lastL = null; }
             if (r.k === 'L') lastL = r;
+            if (r.k === 'L' || r.k === 'S') at = r;
             if (r.k === 'L' || r.k === 'S') cur = r;
             else if (r.k === 'K') { tot.skipped++; cur = null; resume = `${r.fi}:${r.ti + 1}`; }
             else if (r.k === 'R') {
               if (r.ok) { tot.pass++; timings[r.key] = r.ms; } else tot.fail++;
               cur = null; resume = `${r.fi}:${r.ti + 1}`;
-            } else if (r.k === 'E') { ended = true; cur = null; }
+            } else if (r.k === 'F') tot.fail++;
+            else if (r.k === 'D') { cur = null; drainMs.n++; drainMs.ms += r.ms; }
+            else if (r.k === 'E') { ended = true; cur = null; }
           }
         };
         const iv = setInterval(() => {
           read();
           if (cur && !cut && Date.now() - cur.t > WALL_MS) { cut = cur; killTree(child); }
         }, 200);
-        child.on('exit', (code, signal) => { clearInterval(iv); read(); resolve({ code, signal, ended, cut, cur }); });
+        child.on('exit', (code, signal) => { clearInterval(iv); read(); resolve({ code, signal, ended, cut, cur, at }); });
       });
       live.delete(child);
       fs.closeSync(logFd);
@@ -203,7 +236,10 @@ async function runParent() {
       if (res.ended) return { out: out.join('') };
       if (!res.cut) {
         // the child crashed (it printed CRASH) or was killed from outside: stop the way a crash always stopped the run
-        if (res.signal) say(`  CRASH run.mjs: the test process ended on ${res.signal}`);
+        // always say where, even when the child printed nothing (a native crash: Git Bash shows 0xC0000409 as 127)
+        const a = res.at, where = a ? `${a.file}${a.k === 'S' ? ` :: ${a.test}` : ' (loading)'}` : (list ? list.map((f) => path.basename(f)).join(', ') : 'before the first file');
+        const code = res.code === null ? 'none' : `${res.code}${res.code > 255 || res.code < 0 ? ` (0x${(res.code >>> 0).toString(16).toUpperCase()})` : ''}`;
+        say(`  CRASH run.mjs: the test process stopped during ${where}, exit code ${code}${res.signal ? `, signal ${res.signal}` : ''}`);
         return { code: res.code || 1, out: out.join('') };
       }
       const c = res.cur;
@@ -257,6 +293,8 @@ async function runParent() {
     fs.renameSync(tmpCache, FILE_MS_CACHE);
   } catch { /* order only */ }
   const { pass, fail, skipped } = tot;
+  // how long children waited for leftover work after their last test (DRAIN_MS each at most)
+  if (drainMs.ms >= 1000) console.log(`  drain: ${drainMs.n} files waited ${drainMs.ms} ms in all after their last test`);
   console.log(`\n${pass} passed, ${fail} failed${SMOKE ? `, ${skipped} slow skipped (smoke)` : ''} in ${Date.now() - t0} ms`);
   if (RECORD && !filters.length && !SMOKE && !fail) {
     const slow = Object.fromEntries(Object.entries(timings).filter(([, ms]) => ms > SMOKE_CAP_MS).sort());

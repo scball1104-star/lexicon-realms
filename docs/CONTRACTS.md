@@ -952,7 +952,9 @@ max(2, cores - 2) at once, longest file first. A file's lines print as one block
 order), and the summary and `REALMS_QA:` lines are the same as a serial run. A file that touches something shared (a
 file in the repo, a fixed port, a machine-wide resource) or that times itself goes on `SERIAL_ONLY` in `qa/run.mjs`, with
 its reason; those run after the parallel batch with nothing beside them. Since each file has its own process, a test
-can no longer lean on state another file left behind. `--record-times` always runs serially. `qa/tests/qaspeed.test.mjs`
+can no longer lean on state another file left behind. After its last test a child waits up to 2 s
+(`REALMS_QA_DRAIN_MS`) for leftover timers and promises: an error then is a FAIL `<file> :: (after its last test)`.
+A test process that dies is named with its file, test and exit code. `--record-times` always runs serially. `qa/tests/qaspeed.test.mjs`
 checks that parallel, `--jobs 2` and `--serial` agree.
 
 Dev URL options: `?seed=`, `?zoom=1|1.5|2`, `?zone=valley&x=6&y=33` (start spot), `?paused=1` (drivers step the sim
