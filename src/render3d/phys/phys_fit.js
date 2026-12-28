@@ -11,7 +11,7 @@
 //   CAPS                        the budget: bodies, steps per frame, the step, lifetimes
 
 export const CAPS = Object.freeze({
-  corpses: 8,          // corpses falling at once (the oldest is frozen where it lies when a 9th falls)
+  corpses: 8,          // corpse bodies at once (a 9th freezes the oldest one at rest, else keeps today's death)
   props: 16,           // loose props moving at once (more in a blast wait still; they are hit again by the next)
   step: 1 / 60,        // fixed physics step (s)
   maxSteps: 3,         // per drawn frame; time past that is dropped (a slow frame never snowballs)

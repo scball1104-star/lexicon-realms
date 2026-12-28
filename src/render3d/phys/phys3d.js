@@ -13,9 +13,10 @@
 //                                drawn things (actors: actors.js list(), the live bodies props bump into instead of through)
 //   P.dev                        counts for drivers and tests: { ready, failed, corpses, props, bodies, stepMs, ... }
 //
-// Budget (phys_fit.js CAPS): at most 8 corpses and 16 props moving, 3 fixed steps of 1/60 s a frame; a prop asleep for
-// 0.4 s (or moving 6 s) is frozen where it lies and its body removed; with nothing moving for 5 s the ground patches and
-// walls go too. Ground: small heightfields sampled from the shown ground (ground_plan.js groundY) where bodies fall;
+// Budget (phys_fit.js CAPS): at most 8 corpses (a 9th freezes the oldest one at rest, or keeps today's death if none is)
+// and 16 props moving, 3 fixed steps of 1/60 s a frame; a prop asleep for 0.4 s (or moving 6 s) is frozen where it lies
+// and its body removed; with nothing moving for 5 s the ground patches and walls go too. Ground: small heightfields
+// sampled from the shown ground (ground_plan.js groundY) where bodies fall;
 // walls: a box per solid map cell next to a falling body (not the cell under its centre; a body that starts overlapping
 // one is moved out of it first, so it cannot fall into a wall; verify 12/27). Loose props on a solid cell are sim
 // obstacles: they only rock in place and settle back (their collision stays where it is), and stand as fixed shapes for
@@ -37,7 +38,7 @@ const NEIGHBOUR_R = 1.7;   // m: loose props this close to a kicked one get a bo
 
 export function createPhys3d(THREE, { abilities = null, R = null, src = '../../vendor/rapier/rapier3d-compat.min.js' } = {}) {
   let RAP = null, world = null;
-  const dev = { ready: false, failed: null, corpses: 0, props: 0, bodies: 0, stepMs: 0, steps: 0, patches: 0, walls: 0, made: { corpses: 0, props: 0, wobbles: 0 }, frozen: 0, maxBodies: 0, loose: 0, mapped: 0, obstacles: 0, wobbles: 0, actors: 0, pushed: 0 };
+  const dev = { ready: false, failed: null, corpses: 0, props: 0, bodies: 0, stepMs: 0, steps: 0, patches: 0, walls: 0, made: { corpses: 0, props: 0, wobbles: 0 }, frozen: 0, kept: 0, maxBodies: 0, loose: 0, mapped: 0, obstacles: 0, wobbles: 0, actors: 0, pushed: 0 };
   const ready = (R ? Promise.resolve(R) : import(src).then((m) => m.default || m))
     .then(async (M) => { await M.init(); RAP = M; dev.ready = true; })
     .catch((e) => { dev.failed = String(e && e.message || e); console.warn('Lexicon Realms phys: Rapier did not load; deaths and props stay as they are', e); });
@@ -162,6 +163,9 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
     if (box.max.y - box.min.y < 0.15) box.max.y = box.min.y + 0.15;
     return box;
   }
+  /** On the ground and all but still (every body under 0.5 m/s), or asleep. */
+  const slow = (rb) => { const v = rb.linvel(); return rb.isSleeping() || Math.hypot(v.x, v.y, v.z) < 0.5; };
+  const settled = (L) => (L.rag ? L.rag.bodies.every(slow) : slow(L.rb));
   /** A corpse past the cap: its body goes, its pose stays (a ragdoll's bones are held in it until the fade). */
   function retire(L) {
     if (L.rag) L.hold = L.rag.bake();
@@ -171,8 +175,9 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
   function makeCorpse(a, e, kind) {
     const o = a.body.c.o;
     const fall = live.filter((L) => L.kind === 'corpse');
-    if (fall.length >= CAPS.corpses) {   // the oldest corpse at rest (else the oldest) is frozen where it lies
-      const old = fall.find((L) => (L.rag ? L.rag.asleep() : L.rb.isSleeping())) || fall[0];
+    if (fall.length >= CAPS.corpses) {   // the oldest corpse that has come to rest is frozen where it lies
+      const old = fall.find(settled);
+      if (!old) { a.lrPhysNo = true; dev.kept++; return null; }   // all still falling: this one keeps today's death (a body frozen mid-fall hung in the air, browser 12/28)
       retire(old);
     }
     const d = deaths.get(e.id), h = hits.get(e.id);

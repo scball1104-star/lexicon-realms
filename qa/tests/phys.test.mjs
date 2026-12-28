@@ -178,7 +178,7 @@ export const tests = [
       const scene = new THREE.Scene(), at = (id) => new THREE.Vector3(id % 6, 0, Math.floor(id / 6));
       P.step(1 / 60, 0, { zoneKey: 'cap' });
       for (let id = 0; id < 30; id++) { const a = fakeFoe(scene, id, (id % 6) * 2, Math.floor(id / 6) * 2); P.corpse(a, { id, dead: true }, 0, 0.01); assert(P.dev.corpses <= CAPS.corpses || true); P.step(1 / 60, 0.01, { zoneKey: 'cap' }); assert(P.dev.corpses <= CAPS.corpses, `corpses ${P.dev.corpses}`); }
-      eq(P.dev.corpses, CAPS.corpses, 'eight falling'); assert(P.dev.frozen >= 22, 'the rest frozen where they lay');
+      eq(P.dev.corpses, CAPS.corpses, 'eight falling'); eq(P.dev.frozen + P.dev.kept, 22, 'the rest frozen at rest or (none at rest yet) kept today\'s death');
       // a zone group with 40 barrels kept as instances (as zone3d.js does with the gate on)
       const group = new THREE.Group(), geo = new THREE.CylinderGeometry(0.3, 0.3, 0.8), mat = new THREE.MeshBasicMaterial();
       const part = { geometry: geo, matrix: new THREE.Matrix4().makeTranslation(0, 0.4, 0), material: mat };
@@ -252,21 +252,21 @@ export const tests = [
     async fn() {
       // verify 12/27: the 9th corpse froze the oldest, whose bones went back to the death clip (it stood up again)
       const P = await phys(), scene = new THREE.Scene(), ctx = { zoneKey: 'hold' };
-      const clip = new THREE.AnimationClip('Death01', 2, [new THREE.VectorKeyframeTrack('pelvis.position', [0, 2], [0, 0.95, 0, 0, 0.3, 0])]);
+      const clip = new THREE.AnimationClip('Death01', 2, [new THREE.VectorKeyframeTrack('pelvis.position', [0, 2], [0, 0.95, 0, 0, 0.5, 0])]);
       const all = []; let t = 0;
       const spawn = (id) => { const a = fakeHuman(scene, id, id * 3, 0); const mixer = new THREE.AnimationMixer(a.body.c.o); const act = mixer.clipAction(clip); act.setLoop(THREE.LoopOnce); act.clampWhenFinished = true; act.play(); scene.updateMatrixWorld(true); all.push({ a, id, mixer, t0: t }); };
       const py = (c) => { scene.updateMatrixWorld(true); let y; c.a.root.traverse((b) => { if (b.name === 'pelvis') y = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).y; }); return y; };
       const frame = () => { t += 1 / 60; for (const c of all) { c.mixer.update(1 / 60); P.corpse(c.a, { id: c.id, dead: true }, c.t0, t); } P.step(1 / 60, t, ctx); };
       P.step(1 / 60, 0, ctx);
       for (let id = 1; id <= 8; id++) spawn(id);
-      for (let i = 0; i < 45; i++) frame();
+      for (let i = 0; i < 90; i++) frame();   // (about 1.3 s to come to rest; one still falling is never frozen)
       const before = all.map(py);
       for (let id = 9; id <= 12; id++) spawn(id);
       for (let i = 0; i < 60; i++) frame();
       const later = all.slice(0, 8).map(py);
       eq(P.dev.frozen, 4, 'four retired past the cap');
       eq(all.slice(0, 8).filter((c) => c.a.lrPhys && c.a.lrPhys.hold).length, 4, 'and their poses held');
-      for (let i = 0; i < 8; i++) assert(later[i] < 0.3 && Math.abs(later[i] - before[i]) < 0.1, `corpse ${i + 1} stays down (pelvis ${before[i].toFixed(2)} -> ${later[i].toFixed(2)}; the clip alone would hold it at 0.38)`);
+      for (let i = 0; i < 8; i++) assert(later[i] < 0.3 && Math.abs(later[i] - before[i]) < 0.1, `corpse ${i + 1} stays down (pelvis ${before[i].toFixed(2)} -> ${later[i].toFixed(2)}; the clip alone would hold it at 0.5 or more)`);
     },
   },
   {
