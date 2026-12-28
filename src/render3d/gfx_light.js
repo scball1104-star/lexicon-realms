@@ -96,6 +96,17 @@ export function hdKeyLight(hs) {
 export function hdSceneE(keyI, keyY, skyUp, hemiI) {
   return keyI * Math.max(keyY, 0.3) + Math.PI * 1.3 * ENV_K * (0.2126 * skyUp.r + 0.7152 * skyUp.g + 0.0722 * skyUp.b) + 0.3 * hemiI;
 }
+/** The key light's colour for one frame of the HD sky (frame() sets sun.color with it, gfxlook2): the sunlight left
+ *  after the air, handed to the moon by their strengths; in the blue hour the moon's share is the afterglow's warm colour,
+ *  cooling to the moon's as the night comes in (hdGlowShare). out: a THREE.Color, k: hdKeyLight(hs). */
+let keyC = null;
+export function hdKeyColor(THREE, out, hs, k = hdKeyLight(hs)) {
+  if (!keyC) keyC = { moon: new THREE.Color(MOON_COL), glow: new THREE.Color(GLOW_COL), t: new THREE.Color() };
+  const s = Math.max(k.sunI, 1e-4);
+  out.setRGB(hs.sunG.r / s, hs.sunG.g / s, hs.sunG.b / s);
+  if (k.moonI > 0) out.lerp(keyC.t.copy(keyC.moon).lerp(keyC.glow, hdGlowShare(hs.nightK)), k.moonI / (k.moonI + k.sunI));
+  return out;
+}
 export function hdExposureWant(E, nightK) {
   const nk = Math.min(1, nightK / 0.55);
   return Math.max(0.85, Math.min(EXP_MAX + (EXP_NIGHT - EXP_MAX) * nk, Math.pow(E_REF / Math.max(E, 1e-3), 0.8)));
@@ -287,7 +298,7 @@ export function createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool
 
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), fwd = new THREE.Vector3(), ctr = new THREE.Vector3(), dirV = new THREE.Vector3();
   const basis = new THREE.Matrix4(), right = new THREE.Vector3(), upV = new THREE.Vector3(), zV = new THREE.Vector3();
-  const tmpC = new THREE.Color(), baseCol = new THREE.Color(), moonC = new THREE.Color(MOON_COL), glowC = new THREE.Color(GLOW_COL);
+  const tmpC = new THREE.Color(), baseCol = new THREE.Color();
   const addC = (c, o, k) => { c.r += o.r * k; c.g += o.g * k; c.b += o.b * k; return c; };
   let exposure = 1, lastUnder = null, farN = 0, wasFar = false, farOn = false;
 
@@ -386,15 +397,15 @@ export function createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool
       baseCol.copy(sun.color);
       const baseI = sun.intensity;
       v2.subVectors(sun.position, sun.target.position).normalize();                       // today's (or the area's) sun
-      const { sunI, moonI, hemiK } = hdKeyLight(hs), m = moonDir();
+      const kl = hdKeyLight(hs), { sunI, moonI, hemiK } = kl, m = moonDir();
       dirV.set(s[0], 0, s[2]).normalize().multiplyScalar(Math.sqrt(1 - LIGHT_MIN_Y * LIGHT_MIN_Y)); if (s[1] > LIGHT_MIN_Y) dirV.set(s[0], s[1], s[2]); else dirV.y = LIGHT_MIN_Y;   // the light never lower than LIGHT_MIN_Y (playable shadows; the camera looks down)
-      sun.color.setRGB(hs.sunG.r / Math.max(sunI, 1e-4), hs.sunG.g / Math.max(sunI, 1e-4), hs.sunG.b / Math.max(sunI, 1e-4));
+      hdKeyColor(THREE, sun.color, hs, kl);   // the sun's colour, handed to the afterglow and the moon (gfxlook2: one helper, tested)
       sun.intensity = sunI;
       if (moonI > 0) {
         // one key light handed from the sun to the moon by their strengths (the direction turns as the sun fades)
         const w = moonI / (moonI + sunI);
         dirV.lerp(v1.set(m[0], m[1], m[2]).normalize(), w).normalize();
-        sun.color.lerp(tmpC.copy(moonC).lerp(glowC, hdGlowShare(hs.nightK)), w); sun.intensity = sunI + moonI;
+        sun.intensity = sunI + moonI;
       }
       if (areaSun > 0) {                                                                    // the mill yard's held evening sun
         dirV.lerp(v2, areaSun).normalize();
