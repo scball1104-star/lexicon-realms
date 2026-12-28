@@ -76,9 +76,10 @@ export const EAVES = 0.6;                               // m: a roof stands this
 export const SEE_Y = 0.35;                              // m over the ground: the see-through's focus near in (renderer: 1.0)
 export const SOFT = 0.8;                                // m of room per m a building's edge stands clear of the lens's strip:
                                                         // a corner coming past tilts the view over the metres before it
-export const ROOM_NEG = 1.6;                            // m: the room may go this far below zero (lens north of the hero, the
-                                                        // look point stepped north), so a hero in a north door or under the
-                                                        // eaves of a house behind is shot from in front of the house
+export const ROOM_NEG = 1;                              // m: the room may go this far below zero (lens north of the hero, the
+                                                        // look point stepped north), so a hero under the eaves of a house
+                                                        // behind is shot from in front of it (further and the hero sinks
+                                                        // under the action bar; deep in a north door the lens is over the eaves)
 export const ROOM_SOUTH = 3;                            // m: a house the hero stands in counts less as less than this much of
                                                         // it lies south of the hero (walking out of a south door lets go evenly)
 export const RISE = 4;                                  // m/s: the most the followed room grows (coming down from the crane)

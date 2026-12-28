@@ -178,9 +178,10 @@ export const tests = [
       const right = buildingRects([{ x0: 12.5, z0: 13, w: 5, d: 4 }]);   // eaves edge 1.4 m right of the look point
       const r = softRoom(fx, fz, run0, right), want = (13 - EAVES - fz - PULL_GAP) + SOFT * (12.5 - EAVES - fx - LENS_W);
       assert(Math.abs(r - want) < 1e-9, `beside: ${r.toFixed(2)} (want ${want.toFixed(2)})`);
-      // a hero in a north door (inside the eaves): the lens stands north of the house (room below zero), ROOM_NEG at most
-      const door = softRoom(10.5, 16.4, run0, behind);
-      assert(door < 0 && door >= -ROOM_NEG && 16.4 + door <= 16 - EAVES - PULL_GAP + 1e-9, `north door: room ${door.toFixed(2)}`);
+      // a hero under the eaves of the house behind: the lens stands north of the house (room below zero), ROOM_NEG at most
+      const door = softRoom(10.5, 15.6, run0, behind);
+      assert(door < 0 && door >= -ROOM_NEG && 15.6 + door <= 16 - EAVES - PULL_GAP + 1e-9, `under the eaves: room ${door.toFixed(2)}`);
+      eq(softRoom(10.5, 16.6, run0, behind), -ROOM_NEG, 'deep in a north door: ROOM_NEG');
       // walking out of a south door the house lets go evenly (no jump at the wall)
       const south = buildingRects([{ x0: 8, z0: 4, w: 5, d: 6 }]);   // south face 10, eaves 10.6
       let last = null;
@@ -231,15 +232,17 @@ export const tests = [
         if (d === 1) assert(f.pitch > 70 * D2R, `a wall right behind: close to the top-down (${(f.pitch / D2R).toFixed(1)})`);
         if (d === 8) assert(Math.abs(f.pitch - NEAR.pitch * D2R) < 1e-6, 'room enough: the low view');
       }
-      // a hero in a north door or under the eaves of the house behind: the lens stands north of the house, hero in frame
-      for (const hz of [131.2, 131.6, 132.1]) {
-        const rects = buildingRects([{ x0: 160, z0: 131.6, w: 8, d: 6 }]);
+      // a hero under the eaves of the house behind or in its north door: the lens stands north of the house's walls (and of
+      // its eaves while the hero is within ROOM_NEG - PULL_GAP of their edge), and the hero stays above the action bar
+      for (const hz of [131.2, 131.4, 131.6, 132.1]) {
+        const blds = [{ x0: 160, z0: 131.6, w: 8, d: 6 }], rects = buildingRects(blds);
         const cam = createNearCam(); let f = null;
         for (let i = 0; i < 120; i++) f = cam.frame({ on: true, hero: { x: 163.5, z: hz }, zoom: 1 }, DT, BASE(), { ...opts, rects });
         const lens = lensOf(f);
-        assert(!rects.some((r) => inRect(lens.x, lens.z, r)), `door at ${hz}: lens ${lens.x.toFixed(2)}, ${lens.z.toFixed(2)} over the house`);
+        assert(lens.z < 131.6, `door at ${hz}: lens ${lens.x.toFixed(2)}, ${lens.z.toFixed(2)} over the walls`);
+        if (hz - rects[0].z0 <= ROOM_NEG - PULL_GAP) assert(!rects.some((r) => inRect(lens.x, lens.z, r)), `door at ${hz}: lens over the eaves`);
         const c = place(f);
-        for (const y of [0, 1.9]) { const v = new THREE.Vector3(163.5, y, hz).project(c); assert(Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 && v.z < 1, `door at ${hz}: hero ${y ? 'head' : 'feet'} in frame (${v.x.toFixed(2)}, ${v.y.toFixed(2)})`); }
+        for (const y of [0, 1.9]) { const v = new THREE.Vector3(163.5, y, hz).project(c); assert(Math.abs(v.x) < 0.9 && v.y > -0.55 && v.y < 0.9 && v.z < 1, `door at ${hz}: hero ${y ? 'head' : 'feet'} above the action bar (${v.x.toFixed(2)}, ${v.y.toFixed(2)})`); }
       }
       // a house beside the hero on the shoulder side: the lens steps over the hero, not over the house
       const beside = buildingRects([{ x0: 165.4, z0: 125, w: 6, d: 12 }]);   // eaves edge 0.3 m east of the hero
