@@ -24,15 +24,17 @@ export const tests = [
   { name: 'heroart: loads only behind the HD flag (no static import; the frame hook is a null check)', fn() {
     const s = src('src/render3d/actors.js');
     assert(!/^import[^;]*heroart/m.test(s), 'no static import of heroart');
-    assert(/if \(gfxHD\(\)\) import\('\.\/heroart\/index\.js'\)/.test(s), 'the dynamic import sits behind gfxHD()');
+    assert(/gfxHD\(\) && !\(typeof matchMedia !== 'undefined' && matchMedia\('\(pointer: coarse\)'\)\.matches\)\s*\? import\('\.\/heroart\/index\.js'\)/.test(s), 'the dynamic import sits behind gfxHD(), desktop only (verify 12/27: phones loaded it)');
+    assert(/\(haWait \? buildBody\(a, e\)\.then\(haHook\) : buildBody\(a, e\)\)\.then\(\(b\) => \(b && compile \?/.test(s), 'a new body is hooked before its pre-compile (no relink on first sight); flag off: the very same chain as main');
+    assert(/const haHook = \(b\) => haWait\.then\(/.test(s), 'the hook waits for the module');
     assert(/if \(heroArt\) heroArt\.frame\(now\)/.test(s), 'the per-frame hook is a null check when off');
     for (const f of ['rules.js', 'shaders.js', 'index.js']) assert(!/gfx_hd\.js|materials_hd\.js/.test(src('src/render3d/heroart/' + f).split('\n').filter((l) => l.startsWith('import')).join('\n')), `${f} imports no other HD module`);
   } },
   { name: 'heroart: URL switches and the rule table', fn() {
     eq(heroArtOpts('').on, true, 'on by default (the flag decides if it loads at all)');
     eq([...heroArtOpts('').parts].join(','), HA_PARTS.filter((p) => !HA_OFF.includes(p)).join(','), 'every part but the off-by-default ones');
-    eq(HA_OFF.join(','), 'atc,contact', 'alpha-to-coverage hair and contact shadows are off unless named (no visible gain by eye)');
-    assert(heroArtOpts('?heroart=atc').parts.has('atc') && heroArtOpts('?heroart=atc').parts.has('rim'), '?heroart=atc adds it to the rest');
+    eq(HA_OFF.join(','), 'atc,contact,rim', 'alpha-to-coverage hair, contact shadows and the rim are off unless named (no gain by eye; verify 12/27)');
+    assert(heroArtOpts('?heroart=atc').parts.has('atc') && heroArtOpts('?heroart=atc').parts.has('skin') && !heroArtOpts('?heroart=atc').parts.has('rim'), '?heroart=atc adds it to the rest');
     eq(heroArtOpts('?heroart=0').on, false, '?heroart=0: all off');
     const p = heroArtOpts('?gfx=hd&heroart=norim').parts;
     assert(!p.has('rim') && !p.has('atc') && p.has('skin') && p.has('hair') && !p.has('contact'), 'no<part> drops only that part');
@@ -58,16 +60,20 @@ export const tests = [
     assert(litChunk('hair').includes('lrS2') && litChunk('hair').includes(SPEC_LINE), 'hair: the strands add to the specular');
     eq(litChunk('rim'), null); eq(litChunk('eyes'), null);
     const skin = hookFragment(FRAG, 'skin');
-    assert(skin.includes('uniform vec3 uLrRim') && skin.includes('lrWrap') && skin.includes('lrF * lrF'), 'skin: wrap and rim');
+    assert(skin.includes('uniform vec3 uLrRim') && skin.includes('lrWrap') && skin.includes('lrF *= lrF'), 'skin: wrap and rim');
     assert(!skin.includes('#include <lights_physical_pars_fragment>'), 'skin: the chunk is inlined');
     const hair = hookFragment(FRAG, 'hair', { atc: true });
     assert(hair.includes('lrHairShift = texture2D( map, vMapUv )') && hair.includes('lrS1') && hair.includes('diffuseColor.a *='), 'hair: strands, shift, coverage');
     assert(!hookFragment(FRAG, 'hair').includes('diffuseColor.a *='), 'hair without atc: no coverage');
     const eyes = hookFragment(FRAG, 'eyes');
-    assert(eyes.includes('lrC') && eyes.includes('mix( 0.4, 1.0') && !eyes.includes('lrF * lrF'), 'eyes: wet and dark rim, no body rim');
+    assert(eyes.includes('lrC') && eyes.includes('mix( 0.4, 1.0') && !eyes.includes('lrF *= lrF'), 'eyes: wet and dark rim, no body rim');
     const rim = hookFragment(FRAG, 'rim');
-    assert(rim.includes('lrF * lrF') && rim.includes('#include <lights_physical_pars_fragment>'), 'rim only: three\'s lighting kept');
-    assert(!hookFragment(FRAG, 'rim', { rim: false }).includes('lrF * lrF'), 'rim off');
+    assert(rim.includes('lrF *= lrF') && rim.includes('#include <lights_physical_pars_fragment>'), 'rim only: three\'s lighting kept');
+    assert(!hookFragment(FRAG, 'rim', { rim: false }).includes('lrF *= lrF'), 'rim off');
+    // verify 12/27: the rim is the surface's own albedo (dark cloth stays dark), never a hue normalised to full value,
+    // and less on metal; the skin wrap is the sun's only (lamps and the moon: plain Lambert)
+    assert(!rim.includes('/ lrM') && rim.includes('uLrRim * lrF * diffuseColor.rgb * ( 1.0 - 0.85 * clamp( metalnessFactor'), 'rim: albedo-scaled, less on metal');
+    assert(skin.includes('uLrSunW') && skin.includes('lrW = vec3( 0.36, 0.16, 0.11 ) * uLrSss * lrSun'), 'skin: the wrap is the sun\'s, faded by it');
     eq(hookFragment(rim, 'rim'), rim, 'a second pass changes nothing');
   } },
   { name: 'heroart: the hook chains the earlier one and extends its key; once only', fn() {
@@ -91,7 +97,7 @@ export const tests = [
     const h = std({ name: 'MI_Hair_1' }); patchActorMat(h, 'hair', U, { atc: true });
     eq(h.alphaToCoverage, true, 'hair with atc: alpha to coverage on'); eq(h.transparent, false, 'never sorted as transparent');
   } },
-  { name: 'heroart: the module hooks a body, lays its contact shadow, follows the sun; ?heroart=0 does nothing', fn() {
+  { name: 'heroart: the module hooks a body, lays its contact shadow, follows the sun; ?heroart=0 does nothing', async fn() {
     const mk = () => {
       const scene = new THREE.Scene();
       const sun = new THREE.DirectionalLight('#fff2dc', 2.0); sun.castShadow = true; scene.add(sun);
@@ -106,7 +112,7 @@ export const tests = [
       return { scene, layer, actors, skin, cloth, glow };
     };
     const w = mk();
-    const ha = createHeroArt({ scene: w.scene, layer: w.layer, actors: w.actors, search: '?gfx=hd&heroart=contact' });
+    const ha = createHeroArt({ scene: w.scene, layer: w.layer, actors: w.actors, search: '?gfx=hd&heroart=contact,rim' });
     ha.frame(1.0);
     eq(w.skin.userData.ha, 'skin'); eq(w.cloth.userData.ha, 'rim'); eq(w.glow.userData.ha, undefined, 'the glow left alone');
     eq(ha.dev.contact, 1, 'one contact shadow (the dead body has none)');
@@ -122,5 +128,28 @@ export const tests = [
     eq(w2.scene.getObjectByName('heroart_contact'), undefined, '?heroart=0: no contact shadows');
     const w3 = mk(); const def = createHeroArt({ scene: w3.scene, layer: w3.layer, actors: w3.actors, search: '?gfx=hd' }); def.frame(1.0);
     eq(w3.skin.userData.ha, 'skin', 'default: skin hooked'); eq(w3.scene.getObjectByName('heroart_contact'), undefined, 'default: no contact shadows (off by default)');
+    assert(def.uniforms.uLrSss.value > 0.99, `noon sun: full wrap (${def.uniforms.uLrSss.value})`);
+    // night: the key light is the moon (weak): no wrap, a near-zero rim
+    const w4 = mk(); w4.scene.children[0].intensity = 0.28; w4.scene.children[0].color.set('#8090b0');
+    const night = createHeroArt({ scene: w4.scene, layer: w4.layer, actors: w4.actors, search: '?gfx=hd' }); night.frame(1.0);
+    eq(night.uniforms.uLrSss.value, 0, 'night: no skin wrap (verify 12/27: faces went red under lamps)');
+    assert(night.dev.rim < 0.03, `night: rim near zero (${night.dev.rim})`);
+    // a new body is hooked before its pre-compile
+    const w5 = mk(); const ha5 = createHeroArt({ scene: w5.scene, layer: w5.layer, actors: new Map(), search: '?gfx=hd' });
+    const fo = new THREE.Group(), fm = std({ name: 'MI_Superhero_Male' }); fo.add(new THREE.Mesh(new THREE.BoxGeometry(), fm));
+    const b5 = { type: 'creature', c: { o: fo } };
+    eq(ha5.hookNew(b5), b5, 'hookNew hands the body on'); eq(fm.userData.ha, 'skin', 'and hooked it first');
+    eq(fm.customProgramCacheKey(), '|lr_ha_skin', 'default: skin without the rim in its key');
+    eq(w3.cloth.userData.ha, undefined, 'default: cloth left alone (rim off: no extra programs)');
+    // the drivers' line-up: hooked, then out of the scene until its programs are compiled (fix 1, 12/28: first-sight stalls)
+    const w6 = mk(); let done; const comp = []; const lu = new THREE.Group(); lu.name = 'lineup';
+    const lm = std({ name: 'MI_Superhero_Female' }); lu.add(new THREE.Mesh(new THREE.BoxGeometry(), lm)); w6.scene.add(lu);
+    const ha6 = createHeroArt({ scene: w6.scene, layer: w6.layer, actors: new Map(), search: '?gfx=hd', compile: (o) => { comp.push(o); return new Promise((r) => { done = r; }); } });
+    ha6.frame(1.0);
+    eq(lm.userData.ha, 'skin', 'line-up hooked'); eq(lu.parent, null, 'out of the scene while it compiles');
+    await Promise.resolve(); await Promise.resolve(); eq(comp[0], lu, 'its programs compiled'); done();
+    for (let k = 0; k < 4; k++) await Promise.resolve();
+    eq(lu.parent, w6.scene, 'back once compiled'); ha6.frame(1.1); eq(lu.parent, w6.scene, 'only once');
+    assert(src('src/render3d/heroart/shaders.js').includes('mix( 0.4, 1.0, lrIsSun( directLight.direction ) )'), 'hair: lamps give 0.4 of the highlight');
   } },
 ];

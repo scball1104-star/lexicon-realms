@@ -290,8 +290,11 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
   const rider = createRider(L, quality), yard = createYard(L, layer);   // mounts (mount3d.js): the animal under a hero, Wynn's yard
   const emotes = createEmoteKit(THREE, L, quality, { off: typeof location !== 'undefined' && new URLSearchParams(location.search).get('anim') === '0' });   // ?anim=0: today's look
   // heroart (BACKLOG 245): skin, eyes, hair, rim and contact shadows on the bodies, HD flag only (null with it off)
+  // desktop only (phones keep HD without it); a new body is hooked before its pre-compile, so it never relinks on first sight
   let heroArt = null;
-  if (gfxHD()) import('./heroart/index.js').then((m) => { heroArt = m.createHeroArt({ scene, layer, actors }); }, (e) => console.warn('heroart', e));
+  const haWait = gfxHD() && !(typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches)
+    ? import('./heroart/index.js').then((m) => { heroArt = m.createHeroArt({ scene, layer, actors, compile }); }, (e) => console.warn('heroart', e)) : null;
+  const haHook = (b) => haWait.then(() => (b && heroArt ? heroArt.hookNew(b) : b));
 
   async function buildBody(a, e) {
     if (e.kind === 'player' || e.kind === 'npc') {
@@ -369,7 +372,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     a.building = sig;
     // a new body's shaders are compiled (in parallel where the browser can) before it is attached, so the frame that
     // first draws a new foe family does not also link its programs (walking out of town in the one world meets several)
-    buildBody(a, e).then((b) => (b && compile ? compile(b.type === 'hero' ? b.ch.o : b.type === 'creature' ? b.c.o : b.o).catch(() => null).then(() => b) : b)).then((b) => {
+    (haWait ? buildBody(a, e).then(haHook) : buildBody(a, e)).then((b) => (b && compile ? compile(b.type === 'hero' ? b.ch.o : b.type === 'creature' ? b.c.o : b.o).catch(() => null).then(() => b) : b)).then((b) => {
       inflight--;
       if (!actors.has(a.id) || a.building !== sig) { if (b) detach(b); return; }
       a.building = null; a.sig = sig;

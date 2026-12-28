@@ -6,13 +6,15 @@
 //   eyes     a wet eye: low roughness, a fixed catchlight, darker towards the lids (the eye's rim)
 //   hair     a two-lobe strand highlight (Kajiya-Kay) running down from the crown, on hair, beards and brows
 //   atc      hair edges thinned with alpha-to-coverage (the HD post draws the scene with MSAA); OFF unless ?heroart=atc
-//   rim      a soft rim on every body (heroes, townsfolk, foes and their gear), so figures read on the ground from above
+//   rim      a hint of sunlight on every body's outline, by its own albedo; OFF unless ?heroart=rim
 //   contact  a soft contact shadow under each body's feet (one instanced draw for every body); OFF unless ?heroart=contact
 export const HA_PARTS = ['skin', 'eyes', 'hair', 'atc', 'rim', 'contact'];
 // off unless named (?heroart=atc,contact): atc showed no difference by eye at the close camera (round 1, 2026-12-27);
 // contact could not be seen in two tries (3 cm, then 8 cm up): from the play camera the body covers it, and the sun's
-// soft shadow already sits the feet on the ground
-export const HA_OFF = ['atc', 'contact'];
+// soft shadow already sits the feet on the ground. rim off too (verify_heroart 12/27): at the play camera it read as a
+// pale outline that made dark cloth look see-through and ringed shields; it also doubles the programs of every cloth
+// material shared with the world (135 vs 117 in town). The albedo-scaled hint stays behind ?heroart=rim.
+export const HA_OFF = ['atc', 'contact', 'rim'];
 
 /** The parts on for this page: search is location.search ('' in node). Returns { on, parts: Set }. */
 export function heroArtOpts(search = '') {

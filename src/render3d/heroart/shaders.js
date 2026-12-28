@@ -8,19 +8,24 @@ export const DIFF_LINE = 'reflectedLight.directDiffuse += irradiance * BRDF_Lamb
 export const SPEC_LINE = 'reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );';
 
 const PARS = `
-uniform vec3 uLrRim; uniform float uLrSss; uniform float uLrHair; uniform float uLrEye;
-float lrHairShift = 0.0;`;
+uniform vec3 uLrRim; uniform float uLrSss; uniform float uLrHair; uniform float uLrEye; uniform vec3 uLrSunW;
+float lrHairShift = 0.0;
+float lrIsSun( vec3 lrDir ) { return smoothstep( 0.995, 0.9995, dot( lrDir, normalize( ( viewMatrix * vec4( uLrSunW, 0.0 ) ).xyz ) ) ); }`;
 
-// skin: light wraps past the terminator, red furthest (scattered under the skin), so the shadow side is warm and soft
-// and the face is not lit like painted plastic. Lit side unchanged (the wrap is 1 where N.L is 1).
+// skin: the SUN's light wraps a little past the terminator, red furthest (scattered under the skin), so the shadow
+// side is soft and the face is not lit like painted plastic. Lit side unchanged (the wrap is 1 where N.L is 1). Only the
+// sun (its direction, uLrSunW), and uLrSss fades with the sun's strength: lamps and the moon get plain Lambert, so the
+// skin never tints by itself (verify_heroart 12/27: lamps at night turned ears and faces red).
 const SKIN_DIFF = `
 	{ float lrNL = dot( geometryNormal, directLight.direction );
-	  vec3 lrW = vec3( 0.62, 0.3, 0.22 ) * uLrSss;
+	  float lrSun = lrIsSun( directLight.direction );
+	  vec3 lrW = vec3( 0.36, 0.16, 0.11 ) * uLrSss * lrSun;
 	  vec3 lrWrap = clamp( ( vec3( lrNL ) + lrW ) / ( 1.0 + lrW ), 0.0, 1.0 );
 	  reflectedLight.directDiffuse += directLight.color * lrWrap * BRDF_Lambert( material.diffuseColor ); }`;
 
 // hair: two shifted strand lobes (Kajiya-Kay), the strand running down from the crown (the world's up, projected on the
-// surface: true for every hair mesh the kit has), broken up by the hair texture's own strands
+// surface: true for every hair mesh the kit has), broken up by the hair texture's own strands. Lamps give 0.4 of it
+// (fix 1, 12/28: by night the lamps' sheen greyed dark hair)
 const HAIR_SPEC = `
 	{ vec3 lrUp = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
 	  vec3 lrT = lrUp - geometryNormal * dot( geometryNormal, lrUp );
@@ -33,8 +38,8 @@ const HAIR_SPEC = `
 	    float lrD1 = dot( lrT1, lrH ), lrD2 = dot( lrT2, lrH );
 	    float lrS1 = pow( sqrt( max( 0.0, 1.0 - lrD1 * lrD1 ) ), 160.0 );
 	    float lrS2 = pow( sqrt( max( 0.0, 1.0 - lrD2 * lrD2 ) ), 30.0 );
-	    float lrV = smoothstep( -0.1, 0.4, dot( geometryNormal, directLight.direction ) ) * smoothstep( 0.0, 0.3, lrTl );
-	    reflectedLight.directSpecular += directLight.color * lrV * uLrHair * ( vec3( lrS1 ) * 0.018 + lrS2 * 0.06 * sqrt( max( material.diffuseColor, vec3( 0.0 ) ) ) );
+	    float lrV = smoothstep( -0.1, 0.4, dot( geometryNormal, directLight.direction ) ) * smoothstep( 0.0, 0.3, lrTl ) * mix( 0.4, 1.0, lrIsSun( directLight.direction ) );
+	    reflectedLight.directSpecular += directLight.color * lrV * uLrHair * ( vec3( lrS1 ) * 0.018 * mix( vec3( 1.0 ), sqrt( max( material.diffuseColor, vec3( 0.0 ) ) ) * 1.6, 0.65 ) + lrS2 * 0.06 * sqrt( max( material.diffuseColor, vec3( 0.0 ) ) ) );
 	  } }`;
 
 const HAIR_MAP = `
@@ -55,11 +60,12 @@ const EYE_WET = `
 	  float lrC = pow( max( dot( lrR, normalize( vec3( -0.35, 0.6, 0.72 ) ) ), 0.0 ), 220.0 );
 	  totalEmissiveRadiance += vec3( lrC ) * uLrEye; }`;
 
-// rim: a soft light round the outline, tinted by the surface's own hue (full value), so a body reads on any ground
+// rim: a hint of sunlight on the outline only, as much as the surface itself reflects (its own albedo: dark cloth stays
+// dark, never a pale fill), less on metal (its look is its reflections). verify_heroart 12/27: the old rim divided by
+// the albedo's brightest channel, so black trousers got the full rim and read see-through from the play camera.
 const RIM = `
-	{ float lrF = 1.0 - clamp( abs( dot( normal, normalize( vViewPosition ) ) ), 0.0, 1.0 ); lrF = lrF * lrF * lrF;
-	  float lrM = max( max( diffuseColor.r, diffuseColor.g ), max( diffuseColor.b, 0.04 ) );
-	  totalEmissiveRadiance += uLrRim * lrF * ( 0.45 + 0.55 * diffuseColor.rgb / lrM ); }`;
+	{ float lrF = 1.0 - clamp( abs( dot( normal, normalize( vViewPosition ) ) ), 0.0, 1.0 ); lrF = smoothstep( 0.55, 1.0, lrF ); lrF *= lrF;
+	  totalEmissiveRadiance += uLrRim * lrF * diffuseColor.rgb * ( 1.0 - 0.85 * clamp( metalnessFactor, 0.0, 1.0 ) ); }`;
 
 /** The lighting chunk for a kind, or null if three's text did not match (that part is then left out). */
 export function litChunk(kind) {
