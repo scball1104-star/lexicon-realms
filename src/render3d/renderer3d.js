@@ -92,7 +92,7 @@ import { createPrepass, horizonLod, SHADOW_TRIM } from './lod_kit.js';   // wave
 import { createTurntable } from './turntable.js';   // wave 6: the creation screen's 3D hero (view.stage)   // wave 5b: the optional horizon camera (view.cam)
 import { createTalkCam } from './talk_cam.js';   // wave 6 quest scenes: the talk camera (view.talk)
 import { bossFrame } from './boss_cam.js';   // wave 6: the boss intro push-in (view.bossCam, src/ui/boss_card.js)
-import { createNearCam, camNear, buildingSolid } from './near_cam.js';   // nearcam: the close low camera out of combat (?cam=near, desktop only)
+import { createNearCam, camNear, buildingRects } from './near_cam.js';   // nearcam: the close low camera out of combat (?cam=near, desktop only)
 import { tickGround } from './ground_kit.js';   // wave 5 ground kit: the grass wind clock
 import { groundY, setGroundY } from './ground_plan.js';
 import { createBossMarks } from './boss_marks3d.js';   // wave 10 dbosses: share, notch, letters, tether and the red slot   // the shown zone's visible ground height (gentle hills)
@@ -347,7 +347,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   let camK = null, camT = 0;     // camera blend: 0 field, 1 town (eased in real time)
   const talkCam = createTalkCam();
   const nearCam = camNear() ? createNearCam() : null;   // nearcam: null with the flag off (today's camera, untouched)
-  let nearSolidZ = null, nearSolidN = 0, nearSolid = null;
+  let nearBldZ = null, nearBldN = 0, nearRects = null;
   let talkHide = false;          // quest scenes: no door labels over a talk
   let bossLabelsOff = false;     // wave 6: the door labels hide while the boss intro card is up
   const focus = new THREE.Vector3();
@@ -929,10 +929,10 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     let nearFov = 0;
     // nearcam (near_cam.js, ?cam=near): close and low out of combat, today's top-down in a fight; phones never
     if (nearCam) {
-      const nbl = shown && shown.buildings; if (nearSolidZ !== nbl || (nbl && nearSolidN !== nbl.length)) { nearSolidZ = nbl; nearSolidN = nbl ? nbl.length : 0; nearSolid = nbl && nbl.length ? buildingSolid(nbl) : null; }   // houses only (a bush is a blocked cell too)
+      const nbl = shown && shown.buildings; if (nearBldZ !== nbl || (nbl && nearBldN !== nbl.length)) { nearBldZ = nbl; nearBldN = nbl ? nbl.length : 0; nearRects = nbl && nbl.length ? buildingRects(nbl) : null; }   // houses only (a bush is a blocked cell too)
       const ncm = nearCam.frame({ on: true, touch: touchDev || !!layout.touch, flight: !!fv, horizon: !!hpose || !!(view.cam && view.cam.mode === 'horizon'), combat: !!(meE && meE.inCombat && !meE.dead),
         boss: !!view.bossCam, place: isPlace(view.zone), hero: meE && meE.zone === view.zone ? { x: focus.x, z: focus.z } : null, zoom: view.zoom || 1 },
-        rdt, { pitch: pitchC, dist, fov: FOV, target }, { horizonPose, groundY, solid: nearSolid, lite: hLite });
+        rdt, { pitch: pitchC, dist, fov: FOV, target }, { horizonPose, groundY, rects: nearRects, lite: hLite });
       dev.near = nearCam.dev;
       if (ncm) { pitchC = ncm.pitch; dist = ncm.dist; nearFov = ncm.fov; target.set(ncm.target.x, ncm.target.y, ncm.target.z); if (ncm.hpose) hpose = ncm.hpose; }
     }
@@ -1258,8 +1258,9 @@ export function createRenderer3D(canvas, assets, opts = {}) {
       const e = an.a.e;
       if (!e || (e.dead && e.kind === 'mob') || (an.a.body && an.a.body.type === 'object' && an.a.body.o.userData.ground)) continue;
       const d = an.dev;
-      const top = Math.min(d.hy, d.fy) - pad, bot = d.fy + Math.max(6, d.hw * 0.3) + pad;
-      if (devX < d.fx - d.hw - pad || devX > d.fx + d.hw + pad || devY < top || devY > bot) continue;
+      const nb = nearCam && nearCam.k > 0;   // nearcam: from above a body leans away from the screen centre, so the box spans head and feet
+      const top = Math.min(d.hy, d.fy) - pad, bot = (nb ? Math.max(d.fy, d.hy) : d.fy) + Math.max(6, d.hw * 0.3) + pad;
+      if (devX < (nb ? Math.min(d.fx, d.hx) : d.fx) - d.hw - pad || devX > (nb ? Math.max(d.fx, d.hx) : d.fx) + d.hw + pad || devY < top || devY > bot) continue;
       if (nearCam && nearCam.k > 0 && id === state.playerId) { self = id; continue; }   // nearcam: the hero's back stands in front of what is clicked; itself only if nothing else is there
       if (!best || d.z < best.z) best = { id, z: d.z };
     }
