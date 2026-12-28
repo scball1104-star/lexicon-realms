@@ -150,15 +150,28 @@ export function scribeDungeonPick(w, Z, C0, p, t, v, b, fight, idle, st = {}) {
 // or three throws carried her into the next pack's aggro, and it joined with the first still up (Tarn Hollow @15: 59 of 60
 // runs, 18 of her 53 deaths, done/duelisttarn.md). While a Lunge foe is in the fight she steps away from an idle foe that is
 // within one throw plus a tile of its aggro radius. The Duelist only: the same rule cost the Wordstorm 14 deaths there.
-const THROW_PX = 64, THROW_ROOM = 16;
-/** The Duelist's step [dx, dy] away from an unpulled foe a Lunge could throw her onto, or null to play on. `idle`: the living foes not in the fight. */
-export function duelistPullStep(Z, C0, p, b, fight, idle) {
+// duelisttarn2 (backlog 250): since knock3 nothing throws her, so she stands where Hollowfang's fight began, beside the spot
+// his two Hollow Wolves were called (src/sim/dungeons.js summon: 2 tiles from him). The wolf she Brackets is held 10 s; when
+// the hold ends its 10 s leash clock (src/sim/ai.js) resets it, it walks back to that spot and, with her inside its 80 px
+// aggro, comes straight back: both adds on her when he falls in 41 of 60 runs, 50 returns, and all 40 of her Tarn deaths
+// (on 38319c1, before knock3: 5 returns, 4 deaths; done/duelisttarn2.md). As a player leaves room for a foe that evades,
+// she now also steps away from the home of a foe walking home (mode reset) and of a foe her hold lets go within HOLD_END
+// ticks. A foe with no home is skipped.
+const THROW_PX = 64, THROW_ROOM = 16, HOLD_END = 60;
+/** The Duelist's step [dx, dy] away from an unpulled foe a Lunge could throw her onto, or from the home of a foe that is
+ *  walking home or that her Bracket lets go within HOLD_END ticks, or null to play on. `idle`: the living foes not in the
+ *  fight. `tick`: the world tick (no tick: holds are not looked at). */
+export function duelistPullStep(Z, C0, p, b, fight, idle, tick = null) {
   if (b.signature !== SCRIBE_BLINK || p.cast) return null;
   if (!fight.some((m) => (C0.mobs[m.template].abilities || []).some((a) => /lunge|pounce/.test(a.id)))) return null;
-  const room = (m) => dpx(m, p) - ((C0.mobs[m.template] || {}).aggroRadius || 80);
-  const m = idle.filter((x) => x.ai && ['idle', 'walk', 'patrol'].includes(x.ai.mode)).sort((a, c) => room(a) - room(c))[0];
+  const ending = (x) => tick != null && (x.auras || []).some((a) => a.id === SCRIBE_HOLD && a.src === p.id && a.until != null && a.until - tick <= HOLD_END);
+  const home = (x) => (x.ai.anchor || x.spawn || null);   // as src/sim/ai.js homeOf
+  const at = (x) => (x.ai.mode === 'reset' || ending(x) ? home(x) : x);
+  const room = (m) => dpx(at(m), p) - ((C0.mobs[m.template] || {}).aggroRadius || 80);
+  const m = [...idle.filter((x) => x.ai && ['idle', 'walk', 'patrol', 'reset'].includes(x.ai.mode)), ...fight.filter((x) => x.ai && ending(x))]
+    .filter((x) => at(x)).sort((a, c) => room(a) - room(c))[0];
   if (!m || room(m) > THROW_PX + THROW_ROOM) return null;
-  const dx = Math.sign(p.x - m.x), dy = Math.abs(p.y - m.y) > 2 * TILE ? Math.sign(p.y - m.y) : 0;
+  const q = at(m), dx = Math.sign(p.x - q.x), dy = Math.abs(p.y - q.y) > 2 * TILE ? Math.sign(p.y - q.y) : 0;
   const [tx, ty] = tileOf({ x: p.x + dx * TILE, y: p.y + dy * TILE });
   return (Z.collision[ty] || '')[tx] === '.' ? [dx, dy] : null;
 }
@@ -407,7 +420,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
             if (!ground || v.can('wayfinder_briar_trap', tgt)) { stop(); send({ t: 'cast', ability: 'wayfinder_briar_trap', ...(ground ? { target: tgt.id } : {}) }); trapped = true; }
           }
         }
-        const away = cls === 'scribe' ? duelistPullStep(Z, C0, p, b, fight, foesIn().filter((m) => !fight.includes(m))) : null;   // duelistpull
+        const away = cls === 'scribe' ? duelistPullStep(Z, C0, p, b, fight, foesIn().filter((m) => !fight.includes(m)), w.tick) : null;   // duelistpull
         if (kiting || trapped) void 0;
         else if (away) send({ t: 'move', dx: away[0], dy: away[1] });
         else if (melee ? gap > 34 : gap > want + 20) moveTo(...tileOf(tgt));
