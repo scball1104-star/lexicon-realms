@@ -248,6 +248,80 @@ export const tests = [
     },
   },
   {
+    name: 'phys: beasts of every size dying against the real town walls, corners and doorways (all angles) are never thrown and never end in a wall',
+    async fn() {
+      // verify 12/28: a 1.8 m beast started 0.76 m into the town wall (cell 167,149) and was thrown 7 m in node, 20 to 40 m
+      // in the browser, ending inside solid cells
+      const zone = buildContent().zones.world, C = zone.collision;
+      const solid = (x, z) => (C[Math.floor(z)] || '')[Math.floor(x)] === '#';
+      const open = (x, z) => (C[z] || '')[x] === '.';
+      // sites: [x, z of the foe, the push toward the solid side]; the verifier's town wall spots first, then a scan
+      const sites = [[167.86, 149.75, [1, 0]], [167.86, 148.75, [1, 0]], [167.86, 150.75, [1, 0]]];
+      const found = { wall: 0, corner: 0, door: 0 };
+      for (let z = 120; z < 175 && (found.wall + found.corner + found.door) < 9; z++) for (let x = 150; x < 215; x++) {
+        if (!open(x, z)) continue;
+        const E = !open(x + 1, z), W = !open(x - 1, z), N = !open(x, z - 1), S = !open(x, z + 1);
+        if (found.corner < 3 && E && S && !W && !N) { sites.push([x + 0.8, z + 0.8, [0.7, 0.7]]); found.corner++; }
+        else if (found.door < 3 && E && W && !N && !S) { sites.push([x + 0.5, z + 0.5, [0, 1]]); found.door++; }
+        else if (found.wall < 3 && E && !W && !N && !S && open(x - 1, z) && open(x - 2, z)) { sites.push([x + 0.85, z + 0.5, [1, 0]]); found.wall++; }
+      }
+      assert(found.corner >= 2 && found.door >= 2 && found.wall >= 2, `the scan found sites ${JSON.stringify(found)}`);
+      const P = await phys();
+      const sizes = [[0.4, 0.5, 0.8], [0.5, 0.9, 1.4], [0.6, 1.0, 1.8], [0.9, 1.4, 2.4]];
+      let n = 0, worst = 0, inWall = [], far = [];
+      const trial = (spots, size, yaw, tag) => {
+        const scene = new THREE.Scene(), ctx = { zoneKey: `beast${n++}`, zone };
+        const F = spots.map(([x, z, d], i) => { const a = fakeFoe(scene, 10 + i, x, z, { size }); a.root.rotation.y = yaw + i * 0.7; return { a, x, z, d }; });
+        scene.updateMatrixWorld(true);
+        const start = F.map((f) => new THREE.Box3().setFromObject(f.a.body.c.o).getCenter(new THREE.Vector3()));
+        P.feed(F.map((f) => ({ type: 'death', id: f.a.id, killer: 100 + f.a.id })), 0, (i) => { const f = F.find((g) => g.a.id === i || g.a.id + 100 === i); if (!f) return null; return f.a.id === i ? f.a.root.position.clone() : new THREE.Vector3(f.x - f.d[0] * 1.3, 0, f.z - f.d[1] * 1.3); });
+        P.step(1 / 60, 0, ctx);
+        for (let i = 0; i < 180; i++) { for (const f of F) P.corpse(f.a, { id: f.a.id, dead: true }, 0, 0.01 + i / 60); P.step(1 / 60, 0.02 + i / 60, ctx); }
+        scene.updateMatrixWorld(true);
+        F.forEach((f, i) => {
+          const c = new THREE.Box3().setFromObject(f.a.body.c.o).getCenter(new THREE.Vector3()), d = Math.hypot(c.x - start[i].x, c.z - start[i].z);
+          worst = Math.max(worst, d);
+          if (d > 1.55) far.push(`${tag} ${d.toFixed(1)} m`);
+          if (solid(c.x, c.z)) inWall.push(`${tag} (${c.x.toFixed(2)}, ${c.z.toFixed(2)})`);
+        });
+      };
+      for (const size of sizes) {
+        for (const [x, z, d] of sites) for (let k = 0; k < 8; k++) trial([[x, z, d]], size, k * Math.PI / 4, `${size[2]} m at ${x},${z} yaw ${k * 45}`);
+        trial(sites.slice(0, 3).concat(sites.slice(0, 3).map(([x, z, d]) => [x - 0.6, z + 0.3, d])), size, 1.57, `${size[2]} m six at the town wall`);
+      }
+      if (process.env.PHYS_DEBUG) console.log('beasts', n, 'worst travel', worst.toFixed(2), 'netStops', P.dev.netStops, 'kept', P.dev.kept, 'pushed', P.dev.pushed);
+      eq(CAPS.travel, 1.5, 'the travel cap'); eq(far.length, 0, `none travels past 1.5 m (worst ${worst.toFixed(2)} m): ${far.slice(0, 4).join('; ')}`);
+      eq(inWall.length, 0, `none ends with its middle in a solid cell: ${inWall.slice(0, 4).join('; ')}`);
+      assert(P.dev.pushed > 20, `bodies that started in a wall were moved out (${P.dev.pushed})`);
+    },
+  },
+  {
+    name: 'phys: the safety net: a corpse shot off (any kind) is slowed, and past 1.5 m it is let go into today\'s death at its last good spot',
+    async fn() {
+      const P = await phys(), scene = new THREE.Scene(), ctx = { zoneKey: 'net' };
+      const h = fakeHuman(scene, 31, 5, 5), b = fakeFoe(scene, 32, 9, 5, { size: [0.6, 1.0, 1.8] });
+      scene.updateMatrixWorld(true);
+      P.step(1 / 60, 0, ctx);
+      P.corpse(h, { id: 31, dead: true }, 0, 0.01); P.corpse(b, { id: 32, dead: true }, 0, 0.01);
+      eq(P.dev.corpses, 0); P.step(1 / 60, 0.02, ctx); eq(P.dev.corpses, 2, 'both have bodies');
+      for (const rb of h.lrPhys.rag.bodies) rb.setLinvel({ x: 40, y: 0, z: 0 }, true);
+      b.lrPhys.rb.setLinvel({ x: 0, y: 0, z: 40 }, true);
+      P.step(1 / 60, 0.04, ctx);
+      const sp = (rb) => { const v = rb.linvel(); return Math.hypot(v.x, v.y, v.z); };
+      if (h.lrPhys.rb) assert(Math.max(...h.lrPhys.rag.bodies.map(sp)) <= 8.01, 'the ragdoll slowed to 8 m/s');
+      for (let i = 0; i < 60; i++) { P.corpse(h, { id: 31, dead: true }, 0, 0.05 + i / 60); P.corpse(b, { id: 32, dead: true }, 0, 0.05 + i / 60); P.step(1 / 60, 0.05 + i / 60, ctx); }
+      eq(P.dev.netStops, 2, 'both let go'); eq(P.dev.corpses, 0, 'their bodies gone');
+      eq(h.lrPhys.net, 'far'); eq(b.lrPhys.net, 'far');
+      scene.updateMatrixWorld(true);
+      const pel = new THREE.Vector3(); h.root.traverse((x) => { if (x.name === 'pelvis') x.getWorldPosition(pel); });
+      assert(Math.hypot(pel.x - 5, pel.z - 5) < 0.05, `the ragdoll is back at its root for today's death (${pel.x.toFixed(2)}, ${pel.z.toFixed(2)})`);
+      const c = new THREE.Box3().setFromObject(b.body.c.o).getCenter(new THREE.Vector3());
+      assert(Math.hypot(c.x - 9, c.z - 5) <= 1.5 && Math.abs(c.z - 5) > 0.05, `the beast stands at its last good spot, within 1.5 m (${c.x.toFixed(2)}, ${c.z.toFixed(2)})`);
+      const up = new THREE.Vector3(0, 1, 0).transformDirection(b.body.c.o.children[0].matrixWorld);
+      assert(up.y > 0.99, 'upright on its pivot, for its own death pose');
+    },
+  },
+  {
     name: 'phys: past the cap a ragdoll keeps the pose it fell in (held over the clip player) until its fade',
     async fn() {
       // verify 12/27: the 9th corpse froze the oldest, whose bones went back to the death clip (it stood up again)
@@ -323,6 +397,17 @@ export const tests = [
       assert(free.mx > 11.3, `the control: with no body there the barrel flies past x 11.3 (${free.mx.toFixed(2)})`);
       assert(blocked.mx < 11.0, `stopped at the live body at x 11.2 (barrel centre reached ${blocked.mx.toFixed(2)})`);
       eq(blocked.actors, 0, 'its capsule went when the barrel stopped moving (asleep or past its life)');
+      // a zone change while a barrel is in the air: it is set down upright where it is (the old zone's group is kept)
+      {
+        const Q = await phys(), g = mkGroup([[10.5, 10.5]]), c = { zoneKey: 'za', group: g.group };
+        Q.step(1 / 60, 0, c);
+        Q.feed([{ type: 'death', id: 5, killer: null }], 0.01, (id) => (id === 5 ? new THREE.Vector3(9.8, 0, 10.5) : null));
+        for (let i = 0; i < 18; i++) Q.step(1 / 60, 0.02 + i / 60, c);
+        g.im.getMatrixAt(0, m); assert(m.elements[13] > 0.45, `in the air (${m.elements[13].toFixed(2)})`);
+        Q.step(1 / 60, 0.4, { zoneKey: 'zb', group: new THREE.Group() });
+        g.im.getMatrixAt(0, m);
+        assert(Math.abs(m.elements[13] - 0.4) < 1e-6 && Math.abs(m.elements[5] - 1) < 1e-6, `set down upright (foot ${(m.elements[13] - 0.4).toFixed(2)}, up ${m.elements[5].toFixed(2)})`);
+      }
     },
   },
   {

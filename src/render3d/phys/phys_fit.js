@@ -15,6 +15,7 @@ export const CAPS = Object.freeze({
   props: 16,           // loose props moving at once (more in a blast wait still; they are hit again by the next)
   step: 1 / 60,        // fixed physics step (s)
   maxSteps: 3,         // per drawn frame; time past that is dropped (a slow frame never snowballs)
+  travel: 1.5,         // m a corpse may move from where it died (past it, or in a wall, the physics lets it go)
   propLife: 6,         // s a prop may move before it is frozen where it is
   restAfter: 0.4,      // s asleep before a prop's body is removed (it keeps its last pose)
   idleFree: 5,         // s with no moving body before the ground patches and walls are freed

@@ -38,7 +38,7 @@ const NEIGHBOUR_R = 1.7;   // m: loose props this close to a kicked one get a bo
 
 export function createPhys3d(THREE, { abilities = null, R = null, src = '../../vendor/rapier/rapier3d-compat.min.js' } = {}) {
   let RAP = null, world = null;
-  const dev = { ready: false, failed: null, corpses: 0, props: 0, bodies: 0, stepMs: 0, steps: 0, patches: 0, walls: 0, made: { corpses: 0, props: 0, wobbles: 0 }, frozen: 0, kept: 0, maxBodies: 0, loose: 0, mapped: 0, obstacles: 0, wobbles: 0, actors: 0, pushed: 0 };
+  const dev = { ready: false, failed: null, corpses: 0, props: 0, bodies: 0, stepMs: 0, steps: 0, patches: 0, walls: 0, made: { corpses: 0, props: 0, wobbles: 0 }, frozen: 0, kept: 0, netStops: 0, maxBodies: 0, loose: 0, mapped: 0, obstacles: 0, wobbles: 0, actors: 0, pushed: 0 };
   const ready = (R ? Promise.resolve(R) : import(src).then((m) => m.default || m))
     .then(async (M) => { await M.init(); RAP = M; dev.ready = true; })
     .catch((e) => { dev.failed = String(e && e.message || e); console.warn('Lexicon Realms phys: Rapier did not load; deaths and props stay as they are', e); });
@@ -106,28 +106,29 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
       walls.set(k, rb);
     }
   }
-  /** How far to move a body whose world box b starts overlapping wall cells (not the cell under its centre): { x, z },
-   *  at most 0.6 m. A foe dying a step from a wall used to be let in (its walls were dropped); now it is moved out. */
-  function pushOut(b) {
-    let sx = 0, sz = 0;
-    if (!zone || !zone.collision) return { x: 0, z: 0 };
-    const c0x = Math.floor((b.min.x + b.max.x) / 2), c0z = Math.floor((b.min.z + b.max.z) / 2), E = 0.01;
-    for (let it = 0; it < 4; it++) {
-      let moved = false;
-      const x0 = b.min.x + sx, x1 = b.max.x + sx, z0 = b.min.z + sz, z1 = b.max.z + sz;
-      for (let cz = Math.floor(z0); cz <= Math.floor(z1 - 1e-6) && !moved; cz++) for (let cx = Math.floor(x0); cx <= Math.floor(x1 - 1e-6) && !moved; cx++) {
-        if ((cx === c0x && cz === c0z) || !wallBox(cx, cz)) continue;
-        const o = [x1 - cx, cx + 1 - x0, z1 - cz, cz + 1 - z0];
-        if (o.some((v) => v <= 0)) continue;
-        const m = Math.min(...o);
-        if (m === o[0]) sx -= m + E; else if (m === o[1]) sx += m + E; else if (m === o[2]) sz -= m + E; else sz += m + E;
-        moved = true;
-      }
-      if (!moved) break;
+  /** Does world box b (moved by sx, sz) overlap a wall cell other than (c0x, c0z)? (the overlap of the first, or null) */
+  function wallHit(b, sx, sz, c0x, c0z) {
+    const x0 = b.min.x + sx, x1 = b.max.x + sx, z0 = b.min.z + sz, z1 = b.max.z + sz;
+    for (let cz = Math.floor(z0); cz <= Math.floor(z1 - 1e-6); cz++) for (let cx = Math.floor(x0); cx <= Math.floor(x1 - 1e-6); cx++) {
+      if ((cx === c0x && cz === c0z) || !wallBox(cx, cz)) continue;
+      const o = [x1 - cx, cx + 1 - x0, z1 - cz, cz + 1 - z0];
+      if (o.every((v) => v > 1e-4)) return o;
     }
-    const n = Math.hypot(sx, sz);
-    if (n > 0.6) { sx *= 0.6 / n; sz *= 0.6 / n; }
-    return { x: sx, z: sz };
+    return null;
+  }
+  /** How far to move a body whose world box b starts overlapping wall cells (all but the cell under its root, the sim's
+   *  own open cell, at cx, cz): { x, z, left }, at most `cap` m. left: still overlapping after the move (the caller
+   *  then keeps today's death). The whole box counts, so a long beast across a wall is moved its full length out (a
+   *  1.8 m beast started 0.76 m into the town wall and was thrown 7 to 40 m, verify 12/28). */
+  function pushOut(b, cx, cz, cap = 1.2) {
+    if (!zone || !zone.collision || !wallHit(b, 0, 0, cx, cz)) return { x: 0, z: 0, left: false };
+    // the shortest move that clears every wall cell at once (rings of 5 cm, 16 ways round; one cell at a time could
+    // push a body from one wall cell into the next and back)
+    for (let r = 0.05; r <= cap + 1e-6; r += 0.05) for (let k = 0; k < 16; k++) {
+      const a = k * Math.PI / 8, x = Math.round(Math.cos(a) * r * 1000) / 1000, z = Math.round(Math.sin(a) * r * 1000) / 1000;
+      if (!wallHit(b, x, z, cx, cz)) return { x, z, left: false };
+    }
+    return { x: 0, z: 0, left: true };
   }
   const capsule = (s) => { const c = RAP.ColliderDesc.capsule(s.hh, s.r); if (s.axis === 'x') c.setRotation(quatOf(0, 0, Math.PI / 2)); else if (s.axis === 'z') c.setRotation(quatOf(Math.PI / 2, 0, 0)); return c; };
   function quatOf(x, y, z) { q.setFromEuler(new THREE.Euler(x, y, z)); return { x: q.x, y: q.y, z: q.z, w: q.w }; }
@@ -193,22 +194,32 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
       wallsNear(p.x, p.z);
       // the bones' box (with the capsules' radius): out of any wall it starts in
       const bb = new THREE.Box3(); o.traverse((x) => { if (x.isBone) bb.expandByPoint(wp.setFromMatrixPosition(x.matrixWorld)); });
-      if (!bb.isEmpty()) { const s = pushOut(bb.expandByScalar(0.12)); if (s.x || s.z) { rag.shift(s.x, s.z); dev.pushed++; } }
-      const L = { kind: 'corpse', rag, rb: rag.bodies[0], a, o, t0: lastNow };
+      let s = { x: 0, z: 0, left: false };
+      if (!bb.isEmpty()) s = pushOut(bb.expandByScalar(0.12), Math.floor(p.x), Math.floor(p.z));
+      if (s.left) { rag.free(); rag.restore(); a.lrPhysNo = true; dev.kept++; return null; }   // no room: today's death
+      if (s.x || s.z) { rag.shift(s.x, s.z); dev.pushed++; }
+      const c0 = rag.bodies[0].translation();
+      const L = { kind: 'corpse', rag, rb: rag.bodies[0], a, o, t0: lastNow, start: [c0.x - s.x, c0.z - s.z], ok: null };
       a.lrPhys = L; live.push(L); dev.made.corpses++; dev.made.ragdolls = (dev.made.ragdolls || 0) + 1;
       return L;
     }
     // the death pose's tip and sink come off; the pose the body had alive stays (kit bodies stand at y 0)
+    const was = { p: o.position.clone(), r: o.rotation.clone() };
     const rest = { p: o.position.clone(), r: o.rotation.clone() };
     rest.r.z = 0; if (a.body.c.family === 'kit') rest.p.y = 0;
     o.position.copy(rest.p); o.rotation.copy(rest.r);
     o.updateMatrixWorld(true);
     const b = rootBox(a, o);
-    const shapes = fitBody({ min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] });
     const p = a.root.position, rq = a.root.quaternion;
+    // the walls where it falls, and the body's whole start box (its full length) out of them before the first step
+    const wb = new THREE.Box3().copy(b).applyMatrix4(a.root.matrixWorld);
+    wallsNear(p.x, p.z);
+    const sh = pushOut(wb, Math.floor(p.x), Math.floor(p.z));
+    if (sh.left) { o.position.copy(was.p); o.rotation.copy(was.r); a.lrPhysNo = true; dev.kept++; return null; }   // no room: today's death
+    const shapes = fitBody({ min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] });
     const piv = new THREE.Group(); piv.name = 'phys_corpse';
     a.root.add(piv); piv.add(o);
-    const rb = world.createRigidBody(RAP.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation({ x: rq.x, y: rq.y, z: rq.z, w: rq.w })
+    const rb = world.createRigidBody(RAP.RigidBodyDesc.dynamic().setTranslation(p.x + sh.x, p.y, p.z + sh.z).setRotation({ x: rq.x, y: rq.y, z: rq.z, w: rq.w })
       .setLinearDamping(0.35).setAngularDamping(0.9).setCanSleep(true));
     for (const s of shapes) world.createCollider(collider(s).setTranslation(s.at[0], s.at[1], s.at[2]).setFriction(0.95).setRestitution(0.12).setDensity(1).setCollisionGroups(GROUPS.solid), rb);
     const kv = knock(from, [p.x, p.z], (d && d.k) || (h && h.k) || 1, e.id);
@@ -220,18 +231,49 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
       const wr = 5.5 * (side.dot(push) >= 0 ? 1 : -1);
       rb.setAngvel({ x: ax.x * wr + kv.w[0] * 0.3, y: kv.w[1], z: ax.z * wr + kv.w[2] * 0.3 }, true);
     } else rb.setAngvel({ x: kv.w[0], y: kv.w[1], z: kv.w[2] }, true);
-    // the ground and walls where it falls (world box of the start shape, so a body against a wall is not shot out)
-    const wb = new THREE.Box3().copy(b).applyMatrix4(a.root.matrixWorld);
     ground(p.x, p.z);
     for (const [ox, oz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) ground(p.x + ox, p.z + oz);
-    wallsNear(p.x, p.z);
-    const sh = pushOut(wb);
-    if (sh.x || sh.z) { const t = rb.translation(); rb.setTranslation({ x: t.x + sh.x, y: t.y, z: t.z + sh.z }, true); dev.pushed++; }
-    const L = { kind: 'corpse', rb, a, o, piv, rest, t0: lastNow };
+    if (sh.x || sh.z) dev.pushed++;
+    const cOff = new THREE.Vector3().addVectors(b.min, b.max).multiplyScalar(0.5);   // the box centre from the root (root frame)
+    const L = { kind: 'corpse', rb, a, o, piv, rest, t0: lastNow, cOff, start: [(wb.min.x + wb.max.x) / 2, (wb.min.z + wb.max.z) / 2], ok: null };
     a.lrPhys = L;
     live.push(L);
     dev.made.corpses++;
     return L;
+  }
+  // ---------- the safety net (verify 12/28): no corpse flies, travels far or ends in a wall ----------
+  const VMAX = 8;   // m/s: no corpse body moves faster
+  /** The corpse's middle now: the ragdoll's pelvis, or the tumbling body's box centre. */
+  function middle(L, out) {
+    const t = L.rb.translation();
+    if (L.rag) return out.set(t.x, t.y, t.z);
+    const r = L.rb.rotation();
+    return out.copy(L.cOff).applyQuaternion(q.set(r.x, r.y, r.z, r.w)).add(v3.set(t.x, t.y, t.z));
+  }
+  function capSpeed(rb) {
+    const v = rb.linvel(), n = Math.hypot(v.x, v.y, v.z);
+    if (n > VMAX) rb.setLinvel({ x: v.x * VMAX / n, y: v.y * VMAX / n, z: v.z * VMAX / n }, true);
+  }
+  /** After each step: too fast is slowed; past CAPS.travel from where it died, or its middle in a solid cell, the
+   *  physics lets it go and it plays today's death pose at the last good spot (a ragdoll: at its root, the sim's spot). */
+  function guard(L) {
+    for (const rb of L.rag ? L.rag.bodies : [L.rb]) capSpeed(rb);
+    const c = middle(L, wp);
+    const far = Math.hypot(c.x - L.start[0], c.z - L.start[1]) > CAPS.travel;
+    if (far || solidAt(Math.floor(c.x), Math.floor(c.z))) { letGo(L, far ? 'far' : 'wall'); return false; }
+    L.ok = [c.x, c.z];
+    return true;
+  }
+  function letGo(L, why) {
+    remove(L);
+    L.net = why; dev.netStops++;
+    if (L.rag) { L.rag.restore(); return; }
+    // the pivot back upright at the last good spot (where it started if none yet); the creature's own update poses the death
+    const root = L.a.root, ok = L.ok || L.start;
+    const dx = ok[0] - L.start[0], dz = ok[1] - L.start[1];
+    qi.copy(root.quaternion).invert();
+    L.piv.quaternion.identity();
+    L.piv.position.set(dx, groundY(root.position.x + dx, root.position.z + dz) - root.position.y, dz).applyQuaternion(qi);   // (the root only turns about y)
   }
   function undoCorpse(a) {
     const L = a.lrPhys; if (!L) return;
@@ -246,7 +288,7 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
     if (!e.dead) { if (L) undoCorpse(a); return; }
     if (L) {
       if (L.rag) { if (L.hold) L.hold(); return; }   // the bones are posed after the step (held, past the cap)
-      if (L.o.parent !== L.piv) return;              // the body was rebuilt: leave it
+      if (L.o.parent !== L.piv || L.net) return;     // the body was rebuilt, or the net stopped it (today's death pose)
       L.o.position.copy(L.rest.p); L.o.rotation.copy(L.rest.r);   // the creature's update tipped it again: undo
       return;
     }
@@ -290,7 +332,7 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
       for (const pt of parts) if (!pt.im.userData.lrPhysBound) { pt.im.userData.lrPhysBound = true; if (!pt.im.boundingSphere && pt.im.computeBoundingSphere) pt.im.computeBoundingSphere(); if (pt.im.boundingSphere) pt.im.boundingSphere.radius += LOOSE_BOUND; }   // once (a zone may be mapped again)
       // on a solid cell the sim walks round it: an obstacle (rocks in place only), else decorative (slides and tumbles)
       const ck = `${Math.floor(pos.x)},${Math.floor(pos.z)}`, obst = solidAt(Math.floor(pos.x), Math.floor(pos.z));
-      const P = { i: idx, url: rec.url, parts, pos, quat, scl, size, ctr, shape: propShape(rec.url, [size.x, size.y, size.z]), L: null, obst, W: null, r: Math.max(size.x, size.z) / 2 };
+      const P = { i: idx, url: rec.url, parts, pos, quat, scl, size, ctr, shape: propShape(rec.url, [size.x, size.y, size.z]), L: null, obst, W: null, r: Math.max(size.x, size.z) / 2, y0: pos.y, q0: quat.clone() };
       out.list.push(P);
       if (obst) { if (!out.obst.has(ck)) out.obst.set(ck, []); out.obst.get(ck).push(P); } else out.cells.add(ck);
     });
@@ -421,6 +463,7 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
     if (!world || ctx.zoneKey !== zoneKey) {   // a new place: a fresh world (the old zone's bodies went with its actors)
       if (world) for (const L of live) if (L.kind === 'corpse' && L.a) L.a.lrPhys = null;
       for (const P of [...wobbles]) settle(P);
+      for (const L of live) if (L.kind === 'prop') { const P = L.prop; P.pos.y = P.y0; P.quat.copy(P.q0); drawProp(P); P.L = null; }   // one in the air is set down upright where it is (verify 12/28)
       newWorld(); zoneKey = ctx.zoneKey; props = null; sources = []; acc = 0;
     }
     zone = ctx.zone || null;
@@ -439,7 +482,7 @@ export function createPhys3d(THREE, { abilities = null, R = null, src = '../../v
     rock(now);
     const s = stepsFor(acc, dt);
     acc = s.acc;
-    for (let i = 0; i < s.n; i++) world.step();
+    for (let i = 0; i < s.n; i++) { world.step(); for (const L of [...live]) if (L.kind === 'corpse') guard(L); }
     dev.steps = s.n;
     // poses onto the drawn things
     for (const L of [...live]) {
