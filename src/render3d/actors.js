@@ -550,11 +550,12 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
   let groundOf = { zone: null, free: null };   // the shown zone's open-ground test (set by the renderer: A.ground = zone data)
   const fv = new THREE.Vector3(), fInv = new THREE.Matrix4();
   /** A foe body's footprint in its own frame (it faces +z): half-width, ahead, behind (m). From its posed mesh
-   *  vertices between ankle and chest height, 95th / 97th percentiles, so a held weapon or a tail tip does not count. */
+   *  vertices above the ankles, 95th / 97th percentiles, so a held weapon or a tail tip does not count. (No upper
+   *  bound: a bear's or a wolf's head is its front, and it is high on the body.) */
   function measureFoot(a, obj) {
     a.root.updateWorldMatrix(true, true);
     fInv.copy(a.root.matrixWorld).invert();
-    const xs = [], zs = [], h = a.height || 1.5;
+    const xs = [], zs = [];
     obj.traverse((m) => {
       if (!m.isMesh || !m.visible) return;
       const mt = Array.isArray(m.material) ? m.material[0] : m.material;
@@ -564,7 +565,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       for (let i = 0; i < pos.count; i += step) {
         if (m.isSkinnedMesh) m.getVertexPosition(i, fv); else fv.fromBufferAttribute(pos, i);
         fv.applyMatrix4(m.matrixWorld).applyMatrix4(fInv);
-        if (Math.abs(fv.x) > 6 || Math.abs(fv.z) > 6 || fv.y < 0.08 || fv.y > 0.85 * h) continue;
+        if (Math.abs(fv.x) > 6 || Math.abs(fv.z) > 6 || fv.y < 0.08) continue;
         xs.push(Math.abs(fv.x)); zs.push(fv.z);
       }
     });
