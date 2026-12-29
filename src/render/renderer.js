@@ -35,6 +35,7 @@ import { isPlaceZone, doorMouths } from './dungeon_plan.js';
 import { placeLive, drawBrazier, drawFlames, drawDoorMouth, drawTelegraphs2d, drawDoorLabels2d } from './dungeon2d.js';
 import { drawBossMarks2d } from './boss_marks2d.js';   // wave 10 dbosses: the boss fight ground marks
 import { drawRealms2Ground, drawRealms2Over } from './realms2_2d.js';
+import { targetOffsets, easeOffset, openGround, ZERO } from './body_space.js';   // meleeoverlap: bodies apart where drawn
 import { SPECIES } from '../data/species.js';   // species slice 1: the 2D view only tints a people's hero (?species=1 sends e.species)   // wave 3 realms2: lantern cones, fog banks, the sandstorm
 
 function canvas2d(w, h) {
@@ -161,6 +162,34 @@ export function createRenderer(canvas, assets, { zones, abilities = null }) {
     return [p.x + (e.x - p.x) * alpha, p.y + (e.y - p.y) * alpha];
   }
 
+  // meleeoverlap (BACKLOG 204): living heroes and foes keep apart by their drawn width (body_space.js); drawing only, the
+  // sim spots stay in simPos (ground warnings are drawn there). ?bodyspace=0 (drivers) draws every body on its sim spot.
+  const spaceOff = typeof location !== 'undefined' && /[?&]bodyspace=0(&|$)/.test(location.search || '');
+  let spaceCur = new Map();      // id -> drawn offset [ox, oy] px
+  const footR = new Map();       // id -> footprint radius (px): half the width of its drop shadow (as drawn below), last frame
+  let groundOf = { zone: null, free: null };   // the zone's open-ground test, made once per zone
+  function spaceOffsets(ents, simPos, prevById, view, dt, zone) {
+    const list = [];
+    if (!spaceOff) for (const e of ents) {
+      if (e.dead || (e.kind !== 'mob' && e.kind !== 'player') || e.flight || e.mount || e.sitting || (e.swim && (e.swim.under || e.swim.surf))) continue;
+      const r = footR.get(e.id); if (!r) continue;
+      const [x, y] = simPos.get(e.id);
+      list.push({ id: e.id, x, y, rad: () => r, cap: r + 6, w: e.id === view.followId ? 0 : e.kind === 'player' ? 0.5 : e.rank === 'boss' ? 0.5 : 1 });
+    }
+    if (groundOf.zone !== zone) groundOf = { zone, free: openGround(zone) };
+    const tgt = list.length > 1 ? targetOffsets(list, groundOf.free) : null;
+    const next = new Map();
+    for (const e of ents) {
+      const p = prevById.get(e.id);
+      const o0 = (p && p.zone === e.zone && spaceCur.get(e.id)) || ZERO;
+      const o = e.dead && e.kind === 'mob' ? o0 : easeOffset(o0, (tgt && tgt.get(e.id)) || ZERO, dt);   // a corpse lies where it fell
+      if (o !== ZERO) next.set(e.id, o);
+    }
+    spaceCur = next;
+    if (footR.size > ents.length + 32) { const here = new Set(ents.map((e) => e.id)); for (const id of footR.keys()) if (!here.has(id)) footR.delete(id); }
+    return next;
+  }
+
   function draw(prevSnap, snap, alpha, view) {
     const tStart = performance.now();
     layout = layoutFor(canvas.width, canvas.height, view.zoom || 1, { touch: !!view.touch, hud: view.hud || 'big', dpr: view.dpr || 1, inset: view.inset });
@@ -206,7 +235,9 @@ export function createRenderer(canvas, assets, { zones, abilities = null }) {
       if (!e.dead || e.kind === 'player') { ents.push(e); continue; }
       if (e.kind === 'mob') { const d = corpses.get(e.id); if (d != null && d >= 0 && now - d < CORPSE_SECS) ents.push(e); }
     }
-    const pos = new Map(ents.map((e) => [e.id, lerpEntity(prevById, e, alpha)]));
+    const simPos = new Map(ents.map((e) => [e.id, lerpEntity(prevById, e, alpha)]));
+    const offs = spaceOffsets(ents, simPos, prevById, view, dt, zone);
+    const pos = offs.size ? new Map([...simPos].map(([id, p]) => { const o = offs.get(id); return [id, o ? [p[0] + o[0], p[1] + o[1]] : p]; })) : simPos;
 
     const focus = pos.get(view.followId);
     // the camera may run a little past the map's bottom edge, so a hero at a south gate is never under the ability bar
@@ -264,9 +295,10 @@ export function createRenderer(canvas, assets, { zones, abilities = null }) {
       }
       const it = { sortY: e.flight ? 1e9 : Math.round(y), ent: e, x: Math.round(x), y: Math.round(y), corpse: e.dead && e.kind === 'mob' };   // a hero on a kite draws over everything
       it.f = book.frameFor(e, t, fx.state(e.id, now));
+      if (it.f && !it.corpse && (e.kind === 'mob' || e.kind === 'player')) footR.set(e.id, Math.min(it.f.w, 24) * 0.3);   // meleeoverlap: half its drop shadow
       // h: from the feet to the first opaque row of the frame (the head), so quest marks and arrows sit on the head
       const top = it.f ? occ.opaqueTop(it.f.img, it.f.sx, it.f.sy, it.f.w, it.f.h) : 0;
-      newAnchors.set(e.id, { x: it.x, y: it.y, h: it.f ? Math.max(6, it.f.oy - top) : 20, hand: it.f && it.f.hand ? [it.f.hand[0] - it.f.ox, it.f.oy - it.f.hand[1]] : null });
+      newAnchors.set(e.id, { x: it.x, y: it.y, h: it.f ? Math.max(6, it.f.oy - top) : 20, w: it.f ? it.f.w : 16, r: footR.get(e.id) || null, sx: simPos.get(e.id)[0], sy: simPos.get(e.id)[1], hand: it.f && it.f.hand ? [it.f.hand[0] - it.f.ox, it.f.oy - it.f.hand[1]] : null });
       list.push(it);
     }
     anchors = newAnchors;
@@ -275,7 +307,7 @@ export function createRenderer(canvas, assets, { zones, abilities = null }) {
     // ground zones (Scatter Letters, Sanctuary Peal, ink trails...) lie under every actor
     for (const [e, x, y] of grounds) objArt.drawGround(g, e, x, y, cam, now);
     // red ground warnings for telegraphed casts (bosses), under every actor
-    dev.telegraphs = drawTelegraphs2d(g, snap, abilities, (id) => { const p = pos.get(id); return p || null; }, cam, zoneId);
+    dev.telegraphs = drawTelegraphs2d(g, snap, abilities, (id) => { const p = simPos.get(id); return p || null; }, cam, zoneId);   // meleeoverlap: where the blow is tested
     dev.bossMarks = drawBossMarks2d(g, snap.bossMarks, cam, zoneId, (snap.tick || 0) / 20);   // wave 10 dbosses
     dev.cones = drawRealms2Ground(g, snap, (id) => pos.get(id) || null, cam, zoneId);
 
@@ -679,8 +711,9 @@ export function createRenderer(canvas, assets, { zones, abilities = null }) {
     },
     devToWorld,
     worldToHud,
-    /** Where an entity was drawn last frame: { x, y (feet, world px), h (sprite height) } or null (nameplates, quest marks). */
-    anchorOf(id) { const a = anchors.get(id); return a ? { x: a.x, y: a.y, h: a.h } : null; },
+    /** Where an entity was drawn last frame: { x, y (feet, world px), h (sprite height) } or null (nameplates, quest marks).
+     *  Drivers also read w (frame width), r (its footprint radius) and sx, sy (its sim spot; x, y may sit aside, body_space.js). */
+    anchorOf(id) { const a = anchors.get(id); return a ? { x: a.x, y: a.y, h: a.h, w: a.w, r: a.r, sx: a.sx, sy: a.sy } : null; },
     dev,
     /** Sheets still loading (drivers wait for 0 before a screenshot). */
     get loading() { return lazy.pending; },
