@@ -24,6 +24,21 @@
 <body>
   <canvas id="game" tabindex="0"></canvas>
   <div id="safe"></div>
+  <script>
+    // gfxwebgpu (2026-12-26): ?gfx=hd&gpu=webgpu draws the HD tier with three.js r188's WebGPURenderer. This import map
+    // sends the game's three.js (r170) to the r188 build (src/vendor/three_r188/three_gpu.js), so one copy loads. No
+    // WebGPU in this browser, or a WebGPU start that failed on this tab (lr_gpu_fail), maps nothing: today's path loads.
+    (function () {
+      try {
+        var q = new URLSearchParams(location.search), hd = q.get('gfx') === 'hd' || localStorage.getItem('lr_gfx') === 'hd';
+        if (q.get('gpu') !== 'webgpu' || !hd || !navigator.gpu || sessionStorage.getItem('lr_gpu_fail')) return;
+        var m = document.createElement('script');
+        m.type = 'importmap';
+        m.textContent = JSON.stringify({ imports: { './src/vendor/three/three.module.min.js': './src/vendor/three_r188/three_gpu.js' } });
+        document.currentScript.after(m);
+      } catch (e) { /* no storage: today's path */ }
+    })();
+  </script>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

@@ -19,6 +19,7 @@ import { createRider, createYard } from './mount3d.js';
 import { gaitFor, reportFeet, GAITS } from '../core/footfall.js';   // partyfix: the step sounds follow the drawn feet
 import { createLean, leanStep, leanPose } from './anim_lean.js';   // animpolish: a lean into turns, starts and stops
 import { createAnimKit } from './anim_kit.js';   // heroes' combat moments over the clips (approved 2026-11-23)
+import { gfxHD } from './gfx_flag.js';   // heroart: the HD bodies' look (heroart/index.js) loads only behind the HD flag
 // animforge (2026-11-28): our own clips (tools/animforge) over the library: bow, shield, daggers, casts, hits, emotes
 import { createClipLayer, LR_COMBAT_IDLE, LR_SIT, LR_RIDE, attackClipFor, castClipFor, releaseClipFor, hitClipFor } from './anim_clips.js';
 import { groundY } from './ground_plan.js';   // wave 5 ground kit: the visible ground height
@@ -30,6 +31,8 @@ import { bodyWalk } from './lod_kit.js';   // perf60: hidden bodies stay out of 
 import { tollingHammersLook, wearsLegend } from './legend_kit.js';   // the skill legendaries (2026-11-27): Tolling Hammers
 
 import { isSummon3d, summonBody, inkOver, groundSummon } from './summons3d.js';   // the heroes' summons (playtest 12/22)
+let spKit = null;   // species slice 1: species_kit.js, loaded on the first body with a people (spec.species: ?species=1 only)
+const speciesKit = () => spKit || (spKit = import('./species_kit.js').catch((err) => { spKit = null; throw err; }));
 
 const PX = 16;
 const CORPSE_SECS = 4, CORPSE_FADE = 1.5;
@@ -288,16 +291,23 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
   const tmp = new THREE.Vector3();
   const rider = createRider(L, quality), yard = createYard(L, layer);   // mounts (mount3d.js): the animal under a hero, Wynn's yard
   const emotes = createEmoteKit(THREE, L, quality, { off: typeof location !== 'undefined' && new URLSearchParams(location.search).get('anim') === '0' });   // ?anim=0: today's look
+  // heroart (BACKLOG 245): skin, eyes, hair, rim and contact shadows on the bodies, HD flag only (null with it off)
+  // desktop only (phones keep HD without it); a new body is hooked before its pre-compile, so it never relinks on first sight
+  let heroArt = null;
+  const haWait = gfxHD() && !(typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches)
+    ? import('./heroart/index.js').then((m) => { heroArt = m.createHeroArt({ scene, layer, actors, compile }); }, (e) => console.warn('heroart', e)) : null;
+  const haHook = (b) => haWait.then(() => (b && heroArt ? heroArt.hookNew(b) : b));
 
   async function buildBody(a, e) {
     if (e.kind === 'player' || e.kind === 'npc') {
-      const spec = e.kind === 'player' ? heroSpec(e.cls, e.look, e.equip, items, e.app) : e.double && actors.get(e.owner) ? ((o) => heroSpec(o.cls, o.look, o.equip, items, o.app))(actors.get(e.owner).e) : npcSpec(e.template, e.sprite);
+      const spec = e.kind === 'player' ? heroSpec(e.cls, e.look, e.equip, items, e.app, e.species) : e.double && actors.get(e.owner) ? ((o) => heroSpec(o.cls, o.look, o.equip, items, o.app, o.species))(actors.get(e.owner).e) : npcSpec(e.template, e.sprite);
       const ch = await assemble(L, spec);
       if (e.kind === 'player') { ch.anim = createAnimKit(THREE, ch, { cls: spec.cls }); ch.lr = createClipLayer(THREE, ch); }   // before anything moves the bones
       else if (emotes.npcKit(e)) ch.npcKit = createAnimKit(THREE, ch, { cls: 'warden' });   // wave 7 anim: work loops, a look round
       const local = new THREE.Group();   // per-body world-space extras (cape, trails)
       const dressed = await dress(L, ch, spec, local, { low: !!quality.low });
       await finishApp(L, ch, spec);      // no app: nothing (today's look)
+      if (spec.species) await speciesKit().then((m) => m.finishSpecies(L, ch, spec), (err) => console.warn('species kit', err));   // species slice 1: lazy
       if (e.double) inkOver(ch);
       ch.o.scale.multiplyScalar(spec.scale || 1);
       ch.o.traverse((m) => { if (m.isMesh) m.castShadow = !!quality.shadows; });
@@ -342,7 +352,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     if (b.type === 'creature') { for (const m of b.c.mats) m.dispose(); if (b.c.release) b.c.release(); if (!/^(wolf|ram|shade|human)$/.test(b.c.family)) b.c.o.traverse((m) => { if (m.isMesh && !m.geometry.userData.shared) m.geometry.dispose(); }); }
   }
   function wantSig(e) {
-    if (e.kind === 'player') return heroSpec(e.cls, e.look, e.equip, items, e.app).sig;
+    if (e.kind === 'player') return heroSpec(e.cls, e.look, e.equip, items, e.app, e.species).sig;
     return e.kind === 'npc' ? 'npc:' + e.template : e.kind === 'mob' ? 'mob' : 'obj';
   }
   function create(e, now = true) {
@@ -365,7 +375,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     a.building = sig;
     // a new body's shaders are compiled (in parallel where the browser can) before it is attached, so the frame that
     // first draws a new foe family does not also link its programs (walking out of town in the one world meets several)
-    buildBody(a, e).then((b) => (b && compile ? compile(b.type === 'hero' ? b.ch.o : b.type === 'creature' ? b.c.o : b.o).catch(() => null).then(() => b) : b)).then((b) => {
+    (haWait ? buildBody(a, e).then(haHook) : buildBody(a, e)).then((b) => (b && compile ? compile(b.type === 'hero' ? b.ch.o : b.type === 'creature' ? b.c.o : b.o).catch(() => null).then(() => b) : b)).then((b) => {
       inflight--;
       if (!actors.has(a.id) || a.building !== sig) { if (b) detach(b); return; }
       a.building = null; a.sig = sig;
@@ -690,6 +700,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       const list = [...waiting].sort((p, q) => (focus ? p.root.position.distanceToSquared(focus) - q.root.position.distanceToSquared(focus) : 0));
       for (const a of list.slice(0, 2 - inflight)) rebuild(a, a.e);
     }
+    if (heroArt) heroArt.frame(now);   // heroart: HD flag only
   }
 
   const handBone = (a) => {
@@ -703,6 +714,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     /** Under the Water: the hero whose swimming decides if dive spots show (renderer3d.js, each frame). */
     set viewer(id) { viewer = id; },
     list: () => [...actors.values()],
+    get heroArt() { return heroArt ? heroArt.dev : null; },   // heroart: drivers
     get: (id) => actors.get(id) || null,
     /** Remove every body except keepId's (the hero walks through a zone edge with its body). */
     clear(keepId = null) { for (const id of [...actors.keys()]) if (id !== keepId) remove(id); },

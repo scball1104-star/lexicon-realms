@@ -59,6 +59,7 @@ import { createMarginInk } from './margin_ink.js';   // cap 50: the Far Margin's
 import { createRealms2 } from './realms2.js';   // wave 3 realms2: the sandstorm and the lantern watch
 import { createEmotes } from './emotes.js';
 import { entsOfKind, touchEnts } from './entcache.js';   // speed2: entity lists by kind (perf only)
+import { cleanSpeciesId } from './species.js';   // species slice 1: e.species, kept as stored (traits only with content.species)
 import { seenMask } from './letters_seen.js';   // wave 9 music   // wave 7 anim: jump and emotes, one cosmetic field (no rng, position or stats)
 
 export { distPx };
@@ -489,6 +490,7 @@ function wrap(state, content0, rng, systems) {
       });
       if (spec.party != null) e.party = spec.party;          // online co-op: the room's party (docs/NET.md); solo has none
       AP.restore(e, spec);                                   // wave 6: the hero's own look (spec.app, clamped); none = today's
+      { const sp = cleanSpeciesId(spec.species); if (sp) e.species = sp; }   // species slice 1: kept as stored, even unknown (it plays as Hearthkin)
       if (combatOn) {
         const cls = C.data.classes[e.cls];
         if (!cls) throw new Error(`addPlayer: no class ${e.cls}`);
@@ -559,6 +561,7 @@ function wrap(state, content0, rng, systems) {
         ...(e.dungeons ? { dungeons: clone(e.dungeons) } : {}), ...(e.raid ? { raid: clone(e.raid) } : {}), ...(e.depths ? { depths: clone(e.depths) } : {}),
         ...(e.deep ? { deep: clone(e.deep) } : {}) };   // BACKLOG 219: the Long Descent record (drops taken, boss floors beaten, best, marks; optional)   // wave 10 dtiers: depths   // wave 10 draid: raid = the week's lockout     // dungeons: the daily first clears and the legendary bad-luck count
       if (e.app) out.app = { ...e.app };          // wave 6: the hero's own look (missing = today's look)
+      if (e.species) out.species = e.species;     // species slice 1 (optional; old builds ignore it, so state carries it to the cloud)
       if (e.noHelm) out.noHelm = true;            // peyfix: the helmet is worn but not drawn (missing = drawn; SAVE_VERSION unchanged)
       { const gs = seenMask(content, e); if (gs) out.glyphSeen = gs; }   // wave 9 music: letters ever found (missing = what the hero holds)
       if (!combatOn) return out;
@@ -879,6 +882,11 @@ function wrap(state, content0, rng, systems) {
       case 'renown_pick': if (C.renown) C.renown.command(e, cmd); return; // Renown reward on the character panel
       case 'helm_show': AP.setHelm(e, cmd); return;                     // peyfix: draw the helmet or not (looks only, stats stay)
       case 'set_app': AP.set(e, cmd); return;                           // wave 6: a new look, at the mirror the hero opened
+      case 'set_species': {                                             // species slice 1: the one-time card (a hero with none picks once)
+        const sp = cleanSpeciesId(cmd.species);
+        if (!content.species || e.species || !sp || !content.species.ids.includes(sp)) return reject(id, cmd, 'species');
+        e.species = sp; emit({ type: 'species_set', id: e.id, species: sp }); return;
+      }
       case 'interact': {
         const t = index.get(cmd.id);
         if (!t || t.zone !== e.zone) return reject(id, cmd, 'bad_target');
@@ -1474,6 +1482,7 @@ function wrap(state, content0, rng, systems) {
     if (e.kind === 'player') {
       o.cls = e.cls; o.look = e.look; o.xp = e.xp; o.party = e.party ?? null;
       if (e.app) o.app = { ...e.app };          // wave 6: the hero's own look; every co-op friend draws it from this
+      if (e.species && content.species) o.species = e.species;   // species slice 1: friends draw the people (flag on only)
       if (e.noHelm) o.noHelm = true;            // peyfix: the helmet is hidden (the head entry below is marked, gear.js reads it)
       Object.assign(o, EM.publicOf(e));          // wave 7 anim: emote ({ id, tick } | null), friends see the hop and the wave
       if (e.leaving) o.leaving = { start: e.leaving.start, end: e.leaving.end };   // peydoor: the leave_zone channel (the bar)
