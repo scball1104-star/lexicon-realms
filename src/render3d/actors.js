@@ -546,7 +546,8 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
   // only: a.simX / a.simZ keep the sim spot (telegraphs are drawn there, at(id, 'sim')), a.off the drawn offset (px).
   // ?bodyspace=0 (drivers) draws every body on its sim spot as before.
   const spaceOff = typeof location !== 'undefined' && /[?&]bodyspace=0(&|$)/.test(location.search || '');
-  const FOOT = new Map();   // a foe kind -> its footprint (m), read once from the first body of that kind
+  const FOOT = new Map();   // a foe kind -> its footprint (m) { side, fwd, back, n, at, ver }, the widest of a few reads
+  const FOOT_READS = 6, FOOT_GAP = 0.7;   // read up to 6 times, 0.7 s apart, while near the fight: its stances, not only the first
   let groundOf = { zone: null, free: null };   // the shown zone's open-ground test (set by the renderer: A.ground = zone data)
   const fv = new THREE.Vector3(), fInv = new THREE.Matrix4();
   /** A foe body's footprint in its own frame (it faces +z): half-width, ahead, behind (m). From its posed mesh
@@ -574,25 +575,31 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     const cl = (v, hi) => Math.max(0.15, Math.min(hi, v));
     return { side: cl(pct(xs, 0.95), 1.2), fwd: cl(pct(zs, 0.97), 1.8), back: cl(-pct(zs, 0.03), 1.8) };
   }
-  /** The footprint of actor a in px (with cap, its largest drawn offset), or null when it keeps no space. */
-  function footOf(a) {
+  /** The footprint of actor a in px (with cap, its largest drawn offset), or null when it keeps no space. A foe kind's
+   *  footprint is read again a few times as it fights (a bear's head comes forward in its fighting stance), widest kept. */
+  function footOf(a, now) {
     const b = a.body;
     if (!b) return null;
-    if (a.footFor === b) return a.foot;
-    let f = null;
-    if (b.type === 'hero') { const k = (b.spec && b.spec.scale) || 1; f = { side: 0.3 * k, fwd: 0.3 * k, back: 0.3 * k }; }
-    else if (b.type === 'creature' && b.c.family !== 'crow') {   // a bird flies over the bodies
+    let f = null, ver = 0;
+    if (b.type === 'creature' && b.c.family !== 'crow') {   // a bird flies over the bodies
       if (!a.posed) return null;   // read from the drawn pose, after its first update
       const e = a.e, key = `${e.template}|${e.rank || ''}|${e.elite ? 1 : 0}|${e.rare ? 1 : 0}`;
       f = FOOT.get(key);
-      if (!f) { f = measureFoot(a, b.c.o); FOOT.set(key, f); }
-    }
-    a.footFor = b;
+      if (!f) { f = { ...measureFoot(a, b.c.o), n: 1, at: now, ver: 1 }; FOOT.set(key, f); }
+      else if (f.n < FOOT_READS && now - f.at >= FOOT_GAP) {
+        const m = measureFoot(a, b.c.o); f.n++; f.at = now;
+        if (m.side > f.side || m.fwd > f.fwd || m.back > f.back) { f.side = Math.max(f.side, m.side); f.fwd = Math.max(f.fwd, m.fwd); f.back = Math.max(f.back, m.back); f.ver++; }
+      }
+      ver = f.ver;
+    } else if (a.footFor === b) return a.foot;
+    else if (b.type === 'hero') { const k = (b.spec && b.spec.scale) || 1; f = { side: 0.3 * k, fwd: 0.3 * k, back: 0.3 * k }; }
+    if (a.footFor === b && a.footVer === ver) return a.foot;
+    a.footFor = b; a.footVer = ver;
     a.foot = f ? { side: f.side * PX, fwd: f.fwd * PX, back: f.back * PX, cap: Math.min(2.1, Math.max(f.side, f.fwd, f.back) + 0.3) * PX } : null;   // cap: room to step off a hero parked on it
     return a.foot;
   }
   /** This frame's target offsets (px) of the living heroes and foes near the camera: Map(id -> [ox, oy]). */
-  function spaceTargets(snap, prevById, alpha, zoneId, focus, dt) {
+  function spaceTargets(snap, prevById, alpha, zoneId, focus, dt, now) {
     if (spaceOff) return null;
     const list = [];
     for (const e of snap.entities) {
@@ -600,7 +607,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       if (e.flight || (e.swim && (e.swim.under || e.swim.surf)) || e.mount || e.sitting) continue;   // a kite, a swimmer, a rider: no body on the ground to bump
       const a = actors.get(e.id);
       if (!a || !a.body || !a.root.visible) continue;
-      const f = footOf(a);
+      const f = footOf(a, now);
       if (!f) continue;
       const p = prevById.get(e.id), same = p && p.zone === e.zone && !boarded(p, e);
       const x = same ? p.x + (e.x - p.x) * alpha : e.x, y = same ? p.y + (e.y - p.y) * alpha : e.y;
@@ -616,7 +623,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     fxNow = fx;   // animforge: which foe swung (the side a hit comes from)
     const prevById = new Map((prevSnap ? prevSnap.entities : []).map((e) => [e.id, e]));
     const seen = new Set();
-    const spaceT = spaceTargets(snap, prevById, alpha, zoneId, focus, dt);   // meleeoverlap
+    const spaceT = spaceTargets(snap, prevById, alpha, zoneId, focus, dt, now);   // meleeoverlap
     for (const e0 of snap.entities) {
       const e = strandedLook(e0);
       if (e.kind === 'mob') {
