@@ -37,6 +37,7 @@ import { barkPart, lodCell, unLodCell, trunkFirst, trimOn, trimOff } from './lod
 import { LOW_BLD, LOW_GLSL, disposeLowCopy, isLow, lowCopy } from './cutaway.js';   // look1: low props stay solid round the hero
 import { GHOST_END, softUniform } from './cutaway.js';   // look4: the soft cutaway (see_ghost.js)
 import { HD } from './gfx_hd.js';
+import { PHYS_GATE } from './phys_flag.js';   // phys lane (?phys=1): loose props stay instances so src/render3d/phys/ can move them
 import { DN } from './density/index.js';   // density lane: denser HD worlds (?gfx=hd, desktop high tier); null with the flag off
 const { HDW, hdPatchSceneMaterial, hdProtoGeometry, hdSceneKind, hdWaterPatch, hdWaterSetup } = HD.world;   // gfxworld: the HD tier (?gfx=hd), off by default (world_hd.js fetched only with it)
 
@@ -1327,6 +1328,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
       const bh = Math.max(0.05, pr.box.max.y - pr.box.min.y);
       const k = h ? h / bh : s;
       const m = M4(x, y - pr.box.min.y * k + (kit ? kit.h(x, z) : 0), z, ry, k * xz, sy != null ? sy * k : k, k * xz);
+      if (merge && PHYS_GATE.on && /^props\/(Barrel|Barrel_Apples|Crate_Wooden|Bag)\.gltf$/.test(url)) { B.instance(pr, m, { tint }); (group.userData.physLoose || (group.userData.physLoose = [])).push({ url, pr, m4: m }); return; }   // phys lane
       if (merge) B.mergeModel(pr, m, { tint }); else B.instance(pr, m, { tint, tintMatch, cast, small });
     };
     const jobs = [];
