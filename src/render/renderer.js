@@ -178,7 +178,7 @@ export function createRenderer(canvas, assets, { zones, abilities = null }) {
       const p = prevById.get(e.id), same = p && p.zone === e.zone;
       const m = walkLevel(same ? spaceWalk.get(e.id) : null, !same || Math.hypot(e.x - p.x, e.y - p.y) > WALK_PX, dt);
       walk.set(e.id, m);
-      list.push({ id: e.id, x, y, m, rad: () => r, cap: r + 6, w: e.id === view.followId ? 0 : e.kind === 'player' ? 0.5 : e.rank === 'boss' ? 0.5 : 1 });
+      list.push({ id: e.id, x, y, m, rad: () => r, cap: r + 8, w: e.id === view.followId ? 0 : e.kind === 'player' ? 0.5 : e.rank === 'boss' ? 0.5 : 1 });
     }
     spaceWalk = walk;
     if (groundOf.zone !== zone) groundOf = { zone, free: openGround(zone) };

@@ -572,7 +572,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     const pct = (arr, q) => { const t = arr.sort((p, r) => p - r); return t[Math.min(t.length - 1, Math.floor(q * t.length))]; };
     if (xs.length < 12) return { side: 0.3, fwd: 0.3, back: 0.3 };
     const cl = (v, hi) => Math.max(0.15, Math.min(hi, v));
-    return { side: cl(pct(xs, 0.95), 1.0), fwd: cl(pct(zs, 0.97), 1.4), back: cl(-pct(zs, 0.03), 1.4) };
+    return { side: cl(pct(xs, 0.95), 1.2), fwd: cl(pct(zs, 0.97), 1.8), back: cl(-pct(zs, 0.03), 1.8) };
   }
   /** The footprint of actor a in px (with cap, its largest drawn offset), or null when it keeps no space. */
   function footOf(a) {
@@ -588,7 +588,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       if (!f) { f = measureFoot(a, b.c.o); FOOT.set(key, f); }
     }
     a.footFor = b;
-    a.foot = f ? { side: f.side * PX, fwd: f.fwd * PX, back: f.back * PX, cap: Math.min(1.25, Math.max(f.side, f.fwd, f.back) + 0.25) * PX } : null;
+    a.foot = f ? { side: f.side * PX, fwd: f.fwd * PX, back: f.back * PX, cap: Math.min(2.1, Math.max(f.side, f.fwd, f.back) + 0.3) * PX } : null;   // cap: room to step off a hero parked on it
     return a.foot;
   }
   /** This frame's target offsets (px) of the living heroes and foes near the camera: Map(id -> [ox, oy]). */
