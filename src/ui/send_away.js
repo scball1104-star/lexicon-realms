@@ -14,7 +14,7 @@ import { abilityInfo, abilityName, staySkillOf } from './gamedata.js';
 export const STAY_PET_WORDS = {
   warden_ashsworn: { one: 'Ashsworn', many: 'Ashsworn', them: 'them' },
   wayfinder_kestrel: { one: 'Sand Kestrel', many: 'Sand Kestrels', them: 'it' },
-  scribe_ink_hound: { one: 'Ink Hound', many: 'Ink Hounds', them: 'them' },
+  scribe_ink_hound: { one: 'Ink Hound', many: 'Ink Hounds', them: 'it' },
   mender_kindred_light: { one: 'Kindred Light', many: 'Kindred Lights', them: 'it' },
 };
 const wordOf = (t, n) => (Object.hasOwn(STAY_PET_WORDS, t) ? STAY_PET_WORDS[t][n > 1 ? 'many' : 'one'] : null);

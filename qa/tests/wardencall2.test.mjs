@@ -166,6 +166,7 @@ export const tests = [
     eq(sendAwayTip(rows, true).body, 'Not while in combat. Out of a fight, this sends your Ashsworn away.');
     eq(sendAwayTip([{ objType: 'wayfinder_kestrel', n: 1, ability: 'wayfinder_sand_kestrel' }]).body, 'Send your Sand Kestrel away. Sand Kestrel calls it again.');
     eq(sendAwayTip([{ objType: 'scribe_ink_hound', n: 2, ability: LW }]).body, 'Send your Ink Hounds away. Living Words calls them again.');
+    eq(sendAwayTip([{ objType: 'scribe_ink_hound', n: 1, ability: LW }]).body, 'Send your Ink Hound away. Living Words calls it again.');   // one hound reads 'it' (Scott's draft)
     eq(petsAwayLine(['scribe_ink_hound'], 2), 'You send your Ink Hounds away.');
     eq(petsAwayLine(['mender_kindred_light'], 1), 'You send your Kindred Light away.');
     eq(petsAwayLine(['nope'], 1), 'You send your summons away.');
