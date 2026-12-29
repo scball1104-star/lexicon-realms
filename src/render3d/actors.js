@@ -546,8 +546,9 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
   // only: a.simX / a.simZ keep the sim spot (telegraphs are drawn there, at(id, 'sim')), a.off the drawn offset (px).
   // ?bodyspace=0 (drivers) draws every body on its sim spot as before.
   const spaceOff = typeof location !== 'undefined' && /[?&]bodyspace=0(&|$)/.test(location.search || '');
-  const FOOT = new Map();   // a foe kind -> its footprint (m) { side, fwd, back, n, at, ver }, the widest of a few reads
-  const FOOT_READS = 6, FOOT_GAP = 0.7;   // read up to 6 times, 0.7 s apart, while near the fight: its stances, not only the first
+  const FOOT = new Map();   // a foe kind -> its footprint (m) { side, fwd, back, reads, at, ver }: the middle of a few reads
+  const FOOT_READS = 7, FOOT_GAP = 0.7;   // read up to 7 times, 0.7 s apart, while near the fight: its usual stance, not its first
+  const midOf = (reads, k) => { const v = reads.map((r) => r[k]).sort((p, q) => p - q); return v[v.length >> 1]; };
   let groundOf = { zone: null, free: null };   // the shown zone's open-ground test (set by the renderer: A.ground = zone data)
   const fv = new THREE.Vector3(), fInv = new THREE.Matrix4();
   /** A foe body's footprint in its own frame (it faces +z): half-width, ahead, behind (m). From its posed mesh
@@ -576,7 +577,8 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     return { side: cl(pct(xs, 0.95), 1.2), fwd: cl(pct(zs, 0.97), 1.8), back: cl(-pct(zs, 0.03), 1.8) };
   }
   /** The footprint of actor a in px (with cap, its largest drawn offset), or null when it keeps no space. A foe kind's
-   *  footprint is read again a few times as it fights (a bear's head comes forward in its fighting stance), widest kept. */
+   *  footprint is read again a few times as it fights and the middle read kept: a bear's head comes forward in its
+   *  fighting stance (its first, idle read is short), and one lunge or big swing does not count. */
   function footOf(a, now) {
     const b = a.body;
     if (!b) return null;
@@ -585,10 +587,11 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       if (!a.posed) return null;   // read from the drawn pose, after its first update
       const e = a.e, key = `${e.template}|${e.rank || ''}|${e.elite ? 1 : 0}|${e.rare ? 1 : 0}`;
       f = FOOT.get(key);
-      if (!f) { f = { ...measureFoot(a, b.c.o), n: 1, at: now, ver: 1 }; FOOT.set(key, f); }
-      else if (f.n < FOOT_READS && now - f.at >= FOOT_GAP) {
-        const m = measureFoot(a, b.c.o); f.n++; f.at = now;
-        if (m.side > f.side || m.fwd > f.fwd || m.back > f.back) { f.side = Math.max(f.side, m.side); f.fwd = Math.max(f.fwd, m.fwd); f.back = Math.max(f.back, m.back); f.ver++; }
+      if (!f) { const m = measureFoot(a, b.c.o); f = { ...m, reads: [m], at: now, ver: 1 }; FOOT.set(key, f); }
+      else if (f.reads.length < FOOT_READS && now - f.at >= FOOT_GAP) {
+        f.reads.push(measureFoot(a, b.c.o)); f.at = now;
+        const side = midOf(f.reads, 'side'), fwd = midOf(f.reads, 'fwd'), back = midOf(f.reads, 'back');
+        if (side !== f.side || fwd !== f.fwd || back !== f.back) { f.side = side; f.fwd = fwd; f.back = back; f.ver++; }
       }
       ver = f.ver;
     } else if (a.footFor === b) return a.foot;
