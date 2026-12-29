@@ -178,7 +178,9 @@ export const tests = [
       ok(/sun\.shadow\.mapSize\.set\(hd \? hd\.shadow\.mapSize : 2048, hd \? hd\.shadow\.mapSize : 2048\)/.test(r), 'base shadow map 2048 with the flag off');
       ok(/\(drs \? Math\.min\(aq\.knobs\.scale, drs\.scale\) : aq\.knobs\.scale\)/.test(r), 'render scale: base without drs');
       ok(/if \(gpuT\) gpuT\.begin\(\);/.test(r) && /if \(gpuT\) gpuT\.end\(\);/.test(r), 'the timer only with the flag');
-      ok(!/WebGPURenderer/.test(r), 'no WebGPU path (the vendored build has none)');
+      // gfxwebgpu (2026-12-26): the WebGPU path is the r188 one behind ?gfx=hd&gpu=webgpu (src/render3d/gpu/); the r170
+      // build has none, so the renderer only asks whether the mapped three.js has it (qa/tests/gfxwebgpu.test.mjs)
+      ok(!/new THREE\.WebGPURenderer/.test(r) && /const GPU = THREE\.WebGPURenderer \? await import\('\.\/gpu\/gpu_boot\.js'\)/.test(r), 'no WebGPU renderer made here: only behind the gfxwebgpu sub-flag');
       const m = read('src/ui/menus.js');
       ok(/if \(!touch && hdMenuShown\(\)\) choice\(/.test(m), 'the Settings row is hidden unless seen, and never on a phone');
       ok(read('src/render3d/gfx_flag.js').includes("localStorage.getItem('lr_gfx') === 'hd'"), 'the shared flag file');

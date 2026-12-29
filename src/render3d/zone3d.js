@@ -37,6 +37,8 @@ import { barkPart, lodCell, unLodCell, trunkFirst, trimOn, trimOff } from './lod
 import { LOW_BLD, LOW_GLSL, disposeLowCopy, isLow, lowCopy } from './cutaway.js';   // look1: low props stay solid round the hero
 import { GHOST_END, softUniform } from './cutaway.js';   // look4: the soft cutaway (see_ghost.js)
 import { HD } from './gfx_hd.js';
+import { PHYS_GATE } from './phys_flag.js';   // phys lane (?phys=1): loose props stay instances so src/render3d/phys/ can move them
+import { DN } from './density/index.js';   // density lane: denser HD worlds (?gfx=hd, desktop high tier); null with the flag off
 const { HDW, hdPatchSceneMaterial, hdProtoGeometry, hdSceneKind, hdWaterPatch, hdWaterSetup } = HD.world;   // gfxworld: the HD tier (?gfx=hd), off by default (world_hd.js fetched only with it)
 
 // ---- the zone dressing modules, loaded on demand (lazy3d lane, 2026-11-29). Since cap 40 the title loaded mill3d.js and
@@ -1326,6 +1328,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
       const bh = Math.max(0.05, pr.box.max.y - pr.box.min.y);
       const k = h ? h / bh : s;
       const m = M4(x, y - pr.box.min.y * k + (kit ? kit.h(x, z) : 0), z, ry, k * xz, sy != null ? sy * k : k, k * xz);
+      if (merge && PHYS_GATE.on && /^props\/(Barrel|Barrel_Apples|Crate_Wooden|Bag)\.gltf$/.test(url)) { B.instance(pr, m, { tint }); (group.userData.physLoose || (group.userData.physLoose = [])).push({ url, pr, m4: m }); return; }   // phys lane
       if (merge) B.mergeModel(pr, m, { tint }); else B.instance(pr, m, { tint, tintMatch, cast, small });
     };
     const jobs = [];
@@ -1422,6 +1425,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
     // dungeon and cave props (dungeon_plan.js), and the world's doors into them (the first part: few, and by the roads)
     if (pi === 0) {
       if (place) { const glow = await dressPlace(L, P, B, zone, plan, myLamps); for (const l of myLamps) if (!lamps.includes(l)) lamps.push(l); if (glow) group.add(glow); await step(); }
+      if (place && DN) DN.denseDungeon({ zone, quality, group });   // density: rubble and bones along the walls (HD, desktop)
       if (zone.doors && zone.doors.length) { const dl = []; await buildDoorMouths(P, B, zone, dl); for (const l of dl) lamp(l); await step(); }
       report(0.7);
       // secrets: a waterfall curtain across its passage (from the cliff top down to the water), and a twinkle at every hint
@@ -1478,6 +1482,7 @@ export async function buildZone(L, zone, { tilesDb = null, quality = {}, yieldFn
     }
     await step();
     if (!place) busy = await dressGround({ zone, terr, legendAt, W, H, P, B, quality, step, isTerrain, inPart: big ? inPart : null, busy0: busy, gy: kit ? kit.h : null });
+    if (!place && kit && kit.hd && DN) await DN.denseZoneProps({ zone, terr, tilesDb, quality, kit, P, B, placeModel, lamp, inPart: big ? inPart : null, step });   // density: the scatter's props
     if (pi === 0) report(0.8);
     await step();
     const fin = await B.finish(step);
