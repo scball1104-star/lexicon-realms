@@ -95,6 +95,11 @@ async function boot() {
   // content.species (buildContent()'s own tables are never touched); flag off: today's game (a stored species rides along).
   let speciesData = null;
   if (q.get('species') === '1') { try { speciesData = await import('./data/species.js'); content = speciesData.applySpecies(content); } catch (e) { speciesData = null; console.warn('Lexicon Realms: the species did not load', e); } }
+  // Taming, slice 1 (BACKLOG 171, ?tame=1): the Wayfinder's Beast Bond, the Packfriend, a bonded wolf. applyTaming returns a
+  // new content object with content.taming (buildContent()'s own tables are never touched); flag off: today's game (a stored
+  // companion rides along in the save).
+  let tamingData = null;
+  if (q.get('tame') === '1') { try { tamingData = await import('./data/taming.js'); content = tamingData.applyTaming(content); } catch (e) { tamingData = null; console.warn('Lexicon Realms: taming did not load', e); } }
   // Quest Board (BACKLOG 236, ?questboard=1): a board in each town that posts all its quests, Take all, hand-ins there.
   // applyQuestboard returns a new content object with content.questBoard; flag off: today's game.
   const QUESTBOARD = q.get('questboard') === '1';
@@ -181,6 +186,7 @@ async function boot() {
     hooks: {
       input,
       species: speciesData,   // species slice 1: the People tab and the one-time card (null: flag off)
+      taming: tamingData,     // taming slice 1: the ask and name cards, the friend line (null: flag off)
       getLayout: () => renderer.layout,
       // ccphone (BACKLOG 233): the safe-area insets (device px) the HUD layer does not already keep clear of: the title
       // screens' layer covers the notch strips (view.inset null, render below), so New Character keeps its controls in
@@ -297,7 +303,8 @@ async function boot() {
   ui.setItems(content.items);
   ui.setSets(content.sets);
   ui.setQuests(content.quests, content.npcs);
-  ui.setAbilityContent(content.abilities, content.mobAbilities);
+  ui.setAbilityContent(tamingData ? { ...content.abilities, ...content.taming.abilities } : content.abilities, content.mobAbilities);   // taming: Beast Bond's tooltip
+  if (tamingData) (await import('./ui/talents2.js')).setB2Classes(content.builds2.classes, content.taming.abilities);   // taming: the fourth signature, the Packfriend
   if (ui.options.zoom && ZOOMS.includes(ui.options.zoom) && !q.get('zoom')) view.zoom = ui.options.zoom;
   // phones: the world at 1.5x unless the player picked a zoom (CRITIQUE_1 item 8); the canvas fills the screen
   view.touch = touch;
@@ -389,6 +396,7 @@ async function boot() {
       swim: s.swim,                                                          // Under the Water: the Dive Kit, pages found (src/sim/swim.js); optional
       noHelm: s.noHelm === true,                                             // peyfix: the helmet hidden on the model; optional
       species: s.species || c.species,                                       // species slice 1 (optional; kept as stored, even with the flag off)
+      companion: s.companion,                                                // taming slice 1: the bonded beast (optional; kept with the flag off too)
       app: s.app || c.app || null };                                         // wave 6: the hero's own look (the mirror's last word is in state)
   }
   /** Where a brand-new hero starts: its class's start realm (chosen on creation, the default) or Willowmere ({}). */

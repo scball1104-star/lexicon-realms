@@ -21,7 +21,11 @@ import { inRect } from './layout.js';
 import { abilityInfo, abilityTooltip, abilityName, classInfo, liveStats } from './gamedata.js';
 const COUNT = ['', 'one', 'two', 'three', 'four', 'five', 'six'];   // a signature pick with more than three options (the Warden's four, wardencall)
 
-export const b2Class = (cls) => (cls && BUILDS2[cls]) || null;
+// taming slice 1 (?tame=1): main.js passes the flag's class tables (the Wayfinder's fourth signature, the Packfriend) and
+// its skills; none: the static tables, today's window.
+let CLASSES = BUILDS2, EXTRA_AB = {};
+export function setB2Classes(classes, abilities) { CLASSES = classes || BUILDS2; EXTRA_AB = abilities || {}; }
+export const b2Class = (cls) => (cls && CLASSES[cls]) || null;
 /**
  * The pick slots the window shows: the class's skill picks (one of two) and its first signature pick (one of three, at
  * SIGNATURE_LEVELS[0]; `signature: true`). A signature slot is ready when every one of its skills is built.
@@ -136,11 +140,11 @@ const rankText = (text, r) => text.replace(/\{r\*([\d.]+)\}/g, (_, k) => String(
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A skill's display name: the UI's ability data, else the id without its class ("mender_purify" -> "Purify"). */
 export function skillName(id) {
-  const n = abilityName(id) || (B2_ABILITIES[id] && B2_ABILITIES[id].name);
+  const n = abilityName(id) || ((B2_ABILITIES[id] || EXTRA_AB[id]) && (B2_ABILITIES[id] || EXTRA_AB[id]).name);
   if (n) return n;
   return id.split('_').slice(1).map(cap).join(' ') || id;
 }
-const skillIcon = (id) => (abilityInfo(id) || {}).icon || (B2_ABILITIES[id] && B2_ABILITIES[id].icon) || 'icon_magic';
+const skillIcon = (id) => (abilityInfo(id) || {}).icon || ((B2_ABILITIES[id] || EXTRA_AB[id]) && (B2_ABILITIES[id] || EXTRA_AB[id]).icon) || 'icon_magic';
 
 // ------------------------------------------------------------------------------------------------ geometry (pure)
 /** The window on this layer: near full screen on desktop; under the phone's menu bar on a phone. */
@@ -361,7 +365,7 @@ export function pickTip(m, slot, id, { touch = false } = {}) {
   const p = pickSlots(m.player.cls).find((x) => x.level === slot.level) || { options: [], ready: false };
   const taken = slotTaken(build, p);
   const open = (m.builds2.picks || []).some((x) => x.level === slot.level);
-  const a = abilityInfo(id) || (B2_ABILITIES[id] ? { ...B2_ABILITIES[id] } : null);
+  const a = abilityInfo(id) || (B2_ABILITIES[id] ? { ...B2_ABILITIES[id] } : EXTRA_AB[id] ? { ...EXTRA_AB[id] } : null);
   const res = (classInfo(m.player.cls) || {}).resource || 'mana';
   const base = a && p.ready ? abilityTooltip(a, Math.max(level, slot.level), res, liveStats(m)) : null;
   const other = p.options.find((x) => x !== id);

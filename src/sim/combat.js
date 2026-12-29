@@ -333,6 +333,7 @@ export function createCombat(C) {
       e.cast = { ability: ab.id, target: t ? t.id : null, at, startTick: now(), endTick: now() + ticksCt, kind: 'cast', pushes: 0,
         cost, opener: ctx.opener };
       emit({ type: 'cast_start', src: e.id, ability: ab.id, target: t ? t.id : null, castTicks: ticksCt });
+      S().castStart(e, ab);                              // taming slice 1: Beast Bond's calm starts on the wild beast
       return true;
     }
     if (cost) pay(e, cost, plan);
@@ -1495,6 +1496,7 @@ export function createCombat(C) {
     if (!def) return null;
     const owner = src.kind === 'object' ? get(src.owner) : src;
     if (!owner) return null;
+    if (def.bond) def = S().bondDef(owner, def);       // taming slice 1: the hero's bonded beast (its kind, name and look)
     let x = owner.x, y = owner.y;
     if (def.at === 'ground' && ctx.at) { x = ctx.at.x; y = ctx.at.y; }
     if (def.at === 'target' && ctx.target) { x = ctx.target.x; y = ctx.target.y; }
@@ -1515,6 +1517,7 @@ export function createCombat(C) {
     };
     // Builds 2 pets and doubles: a share of the owner's health (or a number of hits), and they may pull the foes' eyes
     if (def.stays && key) o.obj.key = key;   // which summon of its skill it is (The Fair Copy's second hound does not bite)
+    if (def.beast) o.beast = def.beast;      // taming slice 1: the wild foe's body it is drawn with
     if (def.hpPct) { o.hp = o.hpMax = Math.max(1, Math.round(owner.hpMax * def.hpPct)); }
     if (def.hits) { o.obj.hitsLeft = def.hits; o.hp = o.hpMax = def.hits; }
     if (def.pet) o.obj.nextAct = now() + T(def.pet.first != null ? def.pet.first : 0.5);
@@ -1556,6 +1559,8 @@ export function createCombat(C) {
     if (ob.abId && owner.kind === 'player') {
       if (!(owner.known || []).includes(ob.abId)) { despawnObject(o, 'unlearned'); return false; }
       ob.def = stayDef(data.ability(owner, ob.abId), ob.def.id, ob.key) || ob.def;
+      // taming slice 1 (BACKLOG 171): the bonded beast is built from its owner's companion each tick, as the skill is
+      if (ob.def.bond) { ob.def = S().bondDef(owner, ob.def); o.name = ob.def.name; o.beast = ob.def.beast; }
     }
     o.level = owner.level;
     // a pet on foot (the Ink Hounds) walks straight at its owner and cannot path round a wall: after STAY_BLOCKED s with a wall
@@ -1634,9 +1639,9 @@ export function createCombat(C) {
   function petTick(o, owner) {
     const ob = o.obj, def = ob.def, pet = def.pet;
     let t = owner.target != null ? get(owner.target) : null;
-    if (!t || t.dead || t.zone !== o.zone || !isHostile(owner, t) || distPx(owner, t) > 192) t = null;
+    if (!t || t.dead || t.zone !== o.zone || !isHostile(owner, t) || distPx(owner, t) > 192 || t.calmBy != null) t = null;   // calmBy: taming, a beast being calmed is left alone
     if (!t) {
-      const list = state.ents.filter((m) => m.kind === 'mob' && !m.dead && m.zone === o.zone && m.threat && m.threat[owner.id] != null && isHostile(owner, m) && distPx(m, owner) <= 160);
+      const list = state.ents.filter((m) => m.kind === 'mob' && !m.dead && m.zone === o.zone && m.threat && m.threat[owner.id] != null && isHostile(owner, m) && distPx(m, owner) <= 160 && m.calmBy == null);
       t = nearest(list, owner.x, owner.y);
     }
     const speed = Math.round(((pet.speed || 72) * SUB) / TICK_HZ);

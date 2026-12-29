@@ -23,7 +23,7 @@ export const GROUND_LOOKS = {
   zone_ink: { color: '#4a3490', fill: '#140c2a', density: 0.55, deco: null },                // Inkblade ink trail
 };
 const SPRITE_LOOKS = { trap_briar: 'trap', trap_snare: 'trap', hedge: 'hedge', ink_double: 'double', node: 'node',
-  summon_kestrel: 'summon', summon_hound: 'summon', summon_light: 'summon' };
+  summon_kestrel: 'summon', summon_hound: 'summon', summon_light: 'summon', summon_beast: 'summon' };   // summon_beast: taming slice 1 (?tame=1)
 
 /** 'ground' | 'trap' | 'hedge' | 'double' | 'node' | 'unknown' for a sprite key (pure). */
 export function objectLook(sprite, radius = 0) {

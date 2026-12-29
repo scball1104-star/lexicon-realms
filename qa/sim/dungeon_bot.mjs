@@ -21,7 +21,8 @@ import { findPath } from '../../src/sim/path.js';
 import { hasLos, losBetween } from '../../src/sim/los.js';
 import { inJoin } from '../../src/sim/collision.js';
 import { unitTo, DIR_VEC } from '../../src/sim/geom.js';
-import { NAMED_ALL, BOTS2, MENDER_BOT, botView, botPrepare } from './builds2.mjs';
+import { NAMED_ALL, BOTS2, MENDER_BOT, botView, botPrepare, B2_TAME, TAME_PET } from './builds2.mjs';
+import { applyTaming, TAME_ID } from '../../src/data/taming.js';   // taming slice 1: TAME=1 is ?tame=1 (qa/sim/builds2.mjs reads it too)
 import { PROGRESSION } from '../../src/data/progression.js';
 import { applySpecies, SPECIES_IDS } from '../../src/data/species.js';   // species slice 1: clearRun({ species })
 
@@ -188,7 +189,7 @@ function scribeWaitsForPatrol(foes, g, near, p, waited) {
 }
 
 let BASE = null;
-const content = () => BASE || (BASE = { ...buildContent(), spawns: [], nightSpawns: [] });
+const content = () => BASE || (BASE = B2_TAME ? applyTaming({ ...buildContent(), spawns: [], nightSpawns: [] }) : { ...buildContent(), spawns: [], nightSpawns: [] });   // taming: TAME=1
 const SPC = new WeakMap();
 const spContent = (c) => SPC.get(c) || (SPC.set(c, applySpecies(c)), SPC.get(c));   // species slice 1: one species content per base    // the open world's foes are not needed
 
@@ -202,6 +203,7 @@ function makeHero(w, build, level, species = null) {
   const sig2 = (build.signatures || []).find((id) => id !== build.signature);
   if (level >= 20 && sig2) C.b2.pick(p, { level: 20, ability: sig2 });
   for (const id of build.path.slice(0, level)) C.b2.learn(p, { node: id });
+  if (p.known.includes(TAME_ID)) p.companion = { ...TAME_PET };   // taming slice 1: a Packfriend has bonded a wolf already
   C.stats.recalc(p); p.hp = p.hpMax; if (p.res.kind !== 'resolve') p.res.cur = p.res.max;
   p.bag.push({ item: 'honey_roll', qty: 20, uid: 900 });
   return pid;

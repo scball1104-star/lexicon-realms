@@ -56,7 +56,9 @@ import { createOnboard } from './onboard.js';   // wave 7 onboarding: by-doing h
 import { createEmoteUI } from './emote_ui.js';   // wave 7 anim: Space jumps, the G emote ring, the portrait long press
 import { createPhotoUI } from './photo_ui.js';   // wave 8 photo: photo mode and postcards (main.js lends it the camera)
 import { createRiftUI } from './rift_ui.js';   // wave 10 drift: the Rift Stone card and the chip in a rift
-import { createDescentUI } from './descent_ui.js';   // BACKLOG 219: the Long Descent's door, chest, landing and end cards
+import { createDescentUI } from './descent_ui.js';
+import { createTameUI } from './tame_ui.js';   // taming slice 1 (?tame=1 only: made when main.js passes hooks.taming)
+import { setFailText } from './eventlog.js';   // BACKLOG 219: the Long Descent's door, chest, landing and end cards
 import { createDelveUI } from './delve_ui.js';   // wave 10 dflow: the door card, Call the party, the run summary
 import { createDepthUI } from './depth_ui.js';   // wave 10 dtiers: the depth rows, the run strip, the friends' board, the coffer
 import { createChatUI } from './chat_ui.js';   // wave 8 talk: chat window, bubbles, Say sheet, a friend's card (co-op only)
@@ -164,6 +166,10 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   const bossHud = createBossHud({ g });   // wave 10 dbosses
   const riftUi = createRiftUI({ g, send, toast });   // wave 10 drift
   const descentUi = createDescentUI({ g, send, toast });   // BACKLOG 219 (hooks from main.js: ui.setDescent)
+  // taming slice 1 (?tame=1): the ask, the name card, the friend line; null with the flag off (nothing drawn, no new words)
+  const TMD = hooks.taming || null;
+  const tameUi = TMD ? createTameUI({ g, send, toast, say, words: TMD.TAME_STRINGS, names: TMD.BEAST_NAMES, skill: TMD.TAME_ID }) : null;
+  if (TMD) setFailText(TMD.TAME_STRINGS.fail);
   // Under the Water (?underwater=1): the breath bar, ring and Rise button load the first time a snapshot has a `swim` HUD
   // block (src/ui/breath.js, a dynamic import: never on the first load, never without the flag)
   const breath = { ui: null, loading: false, held: [] };
@@ -854,6 +860,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
           { summary: !!(dlootUi.S.card || (dlootUi.S.banner && t - dlootUi.S.banner.t0 < 5)), chip: !(m.target || dlootUi.S.card) }); }));
 
         if (m.player && !st.mirror && !st.delveUp) onTome('descent', (c) => sizeScope(() => { st.descentUp = descentUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing), t, st.hudFrom); }));   // BACKLOG 219
+        if (tameUi && m.player && !st.mirror && !st.delveUp) onTome('prompt', (c) => sizeScope(() => { st.tameUp = tameUi.draw(c, L, regions, snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // taming slice 1
         if (m.player && !st.mirror && !st.delveUp) onTome('rift', (c) => sizeScope(() => { st.riftUp = riftUi.draw(c, L, regions, snap.hud && snap.hud[playerId], !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // wave 10 drift
         if (m.player && snap.hud && snap.hud[playerId] && snap.hud[playerId].questMax) boardFor(snap.hud[playerId]);   // Quest Board (?questboard=1)
         if (m.player && !st.mirror && snap.hud && snap.hud[playerId] && snap.hud[playerId].swim) {   // Under the Water: breath, Rise
@@ -1733,6 +1740,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     talkView: (snap) => (st.mode === 'game' ? talkUi.view(st, snap, playerId, st.metrics.touch) : null),
     talk: talkUi,
     delve: delveUi,   // wave 10 dflow (src/ui/delve_ui.js)
+    tame: tameUi,   // taming slice 1 (src/ui/tame_ui.js; null with the flag off): drivers
     rift: riftUi,   // wave 10 drift (src/ui/rift_ui.js): main.js passes #rift= links
     descent: descentUi,   // BACKLOG 219 (src/ui/descent_ui.js): drivers
     /** BACKLOG 219: the Long Descent's hooks (main.js; src/descent/flow.js). */
@@ -1759,6 +1767,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         if (mc) { const line = mistLines.first(mc); toast(line, 3); say('system', line); }   // 3 s, not 6: it sat over the boss name and mist mark (verify_mistcue Low); the chat keeps the line
         if (playerId != null) { onb.onEvent(ev, playerId); onOwnEvent(ev); dlootUi.onEvent(ev, playerId, lastSnap, zoneNames); }   // wave 7 onboarding sees what the hero did; wave 10 dloot: drops
         if (playerId != null) riftUi.onEvent(ev, playerId);   // wave 10 drift: rift toasts
+        if (tameUi && playerId != null) tameUi.onEvent(ev, playerId, lastSnap && lastSnap.entities ? lastSnap.entities.find((x) => x.id === playerId) : null);   // taming slice 1
         if (playerId != null) descentUi.onEvent(ev, playerId);   // BACKLOG 219: a new floor, the landing
         if (playerId != null && (/^swim_/.test(ev.type || '') || (ev.type === 'dismount' && (ev.reason === 'water' || ev.reason === 'land')))) {   // Under the Water (land: a water mount off at the shore, slice 2)
           if (breath.ui) breath.ui.onEvent(ev, playerId); else { if (breath.held.length < 20) breath.held.push([ev, playerId]); breathFor({ swim: true }); }

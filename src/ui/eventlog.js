@@ -13,6 +13,10 @@ const FAIL = {
   water: 'You can only ride that in deep water.',      // Under the Water (?underwater=1 only): a water mount's summon on land
   mist: mistLines.failLine,   // mistcue: a boss in the mist for its packs (src/sim/combat.js resolveTarget), not "need a target"
 };
+// taming slice 1 (?tame=1): Beast Bond's refusals (src/data/taming.js TAME_STRINGS.fail), set by ui.js only with the flag.
+// 'bond_ask' logs nothing: the HUD asks "Send Fern home and bond with this one?" instead.
+let EXTRA_FAIL = null;
+export function setFailText(map) { EXTRA_FAIL = map ? { ...map, bond_ask: null } : null; }
 const SCHOOL_WORD = { ink: 'ink', light: 'light', shadow: 'shadow', fire: 'fire', nature: 'nature', spell: 'spell' };
 
 export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, resourceKind = 'mana', isMist = () => false }) {
@@ -27,6 +31,7 @@ export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, 
     case 'cast_fail':
       if (ev.src !== me || ev.reason === 'gcd' || ev.reason === 'dead') return [];
       if (ev.reason === 'resource') return [{ ch: 'error', quiet: true, text: `Not enough ${resWord}.` }];
+      if (EXTRA_FAIL && Object.hasOwn(EXTRA_FAIL, ev.reason)) return EXTRA_FAIL[ev.reason] ? [{ ch: 'error', quiet: true, text: EXTRA_FAIL[ev.reason] }] : [];   // taming
       return [{ ch: 'error', quiet: true, text: FAIL[ev.reason] || 'You cannot do that now.' }];
     // mounts (src/sim/mounts.js)
     case 'mount_learn': return ev.id === me ? [{ ch: 'system', text: `You can now ride the ${ev.name}. Press Z (or tap the horseshoe) to ride.` }] : [];

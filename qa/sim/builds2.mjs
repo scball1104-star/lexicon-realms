@@ -15,13 +15,21 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { duelWorld, addMob, fixtureMobs } from './_fixtures.mjs';
-import { BUILDS2, PICK_LEVELS } from '../../src/data/builds2.js';
+import { BUILDS2, PICK_LEVELS, RULES as B2_RULES, SKILL_PICKS, B2_ABILITIES } from '../../src/data/builds2.js';
 import { applySpecies, SPECIES_IDS } from '../../src/data/species.js';   // species slice 1: --species <id> (none: flag off, today's numbers)
+import { applyTaming, TAME_ID, BEAST_ID } from '../../src/data/taming.js';   // taming slice 1: TAME=1 (none: flag off, today's numbers)
 
 const SUB = 16, TILE = 256;
 const MAX_TICKS = 20 * 120;
 export const B2_CLASSES = ['mender', 'warden', 'scribe', 'wayfinder', 'inkblade'];
-export const NAMED_ALL = Object.fromEntries(B2_CLASSES.map((c) => [c, BUILDS2[c].builds.map((b) => ({ ...b, cls: c }))]));
+// taming slice 1 (BACKLOG 171): TAME=1 in the environment is ?tame=1. The Wayfinder's fourth signature (Beast Bond) and the
+// Packfriend join the data; every other build is untouched. A hero that takes Beast Bond has a bonded wolf (TAME_PET).
+export const B2_TAME = process.env.TAME === '1';
+const TAMED = B2_TAME ? applyTaming({ builds2: { rules: B2_RULES, classes: BUILDS2, skillPicks: SKILL_PICKS, abilities: B2_ABILITIES } }) : null;
+export const TAME_EXTRA = TAMED ? { builds2: TAMED.builds2, taming: TAMED.taming } : null;
+export const TAME_PET = { mob: 'briar_wolf', kind: 'wolf', name: 'Fern' };
+const B2_CLASS_DATA = TAMED ? TAMED.builds2.classes : BUILDS2;
+export const NAMED_ALL = Object.fromEntries(B2_CLASSES.map((c) => [c, B2_CLASS_DATA[c].builds.map((b) => ({ ...b, cls: c }))]));
 export const NAMED = NAMED_ALL.mender;
 export const B2_LEVELS = Array.from({ length: 50 }, (_, i) => i + 1);   // to the cap 50 (stage 4; 45 in stage 3, 40 in stage 2, 35 in stage 1, 30 in phase 10, 20 in phase 5)
 // Cap 50 (stage 4): the shared fixture foes (qa/sim/_fixtures.mjs) stop at 45. Past them the gate fights the same synthetic
@@ -50,7 +58,7 @@ const auraOn = (t, id, src) => t.auras.some((a) => a.id === id && (src == null |
 /** A Builds 2 Mender at `level` with `build` spent through the real rules. Returns the duel world. */
 export function makeHero(build, level, seed = 1, { x = 40, y = 15 } = {}) {
   const cls = build.cls || 'mender';
-  const ex = heroExtra(HERO_EXTRA);
+  const ex0 = heroExtra(HERO_EXTRA), ex = TAME_EXTRA ? { ...(ex0 || {}), ...TAME_EXTRA } : ex0;
   const d = duelWorld({ seed, cls, level, x, y, learnAll: false, builds2: true, hitTable: process.env.NO_HIT_TABLE !== '1', extra: B2_SPECIES ? { ...(ex || {}), species: applySpecies({}).species } : ex });   // the live game's hit table (src/data/hittable.js)
   const { world, p, C } = d;
   if (B2_SPECIES) p.species = B2_SPECIES;   // species slice 1: the people's traits (data.js talentInfo reads content.species)
@@ -66,6 +74,7 @@ export function makeHero(build, level, seed = 1, { x = 40, y = 15 } = {}) {
   const sig3 = (build.signatures || []).find((id) => id !== build.signature && id !== sig2);
   if (level >= 35 && sig3) { if (!C.b2.pick(p, { level: 35, ability: sig3 })) throw new Error(`${build.id} L${level}: signature ${sig3} refused`); }
   for (const id of build.path.slice(0, level)) if (!C.b2.learn(p, { node: id })) throw new Error(`${build.id} L${level}: cannot learn ${id} (${C.b2.whyNot(p, id)})`);
+  if (p.known.includes(TAME_ID)) p.companion = { ...TAME_PET };   // taming slice 1: a Packfriend has bonded a wolf already
   C.stats.recalc(p); p.hp = p.hpMax; p.res.cur = p.res.kind === 'resolve' ? 0 : p.res.max;   // Resolve starts empty (the Warden)
   if (HERO_HOOK) HERO_HOOK(d, build, level);   // a test's extra (qa/tests/sets_five.test.mjs: a class set's bonus worn over the design gear)
   return d;
@@ -310,6 +319,7 @@ export const BOTS2 = {
     // no trap: Light Foot away from a foe that reaches you (out of the close-range cut); the trap builds use it on held foes
     if (!v.knows('wayfinder_briar_trap') && !world.internals.data.hasScript(p, 'b2_point_blank') && v.near(32).some((m) => !held2(m)) && v.can('wayfinder_light_foot') && p.x > 14 * TILE) return { ab: 'wayfinder_light_foot' };
     if (v.can('wayfinder_sand_kestrel') && (!objs(world, p, 'wayfinder_kestrel').length || (p.cd.b2_dive || 0) <= world.tick)) return { ab: 'wayfinder_sand_kestrel' };
+    if (p.companion && v.can(TAME_ID) && !objs(world, p, BEAST_ID).length) return { ab: TAME_ID };   // taming: the bonded beast, called back
     // Storm Quiver: on while two or more foes stand together (the arrows jump), off for one foe (it only costs Focus)
     const storm = auraOn(p, 'wayfinder_storm_quiver', p.id), pair = v.alive.filter((m) => dpx(m, t) <= 48).length >= 2;
     if (v.knows('wayfinder_storm_quiver') && storm !== pair && v.ready('wayfinder_storm_quiver')) return { ab: 'wayfinder_storm_quiver' };
@@ -365,6 +375,7 @@ export const BOTS2 = {
 function prepare(world, pid, p, cls) {
   const cast = (ab) => { world.enqueue(pid, { t: 'cast', ability: ab }); for (let i = 0; i < 70 && (world.tick < p.gcdUntil || p.cast); i++) world.step(); world.step(); };
   if (cls === 'wayfinder' && p.known.includes('wayfinder_sand_kestrel') && !objs(world, p, 'wayfinder_kestrel').length) cast('wayfinder_sand_kestrel');   // it stays now: a second press would send it away
+  if (cls === 'wayfinder' && p.companion && p.known.includes(TAME_ID) && !objs(world, p, BEAST_ID).length) cast(TAME_ID);   // taming: the bonded beast (a second press out of combat sends it away)
   if (cls === 'warden' && p.known.includes('warden_iron_muster') && !objs(world, p, 'warden_ashsworn').length) cast('warden_iron_muster');   // they stay: a second press out of combat would send them away
   // the hounds stay (2026-12-17 night): write only the missing ones. A call with both out and no foe targeted sends them away
   if (cls === 'scribe' && p.known.includes('scribe_living_words')) for (let i = 0; i < 2 && objs(world, p, 'scribe_ink_hound').length < 2; i++) cast('scribe_living_words');
@@ -522,6 +533,7 @@ if (isMain) {
   const pass = full && ok === rows.length && tgt === rows.length && deaths === 0 && spreadOk === spreadN && strugOk === strugN;
   for (const r of rows) if (!bandOk(r) || !targetOk(r)) console.log(`MISS: ${r.cls} ${r.build} L${r.level} ttk ${f1(r.ttk)} s, deaths ${r.deaths}, wins ${r.wins}/${r.runs}`);
   if (B2_SPECIES) console.log(`species: ${B2_SPECIES}`);
+  if (B2_TAME) console.log('tame: on (TAME=1)');
   console.log(`BUILDS2_DONE: classes=${only.length} cells=${rows.length} runs=${runs} solo_ok=${ok} deaths=${deaths} target_ok=${tgt} spread_ok=${spreadOk}/${spreadN}${withStruggle ? ` struggle_ok=${strugOk}/${strugN}` : ''} gate=${pass ? 'pass' : full ? 'FAIL' : 'partial'}`);
   process.exitCode = pass ? 0 : 1;
 }

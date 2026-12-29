@@ -16,6 +16,7 @@ export function createScripts(C) {
 
   function myAura(t, id, src) { return t ? stats.findAura(t, id, src) : null; }
   const B2 = createB2Scripts(C);      // Builds 2, the other four classes (src/sim/scripts_b2.js)
+  const TM = () => C.taming;           // taming slice 1 (src/sim/taming.js, ?tame=1): every hook a no-op without the flag
 
   return {
     // Builds 2 hooks (scripts_b2.js): costs, instant casts, interrupts
@@ -23,6 +24,7 @@ export function createScripts(C) {
 
     // ---------------------------------------------------------------------------- casting
     castTimeMul(e, ab, t) {
+      if (TM() && TM().castTimeMul(e, ab) === 0) return 0;   // taming: calling your beast is instant, the calm is 3 s
       if (ab.id === 'mender_kindle' && has(e, 'pyre_word') && t && myAura(t, 'mender_brand', e.id)) {
         const c = counters(e).pyre;
         if (c && c.target === t.id && c.n % 3 === 2) return 0;
@@ -33,6 +35,8 @@ export function createScripts(C) {
 
     /** Sworn Strike: Strike at 3 to 8 tiles charges in (its own 10 s cooldown). */
     castSpecial(e, ab, cmd) {
+      const tame = TM() ? TM().castSpecial(e, ab, cmd) : null;   // taming: Beast Bond's refusals and the ask before a second beast
+      if (tame) return tame;
       if (ab.id !== 'warden_strike' || !has(e, 'sworn_strike')) return null;
       const t = get(cmd.target ?? e.target);
       if (!t || t.dead || t.zone !== e.zone) return null;
@@ -67,6 +71,7 @@ export function createScripts(C) {
     beforeFire(e, ab, t, ctx) {
       ctx.mult = ctx.mult || 1;
       B2.beforeFire(e, ab, t, ctx);
+      if (TM()) TM().beforeFire(e, ab, t, ctx);   // taming: the bond, the call, the send-away and the shared place with the Kestrel
       if (ab.id === 'warden_shield_bash' && has(e, 'oathbreaker') && e.res) {
         const spent = Math.max(0, Math.floor(e.res.cur) - 20);
         e.res.cur -= spent;
@@ -255,10 +260,15 @@ export function createScripts(C) {
     },
 
     afterHeal() {},
+    /** taming slice 1: a cast with a cast bar just started (Beast Bond's calm). */
+    castStart(e, ab) { if (TM()) TM().castStart(e, ab); },
+    /** taming slice 1: the summon for a hero's bonded beast (src/sim/combat.js summon and keepPet). */
+    bondDef(owner, def) { return TM() ? TM().bondDef(owner, def) : def; },
     auraRemoved() {},
 
     playerTick(e) {
       B2.playerTick(e);
+      if (TM()) TM().playerTick(e);   // taming: a calm that broke
       if (e.pendingFade != null) {
         e.pendingFade = null;
         const fab = data.ability(e, 'inkblade_fade');
