@@ -35,7 +35,7 @@ import { isPlaceZone, doorMouths } from './dungeon_plan.js';
 import { placeLive, drawBrazier, drawFlames, drawDoorMouth, drawTelegraphs2d, drawDoorLabels2d } from './dungeon2d.js';
 import { drawBossMarks2d } from './boss_marks2d.js';   // wave 10 dbosses: the boss fight ground marks
 import { drawRealms2Ground, drawRealms2Over } from './realms2_2d.js';
-import { targetOffsets, easeOffset, openGround, ZERO } from './body_space.js';   // meleeoverlap: bodies apart where drawn
+import { targetOffsets, easeOffset, openGround, walkLevel, WALK_PX, ZERO } from './body_space.js';   // meleeoverlap: bodies apart where drawn
 import { SPECIES } from '../data/species.js';   // species slice 1: the 2D view only tints a people's hero (?species=1 sends e.species)   // wave 3 realms2: lantern cones, fog banks, the sandstorm
 
 function canvas2d(w, h) {
@@ -166,16 +166,21 @@ export function createRenderer(canvas, assets, { zones, abilities = null }) {
   // sim spots stay in simPos (ground warnings are drawn there). ?bodyspace=0 (drivers) draws every body on its sim spot.
   const spaceOff = typeof location !== 'undefined' && /[?&]bodyspace=0(&|$)/.test(location.search || '');
   let spaceCur = new Map();      // id -> drawn offset [ox, oy] px
+  let spaceWalk = new Map();     // id -> walking level (body_space.js walkLevel)
   const footR = new Map();       // id -> footprint radius (px): half the width of its drop shadow (as drawn below), last frame
   let groundOf = { zone: null, free: null };   // the zone's open-ground test, made once per zone
   function spaceOffsets(ents, simPos, prevById, view, dt, zone) {
-    const list = [];
+    const list = [], walk = new Map();
     if (!spaceOff) for (const e of ents) {
       if (e.dead || (e.kind !== 'mob' && e.kind !== 'player') || e.flight || e.mount || e.sitting || (e.swim && (e.swim.under || e.swim.surf))) continue;
       const r = footR.get(e.id); if (!r) continue;
       const [x, y] = simPos.get(e.id);
-      list.push({ id: e.id, x, y, rad: () => r, cap: r + 6, w: e.id === view.followId ? 0 : e.kind === 'player' ? 0.5 : e.rank === 'boss' ? 0.5 : 1 });
+      const p = prevById.get(e.id), same = p && p.zone === e.zone;
+      const m = walkLevel(same ? spaceWalk.get(e.id) : null, !same || Math.hypot(e.x - p.x, e.y - p.y) > WALK_PX, dt);
+      walk.set(e.id, m);
+      list.push({ id: e.id, x, y, m, rad: () => r, cap: r + 6, w: e.id === view.followId ? 0 : e.kind === 'player' ? 0.5 : e.rank === 'boss' ? 0.5 : 1 });
     }
+    spaceWalk = walk;
     if (groundOf.zone !== zone) groundOf = { zone, free: openGround(zone) };
     const tgt = list.length > 1 ? targetOffsets(list, groundOf.free) : null;
     const next = new Map();

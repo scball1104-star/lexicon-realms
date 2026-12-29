@@ -2,7 +2,7 @@
 // untouched. These pin the rules that keep it from looking wrong: the viewer's own hero never moves, a pressed foe
 // stands exactly touching (never further), the push is a pure function of the sim positions (no vibration), a hero
 // walking through a foe sees it give way and pass without a jump, and a drawn offset never moves faster than its cap.
-import { targetOffsets, easeOffset, ellipseRad, openGround, TAPER, MAX_SPEED, ZERO } from '../../src/render/body_space.js';
+import { targetOffsets, easeOffset, ellipseRad, openGround, walkLevel, TAPER, MAX_SPEED, ZERO } from '../../src/render/body_space.js';
 
 const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
 const near = (a, b, tol, m) => { if (Math.abs(a - b) > tol) throw new Error(`${m || 'not near'}: ${a} vs ${b} (tol ${tol})`); };
@@ -115,6 +115,28 @@ export const tests = [
       near(r0(0, 1), 15, 1e-9, 'ahead'); near(r0(0, -1), 9, 1e-9, 'behind'); near(r0(1, 0), 3, 1e-9, 'side');
       const r90 = ellipseRad(f, Math.PI / 2);   // facing +x
       near(r90(1, 0), 15, 1e-9, 'ahead turned'); near(r90(-1, 0), 9, 1e-9, 'behind turned'); near(r90(0, 1), 3, 1e-9, 'side turned');
+    },
+  },
+  {
+    name: 'bodyspace: a hero parked on a foe: once both stand still the foe steps aside to touching, gently',
+    fn() {
+      const hero = (m) => ({ id: 1, x: 100, y: 100, w: 0, m, cap: 0, rad: () => 6 });
+      const foe = (m) => ({ id: 2, x: 100.75, y: 100, w: 1, m, cap: 30, rad: () => 15 });
+      // walking (the hero just walked onto it): the taper holds, the foe is let back in
+      const w = targetOffsets([hero(1), foe(1)]).get(2);
+      near(w[0], 0.75 / TAPER - 0.75, 1e-6, 'walking: tapered');
+      // both standing: drawn exactly touching along the sim line
+      const s = targetOffsets([hero(0), foe(0)]).get(2);
+      near(s[0], 21 - 0.75, 1e-6, 'standing: touching'); near(s[1], 0, 1e-9, 'along the sim line');
+      // the walking level: up in a few frames, down over about half a second, never a step
+      let m = 0, n = 0; for (; n < 60 && m < 0.95; n++) m = walkLevel(m, true, 1 / 60);
+      assert(n <= 20, `rose in ${n} frames`);
+      let prev = m, steps = 0, maxStep = 0; for (; steps < 600 && m > 0; steps++) { m = walkLevel(m, false, 1 / 60); maxStep = Math.max(maxStep, prev - m); prev = m; }
+      assert(m === 0, 'settled at 0'); assert(steps > 30, `fell in ${steps} frames (too fast)`); assert(maxStep < 0.06, `largest fall a frame ${maxStep}`);
+      // and the drawn foe, eased toward a target that follows the falling level, never moves faster than the cap
+      let o = ZERO, lv = 1, worst = 0;
+      for (let f = 0; f < 240; f++) { lv = walkLevel(lv, false, 1 / 60); const t = targetOffsets([hero(lv), foe(lv)]).get(2); const o2 = easeOffset(o, t, 1 / 60); worst = Math.max(worst, Math.hypot(o2[0] - o[0], o2[1] - o[1])); o = o2; }
+      assert(worst <= MAX_SPEED / 60 + 1e-9, `step ${worst}`); near(o[0], 21 - 0.75, 0.05, 'ends touching');
     },
   },
 ];

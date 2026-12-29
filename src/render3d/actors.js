@@ -30,7 +30,7 @@ import { bodyWalk } from './lod_kit.js';   // perf60: hidden bodies stay out of 
 import { tollingHammersLook, wearsLegend } from './legend_kit.js';   // the skill legendaries (2026-11-27): Tolling Hammers
 
 import { isSummon3d, summonBody, inkOver, groundSummon } from './summons3d.js';   // the heroes' summons (playtest 12/22)
-import { targetOffsets, easeOffset, ellipseRad, openGround, ZERO } from '../render/body_space.js';   // meleeoverlap: bodies apart where drawn
+import { targetOffsets, easeOffset, ellipseRad, openGround, walkLevel, WALK_PX, ZERO } from '../render/body_space.js';   // meleeoverlap: bodies apart where drawn
 let spKit = null;   // species slice 1: species_kit.js, loaded on the first body with a people (spec.species: ?species=1 only)
 const speciesKit = () => spKit || (spKit = import('./species_kit.js').catch((err) => { spKit = null; throw err; }));
 
@@ -591,7 +591,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     return a.foot;
   }
   /** This frame's target offsets (px) of the living heroes and foes near the camera: Map(id -> [ox, oy]). */
-  function spaceTargets(snap, prevById, alpha, zoneId, focus) {
+  function spaceTargets(snap, prevById, alpha, zoneId, focus, dt) {
     if (spaceOff) return null;
     const list = [];
     for (const e of snap.entities) {
@@ -604,9 +604,10 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       const p = prevById.get(e.id), same = p && p.zone === e.zone && !boarded(p, e);
       const x = same ? p.x + (e.x - p.x) * alpha : e.x, y = same ? p.y + (e.y - p.y) * alpha : e.y;
       if (focus && Math.hypot(x / PX - focus.x, y / PX - focus.z) > 24) continue;
+      a.walkM = walkLevel(same ? a.walkM : null, !same || Math.hypot(e.x - p.x, e.y - p.y) > WALK_PX, dt);   // the taper while it walks
       // who gives way: the viewer's own hero never; a friend half as readily as a foe; a boss half as readily as its adds
       const w = e.id === viewer ? 0 : e.kind === 'player' ? 0.5 : e.rank === 'boss' ? 0.5 : 1;
-      list.push({ id: e.id, x, y, w, cap: f.cap, rad: ellipseRad(f, a.yaw || 0) });
+      list.push({ id: e.id, x, y, w, m: a.walkM, cap: f.cap, rad: ellipseRad(f, a.yaw || 0) });
     }
     return list.length > 1 ? targetOffsets(list, groundOf.free) : null;
   }
@@ -614,7 +615,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     fxNow = fx;   // animforge: which foe swung (the side a hit comes from)
     const prevById = new Map((prevSnap ? prevSnap.entities : []).map((e) => [e.id, e]));
     const seen = new Set();
-    const spaceT = spaceTargets(snap, prevById, alpha, zoneId, focus);   // meleeoverlap
+    const spaceT = spaceTargets(snap, prevById, alpha, zoneId, focus, dt);   // meleeoverlap
     for (const e0 of snap.entities) {
       const e = strandedLook(e0);
       if (e.kind === 'mob') {
