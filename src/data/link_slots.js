@@ -24,18 +24,21 @@ export const linksOfClass = (cls) => Object.values(LINK_ABILITIES).filter((a) =>
  * (D:/LQOnline/roadmap/notes/progression/sweep.mjs): a link that suits the build and keeps its one-foe time within 10% at
  * every level, and that works with at least one of the build's own skills (notes/progression/works.mjs; a conversion
  * counts). Quickened Verse is 16 to 23% faster for Tidehammer and Lamplighter, so neither suggests it. Banked Coals and
- * Long Burn need fire, so the Wardens without fire suggest Forge Temper (6 to 10% slower, it opens the fire links at 40);
- * the Spellbreaker suggests none (Forge Temper is 10.4% slower at 50, the other two change none of its skills) and the
- * Falconer none (neither Wayfinder link changes a Falconer's skills: its damage is the falcon's). null: no link. The bots
+ * Long Burn need fire, so the Iron Marshal suggests Forge Temper (1 to 6% slower, it opens the fire links at 40); the
+ * Shieldwheel and the Spellbreaker suggest none (Forge Temper put the Shieldwheel at 14.0 to 14.7 s at 20 to 23, over
+ * the 14 s band, and the Spellbreaker 10.4% slower at 50; the other two change none of their skills), and the Falconer
+ * none (neither Wayfinder link changes a Falconer's skills: its damage is the falcon's). The Ellipsis Duelist suggests
+ * Blotting, not Heavy Hand: Heavy Hand made it 1% faster at 35, which put the Scribes' slowest / fastest at 1.25x (the
+ * gate, 12/29). null: no link. The bots
  * slot it in the first slot at 20 (qa/sim/builds2.mjs --links).
  */
 export const SUGGESTED_LINKS = Object.freeze({
   // Mender
   tidehammer: 'mender_link_searing_word', lamplighter: 'mender_link_searing_word', battle_mender: 'mender_link_searing_word',
   // Warden
-  shieldwheel: 'warden_link_forge_temper', forge_reaver: 'warden_link_long_burn', spellbreaker: null, iron_marshal: 'warden_link_forge_temper',
+  shieldwheel: null, forge_reaver: 'warden_link_long_burn', spellbreaker: null, iron_marshal: 'warden_link_forge_temper',
   // Scribe
-  ellipsis_duelist: 'scribe_link_heavy_hand', author_of_beasts: 'scribe_link_long_ink', wordstorm: 'scribe_link_blotting',
+  ellipsis_duelist: 'scribe_link_blotting', author_of_beasts: 'scribe_link_long_ink', wordstorm: 'scribe_link_blotting',
   // Wayfinder
   falconer: null, stormcaller: 'wayfinder_link_thornbite', grapple_skirmisher: 'wayfinder_link_wide_spread',
   // Inkblade

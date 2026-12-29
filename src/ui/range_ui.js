@@ -12,7 +12,7 @@ import { h, put, btn, whole, num, pct, clock, fromTo, deltaText, changeRows, mat
 import { createStage } from './range_stage.js';
 import { skillKind } from './gamedata.js';
 import { RANGE_CSS } from './range_css.js';
-import { BAR_MAX, TARGETS, FOES, SPOTS, isPassive, harmless, classSkills, skillTable, targetSpec, firstSpot, engineSpec, namedBuild, standardHero, ownHero, ownBuild, points, stepTalent, stepPassive, stepSkill, talentText, skillText, linkWorksLine, epithetsOf, epithetWhy, pickEpithet, stepEpithet } from './range_build.js';
+import { BAR_MAX, TARGETS, FOES, SPOTS, isPassive, harmless, classSkills, skillTable, targetSpec, firstSpot, engineSpec, namedBuild, standardHero, ownHero, ownBuild, points, stepTalent, stepPassive, stepSkill, talentText, skillText, epithetsOf, epithetWhy, pickEpithet, stepEpithet } from './range_build.js';
 import { CALLING_WORDS, callingById } from '../data/callings.js';   // Epithets (?calling=1): the range's Epithet list
 
 const CLASSES = ['warden', 'mender', 'scribe', 'wayfinder', 'inkblade'];
@@ -62,7 +62,7 @@ export function createRangeShell({ onClose }) {
     sorry(text) { put(root, h('div', { class: 'wait' }, h('h2', {}, 'Training range'), h('p', {}, text), btn('Close', close, 'close', { 'data-k': 'close' }))); root.querySelector('button').focus(); } };
 }
 
-export function createRangeUI({ shell, content, g, charArt, engine, save = null, cls = null, own = false, stage3d = null, inHands = null }) {
+export function createRangeUI({ shell, content, g, charArt, engine, save = null, cls = null, own = false, stage3d = null, inHands = null, linkWorks = null }) {
   const { root } = shell, A = skillTable(content), B2 = content.builds2.classes;
   const std = standardHero(content), me = ownHero(content, save);
   const o = { target: 'one', foe: 'plain', spot: 'close', hitBack: false };
@@ -222,7 +222,7 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
   }
   function skillRow(a) {
     const pas = isPassive(a), on = pas ? b.passives.includes(a.id) : b.bar.includes(a.id);
-    return h('div', { class: `node${on ? ' have' : ''}` }, icon(iconOf(a.id), 36), h('div', { class: 'nt' }, h('b', {}, a.name), ' ', h('span', { class: 'kind' }, `(${skillKind(a)})`), harmless(a) && !pas ? h('i', {}, 'No damage') : null, h('small', { class: 'lvl' }, `Learned at level ${a.learnLevel || 1}`), h('p', {}, skillText(a)), ...(() => { const w = linkWorksLine(content, b, a.id); return w ? [h('p', { class: 'dim works', 'data-k': `w:${a.id}` }, w)] : []; })()),
+    return h('div', { class: `node${on ? ' have' : ''}` }, icon(iconOf(a.id), 36), h('div', { class: 'nt' }, h('b', {}, a.name), ' ', h('span', { class: 'kind' }, `(${skillKind(a)})`), harmless(a) && !pas ? h('i', {}, 'No damage') : null, h('small', { class: 'lvl' }, `Learned at level ${a.learnLevel || 1}`), h('p', {}, skillText(a)), ...(() => { const w = linkWorks ? linkWorks(content, b, a.id) : '';   // skill links: src/range/range_links.js, from range_open.js return w ? [h('p', { class: 'dim works', 'data-k': `w:${a.id}` }, w)] : []; })()),
       btn(on ? 'Take off' : pas ? 'Turn on' : 'Add', () => change(pas ? stepPassive(content, b, a.id) : stepSkill(content, b, a.id)), on ? 'on' : '', { 'aria-label': `${on ? 'Take off' : pas ? 'Turn on' : 'Add'} ${a.name}`, 'data-k': `s:${a.id}` }));
   }
   function drawBuild() {

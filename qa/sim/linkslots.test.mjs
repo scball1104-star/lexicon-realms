@@ -21,14 +21,14 @@ const schoolOf = (C, p, id) => C.data.ability(p, id).effects.find((f) => f.type 
 
 export const tests = [
   {
-    name: 'link slots: data: two slots at 20 and 40; every named build suggests one of its own class\'s links, or none (the Spellbreaker and the Falconer: no link changes their skills within 10%); every word is a draft',
+    name: 'link slots: data: two slots at 20 and 40; every named build suggests one of its own class\'s links, or none (the Shieldwheel, the Spellbreaker and the Falconer: no link changes their skills within the gate); every word is a draft',
     fn() {
       eq(LINK_SLOT_LEVELS.join(','), '20,40');
       let n = 0;
       for (const [cls, cd] of Object.entries(BUILDS2)) for (const b of cd.builds) {
         const id = SUGGESTED_LINKS[b.id];
         assert(b.id in SUGGESTED_LINKS, `${b.id}: listed`);
-        if (['spellbreaker', 'falconer'].includes(b.id)) eq(id, null, `${b.id}: none`);
+        if (['shieldwheel', 'spellbreaker', 'falconer'].includes(b.id)) eq(id, null, `${b.id}: none`);
         else assert(id && LINK_ABILITIES[id] && LINK_ABILITIES[id].cls === cls, `${b.id}: suggested ${id}`);
         n++;
       }
