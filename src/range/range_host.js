@@ -49,7 +49,7 @@ export function createRangeHost({ content, post, now = () => Date.now(), later =
   let job = null, jobTimer = null;
   const fairs = new Map();          // an average fight is the same every time: kept by its build, target and bar
 
-  const make = (s, targets) => createRange({ content, cls: s.cls, level: s.level, gear: s.gear, ranks: s.ranks, passives: s.passives, seed: 1, targets });
+  const make = (s, targets) => createRange({ content, cls: s.cls, level: s.level, gear: s.gear, ranks: s.ranks, passives: s.passives, ...(s.calling ? { calling: s.calling } : {}), seed: 1, targets });   // calling: Epithets (?calling=1)
 
   // ---------------------------------------------------------------- the fight
   function clean() { owed = 0; queued = null; last = 0; waiting = true; ids = new WeakMap(); byId = new Map(); newest = serial; dirty = true; }
@@ -160,12 +160,12 @@ export function createRangeHost({ content, post, now = () => Date.now(), later =
   }
 
   // ---------------------------------------------------------------- the slow questions, a slice at a time
-  const fairKey = (s, targets, b) => JSON.stringify([s.cls, s.level, s.gear, Object.entries(s.ranks || {}).sort(), [...(s.passives || [])].sort(), targets, b]);
+  const fairKey = (s, targets, b) => JSON.stringify([s.cls, s.level, s.gear, Object.entries(s.ranks || {}).sort(), [...(s.passives || [])].sort(), targets, b, ...(s.calling ? [s.calling] : [])]);   // calling: Epithets
   function* fairOf(s, targets, b) {
     const k = fairKey(s, targets, b);
     if (!fairs.has(k)) {
       if (fairs.size > 80) fairs.delete(fairs.keys().next().value);
-      const r = yield* averageFightSteps({ content, cls: s.cls, level: s.level, gear: s.gear, ranks: s.ranks, passives: s.passives, seed: 1, targets, force: true }, FAIR_SECONDS, (X) => chooser(X, b, (targets || {}).distance));
+      const r = yield* averageFightSteps({ content, cls: s.cls, level: s.level, gear: s.gear, ranks: s.ranks, passives: s.passives, ...(s.calling ? { calling: s.calling } : {}), seed: 1, targets, force: true }, FAIR_SECONDS, (X) => chooser(X, b, (targets || {}).distance));
       fairs.set(k, r);
     }
     return fairs.get(k);
@@ -179,7 +179,7 @@ export function createRangeHost({ content, post, now = () => Date.now(), later =
   function* fairJob(m) { return { fair: yield* fairPair(m, 0, FAIR_SECONDS * (m.base ? 2 : 1)) }; }
   function* compareJob(m) {
     // `spec` is the build before the change; the two fights use the builds the screen names
-    const g = compareTalentSteps({ content, cls: m.spec.cls, level: m.spec.level, gear: m.spec.gear, ranks: m.spec.ranks, passives: m.spec.passives, seed: 1 }, m.change);
+    const g = compareTalentSteps({ content, cls: m.spec.cls, level: m.spec.level, gear: m.spec.gear, ranks: m.spec.ranks, passives: m.spec.passives, ...(m.spec.calling ? { calling: m.spec.calling } : {}), seed: 1 }, m.change);
     let r = g.next(), of = 0;
     while (!r.done) { of = r.value.of * 2; yield { done: r.value.done, of: of + FAIR_SECONDS * 2 }; r = g.next(); }
     const fair = yield* fairPair(m, of, of + FAIR_SECONDS * 2);

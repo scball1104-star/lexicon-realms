@@ -30,6 +30,7 @@ import { drawHelp } from './help.js';
 import { drawTalents } from './talents.js';
 import { drawTalents2, isBuilds2, b2Class, b2FailText, keystoneSlots, talentsBadge } from './talents2.js';
 import { LINK_WORDS } from '../data/link_slots.js';   // skill link slots (?links=1): the toasts
+import { CALLING_WORDS, callingById, callingTitle } from '../data/callings.js';   // Epithets (?calling=1): the toasts
 import { B2_ABILITIES } from '../data/builds2.js';
 import { drawTitle, drawSelect } from './title.js';
 import { createLookUI } from './create_screen.js';   // wave 6: the new creation screen and the mirror (customization kit)
@@ -993,6 +994,11 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       st.b2LinksTold = st.charId;
       toast(LINK_WORDS.hostOff, 5); say('system', LINK_WORDS.hostOff);
     }
+    // Epithets: the same, for a hero with an Epithet in a host's game without them
+    if (hooks.calling && !B.calling && st.b2CallingTold !== st.charId && B.build && typeof B.build.calling === 'string') {
+      st.b2CallingTold = st.charId;
+      toast(CALLING_WORDS.hostOff, 5); say('system', CALLING_WORDS.hostOff);
+    }
     if (st.b2Told !== st.charId && B.freeRespec && B.freeRespecWhy === 'builds2') {
       st.b2Told = st.charId;
       say('system', `New talents: your points came back and one respec is free. Open Talents (${L.touch ? TOUCH_TALENTS : 'N'}).`);
@@ -1601,6 +1607,13 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         const lv = ((lastModel && lastModel.builds2 && lastModel.builds2.links) || { levels: [20, 40] }).levels[ev.slot];
         const t = nm ? LINK_WORDS.slotted.replace('{name}', nm).replace('{n}', String(lv)) : LINK_WORDS.emptied;
         toast(t); say('system', t);
+        return;
+      }
+      case 'b2_calling': {   // Epithets
+        if (ev.id !== me) return;
+        const c = callingById(ev.calling), title = callingTitle((lastModel && lastModel.player && lastModel.player.clsName) || 'Warden', c);
+        const t = (ev.was ? CALLING_WORDS.changed : CALLING_WORDS.chosen).replace('{title}', title);
+        toast(t, 4); say('system', t);
         return;
       }
       case 'b2_pick_ready': {

@@ -34,6 +34,21 @@ export function createData(content) {
     });
     return out;
   }
+  // Epithets (?calling=1, src/data/callings.js): the hero's chosen one (its class, from level 40) and its node ranks. Kept
+  // apart from build.ranks so a flag-off game never drops them; with the flag off content.callings is absent and none apply
+  const CL = content.callings || null;
+  function callingOf(e) {
+    if (!CL || !e.b2 || !e.build || typeof e.build.calling !== 'string') return null;
+    const c = CL.byId[e.build.calling];
+    return c && c.cls === e.cls && e.level >= CL.level ? c : null;
+  }
+  function callingRanked(e) {
+    const c = callingOf(e);
+    if (!c) return [];
+    const r = e.build.callingRanks || {}, out = [];
+    for (const id of c.nodes) { const n = CL.nodes[id]; if (r[id] > 0) out.push([n, Math.min(r[id] | 0, n.maxRanks)]); }
+    return out;
+  }
 
   function talentKey(e) {
     const t = e.talents || {};
@@ -46,6 +61,7 @@ export function createData(content) {
     // skill link slots: the links in force (slot order, after the level gates). The report's trap: without this a swapped
     // link kept the old skill numbers (the cache saw the same key), silently
     if (LS) key += `|lk|${linksSlotted(e).join(',')}`;
+    if (CL) { const c = callingOf(e); key += `|cl|${c ? `${c.id}:${callingRanked(e).map(([n, r]) => `${n.id}:${r}`).join(',')}` : ''}`; }   // Epithets
     if (!e.b2 || !e.build) return key;
     const r = e.build.ranks || {};
     return `${key}|b2|${Object.keys(r).sort().map((k) => `${k}:${r[k]}`).join(',')}`;
@@ -58,6 +74,7 @@ export function createData(content) {
     const out = [];
     for (const [id, r] of Object.entries(e.talents || {})) { const t = talentIndex[id]; if (t && r) out.push([t, r]); }
     if (e.b2 && e.build) for (const [id, r] of Object.entries(e.build.ranks || {})) { const t = b2Index[id]; if (t && r) out.push([t, r]); }
+    if (CL) for (const x of callingRanked(e)) out.push(x);   // Epithet nodes (?calling=1): the same engine, links included
     return out;
   }
   function talentInfo(e) {
@@ -182,7 +199,7 @@ export function createData(content) {
     return out;
   }
 
-  return { abilities, classes, talentTrees, talentIndex, b2Index, b2, b2On, talentInfo, ability, hasScript, linkTargets, linksSlotted, forget: (id) => cache.delete(id) };
+  return { abilities, classes, talentTrees, talentIndex, b2Index, b2, b2On, talentInfo, ability, hasScript, linkTargets, linksSlotted, callingOf, callingRanked, forget: (id) => cache.delete(id) };
 }
 
 // ------------------------------------------------------------------------------------------- ability patch engine

@@ -100,6 +100,9 @@ async function boot() {
   // build.links rides along, never read). In co-op the host's flag rules: the host runs the sim.
   let linksOn = false;
   if (q.get('links') === '1') { try { content = (await import('./data/link_slots.js')).applyLinkSlots(content); linksOn = true; } catch (e) { console.warn('Lexicon Realms: the link slots did not load', e); } }
+  // Epithets (BACKLOG 172, ?calling=1): the Warden's sub-class tree at 40 (src/data/callings.js); off: content unchanged
+  let callingOn = false;
+  if (q.get('calling') === '1') { try { content = (await import('./data/callings.js')).applyCalling(content); callingOn = true; } catch (e) { console.warn('Lexicon Realms: the Epithets did not load', e); } }
   // Quest Board (BACKLOG 236, ?questboard=1): a board in each town that posts all its quests, Take all, hand-ins there.
   // applyQuestboard returns a new content object with content.questBoard; flag off: today's game.
   const QUESTBOARD = q.get('questboard') === '1';
@@ -187,6 +190,7 @@ async function boot() {
       input,
       species: speciesData,   // species slice 1: the People tab and the one-time card (null: flag off)
       links: linksOn,         // skill link slots (?links=1): a guest in a host's game without them is told once
+      calling: callingOn,     // Epithets (?calling=1): the same, for a guest's Epithet
       getLayout: () => renderer.layout,
       // ccphone (BACKLOG 233): the safe-area insets (device px) the HUD layer does not already keep clear of: the title
       // screens' layer covers the notch strips (view.inset null, render below), so New Character keeps its controls in

@@ -12,7 +12,8 @@ import { h, put, btn, whole, num, pct, clock, fromTo, deltaText, changeRows, mat
 import { createStage } from './range_stage.js';
 import { skillKind } from './gamedata.js';
 import { RANGE_CSS } from './range_css.js';
-import { BAR_MAX, TARGETS, FOES, SPOTS, isPassive, harmless, classSkills, skillTable, targetSpec, firstSpot, engineSpec, namedBuild, standardHero, ownHero, ownBuild, points, stepTalent, stepPassive, stepSkill, talentText, skillText, linkWorksLine } from './range_build.js';
+import { BAR_MAX, TARGETS, FOES, SPOTS, isPassive, harmless, classSkills, skillTable, targetSpec, firstSpot, engineSpec, namedBuild, standardHero, ownHero, ownBuild, points, stepTalent, stepPassive, stepSkill, talentText, skillText, linkWorksLine, epithetsOf, epithetWhy, pickEpithet, stepEpithet } from './range_build.js';
+import { CALLING_WORDS, callingById } from '../data/callings.js';   // Epithets (?calling=1): the range's Epithet list
 
 const CLASSES = ['warden', 'mender', 'scribe', 'wayfinder', 'inkblade'];
 const SPEEDS = [1, 5, 20];
@@ -202,6 +203,23 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
       n.maxRanks === 1 ? btn(r ? 'Take off' : 'Add', () => on(r ? 0 : 1), r ? 'on' : '', { 'aria-label': `${r ? 'Take off' : 'Add'} ${n.name}`, 'data-k': `n:${n.id}` })
         : h('div', { class: 'step' }, btn('−', () => on(r - 1), '', { 'aria-label': `One less ${n.name}`, disabled: !r, 'data-k': `n-:${n.id}` }), h('span', {}, `${r}/${n.maxRanks}`), btn('+', () => on(r + 1), '', { 'aria-label': `One more ${n.name}`, disabled: r >= n.maxRanks, 'data-k': `n+:${n.id}` })));
   }
+  // Epithets (?calling=1): one node of the chosen Epithet, stepped like a talent (a whole-build swap: the fair fight compares)
+  function epNodeRow(n) {
+    const r = ((b.calling && b.calling.ranks) || {})[n.id] || 0;
+    const on = (to) => { const st = stepEpithet(content, b, n.id, to); if (st.why) say(st.why); else swap(st.next, st.label); };
+    return h('div', { class: `node${r ? ' have' : ''}` }, icon(iconName(n, n.id), 36), h('div', { class: 'nt' }, h('b', {}, n.name), n.capstone ? h('i', {}, CALLING_WORDS.capstone) : null, h('p', {}, talentText(n, r || 1))),
+      n.maxRanks === 1 ? btn(r ? 'Take off' : 'Add', () => on(r ? 0 : 1), r ? 'on' : '', { 'aria-label': `${r ? 'Take off' : 'Add'} ${n.name}`, 'data-k': `en:${n.id}` })
+        : h('div', { class: 'step' }, btn('−', () => on(r - 1), '', { 'aria-label': `One less ${n.name}`, disabled: !r, 'data-k': `en-:${n.id}` }), h('span', {}, `${r}/${n.maxRanks}`), btn('+', () => on(r + 1), '', { 'aria-label': `One more ${n.name}`, disabled: r >= n.maxRanks || !!epithetWhy(content, b, n.id), 'data-k': `en+:${n.id}` })));
+  }
+  function epithetList() {
+    const eps = epithetsOf(content, b.cls), cur = b.calling ? b.calling.id : null, c = cur ? callingById(cur) : null;
+    const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+    return [h('div', { class: 'pick' }, h('span', { class: 'lab' }, CALLING_WORDS.tab), h('div', { class: 'seg' },
+      btn(CALLING_WORDS.rangeNone, () => { if (cur) swap(pickEpithet(content, b, null).next, pickEpithet(content, b, null).label); }, !cur ? 'on' : '', { 'aria-pressed': String(!cur), 'data-k': 'e:none' }),
+      eps.map((x) => btn(cap1(x.name), () => { if (cur !== x.id) { const st = pickEpithet(content, b, x.id); swap(st.next, st.label); } }, cur === x.id ? 'on' : '', { 'aria-pressed': String(cur === x.id), title: (callingById(x.id) || {}).line || '', 'data-k': `e:${x.id}` })))),
+      c ? [h('p', { class: 'dim' }, c.line), h('div', { class: 'nodes' }, [...c.nodes].sort((x, y) => x.tier - y.tier).map(epNodeRow))]
+        : [h('p', { class: 'dim' }, CALLING_WORDS.rangeHint), ...eps.map((x) => h('p', { class: 'dim' }, h('b', {}, cap1(x.name)), `: ${(callingById(x.id) || {}).line || ''}`))]];
+  }
   function skillRow(a) {
     const pas = isPassive(a), on = pas ? b.passives.includes(a.id) : b.bar.includes(a.id);
     return h('div', { class: `node${on ? ' have' : ''}` }, icon(iconOf(a.id), 36), h('div', { class: 'nt' }, h('b', {}, a.name), ' ', h('span', { class: 'kind' }, `(${skillKind(a)})`), harmless(a) && !pas ? h('i', {}, 'No damage') : null, h('small', { class: 'lvl' }, `Learned at level ${a.learnLevel || 1}`), h('p', {}, skillText(a)), ...(() => { const w = linkWorksLine(content, b, a.id); return w ? [h('p', { class: 'dim works', 'data-k': `w:${a.id}` }, w)] : []; })()),
@@ -209,7 +227,8 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
   }
   function drawBuild() {
     const cd = B2[b.cls], pt = points(b), top = parts.left.scrollTop;
-    if (!cd.tracks.some((t) => t.id === V.track)) V.track = cd.tracks.reduce((x, t) => ((pt.byTrack[t.id] || 0) > (pt.byTrack[x.id] || 0) ? t : x)).id;   // where the points are
+    const eps = epithetsOf(content, b.cls);   // Epithets (?calling=1): [] without the flag
+    if (!(V.track === 'epithet' && eps.length) && !cd.tracks.some((t) => t.id === V.track)) V.track = cd.tracks.reduce((x, t) => ((pt.byTrack[t.id] || 0) > (pt.byTrack[x.id] || 0) ? t : x)).id;   // where the points are
     put(parts.use, 'Numbers from: ', useLine());
     const keys = [10, 25, 40].filter((lv) => b.level >= lv).length;
     put(parts.left, h('div', { class: 'panel' },
@@ -223,8 +242,9 @@ export function createRangeUI({ shell, content, g, charArt, engine, save = null,
       h('div', { class: 'seg tabs2' }, btn('Talents', () => { V.list = 'talents'; keep(drawBuild); }, V.list === 'talents' ? 'on' : '', { 'aria-pressed': String(V.list === 'talents'), 'data-k': 't:talents' }), btn(`Skills (${b.bar.length} of ${BAR_MAX})`, () => { V.list = 'skills'; keep(drawBuild); }, V.list === 'skills' ? 'on' : '', { 'aria-pressed': String(V.list === 'skills'), 'data-k': 't:skills' })),
       V.list === 'talents' ? [
         h('p', { class: 'dim' }, 'Everything is unlocked and free to move. Points used: ', h('b', {}, String(pt.spent)), ` of ${pt.total}. Keystones: `, h('b', {}, String(pt.keys)), ` of ${keys}.`),
-        h('div', { class: 'tracks' }, cd.tracks.map((t) => btn([h('b', {}, t.name), h('small', {}, `${t.kind === 'strength' ? 'Strength' : 'Weakness'} ${pt.byTrack[t.id] || 0}`)], () => { V.track = t.id; keep(drawBuild); }, `${t.kind === 'weakness' ? 'weak ' : ''}${t.id === V.track ? 'on' : ''}`, { 'aria-pressed': String(t.id === V.track), 'data-k': `k:${t.id}` }))),
-        h('div', { class: 'nodes' }, Object.values(cd.nodes).filter((n) => n.track === V.track).sort((x, y) => x.tier - y.tier).map(nodeRow)),
+        h('div', { class: 'tracks' }, cd.tracks.map((t) => btn([h('b', {}, t.name), h('small', {}, `${t.kind === 'strength' ? 'Strength' : 'Weakness'} ${pt.byTrack[t.id] || 0}`)], () => { V.track = t.id; keep(drawBuild); }, `${t.kind === 'weakness' ? 'weak ' : ''}${t.id === V.track ? 'on' : ''}`, { 'aria-pressed': String(t.id === V.track), 'data-k': `k:${t.id}` })),
+          eps.length ? btn([h('b', {}, CALLING_WORDS.tab), h('small', {}, b.calling ? `${(callingById(b.calling.id) || { name: '' }).name} ${pt.ep || 0}` : CALLING_WORDS.rangeNone)], () => { V.track = 'epithet'; keep(drawBuild); }, V.track === 'epithet' ? 'on' : '', { 'aria-pressed': String(V.track === 'epithet'), 'data-k': 'k:epithet' }) : null),
+        V.track === 'epithet' && eps.length ? epithetList() : h('div', { class: 'nodes' }, Object.values(cd.nodes).filter((n) => n.track === V.track).sort((x, y) => x.tier - y.tier).map(nodeRow)),
       ] : [h('p', { class: 'dim' }, `Every skill and passive of the class, both sides of every pick. The bar holds ${BAR_MAX}. Auto-play uses summons and long cooldowns first, then the rest. It is a simple order, not the best play.`),
         h('div', { class: 'nodes' }, classSkills(content, b.cls).sort((x, y) => isPassive(x) - isPassive(y) || x.learnLevel - y.learnLevel).map(skillRow))]));
     parts.left.scrollTop = top;
