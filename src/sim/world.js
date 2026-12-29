@@ -537,7 +537,7 @@ function wrap(state, content0, rng, systems) {
       add(e);
       emit({ type: 'join', id: e.id, name: e.name });
       if (combatOn && fitHands(content, e, { emit, tick: state.tick })) { const hp = e.hp; C.stats.recalc(e); e.hp = Math.max(1, Math.min(e.hpMax, hp)); }   // an old save with Greatblade and a shield worn
-      if (combatOn && e.build && e.build.pets) { const pets = e.build.pets; delete e.build.pets; C.combat.restorePets(e, pets); }   // a summon that stays was out at the save
+      if (combatOn && e.build && e.build.pets) { const pets = e.build.pets; delete e.build.pets; C.combat.restorePets(e, pets); }   // a summon that stays was out at the save (wardencall2: and a hurt one's health)
       if (DG && combatOn && DG.isPlace(e.zone)) DG.enter(e, e.zone);   // wave 10 dflow: a friend back in the party's copy (lantern, sync, seat)
       if (QS && combatOn) QS.ensureEscorts(e);            // an escort in the save restarts fresh (PLAYTEST_BOT bug 1)
       return e.id;
@@ -879,6 +879,7 @@ function wrap(state, content0, rng, systems) {
       case 'prof_train': case 'prof_recipe': case 'prof_unlearn': case 'prof_pickup': case 'prof_craft': case 'prof_cancel': case 'prof_fish': if (PF) PF.command(e, cmd); return;
       case 'set_home': case 'fly': case 'ride': if (TV) TV.command(e, cmd); return;     // travel: an innkeeper's home, a flight master's route
       case 'mount': if (MT) MT.command(e, cmd); return;                  // mounts: Z / the horseshoe (summon, or get off)
+      case 'send_away': if (combatOn) C.combat.sendAllAway(e); return;   // wardencall2: the send-away button (every summon that stays)
       case 'renown_pick': if (C.renown) C.renown.command(e, cmd); return; // Renown reward on the character panel
       case 'helm_show': AP.setHelm(e, cmd); return;                     // peyfix: draw the helmet or not (looks only, stats stay)
       case 'set_app': AP.set(e, cmd); return;                           // wave 6: a new look, at the mirror the hero opened

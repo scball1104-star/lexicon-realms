@@ -1600,28 +1600,57 @@ export function createCombat(C) {
     for (const o of mine) despawnObject(o, 'dismissed');
     return true;
   }
+  /**
+   * wardencall2: the send-away button (command `send_away`, every summon that stays: the Ashsworn, the Sand Kestrel, the Ink
+   * Hounds, Kindred Light). Out of combat it sends every pet of the hero's that stays away at once, free and instant, and
+   * starts no cooldown: the same rule as calling the skill again with no foe targeted, without the 3 s guard (a button
+   * is not a double press). In combat it is refused, as that press is (a hurt pair sent away and called fresh would be a
+   * free heal). Emits `pets_away` { id, n, templates } or `pets_away_fail` { id, reason: 'none' | 'combat' | 'dead' }.
+   */
+  function sendAllAway(e) {
+    if (!e || e.kind !== 'player') return false;
+    const mine = state.ents.filter((o) => o.kind === 'object' && o.owner === e.id && o.obj && o.obj.def.stays && o.obj.def.pet);
+    const why = !mine.length ? 'none' : e.dead ? 'dead' : e.inCombat ? 'combat' : null;
+    if (why) { emit({ type: 'pets_away_fail', id: e.id, reason: why }); return false; }
+    const templates = [...new Set(mine.map((o) => o.template))];
+    for (const o of mine) despawnObject(o, 'dismissed');
+    emit({ type: 'pets_away', id: e.id, n: mine.length, templates });
+    return true;
+  }
   /** The pets out that stay, one entry each (world.saveFields puts them in the save's build): the skill id, plus `@key`
-   *  for a summon that is not its skill's first (The Fair Copy's second hound). */
+   *  for a summon that is not its skill's first (The Fair Copy's second hound). wardencall2: a hurt pet with a health
+   *  share (the Ashsworn, the Ink Hounds, Kindred Light) also carries its health as a fraction, `~0.42`, always after an
+   *  `@` (`warden_iron_muster@~0.42`, `scribe_ink_hounds@hound2~0.5`). An unhurt pet's entry is today's, so old builds read
+   *  a new save: their `split('@')` finds no such key and calls the skill's first pet, at full health. */
   function stayingPets(e) {
     const out = [];
     for (const o of state.ents) {
       if (o.kind !== 'object' || o.owner !== e.id || !o.obj || !o.obj.def.stays || !o.obj.def.pet || !o.obj.abId) continue;
       const first = stayFx(data.ability(e, o.obj.abId))[0];
-      out.push(o.obj.key && first && first.key !== o.obj.key ? `${o.obj.abId}@${o.obj.key}` : o.obj.abId);
+      const keyed = o.obj.key && first && first.key !== o.obj.key;
+      const hurt = o.obj.def.hpPct && !o.obj.def.hits && o.hpMax > 0 && o.hp < o.hpMax;
+      const frac = hurt ? Math.max(0.001, Math.floor((1000 * o.hp) / o.hpMax) / 1000) : null;
+      out.push(`${o.obj.abId}${keyed || frac != null ? `@${keyed ? o.obj.key : ''}` : ''}${frac != null ? `~${frac}` : ''}`);
     }
     return out;
   }
-  /** A loaded hero's pets come back (addPlayer), at full health: only skills the hero knows that still have a pet that
-   *  stays, one per entry (at most 8; the skill's `max` still holds). Saves from before 2026-12-17 night hold one id per pet too. */
+  /** A loaded hero's pets come back (addPlayer): only skills the hero knows that still have a pet that stays, one per
+   *  entry (at most 8; the skill's `max` still holds), so a hero who saved with one Ashsworn out gets one back. A pet
+   *  saved hurt (`~fraction`, wardencall2) comes back with that share of its health, at least 1; any other entry (every
+   *  save from before) at full health. Saves from before 2026-12-17 night hold one id per pet too. */
   function restorePets(e, ids) {
     if (!Array.isArray(ids)) return;
     for (const raw of ids.slice(0, 8)) {
       if (typeof raw !== 'string') continue;
-      const [id, key] = raw.split('@');
+      const [id, rest = ''] = raw.split('@');
+      const [key, hp] = rest.split('~');
       if (!(e.known || []).includes(id)) continue;
       const all = stayFx(data.ability(e, id));
       const f = (key && all.find((x) => x.key === key)) || all[0];
-      if (f) summon(e, f.object, { abId: id }, f.key || null);
+      if (!f) continue;
+      const o = summon(e, f.object, { abId: id }, f.key || null);
+      const frac = hp != null && hp !== '' ? Number(hp) : NaN;
+      if (o && f.object.hpPct && !f.object.hits && Number.isFinite(frac) && frac > 0 && frac < 1) o.hp = Math.max(1, Math.min(o.hpMax, Math.round(o.hpMax * frac)));
     }
   }
 
@@ -2028,7 +2057,7 @@ export function createCombat(C) {
 
   return {
     cast, castAbility, cancelCast, completeCast, tickUnit, tickWorld, dealDamage, heal, applyAura, removeAura, addThreat, taunt, kill,
-    isHostile, isFriendly, cannotAct, cannotMove, mobAttack, interrupt, runEffects, summon, stayingPets, restorePets, despawnObject, breakStealth, startAuto,
+    isHostile, isFriendly, cannotAct, cannotMove, mobAttack, interrupt, runEffects, summon, stayingPets, restorePets, sendAllAway, despawnObject, breakStealth, startAuto,
     comboFor, castTimeOf, costOf, cdReady, chargeState, abRange, fire, launch, procs, unitsNear, nearest, facingVec, face, losOk,
     isElite, setForced, gainRes, resolveAbilityId, rawAmount, dropThreat, holdThreat, areaUnits, recipients,
   };
