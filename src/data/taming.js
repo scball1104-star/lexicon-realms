@@ -122,7 +122,7 @@ export const TAME_STRINGS = {
   ask: (old) => `Send ${old} home and bond with this one?`,
   yes: 'Bond', no: 'Keep', done: 'Done',
   nameTitle: 'Name your friend',
-  nameHint: 'Pick a name. You can change it on your character sheet.',
+  nameHint: 'Pick a name. To change it later, press the Friend line under your health bar.',
   sheet: (name, kind) => `Friend: ${name} (${kind})`,
   bonded: (name) => `${name} is your friend now.`,
   calmBroke: 'The calm broke. Try again in 20 s.',
