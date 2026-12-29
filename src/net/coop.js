@@ -108,7 +108,8 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
     if (!name || !content.classes[hero.cls]) return null;
     const c = { name, cls: hero.cls, look: Math.max(0, Math.min(7, Number(hero.look) | 0)),
       state: hero.state && typeof hero.state === 'object' ? hero.state : null, build: hero.build || undefined,
-      app: hero.app && typeof hero.app === 'object' && !Array.isArray(hero.app) ? hero.app : null };   // wave 6: the friend's own look (the sim clamps it)
+      app: hero.app && typeof hero.app === 'object' && !Array.isArray(hero.app) ? hero.app : null,   // wave 6: the friend's own look (the sim clamps it)
+      ...(typeof hero.species === 'string' ? { species: hero.species } : {}) };   // species slice 1 (the sim keeps a clean id; traits only if this host has ?species=1)
     const spec = specFor(c);
     // a friend arrives beside the host (they came to play together); their quests, bags and lantern are their own
     const h = world.get(hostId);
@@ -259,7 +260,7 @@ export function createCoop({ world, ui, content, specFor, saveState, heroId, bar
     try { if (ui.store && ui.store.sync && c0 && c0.id != null) { ui.store.sync(); return ui.store.get(c0.id) || c0; } } catch { /* the copy we have */ }
     return c0;
   };
-  const heroBlob = (c) => ({ name: c.name, cls: c.cls, look: c.look, state: c.state || null, build: c.build || null, app: c.app || null });
+  const heroBlob = (c) => ({ name: c.name, cls: c.cls, look: c.look, state: c.state || null, build: c.build || null, app: c.app || null, ...(c.species ? { species: c.species } : {}) });   // species slice 1: optional
   let joinApi = null;
   function joinGame(c) {
     if (role) return;
