@@ -23,6 +23,17 @@ export function createData(content) {
   const b2Index = {};
   if (b2) for (const [cls, c] of Object.entries(b2.classes || {})) for (const n of Object.values(c.nodes || {})) b2Index[n.id] = { ...n, cls };
   const cache = new Map();          // entity id -> { key, mods, procs, scripts, patches, eff: {} }
+  // skill link slots (?links=1, src/data/link_slots.js): content.linkSlots only with the flag. A slotted link is a link
+  // passive the hero holds while its slot is open (level) and it is one of the class's; flag off, build.links is ignored
+  const LS = content.linkSlots || null;
+  function linksSlotted(e) {
+    if (!LS || !e.b2 || !e.build || !Array.isArray(e.build.links)) return [];
+    const out = [], mine = LS.byClass[e.cls] || [];
+    e.build.links.forEach((id, i) => {
+      if (typeof id === 'string' && LS.levels[i] != null && e.level >= LS.levels[i] && mine.includes(id) && passiveIds.has(id) && !out.includes(id)) out.push(id);
+    });
+    return out;
+  }
 
   function talentKey(e) {
     const t = e.talents || {};
@@ -32,6 +43,9 @@ export function createData(content) {
     const pas = passivesKnown(e);
     if (pas.length) key += `|pas|${pas.join(',')}`;
     if (content.species) key += `|sp|${speciesIdOf(content, e)}`;   // species slice 1: the one-time card can change it in the world
+    // skill link slots: the links in force (slot order, after the level gates). The report's trap: without this a swapped
+    // link kept the old skill numbers (the cache saw the same key), silently
+    if (LS) key += `|lk|${linksSlotted(e).join(',')}`;
     if (!e.b2 || !e.build) return key;
     const r = e.build.ranks || {};
     return `${key}|b2|${Object.keys(r).sort().map((k) => `${k}:${r[k]}`).join(',')}`;
@@ -53,7 +67,9 @@ export function createData(content) {
     // links: skill links (src/sim/links.js), applied per skill in abilityOf; linked: skill id -> the link sources that changed it
     c = { key, mods: [], procs: [], scripts: new Set(), patches: {}, eff: {}, grants: [], links: [], linked: {} };
     const ranked = rankedNodes(e);
-    for (const id of passivesKnown(e)) ranked.push([{ id, byRank: [abilities[id].passive] }, 1]);
+    const pk = passivesKnown(e);
+    for (const id of pk) ranked.push([{ id, byRank: [abilities[id].passive] }, 1]);
+    for (const id of linksSlotted(e)) if (!pk.includes(id)) ranked.push([{ id, byRank: [abilities[id].passive] }, 1]);   // link slots (a known one counts once)
     for (const [t, r] of ranked) {
       const id = t.id;
       const fx = t.byRank[Math.min(r, t.byRank.length) - 1];
@@ -166,7 +182,7 @@ export function createData(content) {
     return out;
   }
 
-  return { abilities, classes, talentTrees, talentIndex, b2Index, b2, b2On, talentInfo, ability, hasScript, linkTargets, forget: (id) => cache.delete(id) };
+  return { abilities, classes, talentTrees, talentIndex, b2Index, b2, b2On, talentInfo, ability, hasScript, linkTargets, linksSlotted, forget: (id) => cache.delete(id) };
 }
 
 // ------------------------------------------------------------------------------------------- ability patch engine

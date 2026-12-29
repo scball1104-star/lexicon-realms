@@ -17,6 +17,7 @@
 import { TILE, SUB } from './constants.js';
 import { distPx, distPxXY } from './geom.js';
 import { fitHands, mustStow } from './hands.js';   // greatbag: Greatblade holds the sword in both hands
+import { linkTooltip } from './links.js';           // skill link slots: the "Works with" line
 
 const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
 
@@ -31,6 +32,7 @@ export function createBuilds2(C) {
   const flag = (C.P && C.P.builds2) || {};
   const R = (B2 && B2.rules) || {};
   const now = () => state.tick;
+  const LS = C.content.linkSlots || null;   // skill link slots (?links=1); null: build.links is kept as stored and never read
 
   const classData = (cls) => (B2 && B2.classes && B2.classes[cls]) || null;
   const enabledFor = (cls) => !!(flag.enabled && classData(cls) && (!flag.classes || flag.classes.includes(cls)));
@@ -68,6 +70,7 @@ export function createBuilds2(C) {
     for (const id of Object.keys(b.ranks)) if (!nodeOf(e, id) || !(b.ranks[id] > 0)) delete b.ranks[id];
     if (!legal(e, b.ranks)) { b.ranks = {}; b.undo = []; b.freeRespec = true; b.freeRespecWhy = b.freeRespecWhy || 'rules'; }
     for (const id of b.sigs) if (C.data.abilities[id] && !e.known.includes(id)) C.prog.learn(e, id);
+    if (LS && b.links != null) b.links = cleanLinks(e, b.links);   // link slots (flag on): an unknown or other class's id is dropped
     C.data.forget(e.id);
     syncGrants(e);
   }
@@ -356,9 +359,63 @@ export function createBuilds2(C) {
     for (const p of picksOpen(e)) emit({ type: 'b2_pick_ready', id: e.id, level: p.level, options: p.options });
   }
 
+  // ------------------------------------------------------------------------------------------------ skill link slots
+  // ?links=1 (src/data/link_slots.js): content.linkSlots. Two slots (levels 20 and 40); each holds one of the class's links.
+  // Slotting, swapping and emptying are free, out of combat, at a lantern (the report's recommended rules). The sim reads
+  // build.links in src/sim/data.js (linksSlotted); with the flag off a stored list rides along untouched.
+  function cleanLinks(e, list) {
+    const mine = LS.byClass[e.cls] || [], out = [];
+    for (let i = 0; i < LS.levels.length; i++) {
+      const id = Array.isArray(list) ? list[i] : null;
+      out.push(typeof id === 'string' && mine.includes(id) && C.data.abilities[id] && !out.includes(id) ? id : null);
+    }
+    return out;
+  }
+  /** b2_link { slot: 0 | 1, link: id | null }: slot a link (from the other slot too: it moves), or empty the slot. */
+  function setLink(e, cmd = {}) {
+    if (!LS || !e.b2) return fail(e, cmd.link || null, 'off');
+    const i = cmd.slot | 0, lv = LS.levels[i];
+    if (lv == null || i !== cmd.slot) return fail(e, cmd.link || null, 'unknown');
+    if (e.level < lv) return fail(e, cmd.link || null, 'level');
+    const id = cmd.link == null || cmd.link === '' ? null : cmd.link;
+    if (id != null && !((LS.byClass[e.cls] || []).includes(id) && C.data.abilities[id])) return fail(e, id, 'unknown');
+    if (e.inCombat) return fail(e, id, 'combat');
+    if (!atLantern(e)) return fail(e, id, 'lantern');
+    const b = e.build;
+    const cur = cleanLinks(e, b.links);
+    if (cur[i] === id) return fail(e, id, 'same');
+    const was = cur[i];
+    if (id != null) for (let k = 0; k < cur.length; k++) if (cur[k] === id) cur[k] = null;   // from the other slot: it moves
+    cur[i] = id;
+    b.links = cur;
+    changed(e);
+    emit({ type: 'b2_link', id: e.id, slot: i, link: id, was: was || null });
+    return true;
+  }
+  /** The HUD's view of the slots (null with the flag off): what is slotted, the class's links, the "Works with" lines. */
+  const linkLines = new Map();      // hero id -> { key, lines }: the lines cost a probe per skill, so only when the build changes
+  function linkView(e) {
+    if (!LS || !e.b2) return null;
+    const ids = LS.byClass[e.cls] || [];
+    const info = C.data.talentInfo(e);
+    const key = `${info.key}|${e.level}|${(e.known || []).join(',')}`;
+    let c = linkLines.get(e.id);
+    if (!c || c.key !== key) {
+      const lines = {}, works = {};
+      for (const id of ids) { lines[id] = linkTooltip(C.data, e, id); works[id] = C.data.abilities[id] && C.data.abilities[id].linkKind === 'link' ? C.data.linkTargets(e, id) : []; }
+      c = { key, lines, works, changed: { ...info.linked } };
+      for (const id of e.known || []) if (C.data.abilities[id] && !C.data.abilities[id].passive) C.data.ability(e, id);   // fills info.linked
+      c.changed = Object.fromEntries(Object.entries(info.linked).map(([k, v]) => [k, v.filter((x) => ids.includes(x))]).filter(([, v]) => v.length));
+      linkLines.set(e.id, c);
+    }
+    const slots = cleanLinks(e, e.build.links);
+    return { levels: [...LS.levels], slots, open: LS.levels.map((lv) => e.level >= lv), options: [...ids], lines: c.lines, works: c.works, changed: c.changed,
+      atLantern: atLantern(e), inCombat: !!e.inCombat };
+  }
+
   /** The save view (world.saveFields). */
   const saveOf = (e) => clone(e.build || emptyBuild());
 
   return { enabledFor, attach, points, legal, whyNot, learn, undo, respec, respecCost, atLantern, picksOpen, pick, trainOffer, buyBack,
-    suggested, spendSuggested, setLeaning, setAuto, autoSpend, onLevel, onKill, keystoneSlots, saveOf, leaningOf, syncGrants, sigOpen };
+    suggested, spendSuggested, setLeaning, setAuto, autoSpend, onLevel, onKill, keystoneSlots, saveOf, leaningOf, syncGrants, sigOpen, setLink, linkView };
 }

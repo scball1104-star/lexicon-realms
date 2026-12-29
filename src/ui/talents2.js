@@ -19,6 +19,7 @@ import { BUILDS2, SKILL_PICKS, RULES, B2_ABILITIES } from '../data/builds2.js';
 import { drawTooltip } from './hud.js';
 import { inRect } from './layout.js';
 import { abilityInfo, abilityTooltip, abilityName, classInfo, liveStats } from './gamedata.js';
+import { LINK_WORDS, linkLine } from '../data/link_slots.js';   // skill link slots (?links=1: the HUD model carries builds2.links)
 const COUNT = ['', 'one', 'two', 'three', 'four', 'five', 'six'];   // a signature pick with more than three options (the Warden's four, wardencall)
 
 export const b2Class = (cls) => (cls && BUILDS2[cls]) || null;
@@ -130,6 +131,7 @@ export function b2FailText(reason, last = null) {
     taken: 'You already chose that skill.', unknown: 'You cannot learn that.', off: 'Your class uses the old talents.',
   };
   if (reason === 'empty') return last === 'undo' ? 'Nothing to undo.' : 'Nothing to reset.';
+  if (last === 'link' && LINK_WORDS.fail[reason]) return LINK_WORDS.fail[reason];   // skill link slots
   return T[reason] || null;
 }
 const rankText = (text, r) => text.replace(/\{r\*([\d.]+)\}/g, (_, k) => String(Math.round(r * Number(k) * 100) / 100));
@@ -154,7 +156,7 @@ export function talents2Rect(L) {
  * Every box the window draws or hits, from the window rect `R`, the class and the touch size `hit` (HUD px for 44 css
  * px; 15 on desktop). Phone: six columns when each fits two 44 px fork targets, else 3 tabs. Pure (node tests).
  */
-export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strength', level = 1 } = {}) {
+export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strength', level = 1, links = null, view = 'picks' } = {}) {
   const cd = b2Class(cls);
   const sz = 24, pad = 8;
   const headH = touch ? Math.max(48, hit + 4) : 44;
@@ -166,7 +168,9 @@ export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strengt
   const colH = rowY[4] + sz + 14 - colTop;
   // the phone's side column holds the picks: wide enough for a signature's three 44 css px targets
   // with a signature (five slots) the phone's picks go compact: the level beside the icons, no name line (the card names them)
-  const maxOpts = Math.max(2, ...pickSlots(cls, level).map((p) => p.options.length));
+  // skill link slots (?links=1): one row per slot, its options the class's links (`link: true`, `slot`: 0 or 1)
+  const linkList = links ? links.levels.map((lv, i) => ({ level: lv, options: [...links.options], link: true, slot: i })) : [];
+  const maxOpts = Math.max(2, ...pickSlots(cls, level).map((p) => p.options.length), ...linkList.map((p) => p.options.length));
   const sideW = touch ? Math.max(140, 2 * hit + 30, maxOpts * Math.max(hit, 28) + (pickSlots(cls, level).length > 4 ? 22 : 12)) : 0;
   const colW6 = Math.floor((R.w - 2 * pad - (sideW ? sideW + 4 : 0)) / cd.tracks.length);
   const tabs = touch && colW6 < Math.max(96, 2 * hit + 8);
@@ -210,40 +214,47 @@ export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strengt
   // the side column (phone): skill picks (six columns) or the tabs, Respec and Auto (tabs)
   let picks = null, tabRects = [];
   const pickList = pickSlots(cls, level);
-  const slotsV = (P) => {
+  const slotsV = (P, rows = pickList) => {
     const isz = 28, pitch = Math.max(hit, isz), off = Math.floor((pitch - isz) / 2);
+    // link slots: their rows follow the picks under their own title line (gapL); none (the flag off): today's rows
+    const gapL = rows.some((p) => p.link) ? 22 : 0;
     // talentsfit (Scott 2026-11-29): at a large touch size the slots never get shorter than a touch target (they ran
     // into each other); the column grows instead and the window's body scrolls to it
-    const rowH = Math.max(pitch, Math.floor((P.h - 22) / Math.max(1, pickList.length)));
-    P.h = Math.max(P.h, 22 + pickList.length * rowH + 2);
+    const rowH = Math.max(pitch, Math.floor((P.h - 22 - gapL) / Math.max(1, rows.length)));
+    P.h = Math.max(P.h, 22 + gapL + rows.length * rowH + 2);
     const compact = rowH < 11 + pitch;
-    return pickList.map((p, i) => {
-      const sx = P.x + 6, sy = P.y + 22 + i * rowH;
+    let extra = 0;
+    return rows.map((p, i) => {
+      if (p.link && !extra) { extra = gapL; P.linkTitleY = P.y + 22 + i * rowH + 5; }
+      const sx = P.x + 6, sy = P.y + 22 + i * rowH + extra;
       const ix = compact ? sx + 16 : sx, iy = compact ? sy : sy + 11;
-      return { level: p.level, sx, sy: compact ? sy + Math.floor(pitch / 2) - 5 : sy, nameW: compact ? 0 : P.w - 12, isz, signature: !!p.signature, compact,
+      return { level: p.level, sx, sy: compact ? sy + Math.floor(pitch / 2) - 5 : sy, nameW: compact ? 0 : P.w - 12, isz, signature: !!p.signature, compact, ...(p.link ? { link: true, slot: p.slot } : {}),
         opts: p.options.map((id, k) => ({ id, x: ix + k * pitch + off, y: iy + off, isz, hit: { x: ix + k * pitch, y: iy, w: pitch, h: pitch } })),
         orX: ix + pitch, orY: iy + Math.floor(pitch / 2) - 5 };
     });
   };
   if (!touch) {
     const P = { x: R.x + pad + 2, y: colTop + colH + 4, w: R.w - 2 * pad - 4, h: 46, vertical: false };
+    // link slots (desktop): the strip's label becomes two tabs, Skill picks and Links; the Links tab shows the two slots
+    const rows = links && view === 'links' ? linkList : pickList;
+    if (links) P.tabs = [{ id: 'picks', rect: { x: P.x + 4, y: P.y + 4, w: 64, h: 18 } }, { id: 'links', rect: { x: P.x + 4, y: P.y + 24, w: 64, h: 18 } }];
     // each slot's width follows its option count (a signature offers three)
     const wt = (p) => (p.options.length > 3 ? 3.8 : p.options.length > 2 ? 2.6 : 2);       // three icons fit in 2.6 units, four (the Warden's, wardencall) in 3.8 (3.2 put the fourth on the next slot's label)
-    const units = pickList.reduce((n, p) => n + wt(p), 0);
+    const units = rows.reduce((n, p) => n + wt(p), 0);
     const unit = (P.w - 80) / Math.max(1, units);
     let ux = 0;
-    P.slots = pickList.map((p) => {
+    P.slots = rows.map((p) => {
       const sw = Math.floor(unit * wt(p));
       const sx = P.x + 74 + Math.floor(ux * unit), sy = P.y + 4, isz = 20;
       ux += wt(p);
-      return { level: p.level, sx, sy, nameW: sw - 6, isz, signature: !!p.signature,
+      return { level: p.level, sx, sy, nameW: sw - 6, isz, signature: !!p.signature, ...(p.link ? { link: true, slot: p.slot } : {}),
         opts: p.options.map((id, k) => ({ id, x: sx + 30 + k * 38, y: sy, isz, hit: { x: sx + 30 + k * 38 - 2, y: sy - 2, w: isz + 4, h: isz + 4 } })),
         orX: sx + 30 + isz + 9, orY: sy + 5 };
     });
     picks = P;
   } else if (!tabs) {
     const P = { x: sideX, y: colTop, w: sideW, h: colH, vertical: true };
-    P.slots = slotsV(P);
+    P.slots = slotsV(P, pickList.concat(linkList));
     picks = P;
   } else {
     const ids = [['strength', 'Strengths'], ['weakness', 'Weaknesses'], ['skills', 'Skills'], ['respec', null], ['auto', null]];
@@ -253,7 +264,7 @@ export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strengt
     tabRects = tabRects.filter((t) => t.label);
     if (tab === 'skills') {
       const P = { x: R.x + pad + 2, y: colTop, w: sideX - 6 - R.x - pad, h: colH, vertical: true };
-      P.slots = slotsV(P);
+      P.slots = slotsV(P, pickList.concat(linkList));
       picks = P;
     }
   }
@@ -322,7 +333,8 @@ export function layoutTargets(lay) {
   const out = [];
   for (const [id, r] of Object.entries(lay.buttons)) out.push({ id: `button:${id}`, r });
   for (const c of lay.cols) for (const row of c.rows) for (const n of row) out.push({ id: n.id, r: n.hit });
-  if (lay.picks) for (const s of lay.picks.slots) for (const o of s.opts) out.push({ id: `pick:${s.level}:${o.id}`, r: o.hit });
+  if (lay.picks) for (const s of lay.picks.slots) for (const o of s.opts) out.push({ id: s.link ? `link:${s.slot}:${o.id}` : `pick:${s.level}:${o.id}`, r: o.hit });
+  if (lay.picks && lay.picks.tabs) for (const t of lay.picks.tabs) out.push({ id: `strip:${t.id}`, r: t.rect });
   for (const t of lay.tabs) out.push({ id: `tab:${t.id}`, r: t.rect });
   return out;
 }
@@ -382,6 +394,28 @@ export function pickTip(m, slot, id, { touch = false } = {}) {
   return tip;
 }
 
+/**
+ * Skill link slots: the tooltip (desktop) or card (phone) for link `id` in slot row `slot`. The HUD's builds2.links view
+ * (src/sim/builds2.js linkView) gives what is slotted, which slots are open, and each link's "Works with" line.
+ * `can`: the Slot or Remove the window offers ('slot' | 'remove' | '' when neither can be done now).
+ */
+export function linkTip(m, slot, id, { touch = false } = {}) {
+  const L = m.builds2.links, a = B2_ABILITIES[id] || {}, i = slot.slot, lv = L.levels[i];
+  const open = !!L.open[i], cur = L.slots[i] || null, other = L.slots.findIndex((x, k) => k !== i && x === id);
+  const fill = (t, n) => t.replace('{n}', String(n));
+  const tip = { title: a.name || skillName(id), right: `${LINK_WORDS.slot} Lv ${lv}`,
+    sub: a.linkKind === 'conversion' ? 'Conversion: changes what named skills are' : 'Link: changes every skill of a kind',
+    body: linkLine(a.text), lines: [L.lines && L.lines[id], LINK_WORDS.swapRule].filter(Boolean) };
+  let foot, ok = false, can = '';
+  if (!open) foot = `${fill(LINK_WORDS.opensAt, lv)}.`;
+  else if (L.inCombat) foot = LINK_WORDS.fail.combat;
+  else if (!L.atLantern) foot = LINK_WORDS.fail.lantern;
+  else if (cur === id) { foot = `${fill(LINK_WORDS.inSlot, lv)} ${touch ? LINK_WORDS.tapRemove : LINK_WORDS.clickRemove}`; ok = true; can = 'remove'; }
+  else { foot = `${other >= 0 ? `${fill(LINK_WORDS.inSlot, L.levels[other])} ` : ''}${touch ? LINK_WORDS.tapSlot : LINK_WORDS.clickSlot}`; ok = true; can = 'slot'; }
+  if (open && cur === id && !can) foot = `${fill(LINK_WORDS.inSlot, lv)} ${foot}`;
+  return { ...tip, foot, footColor: ok ? 'green' : 'red', can };
+}
+
 /** drawTooltip's box size for `tip` at width `w` (the same sums), so a tooltip can be placed before it is drawn. */
 export function tipSize(tm, tip, w = 214) {
   w = Math.max(w, Math.min(300, tm.textW(tip.title || '', true) + (tip.right ? tm.textW(tip.right) + 10 : 0) + 18));
@@ -422,7 +456,9 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
   st.b2Seen = now;
   const pickWaits = (B.picks || []).length > 0;
   st.b2Tab = openTab(st.b2Tab, star, cls, { fresh, pick: pickWaits });
-  const lay = talents2Layout(R, cls, { touch, hit, tab: st.b2Tab, level: p.level });
+  const links = B.links || null;   // skill link slots (?links=1 on the game that runs the sim; null: today's window)
+  if (!links) st.b2View = 'picks';
+  const lay = talents2Layout(R, cls, { touch, hit, tab: st.b2Tab, level: p.level, links, view: st.b2View || 'picks' });
   const free = pts.free;
   // talentsfit: the phone body's scroll; a fresh open scrolls to what waits (the gold star, else an open skill pick)
   if (fresh) st.b2Scroll = openScroll(lay, B, star, free);
@@ -607,10 +643,51 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
   if (lay.picks) {
     const P = lay.picks;
     g.window(ctx, P.x, P.y, P.w, P.h, 'thin', 'blue', 0.6);
-    if (!P.vertical) { g.text(ctx, 'Skill picks', P.x + 8, P.y + 4, 'gold'); g.text(ctx, '(one of two)', P.x + 8, P.y + 15, 'gray'); }
+    if (P.tabs) {   // link slots, desktop: the strip's two tabs
+      const emptyOpen = links.open.some((o, i) => o && !links.slots[i]);
+      for (const t of P.tabs) {
+        const on = (st.b2View || 'picks') === t.id, r = t.rect;
+        g.window(ctx, r.x, r.y, r.w, r.h, 'thin', on ? 'ember' : 'blue', 0.95);
+        const lab = t.id === 'links' ? LINK_WORDS.tab : LINK_WORDS.picksTab;
+        g.text(ctx, g.clip(lab, r.w - 8), r.x + r.w / 2, r.y + Math.floor((r.h - 9) / 2), on ? 'gold' : 'cream', { align: 'center' });
+        if (t.id === 'links' && emptyOpen && !on) g.text(ctx, '!', r.x + r.w - 6, r.y + Math.floor((r.h - 9) / 2), 'gold', { align: 'center' });
+        regions.push({ rect: r, kind: 'button', label: `b2:strip:${t.id}`, on: () => { st.b2View = t.id; st.talentSel = null; },
+          tip: t.id === 'links' ? { title: LINK_WORDS.title, body: LINK_WORDS.stripHint, foot: LINK_WORDS.swapRule } : { title: LINK_WORDS.picksTab, body: 'One of two at each level.' } });
+      }
+    } else if (!P.vertical) { g.text(ctx, 'Skill picks', P.x + 8, P.y + 4, 'gold'); g.text(ctx, '(one of two)', P.x + 8, P.y + 15, 'gray'); }
     else g.text(ctx, 'Skill picks', P.x + P.w / 2, P.y + 3, 'gold', { large: true, align: 'center' });
+    if (P.vertical && P.linkTitleY != null) g.text(ctx, LINK_WORDS.title, P.x + P.w / 2, P.linkTitleY, 'gold', { large: true, align: 'center' });
     const defs = pickSlots(cls);
     for (const s of P.slots) {
+      if (s.link) {   // a link slot row: the class's links, the slotted one lit
+        const i = s.slot, open = !!links.open[i], cur = links.slots[i] || null;
+        g.text(ctx, s.compact ? String(s.level) : `Lv ${s.level}`, s.sx, s.sy + (P.vertical ? 0 : 1), open ? 'gold' : 'dim');
+        for (const o of s.opts) {
+          const inSlot = cur === o.id, elsewhere = !inSlot && links.slots.includes(o.id);
+          g.window(ctx, o.x, o.y, o.isz, o.isz, 'thin', !open ? 'slate' : inSlot ? 'ember' : 'blue', 1);
+          g.iconIn(ctx, skillIcon(o.id), o.x, o.y, o.isz, o.isz, !open ? 0.35 : inSlot ? 1 : elsewhere ? 0.45 : 0.8);
+          if (inSlot) g.outline(ctx, o.x - 1, o.y - 1, o.x + o.isz, o.y + o.isz, '#f9d77a');
+          else if (open && !cur) g.outline(ctx, o.x - 1, o.y - 1, o.x + o.isz, o.y + o.isz, '#b6cc58');
+          const key = `link:${i}:${o.id}`;
+          const isHov = hov && inRect(o.hit, hov.x, hov.y);
+          if (isHov || sel === key) { g.outline(ctx, o.x - 2, o.y - 2, o.x + o.isz + 1, o.y + o.isz + 1, '#fff7d6'); if (isHov) hovered = { kind: 'link', s, id: o.id, o }; }
+          picksAt[key] = { s, o, link: true };
+          regions.push({ rect: o.hit, kind: 'talent', id: key, label: `b2link:${i}:${o.id}`,
+            on: () => {
+              if (touch) { st.talentSel = st.talentSel === key ? null : key; return; }
+              const tip = linkTip(m, s, o.id);
+              if (tip.can === 'slot') act.b2({ t: 'b2_link', slot: i, link: o.id });
+              else if (tip.can === 'remove') act.b2({ t: 'b2_link', slot: i, link: null });
+              else act.toast(tip.foot);
+            } });
+        }
+        const line = !open ? LINK_WORDS.opensAt.replace('{n}', String(s.level)) : cur ? skillName(cur) : LINK_WORDS.empty;
+        const lc = !open ? 'dim' : cur ? 'gold' : 'gray';
+        if (s.compact) { /* compact phone rows: no name line (the card names the link) */ }
+        else if (P.vertical) g.text(ctx, g.clip(line, s.nameW - 34), s.sx + 32, s.sy, lc);
+        else g.text(ctx, g.clip(line, s.nameW), s.sx, s.sy + s.isz + 4, lc);
+        continue;
+      }
       const def = defs.find((x) => x.level === s.level) || { options: [], ready: false };
       // cap 30: the signature slot also takes the second signature (level 20): the open signature pick names its level
       const sigOpen = s.signature ? (B.picks || []).find((x) => x.signature) : null;
@@ -662,7 +739,8 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
       g.text(ctx, 'Training range', b.x + Math.floor(tw / 2), fy - 1, 'cream', { align: 'center' });
       regions.push({ rect: b, kind: 'button', label: 'b2:range', on: () => act.range(), tip: { title: 'Training range', body: 'Try any talent and skill on target dummies, and see before and after. Your hero is not changed.' } });
     }
-    g.text(ctx, 'Click a lit talent to learn it.  The gold star is your leaning\'s next step.', R.x + R.w / 2 + (act.range ? 34 : -30), fy, 'gray', { align: 'center' });
+    const hintD = links && st.b2View === 'links' ? `${LINK_WORDS.clickSlot}  ${LINK_WORDS.swapRule}` : 'Click a lit talent to learn it.  The gold star is your leaning\'s next step.';
+    g.text(ctx, hintD, R.x + R.w / 2 + (act.range ? 34 : -30), fy, 'gray', { align: 'center' });
     const at = `Auto-spend: ${build.auto ? 'On' : 'Off'}`;
     const aw = g.textW(at);
     g.text(ctx, at, R.x + R.w - 12, fy, build.auto ? 'green' : 'dim', { align: 'right' });
@@ -689,7 +767,7 @@ export function openScroll(lay, B, star, free) {
   if (star && free > 0) for (const c of lay.cols) for (const row of c.rows) for (const n of row) if (n.id === star) return scrollTo(lay, { x: n.hit.x, y: n.hit.y, w: n.hit.w, h: n.hit.h + 10 });
   const open = B.picks || [];
   if (lay.picks) for (const s of lay.picks.slots) {
-    if (!open.some((o) => (s.signature ? o.signature : !o.signature && o.level === s.level))) continue;
+    if (s.link || !open.some((o) => (s.signature ? o.signature : !o.signature && o.level === s.level))) continue;
     const o = s.opts[0];
     if (o) return scrollTo(lay, o.hit);
   }
@@ -732,7 +810,7 @@ function endBody(ctx, g, lay, st, regions, n0, sc) {
 function drawCards(ctx, env, m, st, regions, act, { touch, hovered, cd, build, p, free, R, lay, L, sel, nodeAt, picksAt, cls, B, sc = 0 }) {
   const { g } = env;
   if (!touch && hovered) {
-    const tip = hovered.kind === 'node' ? nodeTip(cd, hovered.o, build, p.level, free) : pickTip(m, hovered.s, hovered.id);
+    const tip = hovered.kind === 'node' ? nodeTip(cd, hovered.o, build, p.level, free) : hovered.kind === 'link' ? linkTip(m, hovered.s, hovered.id) : pickTip(m, hovered.s, hovered.id);
     const nr = hovered.kind === 'node' ? hovered.n : { x: hovered.o.x, y: hovered.o.y, w: hovered.o.isz, h: hovered.o.isz };
     const size = tipSize(g, tip, 230);
     const right = nr.x + nr.w + 20 + size.w < R.x + R.w;
@@ -750,6 +828,13 @@ function drawCards(ctx, env, m, st, regions, act, { touch, hovered, cd, build, p
       can = !nodeWhy(cd, build, p.level, free, sel);
       learn = () => act.b2({ t: 'b2_learn', node: sel });
       label = `Learn ${o.name}`;
+    } else if (picksAt[sel].link) {   // a link slot's option: Slot or Remove
+      const { s, o } = picksAt[sel];
+      tip = linkTip(m, s, o.id, { touch: true });
+      at = { x: o.x, y: o.y - sc, w: o.isz, h: o.isz, colX: lay.picks.x, colW: lay.picks.w };
+      can = !!tip.can;
+      learn = () => { act.b2({ t: 'b2_link', slot: s.slot, link: tip.can === 'remove' ? null : o.id }); st.talentSel = null; };
+      label = tip.can === 'remove' ? LINK_WORDS.remove : LINK_WORDS.slotIt;
     } else {
       const { s, o } = picksAt[sel];
       tip = pickTip(m, s, o.id, { touch: true });

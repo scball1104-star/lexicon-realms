@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { duelWorld, addMob, fixtureMobs } from './_fixtures.mjs';
 import { BUILDS2, PICK_LEVELS } from '../../src/data/builds2.js';
 import { applySpecies, SPECIES_IDS } from '../../src/data/species.js';   // species slice 1: --species <id> (none: flag off, today's numbers)
+import { applyLinkSlots } from '../../src/data/link_slots.js';            // skill link slots: --links (or LR_LINKS=1): each build's suggested link from 20
 
 const SUB = 16, TILE = 256;
 const MAX_TICKS = 20 * 120;
@@ -51,7 +52,9 @@ const auraOn = (t, id, src) => t.auras.some((a) => a.id === id && (src == null |
 export function makeHero(build, level, seed = 1, { x = 40, y = 15 } = {}) {
   const cls = build.cls || 'mender';
   const ex = heroExtra(HERO_EXTRA);
-  const d = duelWorld({ seed, cls, level, x, y, learnAll: false, builds2: true, hitTable: process.env.NO_HIT_TABLE !== '1', extra: B2_SPECIES ? { ...(ex || {}), species: applySpecies({}).species } : ex });   // the live game's hit table (src/data/hittable.js)
+  const ex2 = B2_SPECIES ? { ...(ex || {}), species: applySpecies({}).species } : ex;
+  const ex3 = B2_LINKS ? { ...(ex2 || {}), linkSlots: applyLinkSlots({}).linkSlots } : ex2;
+  const d = duelWorld({ seed, cls, level, x, y, learnAll: false, builds2: true, hitTable: process.env.NO_HIT_TABLE !== '1', extra: ex3 });   // the live game's hit table (src/data/hittable.js)
   const { world, p, C } = d;
   if (B2_SPECIES) p.species = B2_SPECIES;   // species slice 1: the people's traits (data.js talentInfo reads content.species)
   p.build.firstKill = true;
@@ -66,12 +69,17 @@ export function makeHero(build, level, seed = 1, { x = 40, y = 15 } = {}) {
   const sig3 = (build.signatures || []).find((id) => id !== build.signature && id !== sig2);
   if (level >= 35 && sig3) { if (!C.b2.pick(p, { level: 35, ability: sig3 })) throw new Error(`${build.id} L${level}: signature ${sig3} refused`); }
   for (const id of build.path.slice(0, level)) if (!C.b2.learn(p, { node: id })) throw new Error(`${build.id} L${level}: cannot learn ${id} (${C.b2.whyNot(p, id)})`);
+  const LS = C.content.linkSlots;   // skill link slots (--links): the build's suggested link in the first slot from 20
+  if (LS && B2_LINKS && level >= LS.levels[0] && LS.suggested[build.id]) { p.build.links = [LS.suggested[build.id], null]; C.data.forget(p.id); }
   C.stats.recalc(p); p.hp = p.hpMax; p.res.cur = p.res.kind === 'resolve' ? 0 : p.res.max;   // Resolve starts empty (the Warden)
   if (HERO_HOOK) HERO_HOOK(d, build, level);   // a test's extra (qa/tests/sets_five.test.mjs: a class set's bonus worn over the design gear)
   return d;
 }
 let HERO_HOOK = null, HERO_EXTRA = null;
 let B2_SPECIES = null;
+let B2_LINKS = process.env.LR_LINKS === '1';
+/** skill link slots: every hero makeHero builds slots its build's suggested link from 20 (false: the flag off). */
+export function setB2Links(on) { B2_LINKS = !!on; }
 /** species slice 1: every hero makeHero builds is this people (null: the flag off). The dungeon bot passes its own. */
 export function setB2Species(id) { if (id != null && !SPECIES_IDS.includes(id)) throw new Error(`no species ${id}`); B2_SPECIES = id || null; }
 /** Run fn(duelWorld, build, level) on every hero makeHero builds, in a world with `extra` content merged in (null to
@@ -480,6 +488,7 @@ if (isMain) {
   const withPack = args.includes('--pack');
   const withStruggle = args.includes('--struggle');
   if (args.includes('--species')) setB2Species(args[args.indexOf('--species') + 1]);
+  if (args.includes('--links')) setB2Links(true);
   const t0 = Date.now();
   const rows = [];
   for (const cls of only) for (const L of levels) for (const b of NAMED_ALL[cls]) rows.push({ cls, ...runBuild(b, L, runs) });
@@ -522,6 +531,7 @@ if (isMain) {
   const pass = full && ok === rows.length && tgt === rows.length && deaths === 0 && spreadOk === spreadN && strugOk === strugN;
   for (const r of rows) if (!bandOk(r) || !targetOk(r)) console.log(`MISS: ${r.cls} ${r.build} L${r.level} ttk ${f1(r.ttk)} s, deaths ${r.deaths}, wins ${r.wins}/${r.runs}`);
   if (B2_SPECIES) console.log(`species: ${B2_SPECIES}`);
+  if (B2_LINKS) console.log('links: each build\'s suggested link from 20');
   console.log(`BUILDS2_DONE: classes=${only.length} cells=${rows.length} runs=${runs} solo_ok=${ok} deaths=${deaths} target_ok=${tgt} spread_ok=${spreadOk}/${spreadN}${withStruggle ? ` struggle_ok=${strugOk}/${strugN}` : ''} gate=${pass ? 'pass' : full ? 'FAIL' : 'partial'}`);
   process.exitCode = pass ? 0 : 1;
 }

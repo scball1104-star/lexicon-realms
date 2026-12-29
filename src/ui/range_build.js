@@ -3,6 +3,8 @@
 //
 // A build: { who: 'std' | 'me', cls, level, gear, ranks: { node: n }, passives: [ids], bar: [ids], named: a build's id or null }
 import { b2Class, nodeWhy, whyText, trackSpend } from './talents2.js';
+import { createData } from '../sim/data.js';      // skill link slots: the "Works with" line (read-only probe)
+import { linkTooltip } from '../sim/links.js';
 
 export const BAR_MAX = 8;
 // the pack and the boss's four stand about a tile apart, so a circle or a cone reaches some and not others (src/sim/range.js CLUSTER)
@@ -110,4 +112,21 @@ export function skillText(a) {
   return String(a.text || '').replace(/^Passive\. /, '')
     .replace(/ for \{(heal|hot)\}/g, '').replace(/\{(dmg|dot|absorb)\} (light |fire |ink |shadow |nature )?damage/g, '$2damage').replace(/bleeds \{dot\} per mark/g, 'bleeds for each mark')
     .replace(/\{(dmg|dot)\}/g, 'damage').replace(/\{(heal|hot)\}/g, 'health').replace(/\{absorb\}/g, 'damage');
+}
+
+// ------------------------------------------------------------------------------------------------ skill link slots
+const datas = new WeakMap();
+/**
+ * Skill link slots (?links=1: content.linkSlots): a link's "Works with" line for this range build (src/sim/links.js
+ * linkTooltip on a throwaway hero with the build's skills and talents). '' with the flag off or for a skill that is not a
+ * link, so the range reads as before.
+ */
+export function linkWorksLine(content, b, id) {
+  const a = skillTable(content)[id];
+  if (!content.linkSlots || !a || !a.linkKind) return '';
+  let D = datas.get(content);
+  if (!D) datas.set(content, (D = createData(content)));
+  const e = { id: `range#${b.cls}`, kind: 'player', cls: b.cls, level: b.level, b2: true, talents: {}, build: { ranks: { ...(b.ranks || {}) } },
+    known: [...new Set([...(b.bar || []), ...(b.passives || []).filter((x) => x !== id)])] };
+  try { return linkTooltip(D, e, id); } finally { D.forget(e.id); }
 }

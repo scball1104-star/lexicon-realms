@@ -29,6 +29,8 @@ import { drawCharacter, drawBags, drawQuestLog, drawMap, drawOptions, itemCard, 
 import { drawHelp } from './help.js';
 import { drawTalents } from './talents.js';
 import { drawTalents2, isBuilds2, b2Class, b2FailText, keystoneSlots, talentsBadge } from './talents2.js';
+import { LINK_WORDS } from '../data/link_slots.js';   // skill link slots (?links=1): the toasts
+import { B2_ABILITIES } from '../data/builds2.js';
 import { drawTitle, drawSelect } from './title.js';
 import { createLookUI } from './create_screen.js';   // wave 6: the new creation screen and the mirror (customization kit)
 import { createCharStore, loadOptions, saveOptions, validateName, snapDaily, CHAR_KEY, askPersist } from './save.js';
@@ -986,6 +988,11 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
    *  the free-respec line for a hero whose old talents were retired. */
   function builds2Prompts(ctx, L, m) {
     const B = m.builds2;
+    // skill link slots: this game (?links=1) joined a host without them, and the hero has links slotted: say so once
+    if (hooks.links && !B.links && st.b2LinksTold !== st.charId && B.build && Array.isArray(B.build.links) && B.build.links.some(Boolean)) {
+      st.b2LinksTold = st.charId;
+      toast(LINK_WORDS.hostOff, 5); say('system', LINK_WORDS.hostOff);
+    }
     if (st.b2Told !== st.charId && B.freeRespec && B.freeRespecWhy === 'builds2') {
       st.b2Told = st.charId;
       say('system', `New talents: your points came back and one respec is free. Open Talents (${L.touch ? TOUCH_TALENTS : 'N'}).`);
@@ -1586,6 +1593,14 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         const nm = (abilityInfo(ev.ability) || { name: null }).name || ev.ability;
         toast(`You learn ${nm}.`);
         say('system', ev.passive ? `You learn ${nm}. It works on its own and takes no bar slot.` : `You learn ${nm}. It is on your bar.`);
+        return;
+      }
+      case 'b2_link': {   // skill link slots
+        if (ev.id !== me) return;
+        const nm = ev.link ? (abilityInfo(ev.link) || B2_ABILITIES[ev.link] || { name: ev.link }).name : null;
+        const lv = ((lastModel && lastModel.builds2 && lastModel.builds2.links) || { levels: [20, 40] }).levels[ev.slot];
+        const t = nm ? LINK_WORDS.slotted.replace('{name}', nm).replace('{n}', String(lv)) : LINK_WORDS.emptied;
+        toast(t); say('system', t);
         return;
       }
       case 'b2_pick_ready': {
