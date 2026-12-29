@@ -386,6 +386,26 @@ function auxTexture(Z) {
   return t;
 }
 
+// ---------- the field's look (gfxlook2) ----------
+// gfxlook2 (2026-12-27): after gfxlook cleared the haze, the HD open field was still only about even with the plain look
+// (verify_gfxlook): its ground read flat and a little dark, its grass blades did not read at all. Measured on the
+// stills (roadmap notes/gfxlook2): the fine detail on the ground (luminance minus its 8 px blur) was 7 there against
+// the plain look's 9.5, and the grass ground 6 to 8 L darker. The causes, in the HD path only:
+//   gain   the painted sets' value range is half the plain set's (grass luminance std about 8% of the mean at the mip
+//          the camera samples): the splat widens it about the sets' mean, for the classes whose sets are multipliers
+//   lift   the HD ground's albedo, a little up (the plain look's base * 0.9 dims the grass under both)
+//   blade  the HD clumps' blades were 2 to 3 cm wide at the root: under 2 px at the game's camera, they read as a dark
+//          speckle, not grass. Wider, with a brighter tip and a more upright shading normal (lit by a high sun as the
+//          plain look's are)
+export const HD_FIELD = Object.freeze({
+  gain: 2.5,               // the ground detail's value range about the sets' mean, 0.47 (1: as painted; 1.9 in the first
+                           // try left the noon grass about even with the plain look, notes/gfxlook2)
+  lift: 1.12,              // the ground's albedo (1: the zone's own colour on average, as before; 1.08 first try)
+  bladeW: [0.034, 0.055],  // a grass blade's width at the root, m (was 0.018 to 0.03)
+  bladeTip: 0.82,          // root to tip brightness ramp: 0.42 at the root, 0.42 + bladeTip at the tip (was 0.7)
+  bladeLean: 0.15,         // how far the blade's shading normal leans off the vertical toward its face (was 0.3)
+});
+
 // ---------- shared GLSL ----------
 // relief: a height (m) perturbs the shading normal through its screen derivatives (Mikkelsen's surface gradient, as
 // three.js's bump map does, with the unnormalised derivatives so the relief keeps its size in metres)
@@ -401,6 +421,8 @@ vec3 lrHdRelief(vec3 surfPos, vec3 n, float hM, float face) {
 
 // ---------- the ground ----------
 const SPLAT_GLSL = `
+#define LR_GAIN ${HD_FIELD.gain.toFixed(3)}
+#define LR_LIFT ${HD_FIELD.lift.toFixed(3)}
 float lrHdHeight = 0.5; float lrHdBumpK = 0.03; float lrHdRough = 0.96;
 vec4 lrHd2(sampler2D t, vec2 p) {            // two scales, the far one turned, against visible tiling
   vec4 a = texture2D(t, p);
@@ -427,6 +449,9 @@ vec3 lrHdSplat(vec2 tc, vec3 w, float wg, vec3 base, vec2 uvA) {
   float sum = bg + bd + bs + bn + br + bl;
   if (sum < 1e-4) { bg = 1.0; sum = 1.0; }
   vec4 c = (G * bg + D * bd + S * bs + N * bn + R * br + L * bl) / sum;
+  // gfxlook2: the detail's value range about the sets' mean (0.47), where the set is a multiplier (not rock or litter)
+  float lrMul = (bg + bd + bs + bn) / sum, lrLum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+  c.rgb *= mix(1.0, max(0.47 + (lrLum - 0.47) * LR_GAIN, 0.05) / max(lrLum, 0.05), lrMul);
   lrHdHeight = c.a;
   lrHdBumpK = (bg * 0.018 + bd * 0.03 + bs * 0.04 + bn * 0.012 + br * 0.05 + bl * 0.02) / sum;
   lrHdRough = (bg * 0.93 + bd * 0.95 + bs * 0.86 + bn * 0.92 + br * 0.82 + bl * 0.9) / sum;
@@ -437,7 +462,7 @@ vec3 lrHdSplat(vec2 tc, vec3 w, float wg, vec3 base, vec2 uvA) {
   // the hills: drier, paler grass up on the mounds, lusher in the hollows
   float hy = clamp(vHdY / 0.85, -1.0, 1.0);
   c.rgb *= mix(vec3(1.0), hy > 0.0 ? vec3(1.07, 1.04, 0.88) : vec3(0.88, 0.95, 0.86), abs(hy) * bg / sum);
-  return c.rgb * 0.5 / 0.47;              // the sets average about 0.47: keep the zone's ground colour where it was
+  return c.rgb * (0.5 / 0.47 * LR_LIFT);  // the sets average about 0.47: the zone's ground colour, LR_LIFT up (gfxlook2)
 }`;
 
 /** HD ground shader on the zone's ground material (after the kit's own patch, if any). */
@@ -467,7 +492,7 @@ void main() {`, 'g.main');
 normal = lrHdRelief(-vViewPosition, normal, lrHdHeight * lrHdBumpK * (1.0 - smoothstep(22.0, 60.0, length(vViewPosition))), faceDirection);`, 'g.nrm');
     sh.fragmentShader = f;
   };
-  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|lr_hdground1';
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|lr_hdground2';
   mat.needsUpdate = true;
   return mat;
 }
@@ -486,7 +511,7 @@ function hdClumpGeo() {
   const { r, R } = seeded(5309);
   for (let b = 0; b < 9; b++) {
     const a = r() * 6.283, d0 = Math.sqrt(r()) * 0.14, ox = Math.cos(a) * d0, oz = Math.sin(a) * d0;
-    const h = R(0.22, 0.43), w0 = R(0.018, 0.03), face = r() * 6.283, la = a + R(-0.6, 0.6), lean = R(0.04, 0.16);
+    const h = R(0.22, 0.43), w0 = R(HD_FIELD.bladeW[0], HD_FIELD.bladeW[1]), face = r() * 6.283, la = a + R(-0.6, 0.6), lean = R(0.04, 0.16);
     const fx = Math.cos(face), fz = Math.sin(face);
     const nx = -fz, nz = fx;            // blade normal (flat side)
     const base = pos.length / 3, shade = R(0.9, 1.1), dry = r() < 0.15 ? 1 : 0;
@@ -495,7 +520,7 @@ function hdClumpGeo() {
       const cx = ox + Math.cos(la) * bend, cz = oz + Math.sin(la) * bend;
       const w = s === 3 ? 0.0015 : w0 * (1 - t * 0.7);
       pos.push(cx - fx * w, y, cz - fz * w, cx + fx * w, y, cz + fz * w);
-      const k = (0.42 + 0.7 * Math.pow(t, 0.9)) * shade;
+      const k = (0.42 + HD_FIELD.bladeTip * Math.pow(t, 0.9)) * shade;
       const c = dry ? [k * 1.18, k * 1.08, k * 0.72] : [k, k * 1.03, k * 0.9];
       col.push(...c, ...c);
       const tilt = 0.35 + t * 0.4;
@@ -532,7 +557,7 @@ attribute vec3 lrBN; varying float vHdTip;`, 'gr.vc');
         vColor.rgb *= gc * 1.7 * instanceColor.rgb * dry;
         vHdTip = clamp(position.y / 0.46, 0.0, 1.0);
       }`, 'gr.col');
-    v = rep(v, '#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), lrBN, 0.3));', 'gr.nrm');
+    v = rep(v, '#include <beginnormal_vertex>', `vec3 objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), lrBN, ${HD_FIELD.bladeLean.toFixed(3)}));`, 'gr.nrm');
     v = rep(v, '#include <begin_vertex>', `#include <begin_vertex>
       {
         vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
@@ -563,7 +588,7 @@ attribute vec3 lrBN; varying float vHdTip;`, 'gr.vc');
         totalEmissiveRadiance += diffuseColor.rgb * uSunCol * (0.05 + 0.22 * bk) * vHdTip * uDay * smoothstep(-0.05, 0.2, uSun.y); }`, 'gr.em');
     sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => 'lr_hd_grass1';
+  m.customProgramCacheKey = () => 'lr_hd_grass2';
   HDW.stats.grass++;
   return { geo: hdClumpGeo(), mat: m };
 }

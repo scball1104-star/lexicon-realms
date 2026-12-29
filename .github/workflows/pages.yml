@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: 20
       - name: Tests
-        run: node qa/run.mjs
+        run: node qa/run.mjs --serial
       - name: Site build (tools/build/build_site.mjs; no packages, no network)
         # index.html, manifest.webmanifest, src, assets and assets3d (not assets3d/_build) into _site, lighter: comments
         # out of the JS, slimmer glTF, WebP textures; version.json reads {"v": sha} and .nojekyll is written

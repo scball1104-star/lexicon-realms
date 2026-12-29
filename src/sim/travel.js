@@ -17,7 +17,8 @@
 import { SUB, TILE, INTERACT_RANGE_PX } from './constants.js';
 import { standTile } from './collision.js';
 import { distPx } from './geom.js';
-import { zoneGate, heroLevel } from './gates.js';   // cap 35: an inn behind a level gate keeps a lower hero's home elsewhere
+import { zoneGate, heroLevel } from './gates.js';
+import { speciesMod } from './species.js';   // species slice 1: Home Fires (stoneCooldown), a no-op without content.species   // cap 35: an inn behind a level gate keeps a lower hero's home elsewhere
 
 const tileToSub = (tx, ty) => [tx * TILE + TILE / 2, (ty + 1) * TILE - SUB];
 export const FLIGHT_AURA = 'lr_flight';
@@ -67,7 +68,7 @@ export function createTravel(C) {
     if ((e.cd[key] || 0) > now()) return fail('cooldown');
     if (e.cast && C.combat) C.combat.cancelCast(e, 'cancel');
     e.mx = 0; e.my = 0; e.sitting = 0;
-    e.hearth = { start: now(), end: now() + ticks((def.use && def.use.castSec) || T.stone.castSec), x: e.x, y: e.y, zone: e.zone, key, cd: ticks((def.use && def.use.cooldown) || T.stone.cooldownSec) };
+    e.hearth = { start: now(), end: now() + ticks((def.use && def.use.castSec) || T.stone.castSec), x: e.x, y: e.y, zone: e.zone, key, cd: Math.round(ticks((def.use && def.use.cooldown) || T.stone.cooldownSec) * speciesMod(content, e, 'stoneCooldown').mul) };
     emit({ type: 'hearth_start', id: e.id, endTick: e.hearth.end, to: (homeSpot(e) || {}).name || null });
     return true;
   }

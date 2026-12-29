@@ -152,7 +152,7 @@ export const tests = [
       // wdoorux: one usable() helper (node, chest, mirror, word door slab and letters, riddle stone) at the three spots
       assert(/export const usable = [^;]*o\.mirror/.test(input), 'input: usable() takes the mirror like the chest');
       eq((input.match(/usable\([eo](, me)?\)/g) || []).length, 3, 'input: the mirror is used like the chest (target, tap, F)');
-      assert(/heroSpec\(e\.cls, e\.look, e\.equip, items, e\.app\)/.test(src('src/render3d/actors.js')), 'actors.js builds with the app');
+      assert(/heroSpec\(e\.cls, e\.look, e\.equip, items, e\.app(, e\.species)?\)/.test(src('src/render3d/actors.js')), 'actors.js builds with the app');
       assert(/await finishApp\(L, ch, spec\)/.test(src('src/render3d/actors.js')), 'actors.js finishes kit bodies');
       assert(/if \(e\.mirror\) return mirrorItems/.test(src('src/render/objects.js')), '2D draws the mirror');
     },

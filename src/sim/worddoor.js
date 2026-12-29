@@ -25,6 +25,7 @@
 // gear roll uses the world rng, exactly as the copy's cache does.
 import { hashSeed, createRng } from './rng.js';
 import { bagCount, bagRemove, pouchAdd } from './loot.js';
+import { speciesMod } from './species.js';   // species slice 1: Well-Read (wdoorFirst), a no-op without content.species
 
 const TICK_HZ = 20;
 const CELL = (x, y) => x + y * 4096;
@@ -186,10 +187,18 @@ export function createWordDoors(X) {
     emit({ type: 'wdoor', kind: 'wrong', id: e.id, door: id, spelled, tries: d.tries, zone: e.zone });
   }
   /** How many leading letters the slab lights after `tries` wrong words (never the whole word). */
-  function lit(d) {
-    const a = R.showFirstAfter || 2, b = R.showNextEvery || 2;
+  function lit(d, zid) {
+    const a = Math.max(1, (R.showFirstAfter || 2) - wellRead(zid)), b = R.showNextEvery || 2;
     if (d.tries < a) return 0;
     return Math.min(d.len - 1, 1 + Math.floor((d.tries - a) / b));
+  }
+
+  /** species slice 1, Well-Read: the most any hero in this copy lowers the first lit letter by (0 without the flag). */
+  function wellRead(zid) {
+    if (!content.species || zid == null) return 0;
+    let n = 0;
+    for (const u of state.ents) if (u.kind === 'player' && u.zone === zid) n = Math.max(n, speciesMod(content, u, 'wdoorFirst').add | 0);
+    return n;
   }
 
   function openChest(e, t) {
@@ -217,7 +226,7 @@ export function createWordDoors(X) {
     const wd = doorsOf(t.zone); const d = wd && wd[t.wdoor.door];
     if (!d) return null;
     const def = DEFS[t.wdoor.door], W = def.words[d.word];
-    const n = lit(d), word = W.word;
+    const n = lit(d, t.zone), word = W.word;
     return { wdoor: {
       door: t.wdoor.door, name: def.name, look: def.look, len: d.len, face: d.face, open: d.open, tries: d.tries,
       quiet: now() < d.quietUntil ? d.quietUntil : 0,

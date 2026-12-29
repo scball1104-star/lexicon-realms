@@ -9,7 +9,8 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { addCape, dyeMaterial } from './hero.js';
 import { radial, woodTex, leatherTex, woolTex, seeded } from './textures.js';
-import { LOOKS, HAIRS, HEIGHTS, DYES, NPC_BODY, appFor, lookWithApp } from '../data/appearance.js';   // wave 6: the customization kit
+import { LOOKS, HAIRS, HEIGHTS, DYES, NPC_BODY, appFor, lookWithApp, fromLook } from '../data/appearance.js';   // wave 6: the customization kit
+import { SPECIES } from '../data/species.js';   // species slice 1: a people's first-pass look (species_kit.js); null/Hearthkin = today's
 import { TUBE, wearQuiver } from './quiver_fit.js';   // propfix: the quiver laid on the wearer's own back, with its strap
 import { legendsWorn, dressLegend, LEGEND_ITEMS } from './legend_kit.js';   // the five skill legendaries' looks (2026-11-27)
 import { outfitFor, liftTo, LUM_FLOOR } from './outfit/catalog.js';   // our own garments (outfitforge, 2026-11-28): what is worn shows
@@ -74,8 +75,12 @@ export function underHelm(ch, style) {
 }
 
 /** The look of a hero from class, look index and equipped items. */
-export function heroSpec(cls, look, equip = {}, items = null, app = null) {
+export function heroSpec(cls, look, equip = {}, items = null, app = null, species = null) {
   const C = LOOKS[cls] ? cls : 'warden';
+  // species slice 1: a people with its own look rides on a kit app (custom_kit.js tones the skin); Hearthkin, an unknown
+  // id or none (every hero with the flag off: the snapshot carries no species then) is today's spec, byte for byte
+  const sl = typeof species === 'string' && Object.hasOwn(SPECIES, species) && SPECIES[species].look ? SPECIES[species].look : null;
+  if (sl && !app) app = fromLook(C, look);
   // wave 6: a hero's own appearance (src/data/appearance.js) laid over its look; no app = today's look, unchanged
   const a = appFor(C, look, app);
   const lk = a ? lookWithApp(LOOKS[C][Math.max(0, Math.min(2, look | 0))], a) : LOOKS[C][Math.max(0, Math.min(2, look | 0))];
@@ -148,6 +153,13 @@ export function heroSpec(cls, look, equip = {}, items = null, app = null) {
   if (a) {     // the kit's finish (custom_kit.js) tones the skin, so no tint; height is the body's scale
     Object.assign(spec, { skinTint: null, app: a, codeHair: spec.hair ? HAIRS[a.hair].code || null : null, scale: HEIGHTS[a.height] });
     spec.sig = JSON.stringify([spec.sig, a]);
+  }
+  if (sl) {     // species slice 1: the parts go on a bare head only (a helm or hood folds them away, like hair)
+    const bareHead = !helm && !hood && !brim;
+    Object.assign(spec, { hair: null, codeHair: null, beard: null, species: { id: species, ...sl, bareHead }, app: { ...spec.app, build: sl.build, ...(sl.eyes != null ? { eyes: sl.eyes } : {}) } });
+    if (sl.scale) spec.scale = sl.scale;
+    if (sl.parts.includes('wings')) spec.cape = null;   // Lampwings: the folded wings are the cloak
+    spec.sig = JSON.stringify([spec.sig, 'sp', species, bareHead]);
   }
   return spec;
 }

@@ -942,10 +942,21 @@ sfx_table sound. `audio.setSynth(bool)` is the Settings switch (`options.synth`,
 
 ```
 node qa/run.mjs                       all tests (prints REALMS_QA: pass=<n> fail=<n>)
+node qa/run.mjs --serial              the same in one process, file by file (--jobs N: at most N files at once)
 python tools/dev/serve.py             http://127.0.0.1:8790
 python qa/shot.py --scenario all      headless screenshots into qa/out/ (boot, walk, collide, zoom, target)
 node tools/dev/import_lq_maps.mjs     re-import Willowmere + the valley from Lexicon Quest (add ids to import more)
 ```
+
+**Parallel tests** (lane qaspeed 2026-12-27): `node qa/run.mjs` runs each test file in its own child process, up to
+max(2, cores - 2) at once, longest file first. A file's lines print as one block when it finishes (files in finish
+order), and the summary and `REALMS_QA:` lines are the same as a serial run. A file that touches something shared (a
+file in the repo, a fixed port, a machine-wide resource) or that times itself goes on `SERIAL_ONLY` in `qa/run.mjs`, with
+its reason; those run after the parallel batch with nothing beside them. Since each file has its own process, a test
+can no longer lean on state another file left behind. After its last test a child waits up to 2 s
+(`REALMS_QA_DRAIN_MS`) for leftover timers and promises: an error then is a FAIL `<file> :: (after its last test)`.
+A test process that dies is named with its file, test and exit code. `--record-times` always runs serially. `qa/tests/qaspeed.test.mjs`
+checks that parallel, `--jobs 2` and `--serial` agree.
 
 Dev URL options: `?seed=`, `?zoom=1|1.5|2`, `?zone=valley&x=6&y=33` (start spot), `?paused=1` (drivers step the sim
 with `window.__realms.step(n)`).
@@ -2217,3 +2228,28 @@ A sealed sandbox where any class, skill and talent is tried on target dummies. I
   while you are dead. `hud.group.rez = { way, sec, pct }` replaces `canRez`. New `group_fail` reason `zone`, new `rez`
   stop reason `released`. src/ui/group_ui.js `rezButton` is the one button for every HUD style. Input: right-click, tap
   or Interact on the body sends `rez`. A woken hero gets the lantern's `wakeGrace`.
+
+## Species, slice 1 (BACKLOG 249, 2026-12-26, behind `?species=1`; design D:/LQOnline/roadmap/notes/species/SPECIES_DESIGN.md)
+
+Five peoples: Hearthkin (today's heroes, the default), Inkborn, Pagelings, Lampwings, Wickfolk. Every name and line is a
+DRAFT for Scott, all in `src/data/species.js` (`draft: true` on each entry). The flag off is today's game byte for byte:
+main.js imports the data lazily and `applySpecies(content)` returns a new content object with `content.species`
+(buildContent() never has it; qa/world/species_flag_off.test.mjs pins a flag-off state hash taken from a7c3ce6).
+
+- **Hero field.** `e.species`: a clean id (`/^[a-z][a-z0-9_]{0,23}$/`) kept exactly as stored, even one this build does
+  not know (it plays and draws as Hearthkin), and even with the flag off (no trait, not in the snapshot, written back by
+  `saveFields`). Optional on the stored hero (`store.add({ species })`) and in its `state`; SAVE_VERSION stays 2. Hero
+  codes, account blobs (fpOf hashes state, so a change syncs) and co-op hero blobs carry it. addPlayer `spec.species`.
+- **Command.** `{ t: 'set_species', species }`: the one-time card. Only with content.species, only a known id, only for
+  a hero with none; emits `species_set { id, species }`; refused as `cmd_reject reason 'species'`.
+- **Snapshot.** `species` on a player entity, with the flag on only (renderer3d heroSpec 6th arg; the 2D view tints).
+- **Traits** are stats.mod entries pushed in data.js talentInfo with `src: 'species'` (the training range traces them);
+  talentKey adds `|sp|<id>` when content.species exists. Combat: damageTaken, resist (ink, shadow), dodge, damageDone,
+  hpRegenPct, speed. Four new keys, each read in one place through `src/sim/species.js speciesMod` (a no-op without
+  content.species): `stoneCooldown` (mul, travel.js useStone), `gatherTime` (mul, professions.js gather and skin),
+  `craftExtra` (add, professions.js finishCraft: a consumable, never gear; the roll is a hash of hero, tick and recipe,
+  never a random stream), `wdoorFirst` (add, worddoor.js lit: the most any hero in the copy has).
+- **Paused traits.** A trait with `paused: '<reason>'` stays in the data and the picker (greyed, `SPECIES_UI.paused`) and
+  gives nothing: `applySpecies` drops it. 12/27: Edge-On, Lamp-Led, Flutter In and Slow Burn (each broke a balance bar
+  after one shrink; done/species1.md).
+- **Bots.** `node qa/sim/builds2.mjs --species <id>`; `clearRun(place, cls, level, { species })`, dungeon_bot `--species`.
