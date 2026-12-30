@@ -149,7 +149,8 @@ if (IS_MAIN && existsSync(PENDING)) {
   if (line === 'SUITE' || line === 'GATE') {
     const rel = line === 'SUITE' ? '../run.mjs' : '../sim/builds2.mjs';
     const abs = new URL(rel, import.meta.url);
-    process.argv = [process.argv[0], fileURLToPath(abs)];
+    // --serial: run.mjs runs test files side by side by default (lane qaspeed); one at a time keeps the slot to one test process
+    process.argv = [process.argv[0], fileURLToPath(abs), ...(line === 'SUITE' ? ['--serial'] : [])];
     console.log(`BANDRUN_PENDING: ${line} ${process.argv[1]} at ${new Date().toISOString()}`);
     await import(abs.href);   // run.mjs exits by itself; builds2.mjs sets process.exitCode and returns
     console.log(`BANDRUN_DONE: tag=${line} finished at ${new Date().toISOString()} exitCode=${process.exitCode ?? 0}`);

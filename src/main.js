@@ -47,6 +47,7 @@ import { readRiftLink } from './data/rift.js';   // wave 10 drift: a #rift= link
 import { createRiddleRules } from './sim/riddle.js';   // wave 9 riddles: the link code's rules for the UI
 
 import { easternDay } from './core/eastern_week.js';   // wave 10 dflow: the one shared Eastern calendar
+import { setB2Classes } from './ui/talents2.js';   // wardencall2: ?sworn=1 hands the talents window its class data
 
 const TILE = 16;
 
@@ -104,6 +105,12 @@ async function boot() {
   // applyQuestboard returns a new content object with content.questBoard; flag off: today's game.
   const QUESTBOARD = q.get('questboard') === '1';
   if (QUESTBOARD) { try { const m = await import('./data/questboard_content.js'); content = m.applyQuestboard(content); } catch (e) { console.warn('Lexicon Realms: the quest board did not load', e); } }
+  // Sworn Company (wardencall2, ?sworn=1): a third option on the Warden's Oathkeeper tier 3 fork. applySworn returns a new
+  // content object (the Warden's class data copied, nothing shared written); the talents window reads it through
+  // setB2Classes. Flag off: today's game, and the module is never fetched.
+  if (q.get('sworn') === '1') {
+    try { const m = await import('./data/sworn_content.js'); content = m.applySworn(content); setB2Classes(content.builds2 && content.builds2.classes); } catch (e) { console.warn('Lexicon Realms: Sworn Company did not load', e); }
+  }
   // DEV ONLY (big world piece 1 measurements): ?dev=1&devzone=<id> adds the QA test zone qa/out/bigworld/<id>.js
   // (qa/integrate/make_bigtest.mjs, never shipped) before any hero is made
   if (q.get('dev') === '1' && /^[a-z0-9_]+$/.test(q.get('devzone') || '')) {
@@ -304,7 +311,7 @@ async function boot() {
   ui.setSets(content.sets);
   ui.setQuests(content.quests, content.npcs);
   ui.setAbilityContent(tamingData ? { ...content.abilities, ...content.taming.abilities } : content.abilities, content.mobAbilities);   // taming: Beast Bond's tooltip
-  if (tamingData) (await import('./ui/talents2.js')).setB2Classes(content.builds2.classes, content.taming.abilities);   // taming: the fourth signature, the Packfriend
+  if (tamingData) setB2Classes(content.builds2.classes, content.taming.abilities);   // taming: the fourth signature, the Packfriend
   if (ui.options.zoom && ZOOMS.includes(ui.options.zoom) && !q.get('zoom')) view.zoom = ui.options.zoom;
   // phones: the world at 1.5x unless the player picked a zoom (CRITIQUE_1 item 8); the canvas fills the screen
   view.touch = touch;

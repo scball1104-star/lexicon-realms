@@ -6,6 +6,7 @@
 // so the screens work end to end. The fields are named exactly as CONTRACTS section 10 lists them, so moving this
 // code into buildViewModel later changes no HUD code. See the report for the sim fields still needed.
 import { goalText, dropSources, tideWant, tideNote, neededNodes } from './quest_goal.js';   // questfix
+import { stayPetsOf } from './send_away.js';   // wardencall2: the send-away button
 import { classInfo, abilityInfo, abilityCost, seconds, rangePx, xpToNext, talentPointsAt, resourceWord, resourceLabel, resourceGauge, questInfo, npcInfo } from './gamedata.js';
 import { selectedQuest, questNav } from './questnav.js';
 import { wordDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door on the maps
@@ -271,7 +272,8 @@ function fromSimHud(vm, snap, ctx) {
       rest: h.rest || null,                      // rest XP (src/sim/worldlife.js): { banked, cap, resting, killMult }
       titles: (xp.renown && xp.renown.titles) || null,   // cap 50: owned titles and the one shown (src/sim/titles.js via the Renown view)
       mount: (meE && meE.mount) || null, mounts: (meE && meE.mounts) || [],   // mounts (src/sim/mounts.js): riding, owned
-      dashAt: (meE && meE.cd && meE.cd.dash) || 0, leaving: (meE && meE.leaving) || null },   // peydoor: the dash cooldown, the leave channel
+      dashAt: (meE && meE.cd && meE.cd.dash) || 0, leaving: (meE && meE.leaving) || null,   // peydoor: the dash cooldown, the leave channel
+      stayPets: meE ? stayPetsOf((snap && snap.entities) || [], meE.id) : [] },   // wardencall2: summons that stay and are out (the send-away button)
     target, party: partyRows(vm.party), zone: vm.zone, log: vm.log || [],
     bar, castBar, quests, questNodes: needed, tracked, selectedQuest: places.selected, nav: places.nav,
     minimap: meE ? { zone: meE.zone, x: meE.x, y: meE.y, markers, areas: places.areas, goal: places.goal,

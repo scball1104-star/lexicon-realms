@@ -6,6 +6,8 @@ import { ranks, pct, lv, mod, abl, rep, dmgUp, nodeMaker, pathMaker } from './bu
 const N = nodeMaker('scribe');
 const P = pathMaker('scribe');
 const R9 = { min: 0, max: 144 };
+// duelistkit: Quick Hand's Bracket ward (share of max health, seconds, once per seconds)
+const QH_WARD = 0.3, QH_WARD_S = 6, QH_WARD_ICD = 10;
 const SPELLS = ['scribe_inkbolt', 'scribe_scrawl', 'scribe_full_stop', 'scribe_underline', 'scribe_scatter_letters', 'scribe_bracket', 'scribe_exclamation', 'scribe_ink_lash'];
 
 export const SCRIBE_ABILITIES = {
@@ -149,7 +151,12 @@ const SCRIBE_NODES = [
     [{ mods: [mod('manaShield', { add: 0.5 }), mod('manaRegen', { mul: 0.8 })] }], { keystone: true }),
 
   // ---- Shorthand (W2: must stand to cast)
-  N('shorthand', 1, 'quick_hand', 'Quick Hand', 5, 'scribe_quill_fast_hand', 'Cast times -{r*2}%.', ranks(5, (r) => ({ mods: [mod('castTime', { mul: pct(1 - 0.02 * r) })] }))),
+  // duelistkit (2026-12-27, Scott: "Give her a survival tool"): since the leash fix (a held foe's leash clock pauses) the
+  // Ellipsis Duelist, the only named build on Shorthand, lost her straight damage races; a Bracket now also shields her
+  N('shorthand', 1, 'quick_hand', 'Quick Hand', 5, 'scribe_quill_fast_hand', `Cast times -{r*2}%. Bracket also wraps you in ink that absorbs ${QH_WARD * 100}% of your max health for ${QH_WARD_S} s (once per ${QH_WARD_ICD} s).`,
+    ranks(5, (r) => ({ mods: [mod('castTime', { mul: pct(1 - 0.02 * r) })],
+      procs: [{ on: 'cast', ability: 'scribe_bracket', icd: QH_WARD_ICD, effects: [{ type: 'aura', to: 'self', aura: { id: 'b2_quick_ward', name: 'Ink Ward', icon: 'icon_protect', kind: 'buff', dispel: 'magic',
+        duration: QH_WARD_S, absorb: { amount: 0, pctMaxHp: QH_WARD } } }] }] }))),
   N('shorthand', 2, 'light_feet', 'Light Feet', 5, 'scribe_quill_run_on_sentence', 'Move speed +{r*2}%.', ranks(5, (r) => ({ mods: [mod('speed', { mul: pct(1 + 0.02 * r) })] }))),
   N('shorthand', 3, 'running_hand', 'Running Hand', 1, 'scribe_quill_bold_type', 'Cast while you walk, at half speed. Cast times +15%.',
     [{ mods: [mod('castMove', { add: 0.5 }), mod('castTime', { mul: 1.15 })] }], { fork: 'a' }),

@@ -21,11 +21,12 @@ import { inRect } from './layout.js';
 import { abilityInfo, abilityTooltip, abilityName, classInfo, liveStats } from './gamedata.js';
 const COUNT = ['', 'one', 'two', 'three', 'four', 'five', 'six'];   // a signature pick with more than three options (the Warden's four, wardencall)
 
-// taming slice 1 (?tame=1): main.js passes the flag's class tables (the Wayfinder's fourth signature, the Packfriend) and
-// its skills; none: the static tables, today's window.
+// wardencall2: a content flag that adds a node (?sworn=1, src/data/sworn_content.js) hands the window its own class table;
+// unset (every flag off) it is src/data/builds2.js BUILDS2, as before. taming slice 1 (?tame=1) also hands it the flag's
+// skills (Beast Bond), which are in no static table; a call without them keeps what an earlier flag gave.
 let CLASSES = BUILDS2, EXTRA_AB = {};
-export function setB2Classes(classes, abilities) { CLASSES = classes || BUILDS2; EXTRA_AB = abilities || {}; }
-export const b2Class = (cls) => (cls && CLASSES[cls]) || null;
+export function setB2Classes(classes, abilities) { CLASSES = classes && typeof classes === 'object' ? classes : BUILDS2; if (abilities) EXTRA_AB = { ...EXTRA_AB, ...abilities }; }
+export const b2Class = (cls) => (cls && Object.hasOwn(CLASSES, cls) && CLASSES[cls]) || null;
 /**
  * The pick slots the window shows: the class's skill picks (one of two) and its first signature pick (one of three, at
  * SIGNATURE_LEVELS[0]; `signature: true`). A signature slot is ready when every one of its skills is built.
@@ -173,7 +174,9 @@ export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strengt
   const maxOpts = Math.max(2, ...pickSlots(cls, level).map((p) => p.options.length));
   const sideW = touch ? Math.max(140, 2 * hit + 30, maxOpts * Math.max(hit, 28) + (pickSlots(cls, level).length > 4 ? 22 : 12)) : 0;
   const colW6 = Math.floor((R.w - 2 * pad - (sideW ? sideW + 4 : 0)) / cd.tracks.length);
-  const tabs = touch && colW6 < Math.max(96, 2 * hit + 8);
+  // wardencall2: a fork of three (?sworn=1) needs three targets across a column; forks of two keep today's test exactly
+  const forkN = Math.max(2, ...cd.tracks.map((t) => Object.values(cd.nodes).filter((o) => o.track === t.id && o.tier === 3).length));
+  const tabs = touch && colW6 < Math.max(96, forkN > 2 ? forkN * hit + (forkN - 1) * 2 + 8 : 2 * hit + 8);
   const shown = !tabs ? cd.tracks : tab === 'skills' ? [] : cd.tracks.filter((t) => t.kind === (tab === 'weakness' ? 'weakness' : 'strength'));
   const perRow = tabs ? Math.max(...['strength', 'weakness'].map((k) => cd.tracks.filter((t) => t.kind === k).length)) : cd.tracks.length;
   const sideX = R.x + R.w - pad - sideW;
@@ -185,7 +188,10 @@ export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strengt
     for (let tier = 1; tier <= 5; tier++) {
       const list = Object.values(cd.nodes).filter((o) => o.track === t.id && o.tier === tier).sort((a, b) => (a.fork || '').localeCompare(b.fork || ''));
       const y = rowY[tier - 1];
-      const gap = list.length > 1 ? Math.max(sz + 18, Math.min(nodeHit + 4, Math.floor(colW / 2) - 2)) : 0;
+      // wardencall2: a fork of three (Sworn Company, ?sworn=1) spaces its nodes a touch target apart (desktop: as a fork of
+      // two), and packs them closer when the column is too narrow for that (the upright phone): never out of its column
+      const gap = list.length > 2 ? Math.max(sz + 4, Math.min(Math.max(nodeHit + 2, sz + 18), Math.floor((colW - 4 - sz) / (list.length - 1))))
+        : list.length > 1 ? Math.max(sz + 18, Math.min(nodeHit + 4, Math.floor(colW / 2) - 2)) : 0;
       col.rows.push(list.map((o, k) => {
         const nx = Math.round(col.mid + (k - (list.length - 1) / 2) * gap - sz / 2);
         const cx = nx + sz / 2, cy = y + sz / 2;
@@ -597,8 +603,9 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
     }
     // the fork: "or" between its two nodes, and its axis chip under them
     const fk = rows[2];
-    if (fk.length === 2) {
-      g.text(ctx, 'or', col.mid, fk[0].y + 7, 'dim', { align: 'center' });
+    if (fk.length >= 2) {
+      // "or" between each pair (a fork of three, ?sworn=1: two of them, in the gaps when they fit)
+      for (let k = 0; k + 1 < fk.length; k++) { const gx = Math.round((fk[k].x + fk[k + 1].x + lay.sz) / 2); if (fk[k + 1].x - fk[k].x - lay.sz >= 10 || fk.length === 2) g.text(ctx, 'or', fk.length === 2 ? col.mid : gx, fk[0].y + 7, 'dim', { align: 'center' }); }
       const chip = g.clip(t.chip || t.axis || '', col.w - 10), cw = g.textW(chip) + 8, cy = fk[0].y + lay.sz + 10;
       g.rect(ctx, col.mid - Math.ceil(cw / 2), cy, cw, 11, '#14101e');
       g.outline(ctx, col.mid - Math.ceil(cw / 2), cy, col.mid - Math.ceil(cw / 2) + cw - 1, cy + 10, strength ? '#4f7fd0' : '#8a63c8');

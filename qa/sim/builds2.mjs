@@ -225,6 +225,23 @@ function bracketPick(world, p, t, v) {
     .sort((x, y) => dpx(y, p) - dpx(x, p) || x.id - y.id)[0] || null;
 }
 
+// manarest (backlog 251, 2026-12-28, Scott: "D3, yes"): how a Scribe with Living Manuscript (the Author of Beasts) keeps her
+// mana. Half of what hits her comes out of it, so mana is her second health bar: dry, she cannot write a hound or a ward and
+// takes every hit in full. Before, she dipped the quill only under 25% (the late rule in BOTS2.scribe), spent the rest on
+// damage, and stood dry with Inkwell Pause still cooling: she died in 29 of 30 four-foe pulls (seeds 1-30, the
+// bot_scribe_bracket fight, notes/duelistkit/aobN.mjs). A player does two things with a bar that keeps her alive:
+//   manaRest: she dips as soon as the 25% fits (mana at or under 75%, so none of it spills) and the 3 s channel is safe: no
+//     free foe within 3 tiles is on her, or her own Vellum Ward is up to take the hits.
+//   manaThrift: while the pause is cooling she keeps the last fifth of her mana (a hound, a ward and the hits between) for
+//     those: under it she casts nothing that only does damage.
+// Together: 4 of 30 (rest alone 12, thrift alone 22). Scribes without Living Manuscript keep the old rule (mana is only damage).
+const lms = (world, p) => world.internals.stats.mod(p, 'manaShield').add > 0;
+export function manaRest(world, p, v) {
+  if (!lms(world, p) || !v.can('scribe_inkwell_pause') || p.res.cur > p.res.max * 0.75) return false;
+  return auraOn(p, 'scribe_vellum_ward', p.id) || !v.near(48).some((m) => !held2(m) && m.ai && m.ai.target === p.id);
+}
+export const manaThrift = (world, p, v) => lms(world, p) && v.knows('scribe_inkwell_pause') && !v.ready('scribe_inkwell_pause') && p.res.cur < p.res.max * 0.2;
+
 // duelistdeaths (backlog 77): where the Duelist's Ellipsis lands on open land, in px, or null. The spot farthest from the
 // foes on her that she can see and stand on, and that no idle foe would notice her from (a tile of room over its notice
 // range, which is wider in Lampfall's dark). Before, she blinked 7 tiles west whatever stood there, often into the next pack.
@@ -289,6 +306,8 @@ export const BOTS2 = {
     const hounds = objs(world, p, 'scribe_ink_hound');
     if (v.can('scribe_living_words') && (hounds.length < 2 || hounds.some((o) => o.hp < o.hpMax * 0.35))) return { ab: 'scribe_living_words' };
     if (open && !mine && v.can('scribe_bracket')) { const o = bracketPick(world, p, t, v); if (o) return { ab: 'scribe_bracket', target: o }; }
+    if (manaRest(world, p, v)) return { ab: 'scribe_inkwell_pause' };         // manarest: Living Manuscript's mana is health
+    if (manaThrift(world, p, v)) return null;                                  // manarest: the rest of her mana is for hounds and a ward
     const close = v.near(40);
     // cap 30: only the build made for Ellipsis (the Duelist) blinks; a Wordstorm that took it second at 20 blinked from fast
     // foes it could not outrun and died to them
