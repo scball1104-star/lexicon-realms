@@ -36,7 +36,7 @@ The four animals are Quaternius models published on poly.pizza as CC0 1.0: Wolf 
 
 The Ghost Skull (the barrow shade) is a Quaternius model published on poly.pizza as CC0 1.0: https://poly.pizza/m/TX8r9WBXpe. The other foes are built in code (src/render3d/creatures.js).
 
-Total size: 25.5 MB in 302 files.
+Total size: 82.5 MB in 551 files (every file under assets3d/ tracked in git, counted 2026-12-30 on the heroart2 merge with main a0c8729).
 
 ## Files
 
