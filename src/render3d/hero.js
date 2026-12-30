@@ -11,6 +11,18 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import * as SkeletonUtils from '../vendor/three/addons/utils/SkeletonUtils.js';
 import { buildOutfit, prepareOutfit } from './outfit/index.js';
+import { gfxHD } from './gfx_flag.js';
+
+// heroart2 (?gfx=hd&heroart=pack, desktop only): the bought Quaternius packs (heroart/pack.js). The module is asked for
+// only when the flag is on; every assemble then waits for it, so no body is ever built on the old bodies in that page.
+// Flag off: PACK is null and assemble runs exactly as before.
+const PACK = (() => {
+  try {
+    if (typeof location === 'undefined' || !gfxHD() || !/(^|[?&])heroart=([^&]*,)?pack(,|&|$)/.test(location.search)) return null;
+    if (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) return null;   // phones: never
+  } catch (e) { return null; }
+  return import('./heroart/pack.js').catch((e) => { console.warn('heroart pack', e); return null; });
+})();
 
 export const BASES = {
   male: { url: 'ubc/Superhero_Male_FullBody.gltf', body: 'SuperHero_Male' },
@@ -254,12 +266,14 @@ export function mergeBody(meshes, spec, maps) {
 
 // ---------- assemble ----------
 export async function assemble(L, spec = {}) {
-  const B = BASES[spec.base || 'male'];
-  const [g, lib] = await Promise.all([L.gltf(B.url), L.clips()]);
+  const pack = PACK ? await PACK.then((m) => (m ? m.packFor(L) : null)) : null;   // heroart2: null with the flag off
+  if (pack) spec = pack.spec(spec);
+  const B = (pack ? pack.bases : BASES)[spec.base || 'male'];
+  const [g, lib] = await Promise.all([L.gltf(B.url), pack ? pack.lib : L.clips()]);
   const parts = spec.parts || {};
   const urls = [];
-  if (spec.hair) urls.push(['hair', `hair/${spec.hair}.gltf`]);
-  if (spec.beard) urls.push(['beard', `hair/${spec.beard}.gltf`]);
+  if (spec.hair) urls.push(['hair', pack ? pack.hairUrl(spec.hair) : `hair/${spec.hair}.gltf`]);
+  if (spec.beard) urls.push(['beard', pack ? pack.hairUrl(spec.beard) : `hair/${spec.beard}.gltf`]);
   // our own outfits (src/render3d/outfit): no pack parts, the garments are built on the body below
   if (!spec.outfit) for (const [slot, file] of Object.entries(parts)) if (file) urls.push([slot, `mco/${file}.gltf`]);
   const loaded = await Promise.all(urls.map(([, u]) => L.gltf(u)));
