@@ -68,11 +68,11 @@ export function drawDialog(ctx, env, m, st, regions, act) {
     for (const id of d.offers) opts.push({ icon: 'emote_exclaim_0', label: (questInfo(id) || { name: id }).name, color: 'gold', lit: true, on: () => { d.page = 'quest'; d.quest = id; d.textPage = 0; } });
     for (const id of d.progress) opts.push({ icon: 'emote_question_0', dim: true, label: (questInfo(id) || { name: id }).name, color: 'gray', on: () => { d.page = 'quest'; d.quest = id; d.textPage = 0; } });
     if (d.trainer && d.trainer.cls === m.player.cls) opts.push({ icon: 'icon_book', label: 'Train me.', color: 'white', on: () => { d.page = 'train'; d.scroll = 0; } });
+    else if (d.trainer) opts.push({ icon: 'icon_book', label: `I only train ${(classInfo(d.trainer.cls) || { name: d.trainer.cls }).name}s.`, color: 'gray', on: () => {} });
     if (epithetHere(d, m)) {   // Epithets (?calling=1): from level 40 the class trainer offers them (lit until one is chosen)
       const V = m.builds2.calling;
       opts.push({ icon: 'icon_star', label: V.chosen ? CALLING_WORDS.changeOpt : CALLING_WORDS.chooseOpt, color: V.chosen ? 'white' : 'gold', lit: !V.chosen, on: () => { d.page = 'epithet'; d.scroll = 0; } });
     }
-    else if (d.trainer) opts.push({ icon: 'icon_book', label: `I only train ${(classInfo(d.trainer.cls) || { name: d.trainer.cls }).name}s.`, color: 'gray', on: () => {} });
     if (d.vendor) opts.push({ icon: 'icon_gold', label: 'Let me browse your goods.', color: 'white', on: () => act.openVendor() });
     if (act.profOptions) opts.push(...act.profOptions(d));      // professions: a trainer (src/ui/prof_ui.js)
     opts.push(...flightOptions(d, act));
