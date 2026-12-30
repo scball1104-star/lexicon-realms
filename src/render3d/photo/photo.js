@@ -81,6 +81,44 @@ export function createPhoto(THREE, { renderer, scene, camera, sun, hemi, q }) {
       if (m.map) m.map = WHITE; m.normalMap = null; m.flatShading = false; m.color.set('#ffffff'); m.userData.pkSwapped = true; m.needsUpdate = true; n++;
     });
   }
+  // the town gate's piers wear wooden pyramid caps in the kit; an English gate pier has a stone cap, so the caps take
+  // the stone
+  let gateDone = false;
+  function gateStone() {
+    let stone = null;
+    scene.traverse((o) => { const m = o.isMesh && o.material; if (!stone && m && !Array.isArray(m) && m.userData.hd === 'stone:tri' && m.userData.pkSwapped) stone = m; });
+    if (!stone) return;
+    // the cell's wood is one merged mesh: the gate's triangles are lifted out into a stone mesh of their own and left
+    // degenerate in the wood (world-space triplanar stone needs only positions and normals)
+    // the caps only, over each pier (a rubble lintel across 2 m would not stand: the timber lintel stays)
+    const near = (v, px) => v.y > 2.5 && Math.abs(v.x - px) < 1.1 && v.z > 155.3 && v.z < 158.7;
+    const capTri = (t) => t.every((q) => near(q, 163.05)) || t.every((q) => near(q, 167.05));
+    const hits = [];
+    scene.traverse((o) => { const m = o.isMesh && o.material; if (m && !Array.isArray(m) && m.userData.hd === 'wood:tri' && !o.userData.pkGate) hits.push(o); });
+    const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    for (const o of hits) {
+      o.updateWorldMatrix(true, false);
+      const g = o.geometry, pos = g.attributes.position, nor = g.attributes.normal, idx = g.index;
+      const n = idx ? idx.count : pos.count, P = [], N = [];
+      for (let t = 0; t < n; t += 3) {
+        const ii = [0, 1, 2].map((k) => (idx ? idx.getX(t + k) : t + k));
+        ii.forEach((i, k) => v[k].fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
+        if (!capTri(v)) continue;
+        for (const i of ii) { P.push(pos.getX(i), pos.getY(i), pos.getZ(i)); if (nor) N.push(nor.getX(i), nor.getY(i), nor.getZ(i)); }
+        if (idx) { idx.setX(t + 1, ii[0]); idx.setX(t + 2, ii[0]); } else for (const k of [1, 2]) pos.setXYZ(t + k, pos.getX(t), pos.getY(t), pos.getZ(t));
+      }
+      o.userData.pkGate = true;
+      if (!P.length) continue;
+      if (idx) idx.needsUpdate = true; else pos.needsUpdate = true;
+      const ng = new THREE.BufferGeometry();
+      ng.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      if (N.length) ng.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); else ng.computeVertexNormals();
+      const sm = new THREE.Mesh(ng, stone); sm.name = 'photo:gateStone'; sm.castShadow = o.castShadow; sm.receiveShadow = o.receiveShadow;
+      sm.matrixAutoUpdate = false; sm.matrix.copy(o.matrix); o.parent.add(sm);
+      dev.gateStone = (dev.gateStone || 0) + P.length / 9;
+    }
+    gateDone = true;
+  }
   // the kit's zone-wide ground overlay (one transparent plane at 3.5 cm: wear, stains, painted flowers) is cut out over
   // the slice, where the slice's own ground is (it lay over the paving's joints as a haze); everywhere else it stays
   let overlayDone = false;
@@ -128,7 +166,7 @@ export function createPhoto(THREE, { renderer, scene, camera, sun, hemi, q }) {
   }
   function kitSwap() {
     if (!overlayDone && rockTries % 20 === 0) overlayCut();
-    if (!rockDone && pack.ready() && rockTries++ % 20 === 0) { rockSwap(); if (rockTries > 600) rockDone = true; }   // pieces stream in for a while; then stop looking
+    if (!rockDone && pack.ready() && rockTries++ % 20 === 0) { rockSwap(); if (!gateDone) gateStone(); if (rockTries > 600) rockDone = true; }   // pieces stream in for a while; then stop looking
     if (!propsDone && rockTries % 20 === 1) propSwap();
     if (swapped || !pack.man || !pack.ready()) return;
     const set = pack.set('clay_roof_tiles'), S = pack.man.tex.clay_roof_tiles.size;
