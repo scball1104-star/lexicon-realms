@@ -41,6 +41,18 @@ float pWL(sampler2D m, vec2 uv, float l) { float k = pNoise(uv * 0.45 + 3.1); re
 vec4 pTex(sampler2D t, vec2 uv, float w) { return mix(texture(t, uv), texture(t, pUV2(uv)), w); }
 vec4 pTexL(sampler2D t, vec2 uv, float l, float w) { return mix(textureLod(t, uv, l), textureLod(t, pUV2(uv), l), w); }
 vec3 pNrm(sampler2D t, vec2 uv, float w) { vec3 a = texture(t, uv).xyz * 2.0 - 1.0, b = texture(t, pUV2(uv)).xyz * 2.0 - 1.0; b.xy = transpose(pRot) * b.xy; return mix(a, b, w); }
+// one set's fetches (both layouts, the seam, colour, normal, mask), with the gradients taken before any branch, so a set
+// whose splat weight is nil is skipped whole (most of the ground shows one set, the edges two)
+void pSet(sampler2D C, sampler2D N, sampler2D M, vec2 uv, vec2 gx, vec2 gy, out vec4 m, out vec3 c, out vec3 n) {
+  vec2 u2 = pUV2(uv), gx2 = pRot * gx * 0.83, gy2 = pRot * gy * 0.83;
+  vec4 ma = textureGrad(M, uv, gx, gy), mb = textureGrad(M, u2, gx2, gy2);
+  float w = smoothstep(-0.04, 0.04, (mb.b - ma.b) * 0.6 + (pNoise(uv * 0.45 + 3.1) - 0.5) * 1.4);
+  m = mix(ma, mb, w);
+  c = mix(textureGrad(C, uv, gx, gy).rgb, textureGrad(C, u2, gx2, gy2).rgb, w);
+  vec3 a = textureGrad(N, uv, gx, gy).xyz * 2.0 - 1.0, b = textureGrad(N, u2, gx2, gy2).xyz * 2.0 - 1.0;
+  b.xy = transpose(pRot) * b.xy;
+  n = mix(a, b, w);
+}
 vec3 pBlend(vec3 sw, vec3 h) {
   vec3 t = (sw + h * 0.55) * step(vec3(0.002), sw);
   float m = max(max(t.x, t.y), t.z) - 0.1;
@@ -137,12 +149,15 @@ export function createPhotoGround(THREE, { scene, pack, slice, off }) {
           vec3 pAlb, pNt; float pRough, pAo;
           {
             vec3 sw = pSplatW(vPXZ);
-            vec2 u0 = vPXZ * pScale.x, u1 = vPXZ * pScale.y, u2 = vPXZ * pScale.z;
-            float w0 = pW(pM0, u0), w1 = pW(pM1, u1), w2 = pW(pM2, u2);
-            vec4 m0 = pTex(pM0, u0, w0), m1 = pTex(pM1, u1, w1), m2 = pTex(pM2, u2, w2);
+            vec2 gx = dFdx(vPXZ), gy = dFdy(vPXZ);
+            vec4 m0 = vec4(1.0, 0.8, 0.0, 1.0), m1 = m0, m2 = m0;
+            vec3 c0 = vec3(0.0), c1 = c0, c2 = c0, n0 = vec3(0.0, 0.0, 1.0), n1 = n0, n2 = n0;
+            if (sw.x > 0.002) pSet(pC0, pN0, pM0, vPXZ * pScale.x, gx * pScale.x, gy * pScale.x, m0, c0, n0);
+            if (sw.y > 0.002) pSet(pC1, pN1, pM1, vPXZ * pScale.y, gx * pScale.y, gy * pScale.y, m1, c1, n1);
+            if (sw.z > 0.002) pSet(pC2, pN2, pM2, vPXZ * pScale.z, gx * pScale.z, gy * pScale.z, m2, c2, n2);
             vec3 bw = pBlend(sw, vec3(m0.b, m1.b, m2.b));
-            pAlb = pTex(pC0, u0, w0).rgb * bw.x + pTex(pC1, u1, w1).rgb * bw.y + pTex(pC2, u2, w2).rgb * bw.z;
-            pNt = pNrm(pN0, u0, w0) * bw.x + pNrm(pN1, u1, w1) * bw.y + pNrm(pN2, u2, w2) * bw.z;
+            pAlb = c0 * bw.x + c1 * bw.y + c2 * bw.z;
+            pNt = n0 * bw.x + n1 * bw.y + n2 * bw.z;
             pRough = m0.g * bw.x + m1.g * bw.y + (0.62 + 0.38 * m2.g) * bw.z;   // ambientCG Grass004's roughness reads 0.26 on average: a lawn is a matte, not a gloss
             pAo = m0.r * bw.x + m1.r * bw.y + m2.r * bw.z;
             // what a photograph of a used square has and a texture set does not: slow blotches of wear and dirt (some
@@ -167,11 +182,12 @@ export function createPhotoGround(THREE, { scene, pack, slice, off }) {
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
           { float pA = mix(1.0, pAo, 0.6); reflectedLight.indirectDiffuse *= pA; reflectedLight.indirectSpecular *= pA; reflectedLight.directDiffuse *= mix(1.0, pAo, 0.35); }   // the set's cavity AO at 0.6: at 1 the joints in shade went black (sky light reaches into a 1 cm joint)`);
     };
-    mat.customProgramCacheKey = () => 'photo_ground_v4';
+    mat.customProgramCacheKey = () => 'photo_ground_v5';
     mesh = new THREE.Mesh(geo, mat);
     mesh.name = 'photo:ground';
     mesh.receiveShadow = true; mesh.castShadow = false;
     mesh.frustumCulled = true;
+    mesh.renderOrder = -1;   // drawn first: the kit ground 3 cm under it then fails the depth test and is never shaded in the slice
     scene.add(mesh);
     dev.built = true; dev.verts = (nx + 1) * (nz + 1); dev.tris = nx * nz * 2; dev.ms = +(performance.now() - t0).toFixed(0);
   }
