@@ -144,11 +144,12 @@ uniform sampler2D uLawn; uniform float uLawnS; uniform vec3 uSun; varying float 
       found++;
       if (done.get(o) === o.instanceMatrix.version) return;
       const bark = /^Bark_/.test(name), ghost = /:ghost_/.test(name) || o.name === 'ghost';
-      let n = 0;
+      let n = 0, live = 0;
+      if (o.userData.pkCount != null) o.count = o.userData.pkCount;   // a mesh emptied before and written again by the kit
       for (let i = 0; i < o.count; i++) {
         o.getMatrixAt(i, m4);
         p.setFromMatrixPosition(m4).applyMatrix4(o.matrixWorld);
-        if (!inSlice(p.x, p.z)) continue;
+        if (!inSlice(p.x, p.z)) { live++; continue; }
         if (m4.elements[0] === 0 && m4.elements[5] === 0) continue;
         m4.decompose(p, q, sc); p.applyMatrix4(o.matrixWorld);
         if (!ghost && bark && done.get(o) == null) trees.push({ x: p.x, z: p.z, s: sc.y });
@@ -156,6 +157,8 @@ uniform sampler2D uLawn; uniform float uLawnS; uniform vec3 uSun; varying float 
         o.setMatrixAt(i, zero); n++;
       }
       if (n) { o.instanceMatrix.needsUpdate = true; dev.hidden += n; }
+      // a mesh with every instance hidden draws nothing at all (count 0: no draw call, no vertex work, in every pass)
+      if (!live && o.count) { o.userData.pkCount = o.count; o.count = 0; dev.emptied = (dev.emptied || 0) + 1; }
       done.set(o, o.instanceMatrix.version);
     });
     dev.kitMeshes = found;
