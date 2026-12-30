@@ -44,6 +44,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 GPU = ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu-rasterization']
 FIX = 'r=3d&dev=1&paused=1&seed=20261119&day=1&name=Ash&look=0'
 DESK = dict(viewport={'width': 1600, 'height': 900})
+DESK1080 = dict(viewport={'width': 1920, 'height': 1080})   # photoreal slice views
 PHONE = dict(viewport={'width': 844, 'height': 390}, device_scale_factor=2, is_mobile=True, has_touch=True)
 
 # name, label, query, context, ticks to step after ready, action
@@ -72,6 +73,12 @@ VIEWS = [
     ('horizon_willowmere_west', 'Horizon: Willowmere street, west', 'skiptitle=1&cls=warden&tod=0.45&zoom=1&cam=horizon', DESK, 20, 'hpose'),
     ('horizon_moor', 'Horizon: the Moor, low, north', 'zone=moor&x=104&y=50&cls=warden&tod=0.45&zoom=1&cam=horizon', DESK, 20, 'hpose'),
     ('horizon_moor_shoulder', 'Horizon: the Moor, over the shoulder', 'zone=moor&x=104&y=50&cls=warden&tod=0.45&zoom=1&cam=horizon', DESK, 20, 'hpose'),
+    # photoreal lane (2026-12-29): the slice, Willowmere start plaza, HD on, 1920x1080. Before: as listed. After: add
+    # --extra look=photo (the sub-flag; FIX already carries look=0, so photo/ reads getAll('look'), not get).
+    ('photo_noon', 'Photo slice: Willowmere, noon', 'skiptitle=1&cls=warden&tod=0.45&zoom=1&gfx=hd', DESK1080, 20, None),
+    ('photo_noon_near', 'Photo slice: Willowmere, noon, near camera', 'skiptitle=1&cls=warden&tod=0.45&zoom=1&gfx=hd&cam=near', DESK1080, 20, None),
+    ('photo_dusk', 'Photo slice: Willowmere, dusk', 'skiptitle=1&cls=warden&tod=0.74&zoom=1&gfx=hd', DESK1080, 20, None),
+    ('photo_dusk_near', 'Photo slice: Willowmere, dusk, near camera', 'skiptitle=1&cls=warden&tod=0.74&zoom=1&gfx=hd&cam=near', DESK1080, 20, None),
 ]
 # the horizon views' camera poses (written to view.cam once the world is ready; --campose still overrides every view)
 HPOSE = {
