@@ -126,6 +126,35 @@ export const tests = [
     },
   },
   {
+    name: 'uiskin Settings with HD on (density lane): the HD graphics and HD density rows sit inside the window, both text sizes, desktop',
+    fn() {
+      const opts = { ...JSON.parse(JSON.stringify(DEFAULT_OPTIONS)) };
+      const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+      const store = { lr_gfx: 'hd', lr_gfx_seen: '1' };
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } } });
+      try {
+        for (const ly of LAYERS.filter((l) => !l.touch)) for (const size of ['normal', 'large']) for (const hudEdit of [true, false]) {
+          const { g, texts } = recordingGfx();
+          g.setTextSize(size);
+          const regions = [];
+          const act = { setOption: noop, close: noop, logout: noop, ...(hudEdit ? { editHud: noop } : {}) };
+          g.textScope(() => drawOptions(ctx, envFor(ly, g), {}, {}, regions, act, opts));
+          const tag = `${ly.name} ${size}${hudEdit ? '' : ' (no HUD row)'}`;
+          const R = regions.find((r) => r.kind === 'window' && r.id === 'menu').rect;
+          const labels = regions.map((r) => r.label).filter(Boolean);
+          for (const l of ['opt:gfxhd:true', 'opt:gfxdensity:off', 'opt:gfxdensity:high', 'opt:quality3d:auto', 'opt:fps:true']) assert(labels.includes(l), `${tag}: ${l} drawn`);
+          const btn = regions.filter((r) => r.kind === 'button' || r.kind === 'slider');
+          for (const b of btn) assert(inside(b.rect, R), `${tag}: ${b.label || b.kind} inside the window ${JSON.stringify(b.rect)}`);
+          const opt = btn.filter((r) => /^opt:/.test(r.label || '') || r.kind === 'slider');
+          for (let i = 0; i < opt.length; i++) for (let j = i + 1; j < opt.length; j++) assert(!overlap(opt[i].rect, opt[j].rect), `${tag}: ${opt[i].label} overlaps ${opt[j].label}`);
+          for (const t of texts) assert(inside(t, { x: R.x + 2, y: R.y + 2, w: R.w - 4, h: R.h - 4 }), `${tag}: text "${t.s}" leaves the window ${JSON.stringify(t)}`);
+        }
+      } finally {
+        if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete globalThis.localStorage;
+      }
+    },
+  },
+  {
     name: 'uiskin windows in Large text: quest log, character, bags and help keep their text inside the window (desktop and phone)',
     fn() {
       const quest = { id: 'q1', name: 'Forty-One Letters', level: 3, zoneName: 'Willowmere Valley', objectives: [{ text: 'Read the milestone at the Fork', cur: 1, need: 1 }, { text: 'Copy the door carving', cur: 0, need: 3 }],

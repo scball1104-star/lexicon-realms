@@ -47,6 +47,7 @@ import { readRiftLink } from './data/rift.js';   // wave 10 drift: a #rift= link
 import { createRiddleRules } from './sim/riddle.js';   // wave 9 riddles: the link code's rules for the UI
 
 import { easternDay } from './core/eastern_week.js';   // wave 10 dflow: the one shared Eastern calendar
+import { setB2Classes } from './ui/talents2.js';   // wardencall2: ?sworn=1 hands the talents window its class data
 
 const TILE = 16;
 
@@ -91,10 +92,20 @@ async function boot() {
       (await import('./ui/prof_ui.js')).addProfRecipes(m.UW_RECIPES);   // slice 2: the Kelp Draught in the Cooking window
     } catch (e) { console.warn('Lexicon Realms: the underwater content did not load', e); }
   }
+  // Species, slice 1 (BACKLOG 249, ?species=1): the five peoples. applySpecies returns a new content object with
+  // content.species (buildContent()'s own tables are never touched); flag off: today's game (a stored species rides along).
+  let speciesData = null;
+  if (q.get('species') === '1') { try { speciesData = await import('./data/species.js'); content = speciesData.applySpecies(content); } catch (e) { speciesData = null; console.warn('Lexicon Realms: the species did not load', e); } }
   // Quest Board (BACKLOG 236, ?questboard=1): a board in each town that posts all its quests, Take all, hand-ins there.
   // applyQuestboard returns a new content object with content.questBoard; flag off: today's game.
   const QUESTBOARD = q.get('questboard') === '1';
   if (QUESTBOARD) { try { const m = await import('./data/questboard_content.js'); content = m.applyQuestboard(content); } catch (e) { console.warn('Lexicon Realms: the quest board did not load', e); } }
+  // Sworn Company (wardencall2, ?sworn=1): a third option on the Warden's Oathkeeper tier 3 fork. applySworn returns a new
+  // content object (the Warden's class data copied, nothing shared written); the talents window reads it through
+  // setB2Classes. Flag off: today's game, and the module is never fetched.
+  if (q.get('sworn') === '1') {
+    try { const m = await import('./data/sworn_content.js'); content = m.applySworn(content); setB2Classes(content.builds2 && content.builds2.classes); } catch (e) { console.warn('Lexicon Realms: Sworn Company did not load', e); }
+  }
   // DEV ONLY (big world piece 1 measurements): ?dev=1&devzone=<id> adds the QA test zone qa/out/bigworld/<id>.js
   // (qa/integrate/make_bigtest.mjs, never shipped) before any hero is made
   if (q.get('dev') === '1' && /^[a-z0-9_]+$/.test(q.get('devzone') || '')) {
@@ -176,6 +187,7 @@ async function boot() {
     demo: q.get('uidemo') || null,
     hooks: {
       input,
+      species: speciesData,   // species slice 1: the People tab and the one-time card (null: flag off)
       getLayout: () => renderer.layout,
       // ccphone (BACKLOG 233): the safe-area insets (device px) the HUD layer does not already keep clear of: the title
       // screens' layer covers the notch strips (view.inset null, render below), so New Character keeps its controls in
@@ -355,7 +367,7 @@ async function boot() {
     const s = c.state;
     if (s && s.swim && !UNDERWATER) swimKept.set(c.name, s.swim);
     // big world: every hero carries a Lantern Stone (a new one also gets it on the bar); travel fields from the save
-    if (!s) return { name: c.name, cls: c.cls, look: c.look, ...(c.build ? { build: c.build } : {}), ...(c.app ? { app: c.app } : {}), lanternStone: true, newHero: true, ...startSpot(c) };   // save v2: a migrated hero not yet played; app: wave 6
+    if (!s) return { name: c.name, cls: c.cls, look: c.look, ...(c.build ? { build: c.build } : {}), ...(c.app ? { app: c.app } : {}), ...(c.species ? { species: c.species } : {}), lanternStone: true, newHero: true, ...startSpot(c) };   // save v2: a migrated hero not yet played; app: wave 6
     // an old save names its area ('valley') and that area's tiles: addPlayer moves it onto the world map
     const at = s.zone && (content.zones[s.zone] || (content.regionAt || {})[s.zone]) && s.tx != null ? { zone: s.zone, x: s.tx, y: s.ty } : {};
     return { name: c.name, cls: c.cls, look: c.look, ...at, level: s.level, xp: s.xp, gold: s.gold, bag: s.bag, bags: s.bags, equip: s.equip,
@@ -383,6 +395,7 @@ async function boot() {
       deep: s.deep,                                                          // BACKLOG 219: the Long Descent record (drops taken, boss floors, best, marks); optional
       swim: s.swim,                                                          // Under the Water: the Dive Kit, pages found (src/sim/swim.js); optional
       noHelm: s.noHelm === true,                                             // peyfix: the helmet hidden on the model; optional
+      species: s.species || c.species,                                       // species slice 1 (optional; kept as stored, even with the flag off)
       app: s.app || c.app || null };                                         // wave 6: the hero's own look (the mirror's last word is in state)
   }
   /** Where a brand-new hero starts: its class's start realm (chosen on creation, the default) or Willowmere ({}). */

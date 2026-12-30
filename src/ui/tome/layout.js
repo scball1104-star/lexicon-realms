@@ -224,5 +224,26 @@ function phoneBoxes(DW, DH, grown = false) {
   d.promptY = Math.min(port ? d.acts[0].y : d.mount.y, d.cast.y) - 8;
   d.micro = [];
   d.corner = 90;
+  d.away = awayBox(d, DW, DH, port);
   return d;
+}
+
+/**
+ * wardencall2: the send-away button's spot on a phone (shown only while a summon that stays is out; src/ui/send_away.js).
+ * The first of these that is on screen and clear of every other box (the open chat and the menu rows too): left of Dash,
+ * left of Attack, over the orbs, then (upright) left of the map buttons' row. 46 css, as the round buttons.
+ */
+function awayBox(d, DW, DH, port) {
+  const B = 46, g = 4, row = d.mapBtns[d.mapBtns.length - 1];
+  const tgt = { ...d.target, h: d.threat.y + 14 - d.target.y };
+  const busy = [d.player, tgt, d.mm, d.ribbon, d.orbL, d.orbR, d.cast, d.skills, d.tray, d.chatBtn, d.mount, d.dash, d.leave, d.chat,
+    { ...d.quest, h: d.questLines * 15 + 24 }, ...d.acts, ...d.mapBtns, ...d.menu, d.party(0), d.party(1), d.party(2)];
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const spots = [{ x: d.dash.x - g - B, y: d.dash.y }, { x: d.acts[0].x - g - B, y: d.acts[0].y }, { x: d.orbL.x, y: d.orbL.y - g - B }];
+  if (port) spots.push({ x: row.x - g - B, y: row.y });
+  for (const s of spots) {
+    const r = { ...s, w: B, h: B };
+    if (r.x >= 4 && r.y >= 4 && r.x + B <= DW - 4 && r.y + B <= DH - 4 && !busy.some((b) => hit(r, b))) return r;
+  }
+  return { x: d.dash.x - g - B, y: d.dash.y, w: B, h: B };   // none clear (no phone measured): beside Dash, as the first choice
 }

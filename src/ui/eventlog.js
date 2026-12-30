@@ -2,6 +2,7 @@
 // Channels: system, combat, damage_out, damage_in, heal, xp, loot, error, party, say.
 import { abilityName, questInfo, itemInfo, resourceWord } from './gamedata.js';
 import { mistLines } from './mist_cue.js';
+import { petsAwayLine } from './send_away.js';   // wardencall2: the send-away button's words
 
 // 'gcd' is never logged (CRITIQUE_1 item 19: the input queues a press made near the end of the global cooldown).
 // Resource and cooldown failures are `quiet`: the UI shows at most one of them every few seconds.
@@ -33,6 +34,9 @@ export function eventLines(ev, { me, nameOf = (id) => `#${id}`, zoneNames = {}, 
     case 'mount_fail':
       if (ev.id !== me) return [];
       return [{ ch: 'error', quiet: true, text: ev.reason === 'none' ? 'You have no mount. Wynn sells them in Willowmere.' : ev.reason === 'indoors' ? 'You cannot ride here.' : ev.reason === 'combat' ? 'Not while in combat.' : ev.reason === 'needs_water' ? FAIL.water : 'You cannot do that now.' }];
+    // wardencall2: the send-away button (src/sim/combat.js sendAllAway); words are drafts for Scott
+    case 'pets_away': return ev.id === me ? [{ ch: 'system', text: petsAwayLine(ev.templates || [], ev.n || 1) }] : [];
+    case 'pets_away_fail': return ev.id === me && ev.reason !== 'none' ? [{ ch: 'error', quiet: true, text: ev.reason === 'combat' ? 'Not while in combat.' : 'You cannot do that now.' }] : [];
     case 'dismount': return ev.id === me && ev.reason === 'indoors' ? [{ ch: 'system', text: 'You get off at the door.' }] : [];
     case 'cast_stop':
       if (ev.src === me && ev.ability === 'quest_channel') return ev.reason === 'interrupt' ? [{ ch: 'error', text: 'You were interrupted. Stand still and try again.' }] : [];   // questfix

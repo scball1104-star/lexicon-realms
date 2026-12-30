@@ -31,6 +31,8 @@ import { bodyWalk } from './lod_kit.js';   // perf60: hidden bodies stay out of 
 import { tollingHammersLook, wearsLegend } from './legend_kit.js';   // the skill legendaries (2026-11-27): Tolling Hammers
 
 import { isSummon3d, summonBody, inkOver, groundSummon } from './summons3d.js';   // the heroes' summons (playtest 12/22)
+let spKit = null;   // species slice 1: species_kit.js, loaded on the first body with a people (spec.species: ?species=1 only)
+const speciesKit = () => spKit || (spKit = import('./species_kit.js').catch((err) => { spKit = null; throw err; }));
 
 const PX = 16;
 const CORPSE_SECS = 4, CORPSE_FADE = 1.5;
@@ -286,6 +288,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
   const fxLayer = new THREE.Group(); fxLayer.name = 'actor_fx'; scene.add(fxLayer);   // capes, ember trails (world space)
   const actors = new Map();
   const corpses = new Map();   // mob id -> death time (fx clock)
+  let phys3d = null;           // phys lane (?phys=1): render-only physics (src/render3d/phys/phys3d.js), set by renderer3d.js
   const tmp = new THREE.Vector3();
   const rider = createRider(L, quality), yard = createYard(L, layer);   // mounts (mount3d.js): the animal under a hero, Wynn's yard
   const emotes = createEmoteKit(THREE, L, quality, { off: typeof location !== 'undefined' && new URLSearchParams(location.search).get('anim') === '0' });   // ?anim=0: today's look
@@ -298,13 +301,14 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
 
   async function buildBody(a, e) {
     if (e.kind === 'player' || e.kind === 'npc') {
-      const spec = e.kind === 'player' ? heroSpec(e.cls, e.look, e.equip, items, e.app) : e.double && actors.get(e.owner) ? ((o) => heroSpec(o.cls, o.look, o.equip, items, o.app))(actors.get(e.owner).e) : npcSpec(e.template, e.sprite);
+      const spec = e.kind === 'player' ? heroSpec(e.cls, e.look, e.equip, items, e.app, e.species) : e.double && actors.get(e.owner) ? ((o) => heroSpec(o.cls, o.look, o.equip, items, o.app, o.species))(actors.get(e.owner).e) : npcSpec(e.template, e.sprite);
       const ch = await assemble(L, spec);
       if (e.kind === 'player') { ch.anim = createAnimKit(THREE, ch, { cls: spec.cls }); ch.lr = createClipLayer(THREE, ch); }   // before anything moves the bones
       else if (emotes.npcKit(e)) ch.npcKit = createAnimKit(THREE, ch, { cls: 'warden' });   // wave 7 anim: work loops, a look round
       const local = new THREE.Group();   // per-body world-space extras (cape, trails)
       const dressed = await dress(L, ch, spec, local, { low: !!quality.low });
       await finishApp(L, ch, spec);      // no app: nothing (today's look)
+      if (spec.species) await speciesKit().then((m) => m.finishSpecies(L, ch, spec), (err) => console.warn('species kit', err));   // species slice 1: lazy
       if (e.double) inkOver(ch);
       ch.o.scale.multiplyScalar(spec.scale || 1);
       ch.o.traverse((m) => { if (m.isMesh) m.castShadow = !!quality.shadows; });
@@ -349,7 +353,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     if (b.type === 'creature') { for (const m of b.c.mats) m.dispose(); if (b.c.release) b.c.release(); if (!/^(wolf|ram|shade|human)$/.test(b.c.family)) b.c.o.traverse((m) => { if (m.isMesh && !m.geometry.userData.shared) m.geometry.dispose(); }); }
   }
   function wantSig(e) {
-    if (e.kind === 'player') return heroSpec(e.cls, e.look, e.equip, items, e.app).sig;
+    if (e.kind === 'player') return heroSpec(e.cls, e.look, e.equip, items, e.app, e.species).sig;
     return e.kind === 'npc' ? 'npc:' + e.template : e.kind === 'mob' ? 'mob' : 'obj';
   }
   function create(e, now = true) {
@@ -645,6 +649,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         st.attackT = h.attackT0; st.hurtT = h.hurtT0; st.deadT = e.dead ? (corpses.get(e.id) >= 0 ? corpses.get(e.id) : now - 1) : null;
         if (a.kind === 'object') { const o = actors.get(e.owner), t = e.target != null ? actors.get(e.target) : null; st.root = a.root; st.target = t ? t.root.position : null; st.busy = !!(t || (o && o.e.inCombat)); }   // summons3d.js
         b.c.update(fdt, st);
+        if (phys3d) phys3d.corpse(a, e, st.deadT, now);   // phys lane: a fresh corpse falls as a body (never the sim)
         // mistcue: in the mist for its packs (snapshot `mist`): the shroud, and the body half seen through it
         const misted = !!(e.mist && !e.dead);
         if (misted || a.mistFx) mistShroud(a, misted, now);
@@ -711,6 +716,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     sync,
     /** Under the Water: the hero whose swimming decides if dive spots show (renderer3d.js, each frame). */
     set viewer(id) { viewer = id; },
+    set phys(p) { phys3d = p; },   // phys lane (?phys=1)
     list: () => [...actors.values()],
     get heroArt() { return heroArt ? heroArt.dev : null; },   // heroart: drivers
     get: (id) => actors.get(id) || null,

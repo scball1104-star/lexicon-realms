@@ -748,6 +748,7 @@ LIVE since the integration wave (2026-11-19):
 
 - Weather: `view.weather` wins, else the zone's `weather` field, else clear. `view.tod` overrides the sim clock.
 - Horizon camera (wave 5b, approved by Scott 2026-11-24, 3D only, an option): `view.cam` is null (today's fixed north-up camera, the default) or the `createHorizonCam` state `{ mode: 'horizon', yaw, pitch, dist, lite, minPitch }` (src/render3d/horizon_cam.js), set by `?cam=horizon|fixed` or Options `cam`. While it is on: `input.setMoveTransform(fn)` turns held keys to the camera, snapped to the sim's 8 directions (up to 22.5 degrees off the camera; src/input/horizon_input.js); `devToWorld` meets the visible ground (`groundY`) and returns null for the sky or past 60 m; `worldToHud(a.x, a.y - h)` above an anchor goes up the body, not north; draw distance per tier (`H_TIER`, measured 2026-11-24: desktop High 100 m full detail, far version to 240 m, fog to 220 m, bodies to 50 m; phones and Low 56/100/100 m, bodies to 30 m, and the tilt stops at 10 degrees); `SEE.uNearR` fades static scenery near the lens (0 = off); the ground kit's grass ring follows `kit.view` (null = today). The sim never sees it.
+- Near camera (nearcam lane, BACKLOG 244, Scott 2026-12-25, 3D desktop only, behind `?cam=near` or localStorage `lr_cam = 'near'`; src/render3d/near_cam.js `camNear`; gfx_flag.js stays the shared file): out of combat the renderer eases to a close, low, north-up view behind the hero's right shoulder (18 degrees, 6.2 m at zoom 1, the look point 1.2 m over the ground); a fight eases it out to today's camera in 0.45 s, and 0.8 s after the fight it eases back in over 0.9 s; the boss intro card (`view.bossCam`) holds it in, below ground too (28 degrees, 13 m, no pull-in there: boss_cam.js pushes in from it). A building behind the hero (its footprint and 0.6 m of eaves, from the zone's building list; a bush or rock cell does not count, the lens looks over it) brings the lens forward to stand 0.5 m in front of it and cranes it up toward the top-down (the tilt even in the room, 85 degrees at most, up to 7.5 m over the look point, 4.5 m from the look point at least). The room is a smooth function of the hero's position (`softRoom`: a building's edge to the side of the lens's 1 m strip counts 0.8 m less per m clear; a hero under the eaves of the house behind gets the lens up to 1 m north of the hero, in front of the house and never over one north of the hero), so walking past corners the tilt moves at most about 4 degrees in a 50 ms frame; it is followed at once when it shrinks and at 4 m/s when it grows, and a building on the shoulder side steps the lens over the hero. Outside doors and eaves the lens never stands over a building's walls. While it is in, `pick` returns the hero's own body only when nothing else is under the pointer and takes a body's box from its feet to its head (from above a body leans away from the screen centre), and the see-through's focus (`SEE.uFocus`) sits 0.35 m over the ground so bushes and other low props thin over the hero's legs. While it is in, the renderer uses the horizon camera's view settings at the blended tilt (`devToWorld` on the visible ground, the far fog, `SEE.uNearR`). Touch devices, flight and the horizon camera never get it; with the flag off the renderer never creates it. Keys, the minimap and `view.cam` are unchanged.
 - Horizon camera level of detail (wave 8, lod lane, src/render3d/lod_kit.js): `horizonLod(hpose, camPos)` is null for today's camera, else `{ x, z, smallR, treeR, prepass, preR }` (`LOD_TIER`: desktop High 42/38 m with the prepass to 60 m, phones and Low 26/26 m, no prepass), held on `renderer.dev.lod`. `zone.cull(x, z, r, farR, lod = null)`: with a plan, small props draw only within `smallR` m of the camera and kit tree bark past `treeR` m swaps to its trimmed geometry (`loGeometry`), and the cell's opaque see-through pieces get three.js layer `PRE_LAYER` (7); without one (today) cull runs as before and `unLodCell` puts any touched cell back. `createPrepass(renderer, scene, camera, { precompile })` wraps `renderer.render` once; while `.active` a render of (scene, camera) draws those pieces depth only (same see-through discard), then the real pass with twins (no discard, `EqualDepth`, no depth write); off it calls straight through. Materials patched by zone3d.js `seeThrough` carry `userData.lrSee`. Drivers: `dev.lodOff` / `dev.preOff` turn either half off for an A/B, `dev.pre` = `{ calls, objects, warming }`.
 - Quest scenes (wave 6, approved by Scott 2026-11-24, 3D, on by default; Options `questScenes: false` = today's npc window and camera): `view.talk` is null or `{ kind: 'talk', hero: { x, y }, speaker: { x, y }, flip, aside, hideLabels }` (world px), set each frame from `ui.talkView(snap)` (src/ui/talk_ui.js). The 3D renderer eases to it (src/render3d/talk_cam.js: over the clear shoulder onto the speaker, 0.6 s in, 0.35 s out; indoors and below ground only a push-in at today's angle onto the point between the two) and back to the player's own camera, which it never writes; `hideLabels` hides the door labels. Input never follows it (moves stay relative to the player's own camera), and a move, Esc, a hit or walking off ends a talk. The npc window's quest page becomes the talk panel (paced text, same Accept / Complete / Back / Goodbye. labels and `reward` regions); trainer, vendor and flight pages are unchanged. Sound: `audio.talk({ say: { npc, text } } | { stop } | { flourish })` (src/audio/talk_voice.js, bank recipes src/audio/synth/murmur.js), silent with Synth sound off. The boss intro card is the bosscard lane's and reads the same `questScenes` option.
 - Boss intro card (wave 6 bosscard lane, approved by Scott 2026-11-24, questpres brief still 3b): `view.bossCam` is null (today's camera, every default view) or `{ k, hero: { x, y }, boss: { x, y, h }, band }` (world px; k 0..1 the push-in), set each frame by main.js from `createBossCard` (src/ui/boss_card.js) on the first pull of each boss per run (sim `boss` `pull` event, or the first `threat` on a foe with a `card` line; key zone + entity id, so a reset copy shows it again and a retry does not). renderer3d.js eases its camera towards `bossFrame` (src/render3d/boss_cam.js: same facing, a little lower, the hero and the boss kept inside `band`, never writing `view.cam`) and hides the door labels while k > 0; the 2D renderer only hides the door labels. The card (about 2.5 s, no input, never pauses) draws through `ui.bossCard = fn(ctx, g, L, t)` after the HUD, under the windows; it shows the `card` line word for word, the level, the target frame's rank word and the place. Off when `options.questScenes === false`. The sim never sees it.
@@ -941,10 +942,21 @@ sfx_table sound. `audio.setSynth(bool)` is the Settings switch (`options.synth`,
 
 ```
 node qa/run.mjs                       all tests (prints REALMS_QA: pass=<n> fail=<n>)
+node qa/run.mjs --serial              the same in one process, file by file (--jobs N: at most N files at once)
 python tools/dev/serve.py             http://127.0.0.1:8790
 python qa/shot.py --scenario all      headless screenshots into qa/out/ (boot, walk, collide, zoom, target)
 node tools/dev/import_lq_maps.mjs     re-import Willowmere + the valley from Lexicon Quest (add ids to import more)
 ```
+
+**Parallel tests** (lane qaspeed 2026-12-27): `node qa/run.mjs` runs each test file in its own child process, up to
+max(2, cores - 2) at once, longest file first. A file's lines print as one block when it finishes (files in finish
+order), and the summary and `REALMS_QA:` lines are the same as a serial run. A file that touches something shared (a
+file in the repo, a fixed port, a machine-wide resource) or that times itself goes on `SERIAL_ONLY` in `qa/run.mjs`, with
+its reason; those run after the parallel batch with nothing beside them. Since each file has its own process, a test
+can no longer lean on state another file left behind. After its last test a child waits up to 2 s
+(`REALMS_QA_DRAIN_MS`) for leftover timers and promises: an error then is a FAIL `<file> :: (after its last test)`.
+A test process that dies is named with its file, test and exit code. `--record-times` always runs serially. `qa/tests/qaspeed.test.mjs`
+checks that parallel, `--jobs 2` and `--serial` agree.
 
 Dev URL options: `?seed=`, `?zoom=1|1.5|2`, `?zone=valley&x=6&y=33` (start spot), `?paused=1` (drivers step the sim
 with `window.__realms.step(n)`).
@@ -2216,3 +2228,51 @@ A sealed sandbox where any class, skill and talent is tried on target dummies. I
   while you are dead. `hud.group.rez = { way, sec, pct }` replaces `canRez`. New `group_fail` reason `zone`, new `rez`
   stop reason `released`. src/ui/group_ui.js `rezButton` is the one button for every HUD style. Input: right-click, tap
   or Interact on the body sends `rez`. A woken hero gets the lantern's `wakeGrace`.
+
+## Species, slice 1 (BACKLOG 249, 2026-12-26, behind `?species=1`; design D:/LQOnline/roadmap/notes/species/SPECIES_DESIGN.md)
+
+Five peoples: Hearthkin (today's heroes, the default), Inkborn, Pagelings, Lampwings, Wickfolk. Every name and line is a
+DRAFT for Scott, all in `src/data/species.js` (`draft: true` on each entry). The flag off is today's game byte for byte:
+main.js imports the data lazily and `applySpecies(content)` returns a new content object with `content.species`
+(buildContent() never has it; qa/world/species_flag_off.test.mjs pins a flag-off state hash taken from a7c3ce6).
+
+- **Hero field.** `e.species`: a clean id (`/^[a-z][a-z0-9_]{0,23}$/`) kept exactly as stored, even one this build does
+  not know (it plays and draws as Hearthkin), and even with the flag off (no trait, not in the snapshot, written back by
+  `saveFields`). Optional on the stored hero (`store.add({ species })`) and in its `state`; SAVE_VERSION stays 2. Hero
+  codes, account blobs (fpOf hashes state, so a change syncs) and co-op hero blobs carry it. addPlayer `spec.species`.
+- **Command.** `{ t: 'set_species', species }`: the one-time card. Only with content.species, only a known id, only for
+  a hero with none; emits `species_set { id, species }`; refused as `cmd_reject reason 'species'`.
+- **Snapshot.** `species` on a player entity, with the flag on only (renderer3d heroSpec 6th arg; the 2D view tints).
+- **Traits** are stats.mod entries pushed in data.js talentInfo with `src: 'species'` (the training range traces them);
+  talentKey adds `|sp|<id>` when content.species exists. Combat: damageTaken, resist (ink, shadow), dodge, damageDone,
+  hpRegenPct, speed. Four new keys, each read in one place through `src/sim/species.js speciesMod` (a no-op without
+  content.species): `stoneCooldown` (mul, travel.js useStone), `gatherTime` (mul, professions.js gather and skin),
+  `craftExtra` (add, professions.js finishCraft: a consumable, never gear; the roll is a hash of hero, tick and recipe,
+  never a random stream), `wdoorFirst` (add, worddoor.js lit: the most any hero in the copy has).
+- **Paused traits.** A trait with `paused: '<reason>'` stays in the data and the picker (greyed, `SPECIES_UI.paused`) and
+  gives nothing: `applySpecies` drops it. 12/27: Edge-On, Lamp-Led, Flutter In and Slow Burn (each broke a balance bar
+  after one shrink; done/species1.md).
+- **Bots.** `node qa/sim/builds2.mjs --species <id>`; `clearRun(place, cls, level, { species })`, dungeon_bot `--species`.
+
+## Staying summons: saves, the send-away button, Sworn Company (wardencall2, 2026-12-28; done/wardencall2.md)
+
+- **Saves.** `build.pets` (combat.stayingPets / restorePets) keeps one entry per staying pet out, as before:
+  `<abilityId>` or `<abilityId>@<key>`. NEW: a hurt pet that has a health share (`hpPct`, not `hits`) adds `~<fraction>`
+  (3 decimals, never under 0.001): `warden_iron_muster@~0.4`, `scribe_living_words@hound2~0.5`. A load brings it back
+  at that health (at least 1). An unhurt pet saves exactly as before; an old save loads at full health. A build without
+  this change reads `@~0.4` as an unknown key and falls back to the skill's first pet (rollback safe).
+- **Command.** `{ t: 'send_away' }`: every summon of mine that stays and is a pet (`def.stays && def.pet`: Ashsworn,
+  Sand Kestrel, Ink Hounds, Kindred Light; placed objects are left) is despawned (`object_despawn` reason `dismissed`)
+  and `pets_away { id, n, templates }` is emitted. Out of combat only: else `pets_away_fail { id, reason }`, reason
+  `combat`, `dead` or `none`. No cost, no cooldown. combat.sendAllAway(e).
+- **HUD view model.** `player.stayPets`: `[{ objType, n, ability, name, icon }]` from the snapshot's objects I own that
+  stay (src/ui/send_away.js stayPetsOf, gamedata.js staySkillOf). Both HUDs draw a send-away button (region kind
+  `send_away`) while it is not empty: desktop on the corner of that skill's bar slot, phone a 46 px round button
+  (Grand tome: `tome.d.away`, the first clear spot left of Dash, left of Attack, over the orbs; Classic: left of the
+  horseshoe spot). Dimmed in combat. Log lines: eventlog.js `pets_away`, `pets_away_fail`.
+- **?sworn=1** (default off): `src/data/sworn_content.js applySworn(content)` returns a new content object with a third
+  Tier 3 fork in the Warden's Oathkeeper track, `b2_warden_oathkeeper_sworn_company` (fork 'c'), and the Iron Marshal's
+  path taking it in place of Challenge. Rank 1: Iron Muster's two Ashsworn `hpPct` 0.25 (from 0.2), the Warden's
+  `damageDone` x0.9, script `b2_sworn_company` (scripts_b2.js afterFire: Taunt calls one fallen Ashsworn back at half
+  health, never a third). main.js lazy-imports it and calls talents2.js `setB2Classes`; invites keep `sworn`.
+  `content.sworn` is true with the flag on. Flag off: qa/world/sworn_flag_off.test.mjs (golden from main 0b1754c).

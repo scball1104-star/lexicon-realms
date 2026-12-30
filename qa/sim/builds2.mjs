@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { duelWorld, addMob, fixtureMobs } from './_fixtures.mjs';
 import { BUILDS2, PICK_LEVELS } from '../../src/data/builds2.js';
+import { applySpecies, SPECIES_IDS } from '../../src/data/species.js';   // species slice 1: --species <id> (none: flag off, today's numbers)
 
 const SUB = 16, TILE = 256;
 const MAX_TICKS = 20 * 120;
@@ -49,8 +50,10 @@ const auraOn = (t, id, src) => t.auras.some((a) => a.id === id && (src == null |
 /** A Builds 2 Mender at `level` with `build` spent through the real rules. Returns the duel world. */
 export function makeHero(build, level, seed = 1, { x = 40, y = 15 } = {}) {
   const cls = build.cls || 'mender';
-  const d = duelWorld({ seed, cls, level, x, y, learnAll: false, builds2: true, hitTable: process.env.NO_HIT_TABLE !== '1', extra: heroExtra(HERO_EXTRA) });   // the live game's hit table (src/data/hittable.js)
+  const ex = heroExtra(HERO_EXTRA);
+  const d = duelWorld({ seed, cls, level, x, y, learnAll: false, builds2: true, hitTable: process.env.NO_HIT_TABLE !== '1', extra: B2_SPECIES ? { ...(ex || {}), species: applySpecies({}).species } : ex });   // the live game's hit table (src/data/hittable.js)
   const { world, p, C } = d;
+  if (B2_SPECIES) p.species = B2_SPECIES;   // species slice 1: the people's traits (data.js talentInfo reads content.species)
   p.build.firstKill = true;
   p.build.leaning = build.id;
   for (const lv of PICK_LEVELS) if (level >= lv && build.picks[lv]) { if (!C.b2.pick(p, { level: lv, ability: build.picks[lv] })) throw new Error(`${build.id} L${level}: pick ${build.picks[lv]} refused`); }
@@ -68,6 +71,9 @@ export function makeHero(build, level, seed = 1, { x = 40, y = 15 } = {}) {
   return d;
 }
 let HERO_HOOK = null, HERO_EXTRA = null;
+let B2_SPECIES = null;
+/** species slice 1: every hero makeHero builds is this people (null: the flag off). The dungeon bot passes its own. */
+export function setB2Species(id) { if (id != null && !SPECIES_IDS.includes(id)) throw new Error(`no species ${id}`); B2_SPECIES = id || null; }
 /** Run fn(duelWorld, build, level) on every hero makeHero builds, in a world with `extra` content merged in (null to
  *  clear both). The gate itself never sets one. */
 export function setHeroHook(fn, extra = null) { HERO_HOOK = fn || null; HERO_EXTRA = fn ? extra : null; }
@@ -210,6 +216,23 @@ function bracketPick(world, p, t, v) {
     .sort((x, y) => dpx(y, p) - dpx(x, p) || x.id - y.id)[0] || null;
 }
 
+// manarest (backlog 251, 2026-12-28, Scott: "D3, yes"): how a Scribe with Living Manuscript (the Author of Beasts) keeps her
+// mana. Half of what hits her comes out of it, so mana is her second health bar: dry, she cannot write a hound or a ward and
+// takes every hit in full. Before, she dipped the quill only under 25% (the late rule in BOTS2.scribe), spent the rest on
+// damage, and stood dry with Inkwell Pause still cooling: she died in 29 of 30 four-foe pulls (seeds 1-30, the
+// bot_scribe_bracket fight, notes/duelistkit/aobN.mjs). A player does two things with a bar that keeps her alive:
+//   manaRest: she dips as soon as the 25% fits (mana at or under 75%, so none of it spills) and the 3 s channel is safe: no
+//     free foe within 3 tiles is on her, or her own Vellum Ward is up to take the hits.
+//   manaThrift: while the pause is cooling she keeps the last fifth of her mana (a hound, a ward and the hits between) for
+//     those: under it she casts nothing that only does damage.
+// Together: 4 of 30 (rest alone 12, thrift alone 22). Scribes without Living Manuscript keep the old rule (mana is only damage).
+const lms = (world, p) => world.internals.stats.mod(p, 'manaShield').add > 0;
+export function manaRest(world, p, v) {
+  if (!lms(world, p) || !v.can('scribe_inkwell_pause') || p.res.cur > p.res.max * 0.75) return false;
+  return auraOn(p, 'scribe_vellum_ward', p.id) || !v.near(48).some((m) => !held2(m) && m.ai && m.ai.target === p.id);
+}
+export const manaThrift = (world, p, v) => lms(world, p) && v.knows('scribe_inkwell_pause') && !v.ready('scribe_inkwell_pause') && p.res.cur < p.res.max * 0.2;
+
 // duelistdeaths (backlog 77): where the Duelist's Ellipsis lands on open land, in px, or null. The spot farthest from the
 // foes on her that she can see and stand on, and that no idle foe would notice her from (a tile of room over its notice
 // range, which is wider in Lampfall's dark). Before, she blinked 7 tiles west whatever stood there, often into the next pack.
@@ -274,6 +297,8 @@ export const BOTS2 = {
     const hounds = objs(world, p, 'scribe_ink_hound');
     if (v.can('scribe_living_words') && (hounds.length < 2 || hounds.some((o) => o.hp < o.hpMax * 0.35))) return { ab: 'scribe_living_words' };
     if (open && !mine && v.can('scribe_bracket')) { const o = bracketPick(world, p, t, v); if (o) return { ab: 'scribe_bracket', target: o }; }
+    if (manaRest(world, p, v)) return { ab: 'scribe_inkwell_pause' };         // manarest: Living Manuscript's mana is health
+    if (manaThrift(world, p, v)) return null;                                  // manarest: the rest of her mana is for hounds and a ward
     const close = v.near(40);
     // cap 30: only the build made for Ellipsis (the Duelist) blinks; a Wordstorm that took it second at 20 blinked from fast
     // foes it could not outrun and died to them
@@ -473,6 +498,7 @@ if (isMain) {
   const levels = args.includes('--levels') ? args[args.indexOf('--levels') + 1].split(',').map(Number) : B2_LEVELS;
   const withPack = args.includes('--pack');
   const withStruggle = args.includes('--struggle');
+  if (args.includes('--species')) setB2Species(args[args.indexOf('--species') + 1]);
   const t0 = Date.now();
   const rows = [];
   for (const cls of only) for (const L of levels) for (const b of NAMED_ALL[cls]) rows.push({ cls, ...runBuild(b, L, runs) });
@@ -514,6 +540,7 @@ if (isMain) {
   const full = only.length === B2_CLASSES.length && levels.length === B2_LEVELS.length;
   const pass = full && ok === rows.length && tgt === rows.length && deaths === 0 && spreadOk === spreadN && strugOk === strugN;
   for (const r of rows) if (!bandOk(r) || !targetOk(r)) console.log(`MISS: ${r.cls} ${r.build} L${r.level} ttk ${f1(r.ttk)} s, deaths ${r.deaths}, wins ${r.wins}/${r.runs}`);
+  if (B2_SPECIES) console.log(`species: ${B2_SPECIES}`);
   console.log(`BUILDS2_DONE: classes=${only.length} cells=${rows.length} runs=${runs} solo_ok=${ok} deaths=${deaths} target_ok=${tgt} spread_ok=${spreadOk}/${spreadN}${withStruggle ? ` struggle_ok=${strugOk}/${strugN}` : ''} gate=${pass ? 'pass' : full ? 'FAIL' : 'partial'}`);
   process.exitCode = pass ? 0 : 1;
 }

@@ -302,6 +302,7 @@ Total size: 25.5 MB in 302 files.
 | `anim/lr_clips.json` | AnimForge (our own, tools/animforge) | original work, CC0 1.0 |
 | `tex_hd/*.webp` (listed in `tex_hd/manifest.json`) | texforge (our own, tools/texforge) | original work, CC0 1.0 |
 | `tex_hd/cc0/polyhaven/*` (listed in `tex_hd/manifest.json`, one line per asset with authors in `tex_hd/cc0/CREDITS.md`) | Poly Haven (polyhaven.com), web-compressed to WebP by `texforge.py cc0` | CC0 1.0 |
+| `backdrop/test/tiny.splat`, `backdrop/test/tiny.ply` | the scanned lane's loader test files (8 and 6 splats, written by code; read by `qa/tests/scanned.test.mjs` and by `?gfx=hd&bd=test`) | original work, CC0 1.0 |
 | `ual/UAL_clips.glb` | Universal Animation Library (Quaternius, free tier) | CC0 1.0 |
 | `ubc/Superhero_Female_FullBody.bin` | Universal Base Characters (Quaternius, free tier) | CC0 1.0 |
 | `ubc/Superhero_Female_FullBody.gltf` | Universal Base Characters (Quaternius, free tier) | CC0 1.0 |

@@ -224,6 +224,10 @@ varying vec2 vUv;
 #define EDGE_TH 0.125
 #define EDGE_MIN 0.0312
 #define SUBPIX 0.25
+// gfxlook2: where FXAA finds no edge (most of the frame: ground, grass, walls) a light luma sharpen, held inside the
+// pixel's own neighbourhood (no halo, no new extreme): MSAA, the AO blur and the bloom mix leave the HD ground softer than
+// the base look's (fine detail 7 against 9.5, notes/gfxlook2)
+#define SHARP 0.45
 float lu(vec2 uv) { return textureLod(tDiffuse, uv, 0.0).a; }
 float stepQ(int i) { return i < 5 ? 1.0 : i == 5 ? 1.5 : i < 10 ? 2.0 : i == 10 ? 4.0 : 8.0; }
 void main() {
@@ -234,7 +238,10 @@ void main() {
   float lE = lu(vUv + vec2(texel.x, 0.0)), lW = lu(vUv - vec2(texel.x, 0.0));
   float mx = max(max(max(lN, lS), max(lE, lW)), lM), mn = min(min(min(lN, lS), min(lE, lW)), lM);
   float range = mx - mn;
-  if (range < max(EDGE_MIN, mx * EDGE_TH)) { gl_FragColor = vec4(cM.rgb, 1.0); return; }
+  if (range < max(EDGE_MIN, mx * EDGE_TH)) {
+    float lS2 = clamp(lM + SHARP * (lM - 0.25 * (lN + lS + lE + lW)), mn, mx);
+    gl_FragColor = vec4(cM.rgb * (lS2 / max(lM, 1e-4)), 1.0); return;
+  }
   float lNW = lu(vUv + vec2(-texel.x, texel.y)), lNE = lu(vUv + texel), lSW = lu(vUv - texel), lSE = lu(vUv + vec2(texel.x, -texel.y));
   float eH = abs(-2.0 * lW + lNW + lSW) + abs(-2.0 * lM + lN + lS) * 2.0 + abs(-2.0 * lE + lNE + lSE);
   float eV = abs(-2.0 * lS + lSW + lSE) + abs(-2.0 * lM + lW + lE) * 2.0 + abs(-2.0 * lN + lNW + lNE);

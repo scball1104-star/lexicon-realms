@@ -23,6 +23,7 @@ import { inJoin } from '../../src/sim/collision.js';
 import { unitTo, DIR_VEC } from '../../src/sim/geom.js';
 import { NAMED_ALL, BOTS2, MENDER_BOT, botView, botPrepare } from './builds2.mjs';
 import { PROGRESSION } from '../../src/data/progression.js';
+import { applySpecies, SPECIES_IDS } from '../../src/data/species.js';   // species slice 1: clearRun({ species })
 
 const SUB = 16, TILE = 256, MIN = 1200;
 const RANGED = { scribe: true, wayfinder: true, mender: true };
@@ -149,15 +150,28 @@ export function scribeDungeonPick(w, Z, C0, p, t, v, b, fight, idle, st = {}) {
 // or three throws carried her into the next pack's aggro, and it joined with the first still up (Tarn Hollow @15: 59 of 60
 // runs, 18 of her 53 deaths, done/duelisttarn.md). While a Lunge foe is in the fight she steps away from an idle foe that is
 // within one throw plus a tile of its aggro radius. The Duelist only: the same rule cost the Wordstorm 14 deaths there.
-const THROW_PX = 64, THROW_ROOM = 16;
-/** The Duelist's step [dx, dy] away from an unpulled foe a Lunge could throw her onto, or null to play on. `idle`: the living foes not in the fight. */
-export function duelistPullStep(Z, C0, p, b, fight, idle) {
+// duelisttarn2 (backlog 250): since knock3 nothing throws her, so she stands where Hollowfang's fight began, beside the spot
+// his two Hollow Wolves were called (src/sim/dungeons.js summon: 2 tiles from him). The wolf she Brackets is held 10 s; when
+// the hold ends its 10 s leash clock (src/sim/ai.js) resets it, it walks back to that spot and, with her inside its 80 px
+// aggro, comes straight back: both adds on her when he falls in 41 of 60 runs, 50 returns, and all 40 of her Tarn deaths
+// (on 38319c1, before knock3: 5 returns, 4 deaths; done/duelisttarn2.md). As a player leaves room for a foe that evades,
+// she now also steps away from the home of a foe walking home (mode reset) and of a foe her hold lets go within HOLD_END
+// ticks. A foe with no home is skipped.
+const THROW_PX = 64, THROW_ROOM = 16, HOLD_END = 60;
+/** The Duelist's step [dx, dy] away from an unpulled foe a Lunge could throw her onto, or from the home of a foe that is
+ *  walking home or that her Bracket lets go within HOLD_END ticks, or null to play on. `idle`: the living foes not in the
+ *  fight. `tick`: the world tick (no tick: holds are not looked at). */
+export function duelistPullStep(Z, C0, p, b, fight, idle, tick = null) {
   if (b.signature !== SCRIBE_BLINK || p.cast) return null;
   if (!fight.some((m) => (C0.mobs[m.template].abilities || []).some((a) => /lunge|pounce/.test(a.id)))) return null;
-  const room = (m) => dpx(m, p) - ((C0.mobs[m.template] || {}).aggroRadius || 80);
-  const m = idle.filter((x) => x.ai && ['idle', 'walk', 'patrol'].includes(x.ai.mode)).sort((a, c) => room(a) - room(c))[0];
+  const ending = (x) => tick != null && (x.auras || []).some((a) => a.id === SCRIBE_HOLD && a.src === p.id && a.until != null && a.until - tick <= HOLD_END);
+  const home = (x) => (x.ai.anchor || x.spawn || null);   // as src/sim/ai.js homeOf
+  const at = (x) => (x.ai.mode === 'reset' || ending(x) ? home(x) : x);
+  const room = (m) => dpx(at(m), p) - ((C0.mobs[m.template] || {}).aggroRadius || 80);
+  const m = [...idle.filter((x) => x.ai && ['idle', 'walk', 'patrol', 'reset'].includes(x.ai.mode)), ...fight.filter((x) => x.ai && ending(x))]
+    .filter((x) => at(x)).sort((a, c) => room(a) - room(c))[0];
   if (!m || room(m) > THROW_PX + THROW_ROOM) return null;
-  const dx = Math.sign(p.x - m.x), dy = Math.abs(p.y - m.y) > 2 * TILE ? Math.sign(p.y - m.y) : 0;
+  const q = at(m), dx = Math.sign(p.x - q.x), dy = Math.abs(p.y - q.y) > 2 * TILE ? Math.sign(p.y - q.y) : 0;
   const [tx, ty] = tileOf({ x: p.x + dx * TILE, y: p.y + dy * TILE });
   return (Z.collision[ty] || '')[tx] === '.' ? [dx, dy] : null;
 }
@@ -174,10 +188,12 @@ function scribeWaitsForPatrol(foes, g, near, p, waited) {
 }
 
 let BASE = null;
-const content = () => BASE || (BASE = { ...buildContent(), spawns: [], nightSpawns: [] });    // the open world's foes are not needed
+const content = () => BASE || (BASE = { ...buildContent(), spawns: [], nightSpawns: [] });
+const SPC = new WeakMap();
+const spContent = (c) => SPC.get(c) || (SPC.set(c, applySpecies(c)), SPC.get(c));   // species slice 1: one species content per base    // the open world's foes are not needed
 
-function makeHero(w, build, level) {
-  const pid = w.addPlayer({ name: 'Bot', cls: build.cls, level, gearMode: 'design' });
+function makeHero(w, build, level, species = null) {
+  const pid = w.addPlayer({ name: 'Bot', cls: build.cls, level, gearMode: 'design', ...(species ? { species } : {}) });
   const p = w.get(pid), C = w.internals;
   p.build.firstKill = true; p.build.leaning = build.id;
   for (const lv of [1, 3, 6, 14, 25, 30]) if (level >= lv && build.picks[lv]) C.b2.pick(p, { level: lv, ability: build.picks[lv] });
@@ -192,12 +208,13 @@ function makeHero(w, build, level) {
 }
 
 /** One clear: { place, cls, build, level, cleared, minutes, deaths, xpKills, bosses: { id: s } }. */
-export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 75, trace = false, depth = 0, withContent = null, probe = null, prep = null, until = null } = {}) {   // wave 10 dtiers: depth; BACKLOG 219: prep, until
+export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 75, trace = false, depth = 0, withContent = null, probe = null, prep = null, until = null, species = null } = {}) {   // wave 10 dtiers: depth; BACKLOG 219: prep, until
   // withContent: a test's own copy of the content (cap 40: qa/world/sealed_stacks.test.mjs plays the Stacks at 40 on a copy)
-  const C0 = withContent || content();
+  if (species != null && !SPECIES_IDS.includes(species)) throw new Error(`no species ${species}`);
+  const C0 = species ? spContent(withContent || content()) : withContent || content();   // species slice 1: the flag on, one people
   const w = createWorld({ seed: 7000 + seed, content: C0, day: 1 });
   const b = build || NAMED_ALL[cls][0];
-  const pid = makeHero(w, { ...b, cls }, level);
+  const pid = makeHero(w, { ...b, cls }, level, species);
   const p = w.get(pid);
   if (prep) prep(w, p);   // BACKLOG 219 (the Long Descent's class sample): the run hero's own gear instead of design gear
   const K = w.internals.combat;
@@ -403,7 +420,7 @@ export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 7
             if (!ground || v.can('wayfinder_briar_trap', tgt)) { stop(); send({ t: 'cast', ability: 'wayfinder_briar_trap', ...(ground ? { target: tgt.id } : {}) }); trapped = true; }
           }
         }
-        const away = cls === 'scribe' ? duelistPullStep(Z, C0, p, b, fight, foesIn().filter((m) => !fight.includes(m))) : null;   // duelistpull
+        const away = cls === 'scribe' ? duelistPullStep(Z, C0, p, b, fight, foesIn().filter((m) => !fight.includes(m)), w.tick) : null;   // duelistpull
         if (kiting || trapped) void 0;
         else if (away) send({ t: 'move', dx: away[0], dy: away[1] });
         else if (melee ? gap > 34 : gap > want + 20) moveTo(...tileOf(tgt));
@@ -561,7 +578,7 @@ if (isMain) {
   const rows = [];
   const t0 = Date.now();
   for (const [place, level] of cells) for (const cls of classes) for (const b of allBuilds ? NAMED_ALL[cls] : [NAMED_ALL[cls][0]]) for (let s = 1; s <= seeds; s++) {
-    const r = clearRun(place, cls, level, { build: b, seed: s, trace: args.includes('--trace2') ? 2 : args.includes('--trace'), depth: Number(arg('--depth', 0)) });   // wave 10 dtiers: --depth
+    const r = clearRun(place, cls, level, { build: b, seed: s, trace: args.includes('--trace2') ? 2 : args.includes('--trace'), depth: Number(arg('--depth', 0)), species: arg('--species', null) });   // wave 10 dtiers: --depth; species slice 1: --species <id>
     r.seed = s;   // gateresets: GATE_FAILED_BUILDS names the seed of a run over the reset limit
     rows.push(r);
     console.log(`| ${place} | ${level} | ${cls} | ${r.build} | ${r.cleared ? 'yes' : 'NO'} | ${r.minutes} | ${r.deaths} | ${r.low}% | ${r.xpKills} | ${Object.entries(r.bosses).map(([k, v]) => `${k} ${v}s`).join(', ')} |`);

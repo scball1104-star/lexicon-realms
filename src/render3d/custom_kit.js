@@ -188,7 +188,7 @@ function strands() {
 }
 
 /** Head frame at rest, in the character's space: the eye line and half the eye spacing (from the eye mesh). */
-function headFrame(ch) {
+export function headFrame(ch) {   // species_kit.js reads it too
   ch.o.updateMatrixWorld(true);
   const box = new THREE.Box3();
   for (const m of ch.meshes.base) m.traverse((o) => { if (o.isMesh && /Eyes/.test(o.material.name)) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
@@ -273,7 +273,7 @@ export async function finishApp(L, ch, spec) {
     if (!m.isMesh) return;
     const nm = m.material.name || '';
     if (/Superhero|SuperHero|Regular/.test(nm)) {
-      skinTone(m.material, { tone: SKINS[a.skin].hex, ref: texLum(m.material.map), mark: a.mark, markCol: MARK_COLORS[a.markColor].hex,
+      skinTone(m.material, { tone: (spec.species && spec.species.skin) || SKINS[a.skin].hex, ref: texLum(m.material.map), mark: a.mark, markCol: MARK_COLORS[a.markColor].hex,
         eye: new THREE.Vector3(0, hf.eye.y, hf.eye.z), eyeS: hf.s });
     } else if (/Eyes/.test(nm)) {
       if (a.eyes) dyeIris(m.material, EYES[a.eyes]);
