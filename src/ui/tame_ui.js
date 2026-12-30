@@ -7,6 +7,7 @@
 //                                     from the list, never typed), the friend line under the player frame (press: rename)
 //   TU.onEvent(ev, me)                the refusals, the ask, a new friend (the name card opens), a calm that broke
 //   TU.covers()                       a card is up (the phone's HUD under it takes no presses)
+//   TU.reset()                        both cards closed (ui.js: logout, and a hero attached to a host's world)
 // SCOTT: EVERY WORD IN TAME_STRINGS (src/data/taming.js) IS A DRAFT (taming lane, 2026-12-28).
 
 export function createTameUI({ g, send, toast, say, words, names, skill }) {
@@ -82,5 +83,6 @@ export function createTameUI({ g, send, toast, say, words, names, skill }) {
     else if (ev.type === 'tame' && ev.id === me) { toast(W.bonded(ev.name), 4); say('system', W.bonded(ev.name)); S.name = {}; }
     else if (ev.type === 'tame_fail' && ev.id === me) { toast(W.calmBroke, 3); say('error', W.calmBroke); }
   }
-  return { draw, onEvent, S, covers: () => !!(S.ask || S.name) };
+  const reset = () => { S.ask = null; S.name = null; };
+  return { draw, onEvent, S, reset, covers: () => !!(S.ask || S.name) };
 }

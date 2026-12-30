@@ -264,6 +264,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       st.charId = id; st.playMark = Date.now(); st.friendsOpen = false; st.open.delete('menu');
       playerId = hooks.enterWorld ? hooks.enterWorld(c) : null;
       st.mode = 'game'; st.open.clear(); st.dialog = null; st.trained = new Set();
+      if (tameUi) tameUi.reset();   // taming slice 1: no card carried in from another hero
       // species slice 1 (?species=1): a hero with no species yet gets the one-time card (Hearthkin picked first)
       st.speciesCard = hooks.species && !c.species && !(c.state && c.state.species) && playerId != null ? { char: id, pick: hooks.species.DEFAULT_SPECIES } : null;
       st.navQuest = c.navQuest || null; st.questSel = null; st.mapZone = null;
@@ -482,6 +483,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (hooks.heroLeft && st.charId != null) hooks.heroLeft(st.charId);   // cloud_live: the cloud save goes now, not in a minute
       if (hooks.logout) hooks.logout(playerId);
       playerId = null; st.charId = null; st.dialog = null; st.hint = null; st.mirror = null; st.open.clear(); lastModel = null; onb.stop();
+      if (tameUi) tameUi.reset();   // taming slice 1: a card never outlives the hero it was for
       act.go(store.list().length ? 'select' : 'title');
     },
   };
@@ -1789,7 +1791,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     get playerId() { return playerId; },
     /** Dev start / drivers: play an already-added entity (no saved character). */
     riddles: riddleUI,   // wave 9 riddles: main.js passes links and the co-op hooks
-    attach(id) { playerId = id; st.mode = 'game'; st.open.clear(); nameInput.blur(); },
+    attach(id) { playerId = id; st.mode = 'game'; st.open.clear(); nameInput.blur(); if (tameUi) tameUi.reset(); },
     validateName: (n) => validateName(n, store.list()),
     talentInfo(cls = 'warden') { return talentTree(cls); },
     _talentState: talentState, _canUnlearn: canUnlearn, _xpToNext: xpToNext,

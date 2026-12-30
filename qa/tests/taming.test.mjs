@@ -5,6 +5,8 @@ import { createWorld } from '../../src/sim/world.js';
 import { buildContent } from '../../src/data/maps/index.js';
 import { applyTaming, TAME_ID, BEAST_ID, TAMEABLE, BEAST_NAMES, KINDS, TAME_STRINGS } from '../../src/data/taming.js';
 import { cleanCompanion } from '../../src/sim/world.js';
+import { createTameUI } from '../../src/ui/tame_ui.js';
+import fs from 'node:fs';
 import { BUILDS2 } from '../../src/data/builds2.js';
 import { assert, eq, stepN, castNow, ofType } from '../sim/_fixtures.mjs';
 
@@ -253,6 +255,16 @@ export const tests = [
     eq(JSON.stringify(w3.saveFields(pid3).companion), JSON.stringify(save.companion), 'flag off: the field is kept');
     eq(w3.snapshot().entities.find((e) => e.id === pid3).companion, undefined, 'flag off: not in the snapshot');
     eq(JSON.stringify(w2.snapshot().entities.find((e) => e.id === pid2).companion), JSON.stringify(save.companion), 'flag on: in the snapshot');
+  } },
+  { name: 'taming UI: a card never outlives its hero (logout, entering a world and a guest joining a host close it)', fn() {
+    const said = [];
+    const TU = createTameUI({ g: {}, send() {}, toast() {}, say: (c, t) => said.push(t), words: TAME_STRINGS, names: BEAST_NAMES, skill: TAME_ID });
+    TU.onEvent({ type: 'tame', id: 7, name: 'Fern' }, 7, null);
+    assert(TU.covers() && said.includes(TAME_STRINGS.bonded('Fern')), 'the name card opens on the bond');
+    TU.reset();
+    assert(!TU.covers(), 'reset closes it');
+    const ui = fs.readFileSync(new URL('../../src/ui/ui.js', import.meta.url), 'utf8');
+    eq((ui.match(/tameUi\.reset\(\)/g) || []).length, 3, 'ui.js resets on enter, logout and attach');
   } },
   { name: 'taming co-op: a guest\'s bonded beast comes from the guest\'s own save, the host runs it, and it goes back in the guest\'s save only', fn() {
     const w = real();
