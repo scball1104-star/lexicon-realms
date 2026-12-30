@@ -740,6 +740,7 @@ export function roofTileMat(mat, rgb) {
 
 /** One house from kit pieces on the footprint (x0, z0, w, d). Returns its bounds for the cutaway. */
 async function buildHouse(P, B, def, x0, z0, w, d, doorCol, seed, { town = false, bld = 0, tints = null } = {}) {
+  const lrPh = globalThis.__lrPhotoP ? await globalThis.__lrPhotoP : null; if (lrPh && lrPh.api.houses && !tints) { const r = await lrPh.api.house({ B, def, x0, z0, w, d, doorCol, seed, town, bld, FLOOR_H, TOWN_H }); if (r) return r; }   // photoreal: the slice's houses rebuilt (?gfx=hd&photo=1 only)
   const st = STYLE[def.style];
   const nx = Math.max(1, Math.round(w / 2)), nz = Math.max(1, Math.round(d / 2));
   const sx = w / (nx * 2), sz = d / (nz * 2);

@@ -233,6 +233,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   const pool = [];
   for (let i = 0; i < quality.maxLights; i++) { const l = new THREE.PointLight('#ffb35c', 0, 10, 1.6); scene.add(l); pool.push(l); }
   const hdLight = gfxHD() ? createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool, quality }) : null;   // gfxlight (HD flag only)
+  let photo = null; if (hdLight && !low && !GPU && q.get('photo') === '1') globalThis.__lrPhotoP = import('./photo/photo.js').then((m) => (photo = m.createPhoto(THREE, { renderer, scene, camera, sun, hemi, q })), (e) => { console.warn('photo', e); return null; });   // photoreal: the photo slice (?gfx=hd&photo=1 only)
   // scanned (BACKLOG 248): the HD far views past each outdoor zone's edge (backdrop/backdrop.js), HD flag on desktop only
   let backdrop = null;
   if (gfxHD() && !low && skyKit && skyKit.tier === 'full') import('./backdrop/backdrop.js').then((m) => { backdrop = m.createBackdrop(THREE, scene, { q }); }, (e) => console.warn('backdrop', e));
@@ -1059,6 +1060,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     if (hdLight) dev.gfxLight = hdLight.frame({ kit: skyKit, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), now, rdt, areaSun: dev.areaSun, view });
     if (backdrop) dev.backdrop = backdrop.frame({ zoneId: view.zone, zone, camera, kit: skyKit, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), fx: view.fx, now });   // scanned
     if (quality.water !== 'off') { const dm = skyKit && skyKit.objects[0] && skyKit.objects[0].visible ? skyKit.objects[0].material.uniforms : null; waterSky(dm, scene.fog, sun, hemi); dev.water = quality.water; }
+    if (photo) dev.photo = photo.frame({ kit: skyKit, zoneId: view.zone, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), camera });   // photoreal (?gfx=hd&photo=1)
     dev.realms2 = r2fx.update(snap, view.zone, actors, camera, now, focus);
     if (view.dloot) { const dl = view.dloot(); dloot3 = dloot3 || createDloot3d(scene); dloot3.sync(dl.drops, view.zone, dl.now, groundY); dev.dloot = dloot3.count; }   // wave 10 dloot
     const tg = view.targetId != null && view.targetId !== view.followId ? actors.get(view.targetId) : null;

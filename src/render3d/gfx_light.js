@@ -399,6 +399,7 @@ export function createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool
       v2.subVectors(sun.position, sun.target.position).normalize();                       // today's (or the area's) sun
       const kl = hdKeyLight(hs), { sunI, moonI, hemiK } = kl, m = moonDir();
       dirV.set(s[0], 0, s[2]).normalize().multiplyScalar(Math.sqrt(1 - LIGHT_MIN_Y * LIGHT_MIN_Y)); if (s[1] > LIGHT_MIN_Y) dirV.set(s[0], s[1], s[2]); else dirV.y = LIGHT_MIN_Y;   // the light never lower than LIGHT_MIN_Y (playable shadows; the camera looks down)
+      if (globalThis.__lrPhoto && globalThis.__lrPhoto.key) globalThis.__lrPhoto.key(dirV, s);   // photoreal (?gfx=hd&photo=1): the photographed sun's height
       hdKeyColor(THREE, sun.color, hs, kl);   // the sun's colour, handed to the afterglow and the moon (gfxlook2: one helper, tested)
       sun.intensity = sunI;
       if (moonI > 0) {

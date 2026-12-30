@@ -1,0 +1,303 @@
+{
+ "tex": {
+  "grassy_cobblestone": {
+   "size": 2.0,
+   "bytes": 2543032,
+   "hMean": 0.4415,
+   "hStd": 0.0981,
+   "rough": 0.879,
+   "mean": [
+    0.1945,
+    0.1373,
+    0.0855
+   ]
+  },
+  "stony_dirt_path": {
+   "size": 2.17,
+   "bytes": 5004456,
+   "hMean": 0.5658,
+   "hStd": 0.0639,
+   "rough": 0.874,
+   "mean": [
+    0.0828,
+    0.0509,
+    0.0286
+   ]
+  },
+  "grass_path_2": {
+   "size": 1.0,
+   "bytes": 2985604,
+   "hMean": 0.4422,
+   "hStd": 0.1008,
+   "rough": 0.964,
+   "mean": [
+    0.2874,
+    0.236,
+    0.1398
+   ]
+  },
+  "worn_mossy_plasterwall": {
+   "size": 1.8,
+   "bytes": 3542608,
+   "hMean": 0.5028,
+   "hStd": 0.0279,
+   "rough": 0.854,
+   "mean": [
+    0.2461,
+    0.2249,
+    0.1849
+   ]
+  },
+  "old_stone_wall": {
+   "size": 2.0,
+   "bytes": 2835802,
+   "hMean": 0.6179,
+   "hStd": 0.0444,
+   "rough": 0.937,
+   "mean": [
+    0.2506,
+    0.192,
+    0.1312
+   ]
+  },
+  "rustic_stone_wall_02": {
+   "size": 1.5,
+   "bytes": 2770456,
+   "hMean": 0.7814,
+   "hStd": 0.0804,
+   "rough": 0.706,
+   "mean": [
+    0.2527,
+    0.1827,
+    0.1124
+   ]
+  },
+  "clay_roof_tiles": {
+   "size": 4.0,
+   "bytes": 2350744,
+   "hMean": 0.5079,
+   "hStd": 0.2081,
+   "rough": 0.93,
+   "mean": [
+    0.1155,
+    0.0378,
+    0.0135
+   ]
+  },
+  "thatch_roof_angled": {
+   "size": 0.54,
+   "bytes": 3488954,
+   "hMean": 0.516,
+   "hStd": 0.0594,
+   "rough": 0.893,
+   "mean": [
+    0.096,
+    0.0869,
+    0.0733
+   ]
+  },
+  "weathered_brown_planks": {
+   "size": 1.8,
+   "bytes": 2636504,
+   "hMean": 0.5949,
+   "hStd": 0.0844,
+   "rough": 0.654,
+   "mean": [
+    0.1219,
+    0.0757,
+    0.0451
+   ]
+  },
+  "grass004": {
+   "size": 2.0,
+   "bytes": 6113800,
+   "rough": 0.263,
+   "mean": [
+    0.1289,
+    0.1636,
+    0.0355
+   ]
+  },
+  "leaking001": {
+   "size": 2.0,
+   "bytes": 163524
+  }
+ },
+ "sky": {
+  "noon": {
+   "id": "kloofendal_48d_partly_cloudy_puresky",
+   "file": "sky_noon.webp",
+   "w": 4096,
+   "h": 1092,
+   "hFull": 2048,
+   "bytes": 132264,
+   "s": 0.3444511592388153,
+   "k": 5.830001919997448,
+   "sunEl": 47.88,
+   "sunU": 0.59516,
+   "sunE": [
+    4.3745,
+    4.4095,
+    4.0059
+   ],
+   "skyE": [
+    1.3343,
+    1.5369,
+    2.2119
+   ],
+   "zenith": [
+    0.11107,
+    0.16007,
+    0.29044
+   ],
+   "horizon": [
+    0.40785,
+    0.44209,
+    0.5351
+   ],
+   "peak": 74608.84375,
+   "corePx": 844
+  },
+  "dusk": {
+   "id": "drackenstein_quarry_puresky",
+   "file": "sky_dusk.webp",
+   "w": 4096,
+   "h": 1092,
+   "hFull": 2048,
+   "bytes": 104606,
+   "s": 0.9622312188148499,
+   "k": 5.263524429943618,
+   "sunEl": 5.78,
+   "sunU": 0.60026,
+   "sunE": [
+    0.4543,
+    0.2585,
+    0.0946
+   ],
+   "skyE": [
+    3.9429,
+    4.0078,
+    4.1541
+   ],
+   "zenith": [
+    0.43803,
+    0.49971,
+    0.63784
+   ],
+   "horizon": [
+    2.46844,
+    1.81286,
+    1.15836
+   ],
+   "peak": 9536.9853515625,
+   "corePx": 439
+  }
+ },
+ "mdl": {
+  "wooden_barrels_01": {
+   "file": "wooden_barrels_01.glb",
+   "bytes": 1511208,
+   "si": 0.5
+  },
+  "wooden_crate_01": {
+   "file": "wooden_crate_01.glb",
+   "bytes": 484588,
+   "si": 1
+  },
+  "wooden_crate_02": {
+   "file": "wooden_crate_02.glb",
+   "bytes": 479184,
+   "si": 1
+  },
+  "wooden_bucket_01": {
+   "file": "wooden_bucket_01.glb",
+   "bytes": 501676,
+   "si": 1
+  },
+  "wicker_basket_01": {
+   "file": "wicker_basket_01.glb",
+   "bytes": 532328,
+   "si": 0.5
+  },
+  "wooden_lantern_01": {
+   "file": "wooden_lantern_01.glb",
+   "bytes": 713060,
+   "si": 0.5
+  },
+  "wooden_stool_01": {
+   "file": "wooden_stool_01.glb",
+   "bytes": 724344,
+   "si": 1
+  },
+  "rock_moss_set_01": {
+   "file": "rock_moss_set_01.glb",
+   "bytes": 614728,
+   "si": 0.5
+  },
+  "rock_moss_set_02": {
+   "file": "rock_moss_set_02.glb",
+   "bytes": 749884,
+   "si": 0.5
+  },
+  "stone_01": {
+   "file": "stone_01.glb",
+   "bytes": 815856,
+   "si": 0.3
+  },
+  "tree_stump_01": {
+   "file": "tree_stump_01.glb",
+   "bytes": 1053912,
+   "si": 0.4
+  },
+  "dead_tree_trunk": {
+   "file": "dead_tree_trunk.glb",
+   "bytes": 827028,
+   "si": 0.15
+  },
+  "dry_branches_medium_01": {
+   "file": "dry_branches_medium_01.glb",
+   "bytes": 912608,
+   "si": 0.5
+  },
+  "nettle_plant": {
+   "file": "nettle_plant.glb",
+   "bytes": 448176,
+   "si": 0.5
+  },
+  "weed_plant_02": {
+   "file": "weed_plant_02.glb",
+   "bytes": 435864,
+   "si": 0.6
+  },
+  "dandelion_01": {
+   "file": "dandelion_01.glb",
+   "bytes": 419828,
+   "si": 0.3
+  },
+  "fern_02": {
+   "file": "fern_02.glb",
+   "bytes": 248968,
+   "si": 1
+  },
+  "shrub_02": {
+   "file": "shrub_02.glb",
+   "bytes": 321992,
+   "si": 0.4
+  },
+  "shrub_04": {
+   "file": "shrub_04.glb",
+   "bytes": 323088,
+   "si": 0.5
+  },
+  "moss_01": {
+   "file": "moss_01.glb",
+   "bytes": 208388,
+   "si": 0.3
+  },
+  "tree_small_02": {
+   "file": "tree_small_02.glb",
+   "bytes": 2405292,
+   "si": 0.03
+  }
+ }
+}
