@@ -13,6 +13,9 @@ import { linksOfClass, LINK_WORDS, applyLinkSlots } from '../../src/data/link_sl
 import { buildViewModel } from '../../src/core/viewmodel.js';
 import { buildHudModel } from '../../src/ui/uivm.js';
 import { duelWorld } from '../sim/_fixtures.mjs';
+import { buildContent } from '../../src/data/maps/index.js';
+import * as RB from '../../src/ui/range_build.js';
+import { linkWorksLine } from '../../src/range/range_links.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const json = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'));
@@ -158,6 +161,17 @@ export const tests = [
         eq(!!(mm.builds2 && mm.builds2.links), flag, `flag ${flag}`);
         if (flag) eq(mm.builds2.links.options.join(','), linksOfClass('warden').join(','));
       }
+    },
+  },
+  {
+    name: 'link slots: the training range\'s "Works with" line (src/range/range_links.js, handed to the screen by range_open.js): a link gets the engine\'s line for the range build, a skill or the flag off gets none',
+    fn() {
+      const base = buildContent(), C = applyLinkSlots(base);
+      const b = RB.namedBuild(C, 'warden', 'shieldwheel', { ...RB.standardHero(C), level: 45 });
+      eq(linkWorksLine(base, b, 'warden_link_banked_coals'), '', 'flag off: none');
+      eq(linkWorksLine(C, b, 'warden_strike'), '', 'a skill, not a link: none');
+      assert(/^Works with/.test(linkWorksLine(C, b, 'warden_link_banked_coals')), `Banked Coals: ${linkWorksLine(C, b, 'warden_link_banked_coals')}`);
+      assert(/^Changes: .*Strike/.test(linkWorksLine(C, b, 'warden_link_forge_temper')), `Forge Temper: ${linkWorksLine(C, b, 'warden_link_forge_temper')}`);
     },
   },
 ];
