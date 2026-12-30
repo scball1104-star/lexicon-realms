@@ -30,13 +30,16 @@ function mats(THREE, pack) {
   const plain = (name, o) => { const m = new THREE.MeshStandardMaterial({ name, ...o }); m.userData.hdSkip = true; return m; };
   MATS = {
     stone: std('pk_stone', 'old_stone_wall'),
-    plaster: std('pk_lime', 'worn_mossy_plasterwall'),
+    plaster: std('pk_lime', 'worn_mossy_plasterwall', { color: new THREE.Color().setRGB(2.0, 1.95, 1.8) }),   // lime render, limewashed: warm and pale (the set's mean is 0.23)
     timber: std('pk_oak', 'weathered_brown_planks', { color: 0x8a7464 }),
     door: std('pk_door', 'weathered_brown_planks', { color: 0xa08a78 }),
+    // painted joinery, as English cottages have it: casements in an old off-white, doors in a few heritage colours
+    paint: std('pk_paint', 'weathered_brown_planks', { color: new THREE.Color().setRGB(5.2, 5.0, 4.6) }),
+    doors: [[0.75, 1.1, 0.85], [1.4, 0.6, 0.5], [0.6, 0.85, 1.25], [2.6, 2.4, 2.0]].map((c, i) => std('pk_door' + i, 'weathered_brown_planks', { color: new THREE.Color().setRGB(c[0], c[1], c[2]) })),
     tile: std('pk_clay', 'clay_roof_tiles', { color: new THREE.Color().setRGB(1.75, 2.0, 2.2) }),   // the set is darker than English clay in daylight (mean 0.12 linear)
     thatch: std('pk_straw', 'thatch_roof_angled', { color: new THREE.Color().setRGB(2.5, 2.25, 1.75) }),   // weathered straw (the set's mean is 0.09: a grey wet thatch)
     sill: std('pk_sill', 'rustic_stone_wall_02', { color: 0xd8d2c4 }),
-    glass: plain('pk_pane', { color: 0x0b0d10, roughness: 0.06, metalness: 0.0, emissive: 0xffa95a, emissiveIntensity: 0 }),
+    glass: plain('pk_pane', { color: 0x3a3630, roughness: 0.05, metalness: 0.0, emissive: 0xffa95a, emissiveIntensity: 0 }),
     lead: plain('pk_lead', { color: 0x2a2a2a, roughness: 0.55, metalness: 0.6 }),
     pot: plain('pk_pot', { color: 0x8f4a30, roughness: 0.85 }),
   };
@@ -45,7 +48,7 @@ function mats(THREE, pack) {
   // and on every surface a slow, large blotch of weathering (a photograph never has one flat colour across a roof or a
   // wall: rain runs, sun bleaches, lichen takes the north): brightness and a little hue, streaked down the fall line
   for (const m of [MATS.stone, MATS.plaster, MATS.tile, MATS.thatch, MATS.timber]) {
-    const damp = m === MATS.stone || m === MATS.plaster, roof = m === MATS.tile || m === MATS.thatch;
+    const damp = m === MATS.stone || m === MATS.plaster, roof = m === MATS.tile || m === MATS.thatch, straw = m === MATS.thatch;
     m.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPkW;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPkW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -61,6 +64,16 @@ float pkDamp = 0.0;`)
     float st = pkN(vec2((vPkW.x + vPkW.z) * 4.0, vPkW.y * 0.6));
     diffuseColor.rgb *= mix(${roof ? '0.72' : '0.82'}, ${roof ? '1.18' : '1.12'}, wb) * mix(0.9, 1.05, st);
     ${roof ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))) * vec3(0.92, 1.0, 0.78), smoothstep(0.55, 0.85, wb) * 0.35);' : ''}
+    ${straw ? `{ // thatch seen from a street away: its straw is too fine to read, so what a photograph shows is the coat's large
+      // pattern (the same straw at 6x: bundles and patches), the courses as faint bands, rain streaks down the fall line
+      // and moss toward the eaves
+      vec3 big = texture2D(map, vMapUv * 0.17 + 0.31).rgb;
+      diffuseColor.rgb *= mix(1.0, clamp(dot(big, vec3(0.3, 0.59, 0.11)) / 0.088, 0.45, 1.7), 0.7);
+      diffuseColor.rgb *= 0.9 + 0.1 * smoothstep(-0.4, 0.9, sin(vPkW.y * 17.0 + pkN(vPkW.xz * 3.0) * 2.0));
+      float rs = pkN(vec2((vPkW.x + vPkW.z) * 2.6, vPkW.y * 0.35)), ms = pkN(vPkW.xz * 0.9 + 7.0);
+      diffuseColor.rgb *= mix(0.62, 1.08, rs);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.085, 0.035), smoothstep(0.62, 0.9, ms) * 0.55);
+    }` : ''}
     float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * 0.55, vec3(0.16, 0.19, 0.1) * l * 2.2, 0.35), pkDamp * 0.85); }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor *= mix(1.0, 0.75, pkDamp);');
@@ -167,7 +180,7 @@ export async function house(api, { B, def, x0, z0, w, d, doorCol, seed, town, bl
       const pt = (u2, y, o2) => (axis === 'x' ? [u2, y, at + sgn * o2] : [at + sgn * o2, y, u2]);
       const sc = (v, k) => [v[0] * k, v[1] * k, v[2] * k];
       if (o.kind === 'door') {
-        C.obox(M.door, pt(mid, (o.y0 + o.y1) / 2, -inset - 0.03), sc(along, half), [0, (o.y1 - o.y0) / 2, 0], sc(out, 0.03), S('weathered_brown_planks'), [hash(mid, at) * 3, 0]);
+        C.obox(M.doors[Math.floor(hash(seed, 21) * M.doors.length)], pt(mid, (o.y0 + o.y1) / 2, -inset - 0.03), sc(along, half), [0, (o.y1 - o.y0) / 2, 0], sc(out, 0.03), S('weathered_brown_planks'), [hash(mid, at) * 3, 0]);
         // the frame: two posts and a head, oak, flush with the wall face
         for (const e of [o.a + 0.06, o.b - 0.06]) C.obox(M.timber, pt(e, (o.y0 + o.y1) / 2, -0.06), sc(along, 0.06), [0, (o.y1 - o.y0) / 2, 0], sc(out, 0.065), 1.8, [0, 0], 'y');
         C.obox(M.timber, pt(mid, o.y1 + 0.09, -0.06), sc(along, half + 0.12), [0, 0.09, 0], sc(out, 0.075), 1.8);
@@ -176,7 +189,7 @@ export async function house(api, { B, def, x0, z0, w, d, doorCol, seed, town, bl
         const g0 = o.y0 + 0.06, g1 = o.y1 - 0.06;
         C.obox(M.glass, pt(mid, (o.y0 + o.y1) / 2, -inset - 0.04), sc(along, half), [0, (o.y1 - o.y0) / 2, 0], sc(out, 0.01), 1, [0, 0], 'z-');
         // casement frame (oak) and leaded bars: a mullion in a wide window, three transoms of small panes
-        const fr = (cu, cy, hu, hy) => C.obox(M.timber, pt(cu, cy, -inset - 0.02), sc(along, hu), [0, hy, 0], sc(out, 0.035), 1.8);
+        const fr = (cu, cy, hu, hy) => C.obox(M.paint, pt(cu, cy, -inset - 0.02), sc(along, hu), [0, hy, 0], sc(out, 0.035), 1.8);
         fr(o.a + 0.035, (o.y0 + o.y1) / 2, 0.035, (o.y1 - o.y0) / 2); fr(o.b - 0.035, (o.y0 + o.y1) / 2, 0.035, (o.y1 - o.y0) / 2);
         fr(mid, o.y0 + 0.035, half, 0.035); fr(mid, o.y1 - 0.035, half, 0.035);
         if (half > 0.35) fr(mid, (o.y0 + o.y1) / 2, 0.03, (o.y1 - o.y0) / 2);

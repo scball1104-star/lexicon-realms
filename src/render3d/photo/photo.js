@@ -13,7 +13,7 @@
 //     where the game's sun is; one fixed exposure per light (no easing); AgX tone mapping.
 //  2. ground (ground.js): the square, the lane and the field as real displaced ground with 2k PBR sets.
 //  3. houses (house.js), props (props.js): see those files.
-// Dev switches (?pk=a,b): nosky, noground, nohouse, noprops, noflora, nokit, aces (A/B in one look-dev run).
+// Dev switches (?pk=a,b): nosky, noground, nohouse, noprops, noflora, nokit, nolens, nodof, lut, aces (A/B in one look-dev run).
 import { createPhotoSky } from './sky.js';
 import { createPhotoGround } from './ground.js';
 import { loadPack } from './pack.js';
@@ -53,7 +53,9 @@ export function createPhoto(THREE, { renderer, scene, camera, sun, hemi, q }) {
   function rockSwap() {
     if (rockDone || !pack.man || !pack.ready()) return;
     // kit set -> [pack set, target albedo (linear)]
-    const SWAP = { 'stone:tri': ['old_stone_wall', [0.24, 0.2, 0.15]], 'MI_RockTrim': ['old_stone_wall', [0.24, 0.2, 0.15]], 'wood:tri': ['weathered_brown_planks', [0.11, 0.075, 0.05]] };
+    const SWAP = { 'stone:tri': ['old_stone_wall', [0.24, 0.2, 0.15]], 'MI_RockTrim': ['old_stone_wall', [0.24, 0.2, 0.15]], 'wood:tri': ['weathered_brown_planks', [0.11, 0.075, 0.05]],
+      // the kit's furniture and trim (benches, stalls, carts: a candy orange trim sheet) as weathered oak
+      'MI_Trim_Furniture': ['weathered_brown_planks', [0.13, 0.1, 0.075]], 'MI_WoodTrim': ['weathered_brown_planks', [0.12, 0.09, 0.065]] };
     let n = 0;
     scene.traverse((o) => {
       const m = o.isMesh && o.material;
@@ -68,8 +70,30 @@ export function createPhoto(THREE, { renderer, scene, camera, sun, hemi, q }) {
       if (m.map) m.map = WHITE; m.normalMap = null; m.flatShading = false; m.color.set('#ffffff'); m.userData.pkSwapped = true; m.needsUpdate = true; n++;
     });
   }
+  // the kit's zone-wide ground overlay (one transparent plane at 3.5 cm: wear, stains, painted flowers) is cut out over
+  // the slice, where the slice's own ground is (it lay over the paving's joints as a haze); everywhere else it stays
+  let overlayDone = false;
+  function overlayCut() {
+    scene.traverse((o) => {
+      const m = o.isMesh && o.material;
+      if (overlayDone || !m || Array.isArray(m) || !m.transparent || m.depthWrite || o.geometry.attributes.position.count !== 4) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const b = o.geometry.boundingBox;
+      if (b.max.y - b.min.y > 0.01 || b.max.y > 0.1 || b.max.x - b.min.x < SLICE.x1 - SLICE.x0) return;
+      const prev = m.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey') ? m.customProgramCacheKey.bind(m) : null;
+      m.onBeforeCompile = function (sh, r) {
+        if (prev) prev.call(this, sh, r);
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPkXZ;').replace('#include <project_vertex>', '#include <project_vertex>\n  vPkXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPkXZ;')
+          .replace('void main() {', `void main() {\n  if (vPkXZ.x > ${SLICE.x0.toFixed(1)} && vPkXZ.x < ${SLICE.x1.toFixed(1)} && vPkXZ.y > ${SLICE.z0.toFixed(1)} && vPkXZ.y < ${SLICE.z1.toFixed(1)}) discard;`);
+      };
+      m.customProgramCacheKey = () => (own ? own() : String(prev)) + '|pk_slicecut';
+      m.needsUpdate = true; overlayDone = true; dev.overlayCut = true;
+    });
+  }
   let rockTries = 0;
   function kitSwap() {
+    if (!overlayDone && rockTries % 20 === 0) overlayCut();
     if (!rockDone && pack.ready() && rockTries++ % 20 === 0) { rockSwap(); if (rockTries > 600) rockDone = true; }   // pieces stream in for a while; then stop looking
     if (swapped || !pack.man || !pack.ready()) return;
     const set = pack.set('clay_roof_tiles'), S = pack.man.tex.clay_roof_tiles.size;
@@ -82,15 +106,40 @@ export function createPhoto(THREE, { renderer, scene, camera, sun, hemi, q }) {
     });
   }
   const P = { dev, api };
-  P.frame = ({ kit, zoneId, under, camera: cam }) => {
+  // the lens (render only, the slice only): a photograph's grade is its light's, so the game's mood tint and the
+  // cinematic LUT step aside (?pk=lut keeps the LUT); a real lens's light fall-off, not a game vignette; a hair of lateral
+  // chromatic aberration toward the corners and a fine grain; at the near camera a little depth of field (the HD post's
+  // own, focused on the hero)
+  let lensPatched = false;
+  function lensFrame(composer, on, nearK, dist, lensBusy) {
+    if (!composer || !composer.hd || !composer.grade) return;
+    const g = composer.grade, o = composer.dev && composer.dev.opts;
+    if (!lensPatched && !off.has('nolens')) {
+      g.fragmentShader = g.fragmentShader
+        .replace('uniform vec3 tint;', 'uniform vec3 tint;\nuniform float pkCA, pkGrain;')
+        .replace('vec3 c = texture2D(tColor, vUv).rgb;', `vec2 pkD = vUv - 0.5;
+  vec3 c = vec3(texture2D(tColor, vUv - pkD * pkCA).r, texture2D(tColor, vUv).g, texture2D(tColor, vUv + pkD * pkCA).b);`)
+        .replace('c += (ign(gl_FragCoord.xy) - 0.5) / 255.0;', `c += (ign(gl_FragCoord.xy) - 0.5) / 255.0;
+  { float gn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; c += gn * pkGrain * (0.6 + 0.4 * (1.0 - l)); }`);
+      g.uniforms.pkCA = { value: 0 }; g.uniforms.pkGrain = { value: 0 };
+      g.needsUpdate = true; lensPatched = true;
+    }
+    if (g.uniforms.pkCA) { g.uniforms.pkCA.value = on ? 0.0016 : 0; g.uniforms.pkGrain.value = on ? 0.018 : 0; }
+    if (!on) return;
+    g.uniforms.desat.value = 0; g.uniforms.tint.value.set(1, 1, 1); g.uniforms.vig.value = 0.45;
+    if (o) { o.lut = off.has('lut'); if (nearK > 0.01 && !off.has('nodof')) o.dof = true; }
+    if (!lensBusy && nearK > 0.01 && !off.has('nodof')) composer.lens(nearK * 0.3, dist);
+  }
+  P.frame = ({ kit, zoneId, under, camera: cam, composer, nearK, dist, lensBusy }) => {
     const t0 = performance.now();
     const inSlice = zoneId === SLICE.zone && !under;
     try {
       if (sky) dev.sky = sky.frame({ kit, on: inSlice, camera: cam || camera });
       if (ground) dev.ground = ground.frame({ on: inSlice });
       if (props) dev.props = props.frame({ on: inSlice });
-      if (flora) dev.flora = flora.frame({ on: inSlice, t: performance.now() / 1000, sunDir: sunDir.copy(sun.position).sub(sun.target.position).normalize() });
+      if (flora) dev.flora = flora.frame({ on: inSlice, t: performance.now() / 1000, sunDir: sunDir.copy(sun.position).sub(sun.target.position).normalize(), camera: cam || camera });
       if (inSlice && !off.has('nokit')) kitSwap();
+      lensFrame(composer, inSlice, nearK || 0, dist || 10, lensBusy);
       houseFrame(sun.position.clone().sub(sun.target.position).normalize().y);
     } catch (e) { if (dev.errors.length < 4) dev.errors.push(String(e && e.message || e)); }
     dev.ready = pack.ready() && (!sky || sky.ready()) && (!ground || ground.ready()) && (!props || props.ready()) && (!flora || flora.ready());

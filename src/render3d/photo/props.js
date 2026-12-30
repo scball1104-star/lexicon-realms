@@ -7,6 +7,9 @@
 //   R.frame({ on }) -> dev
 import { groundY } from '../ground_plan.js';
 import { WORLD } from '../../data/maps/index.js';
+import { cellInstances } from './cells.js';
+
+const CAST = new Set(['fern_02', 'rock_moss_set_01', 'rock_moss_set_02', 'shrub_02', 'shrub_04']);
 
 const hash = (a, b, s = 0) => { const v = Math.sin(a * 127.1 + b * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
 
@@ -65,17 +68,13 @@ export function createPhotoProps(THREE, { scene, pack, slice }) {
         for (const m of parts) {
           const mat = m.material; mat.userData.hdSkip = true;
           if (mat.map) mat.map.anisotropy = 8;
-          const im = new THREE.InstancedMesh(m.geometry, mat, mine.length);
-          im.castShadow = true; im.receiveShadow = true;
-          mine.forEach((p, i) => {
+          const mats = mine.map((p) => {
             q.setFromAxisAngle(up, p.ry); sc.setScalar(p.s);
             v.set(p.x, groundY(p.x, p.z) + 0.02, p.z);
-            m4.compose(v, q, sc).multiply(base).multiply(m.matrixWorld);
-            im.setMatrixAt(i, m4);
+            return new THREE.Matrix4().compose(v, q, sc).multiply(base).multiply(m.matrixWorld);
           });
-          im.computeBoundingSphere();
-          im.name = 'photo:' + id;
-          group.add(im);
+          // only plants that stand up cast (a weed's shadow is under its own leaves; each caster is drawn again per cascade)
+          for (const im of cellInstances(THREE, m.geometry, mat, mats, { name: 'photo:' + id, cast: CAST.has(id) })) group.add(im);
         }
       });
       dev.placed += list.length; dev.models++;

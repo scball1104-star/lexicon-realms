@@ -1060,7 +1060,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     if (hdLight) dev.gfxLight = hdLight.frame({ kit: skyKit, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), now, rdt, areaSun: dev.areaSun, view });
     if (backdrop) dev.backdrop = backdrop.frame({ zoneId: view.zone, zone, camera, kit: skyKit, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), fx: view.fx, now });   // scanned
     if (quality.water !== 'off') { const dm = skyKit && skyKit.objects[0] && skyKit.objects[0].visible ? skyKit.objects[0].material.uniforms : null; waterSky(dm, scene.fog, sun, hemi); dev.water = quality.water; }
-    if (photo) dev.photo = photo.frame({ kit: skyKit, zoneId: view.zone, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), camera });   // photoreal (?gfx=hd&photo=1)
+    if (photo) dev.photo = photo.frame({ kit: skyKit, zoneId: view.zone, under: !!(zone && (isPlaceZone(zone) || zone.cavern || zone.atmos)), camera, composer, nearK: nearCam ? nearCam.k : 0, dist, lensBusy: !!(tcm || view.bossCam) });   // photoreal (?gfx=hd&photo=1)
     dev.realms2 = r2fx.update(snap, view.zone, actors, camera, now, focus);
     if (view.dloot) { const dl = view.dloot(); dloot3 = dloot3 || createDloot3d(scene); dloot3.sync(dl.drops, view.zone, dl.now, groundY); dev.dloot = dloot3.count; }   // wave 10 dloot
     const tg = view.targetId != null && view.targetId !== view.followId ? actors.get(view.targetId) : null;

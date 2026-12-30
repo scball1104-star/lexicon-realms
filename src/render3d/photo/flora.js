@@ -11,6 +11,9 @@
 //   F.frame({ on, t }) -> dev
 import { groundY } from '../ground_plan.js';
 import { WORLD } from '../../data/maps/index.js';
+import { cellInstances } from './cells.js';
+
+const NEAR_M = 18;   // m: grass cells nearer the camera than this draw the full clump, the rest a light one
 
 const KIT_GRASS = /^(lr_dense_grass|lr_kit_grass|lr_dense_bloom|lr_dense_fern)$/;
 const KIT_MAT_GRASS = /^(Grass|Flowers|lr_hd_grass)(:ghost_[a-z])?$/;
@@ -108,19 +111,21 @@ uniform sampler2D uLawn; uniform float uLawnS; uniform vec3 uSun; varying float 
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;');
     };
     mat.customProgramCacheKey = () => 'photo_grass_v1';
-    const im = new THREE.InstancedMesh(geo, mat, n);
+    const geoFar = clumpGeometry(THREE, 11, 2, 7);   // far: fewer blades, one bend (each still a blade, not a card)
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), s = new THREE.Vector3();
+    const mats = [], matsFar = [];
     for (let i = 0; i < n; i++) {
       const x = list[i * 4], z = list[i * 4 + 1], h = list[i * 4 + 2], ry = list[i * 4 + 3];
       q.setFromAxisAngle(up, ry); s.set(1 + h * 0.6, h, 1 + h * 0.6); v.set(x, groundY(x, z) + 0.02, z);
-      im.setMatrixAt(i, m4.compose(v, q, s));
+      mats.push(m4.compose(v, q, s).clone());
+      s.set((1 + h * 0.6) * 1.35, h, (1 + h * 0.6) * 1.35); matsFar.push(new THREE.Matrix4().compose(v, q, s));
     }
-    im.computeBoundingSphere();
-    im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false;   // one mesh over the slice (culled by the slice)
-    im.name = 'photo:grass';
-    group.add(im);
+    const near = cellInstances(THREE, geo, mat, mats, { cell: 6, name: 'photo:grass' });
+    const far = cellInstances(THREE, geoFar, mat, matsFar, { cell: 6, name: 'photo:grassFar' });
+    const byKey = new Map(far.map((m) => [`${m.userData.cell.x},${m.userData.cell.z}`, m]));
+    grass = near.map((m) => ({ near: m, far: byKey.get(`${m.userData.cell.x},${m.userData.cell.z}`) }));
+    for (const g of grass) { group.add(g.near); if (g.far) group.add(g.far); }
     dev.clumps = n;
-    grass = im;
   }
 
   // ---- the kit's foliage in the slice: hidden; its trees and bushes remembered for the real ones
@@ -171,14 +176,12 @@ uniform sampler2D uLawn; uniform float uLawnS; uniform vec3 uSun; varying float 
         root.traverse((m) => {
           if (!m.isMesh) return;
           m.material.userData.hdSkip = true;
-          const im = new THREE.InstancedMesh(m.geometry, m.material, list.length);
-          list.forEach((t, i) => {
+          const mats = list.map((t) => {
             const sc = Math.max(0.7, Math.min(1.5, k * t.s));
             q.setFromAxisAngle(up, hash(t.x, t.z, 9) * 6.283); s.setScalar(sc * (0.85 + 0.3 * hash(t.x, t.z, 8))); v.set(t.x, groundY(t.x, t.z), t.z);
-            im.setMatrixAt(i, m4.compose(v, q, s).multiply(m.matrixWorld));
+            return new THREE.Matrix4().compose(v, q, s).multiply(m.matrixWorld);
           });
-          im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'photo:' + id;
-          group.add(im);
+          for (const im of cellInstances(THREE, m.geometry, m.material, mats, { name: 'photo:' + id, cast: true })) group.add(im);
         });
       });
     };
@@ -190,13 +193,19 @@ uniform sampler2D uLawn; uniform float uLawnS; uniform vec3 uSun; varying float 
   const F = { dev };
   let tick = 0, lawnSet = false;
   F.ready = () => !!grass;
-  F.frame = ({ on, t, sunDir }) => {
+  F.frame = ({ on, t, sunDir, camera }) => {
     dev.on = on; group.visible = on;
     if (!on) return dev;
     if (!lawnSet && pack.man) { const s = pack.set('grass004'); U.uLawn.value = s.c; U.uLawnS.value = 1 / pack.man.tex.grass004.size; lawnSet = true; }
     if (!grass && lawnSet) buildGrass();
     if (tick++ % 30 === 0) { const f = hideKit(); if (f && !placed && tick > 60) placeReal(); }
     U.uT.value = t || 0;
+    if (grass && camera) {
+      const cx = camera.position.x, cz = camera.position.z;
+      let nn = 0;
+      for (const g of grass) { const c = g.near.userData.cell, d = Math.hypot(c.x - cx, c.z - cz); const isNear = d < NEAR_M; g.near.visible = isNear; if (g.far) g.far.visible = !isNear; if (isNear) nn++; }
+      dev.nearCells = nn; dev.cells = grass.length;
+    }
     if (sunDir) U.uSun.value.copy(sunDir);
     return dev;
   };

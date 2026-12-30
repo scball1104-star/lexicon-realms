@@ -33,9 +33,14 @@ vec3 pSplatW(vec2 xz) {
 }
 // two samples of one texture: at the uv, and turned 37 degrees and scaled, mixed by a slow noise (no visible repeat)
 const mat2 pRot = mat2(0.7986, 0.6018, -0.6018, 0.7986);
-float pMixK(vec2 uv) { return smoothstep(0.42, 0.58, pNoise(uv * 0.45 + 3.1)); }
-vec4 pTex(sampler2D t, vec2 uv) { return mix(texture(t, uv), texture(t, pRot * uv * 0.83 + 0.37), pMixK(uv)); }
-vec4 pTexL(sampler2D t, vec2 uv, float l) { return mix(textureLod(t, uv, l), textureLod(t, pRot * uv * 0.83 + 0.37, l), pMixK(uv)); }
+// which of the two layouts shows: a slow noise says where each should, and the heights decide the seam, so it runs
+// along the joints between stones (no band where two pavings show through each other)
+vec2 pUV2(vec2 uv) { return pRot * uv * 0.83 + 0.37; }
+float pW(sampler2D m, vec2 uv) { float k = pNoise(uv * 0.45 + 3.1); return smoothstep(-0.04, 0.04, (texture(m, pUV2(uv)).b - texture(m, uv).b) * 0.6 + (k - 0.5) * 1.4); }
+float pWL(sampler2D m, vec2 uv, float l) { float k = pNoise(uv * 0.45 + 3.1); return smoothstep(-0.04, 0.04, (textureLod(m, pUV2(uv), l).b - textureLod(m, uv, l).b) * 0.6 + (k - 0.5) * 1.4); }
+vec4 pTex(sampler2D t, vec2 uv, float w) { return mix(texture(t, uv), texture(t, pUV2(uv)), w); }
+vec4 pTexL(sampler2D t, vec2 uv, float l, float w) { return mix(textureLod(t, uv, l), textureLod(t, pUV2(uv), l), w); }
+vec3 pNrm(sampler2D t, vec2 uv, float w) { vec3 a = texture(t, uv).xyz * 2.0 - 1.0, b = texture(t, pUV2(uv)).xyz * 2.0 - 1.0; b.xy = transpose(pRot) * b.xy; return mix(a, b, w); }
 vec3 pBlend(vec3 sw, vec3 h) {
   vec3 t = (sw + h * 0.55) * step(vec3(0.002), sw);
   float m = max(max(t.x, t.y), t.z) - 0.1;
@@ -100,6 +105,9 @@ export function createPhotoGround(THREE, { scene, pack, slice, off }) {
     geo.computeBoundingSphere();
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
     mat.name = 'photo_ground';
+    // drawn a hair nearer than it stands: the kit's ground overlays (wear decals, painted flowers) lie within a few cm of it
+    // and would blend over it as a haze; the depth bias hides them under the slice's ground, nowhere else
+    mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -8;
     const man = pack.man.tex;
     Object.assign(U, {
       pSplat: { value: splatTex() },
@@ -118,7 +126,8 @@ export function createPhotoGround(THREE, { scene, pack, slice, off }) {
           vPXZ = position.xz;
           {
             vec3 sw = pSplatW(position.xz);
-            vec3 h = vec3(pTexL(pM0, position.xz * pScale.x, 6.0).b, pTexL(pM1, position.xz * pScale.y, 6.0).b, pTexL(pM2, position.xz * pScale.z, 6.0).b);
+            vec2 q0 = position.xz * pScale.x, q1 = position.xz * pScale.y, q2 = position.xz * pScale.z;
+            vec3 h = vec3(pTexL(pM0, q0, 4.0, pWL(pM0, q0, 4.0)).b, pTexL(pM1, q1, 4.0, pWL(pM1, q1, 4.0)).b, pTexL(pM2, q2, 4.0, pWL(pM2, q2, 4.0)).b);
             vec3 bw = pBlend(sw, h);
             transformed.y += dot(bw, (h - pHMean) * pAmp);
           }`);
@@ -129,10 +138,11 @@ export function createPhotoGround(THREE, { scene, pack, slice, off }) {
           {
             vec3 sw = pSplatW(vPXZ);
             vec2 u0 = vPXZ * pScale.x, u1 = vPXZ * pScale.y, u2 = vPXZ * pScale.z;
-            vec4 m0 = pTex(pM0, u0), m1 = pTex(pM1, u1), m2 = pTex(pM2, u2);
+            float w0 = pW(pM0, u0), w1 = pW(pM1, u1), w2 = pW(pM2, u2);
+            vec4 m0 = pTex(pM0, u0, w0), m1 = pTex(pM1, u1, w1), m2 = pTex(pM2, u2, w2);
             vec3 bw = pBlend(sw, vec3(m0.b, m1.b, m2.b));
-            pAlb = pTex(pC0, u0).rgb * bw.x + pTex(pC1, u1).rgb * bw.y + pTex(pC2, u2).rgb * bw.z;
-            pNt = (pTex(pN0, u0).xyz * 2.0 - 1.0) * bw.x + (pTex(pN1, u1).xyz * 2.0 - 1.0) * bw.y + (pTex(pN2, u2).xyz * 2.0 - 1.0) * bw.z;
+            pAlb = pTex(pC0, u0, w0).rgb * bw.x + pTex(pC1, u1, w1).rgb * bw.y + pTex(pC2, u2, w2).rgb * bw.z;
+            pNt = pNrm(pN0, u0, w0) * bw.x + pNrm(pN1, u1, w1) * bw.y + pNrm(pN2, u2, w2) * bw.z;
             pRough = m0.g * bw.x + m1.g * bw.y + (0.62 + 0.38 * m2.g) * bw.z;   // ambientCG Grass004's roughness reads 0.26 on average: a lawn is a matte, not a gloss
             pAo = m0.r * bw.x + m1.r * bw.y + m2.r * bw.z;
             // what a photograph of a used square has and a texture set does not: slow blotches of wear and dirt (some
@@ -157,7 +167,7 @@ export function createPhotoGround(THREE, { scene, pack, slice, off }) {
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
           reflectedLight.indirectDiffuse *= pAo; reflectedLight.indirectSpecular *= pAo; reflectedLight.directDiffuse *= mix(1.0, pAo, 0.35);`);
     };
-    mat.customProgramCacheKey = () => 'photo_ground_v3';
+    mat.customProgramCacheKey = () => 'photo_ground_v4';
     mesh = new THREE.Mesh(geo, mat);
     mesh.name = 'photo:ground';
     mesh.receiveShadow = true; mesh.castShadow = false;
