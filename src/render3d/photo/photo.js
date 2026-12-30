@@ -66,6 +66,17 @@ export function createPhoto(THREE, { renderer, scene, camera, sun, hemi, q }) {
       const set = pack.set(sw[0]), t = pack.man.tex[sw[0]], a = sw[1];
       u.hdC.value = set.c; u.hdN.value = set.n; u.hdO.value = set.m; u.hdH.value = set.m;
       u.hdScale.value = 1 / t.size; u.hdTint.value.setRGB(a[0] / t.mean[0], a[1] / t.mean[1], a[2] / t.mean[2]);
+      const tint = [a[0] / t.mean[0], a[1] / t.mean[1], a[2] / t.mean[2]];
+      if (String(m.userData.hd).endsWith(':detail')) {
+        // a trim sheet (detail mode: the shader multiplies the material's own map): the set's albedo becomes that map,
+        // tinted by the colour, and the HD layer adds relief only. So the see-through twins (plain clones, made later,
+        // without the HD hook) show the same wood, not a white map
+        m.map = set.c; m.color.setRGB(tint[0], tint[1], tint[2]);
+        u.hdC.value = set.c; u.hdN.value = set.n; u.hdO.value = set.m; u.hdH.value = set.m; u.hdScale.value = 1 / t.size;
+        u.hdTint.value.setRGB(1, 1, 1); u.hdK.value.set(0.5, 1, 0, 1); u.hdRm.value = 1; u.hdNs.value = 1;
+        m.normalMap = null; m.flatShading = false; m.userData.pkSwapped = true; m.needsUpdate = true; n++;
+        return;
+      }
       u.hdK.value.set(0.8, 1, 1, 1); u.hdRm.value = 1; u.hdNs.value = 1;
       if (m.map) m.map = WHITE; m.normalMap = null; m.flatShading = false; m.color.set('#ffffff'); m.userData.pkSwapped = true; m.needsUpdate = true; n++;
     });
@@ -92,16 +103,40 @@ export function createPhoto(THREE, { renderer, scene, camera, sun, hemi, q }) {
     });
   }
   let rockTries = 0;
+  // the kit's last cartoon colours on the square: the well's water (a flat blue: now dark, still and glossy, so it shows
+  // the sky), the well roof's red trim (weathered timber) and the stalls' bright cloth (faded canvas, its weave kept)
+  let propsDone = false, propTries = 0;
+  function propSwap() {
+    const seen = dev.kitProps || (dev.kitProps = { water: 0, trim: 0, cloth: 0 });
+    scene.traverse((o) => {
+      const m = o.isMesh && o.material;
+      if (!m || Array.isArray(m) || m.userData.pkProp) return;
+      const hex = m.color && m.color.getHexString();
+      if (!m.map && hex === '3d6f8c') { m.color.set(0x0c1214); m.roughness = 0.03; m.metalness = 0; m.userData.pkProp = 1; m.needsUpdate = true; seen.water++; }
+      else if (!m.map && hex === '8a3a2a') { m.color.set(0x4e3a2c); m.roughness = 0.85; m.userData.pkProp = 1; seen.trim++; }
+      else if (m.name === 'MI_Banner') {
+        const prev = m.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey') ? m.customProgramCacheKey.bind(m) : null;
+        m.onBeforeCompile = function (sh, r) {
+          if (prev) prev.call(this, sh, r);
+          sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.3) * vec3(1.15, 1.08, 0.92);');
+        };
+        m.customProgramCacheKey = () => (own ? own() : String(prev)) + '|pk_canvas';
+        m.userData.pkProp = 1; m.needsUpdate = true; seen.cloth++;
+      }
+    });
+    if (++propTries > 30) propsDone = true;
+  }
   function kitSwap() {
     if (!overlayDone && rockTries % 20 === 0) overlayCut();
     if (!rockDone && pack.ready() && rockTries++ % 20 === 0) { rockSwap(); if (rockTries > 600) rockDone = true; }   // pieces stream in for a while; then stop looking
+    if (!propsDone && rockTries % 20 === 1) propSwap();
     if (swapped || !pack.man || !pack.ready()) return;
     const set = pack.set('clay_roof_tiles'), S = pack.man.tex.clay_roof_tiles.size;
     scene.traverse((o) => {
       const m = o.isMesh && o.material;
       if (!m || m.name !== 'lr_wellroof' || m.userData.pkSwapped) return;
       const rep = (t) => { const c = t.clone(); c.repeat.set(0.8 / S, 0.6 / S); c.needsUpdate = true; return c; };
-      m.map = rep(set.c); m.normalMap = rep(set.n); m.roughnessMap = rep(set.m); m.color.set('#ffffff'); m.roughness = 1;
+      m.map = rep(set.c); m.normalMap = rep(set.n); m.roughnessMap = rep(set.m); m.color.setRGB(0.85, 0.74, 0.66); m.roughness = 1;   // older, browner clay than the set
       m.userData.pkSwapped = true; m.needsUpdate = true; swapped = true;
     });
   }

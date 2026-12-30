@@ -36,7 +36,7 @@ function mats(THREE, pack) {
     // painted joinery, as English cottages have it: casements in an old off-white, doors in a few heritage colours
     paint: std('pk_paint', 'weathered_brown_planks', { color: new THREE.Color().setRGB(5.2, 5.0, 4.6) }),
     doors: [[0.75, 1.1, 0.85], [1.4, 0.6, 0.5], [0.6, 0.85, 1.25], [2.6, 2.4, 2.0]].map((c, i) => std('pk_door' + i, 'weathered_brown_planks', { color: new THREE.Color().setRGB(c[0], c[1], c[2]) })),
-    tile: std('pk_clay', 'clay_roof_tiles', { color: new THREE.Color().setRGB(1.75, 2.0, 2.2) }),   // the set is darker than English clay in daylight (mean 0.12 linear)
+    tile: std('pk_clay', 'clay_roof_tiles', { color: new THREE.Color().setRGB(1.75, 2.0, 2.2), normalScale: new THREE.Vector2(0.6, 0.6) }),   // the set is darker than English clay in daylight (mean 0.12 linear)
     thatch: std('pk_straw', 'thatch_roof_angled', { color: new THREE.Color().setRGB(2.5, 2.25, 1.75) }),   // weathered straw (the set's mean is 0.09: a grey wet thatch)
     sill: std('pk_sill', 'rustic_stone_wall_02', { color: 0xd8d2c4 }),
     glass: plain('pk_pane', { color: 0x3a3630, roughness: 0.05, metalness: 0.0, emissive: 0xffa95a, emissiveIntensity: 0 }),
@@ -48,7 +48,7 @@ function mats(THREE, pack) {
   // and on every surface a slow, large blotch of weathering (a photograph never has one flat colour across a roof or a
   // wall: rain runs, sun bleaches, lichen takes the north): brightness and a little hue, streaked down the fall line
   for (const m of [MATS.stone, MATS.plaster, MATS.tile, MATS.thatch, MATS.timber]) {
-    const damp = m === MATS.stone || m === MATS.plaster, roof = m === MATS.tile || m === MATS.thatch, straw = m === MATS.thatch;
+    const damp = m === MATS.stone || m === MATS.plaster, roof = m === MATS.tile || m === MATS.thatch, straw = m === MATS.thatch, clay = m === MATS.tile;
     m.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPkW;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPkW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -73,6 +73,17 @@ float pkDamp = 0.0;`)
       float rs = pkN(vec2((vPkW.x + vPkW.z) * 2.6, vPkW.y * 0.35)), ms = pkN(vPkW.xz * 0.9 + 7.0);
       diffuseColor.rgb *= mix(0.62, 1.08, rs);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.085, 0.035), smoothstep(0.62, 0.9, ms) * 0.55);
+    }` : ''}
+    ${clay ? `{ // old English clay: no two tiles fired alike (each tile of the texture's grid its own shade, browner or redder),
+      // the whole coat less saturated than new terracotta, and lichen in pale grey-yellow rosettes, gathered in patches
+      vec2 tc = floor(vMapUv * vec2(9.0, 16.0) + vec2(0.0, 0.12));
+      float h1 = fract(sin(dot(tc, vec2(12.99, 78.23))) * 43758.55), h2 = fract(sin(dot(tc, vec2(39.35, 11.13))) * 24634.63);
+      diffuseColor.rgb *= mix(0.72, 1.14, h1);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.25, 0.92, 0.72), 0.25 + 0.3 * h2);
+      float lp = smoothstep(0.5, 0.8, pkN(vPkW.xz * 0.45 + vPkW.y * 0.2 + 3.3));
+      float ls = smoothstep(0.62, 0.78, pkN(vMapUv * 61.0) * 0.6 + pkN(vMapUv * 23.0) * 0.4);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.2, 0.15), ls * (0.25 + 0.6 * lp));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.05, 0.025), smoothstep(0.7, 0.95, pkN(vPkW.xz * 1.3 + 11.0)) * lp * 0.5);
     }` : ''}
     float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * 0.55, vec3(0.16, 0.19, 0.1) * l * 2.2, 0.35), pkDamp * 0.85); }`)
