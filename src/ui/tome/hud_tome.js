@@ -18,6 +18,7 @@ import { debuffList, debuffIcon, debuffText } from '../debuffs.js';
 import { mistLines, shortName } from '../mist_cue.js';   // mistcue: the mist mark on a boss waiting for its packs
 import { rezButton, fallenText } from '../group_ui.js';
 import { abilityInfo, resourceWord, itemInfo } from '../gamedata.js';
+import { awaySpot, sendAwayTip } from '../send_away.js';   // wardencall2: the send-away button
 
 const TAU = Math.PI * 2;
 /** Text with a soft dark edge, drawn per frame: two offset dark passes instead of a canvas shadow (shadowBlur costs a
@@ -153,6 +154,17 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       TABS.forEach(([id, label], i) => { const r = sc.chat.tabs[i]; if (r) regions.push({ rect: Hc(r), kind: 'button', label: `chat_tab:${id}`, on: () => { st.chatTab = id; st.chatScroll = 0; }, tip: { title: label, body: id === 'all' ? 'Every line.' : id === 'party' ? 'Your party and what is said near you.' : 'Hits, heals, loot and experience.' } }); });
       sc.loot = lootLayout(m, d, st, now, regions, at('menu'), opts);
       for (const b of d.micro) regions.push({ rect: at('menu')(b), kind: 'menu_button', id: b.id, tip: { title: MICRO_TIP[b.id] || b.id, sub: opts.menuKeys && opts.menuKeys[b.id] ? `Key: ${opts.menuKeys[b.id]}` : undefined } });
+    }
+    // ---- wardencall2: the send-away button (src/ui/send_away.js), only while a summon that stays is out. PC: on the top right
+    // corner of its skill's page slot (after the slot, so it is on top); phone: beside Dash, away from the horseshoe
+    const pets = (m.player && m.player.stayPets) || [];
+    sc.away = null;
+    if (pets.length) {
+      const b = T.phone ? d.away || awaySpot({ beside: d.dash, gap: 4 }) : awaySpot({ slots: d.slots, abilities: d.slots.map((r, i) => { const s = bySlot.get(i + 1); return (s && s.ability) || null; }), ability: pets[0].ability, size: 30 });
+      const busy = !!(m.player && m.player.inCombat);
+      sc.away = { b, pets, busy };
+      regions.push({ rect: (T.phone ? at('away') : Hb)(b), kind: 'send_away', label: 'send_away', tip: sendAwayTip(pets, busy),
+        ...(act && act.send ? { on: () => { st.pressed = 'send_away'; act.send({ t: 'send_away' }); } } : {}) });
     }
     // ---- peydoor: Leave dungeon (only in a dungeon or cave). In a fight the 3 s channel fills the plate; a press cancels it
     sc.leave = leaveState(m);
@@ -404,6 +416,7 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       if (!sc.phone) T('chat', () => { on('chat', (P) => { chatPanel(ctx, P, sc); chatToggle(ctx, P, sc); }); on('menu', (P) => lootAndMenu(ctx, P, sc)); });
       else T('buttons', () => { on('acts', (P) => phoneButtons(ctx, P, sc)); on('chatbtn', (P) => microBtn(ctx, P, d.chatBtn, 'chat', !!(sc.chat && !sc.chat.hidden))); });
       if (sc.phone) T('buttons', () => on('dash', (P) => dashButton(ctx, P, sc)));        // peydoor
+      if (sc.away) T('buttons', () => on(sc.phone ? 'away' : 'bar', (P) => awayButton(ctx, P, sc)));   // wardencall2
       if (sc.leave) T('buttons', () => on('leave', (P) => leavePlate(ctx, P, sc)));     // peydoor
       if (sc.cast) T('cast', () => on('cast', (P) => castBar(ctx, P, sc)));
       T('xp', () => on('xp', (P) => xpBar(ctx, P, sc)));
@@ -1056,6 +1069,21 @@ export function createTomeHud({ g, mapBook = null, mapPass = null }) {
       sweep(ctx, b.x + b.w / 2, b.y + b.h / 2, b.w / 2, ds.frac, 0.62, true);
       ctx.restore();
     }
+  }
+  // wardencall2: the send-away button: the Leave plate's door on a round gilt button (microBtn), the summon's own icon in a
+  // small medallion on its upper left, so it reads "send this one away". Dimmed in a fight, where the sim refuses it
+  function awayButton(ctx, P, sc) {
+    const { b, pets, busy } = sc.away;
+    ctx.save();
+    if (busy) ctx.globalAlpha *= 0.5;
+    microBtn(ctx, P, b, 'leave', false, sc.pressed === 'send_away');
+    const isz = b.w * 0.46, ix = b.x - isz * 0.18, iy = b.y - isz * 0.18;
+    ctx.beginPath(); ctx.arc(ix + isz / 2, iy + isz / 2, isz / 2 + 1.5, 0, TAU); ctx.fillStyle = '#2a0c06'; ctx.fill();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = PAL.gilt; ctx.stroke();
+    ctx.save(); ctx.beginPath(); ctx.arc(ix + isz / 2, iy + isz / 2, isz / 2, 0, TAU); ctx.clip();
+    if (pets[0] && pets[0].icon) icon(ctx, P, pets[0].icon, ix, iy, isz);
+    ctx.restore();
+    ctx.restore();
   }
   // peydoor: the Leave dungeon plate (a door and the words), the channel filling it in a fight with Cancel on it
   function leavePlate(ctx, P, sc) {

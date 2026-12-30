@@ -170,6 +170,16 @@ export function createB2Scripts(C) {
 
     afterFire(e, ab, t) {
       if (ab.id === 'inkblade_fade' && has(e, 'b2_vanish') && e.inCombat) { e.cd.b2_vanish = now() + T(30); unseen(e, 6); }
+      // wardencall2, Sworn Company (?sworn=1 only: src/data/sworn_content.js): Taunt also calls back one Ashsworn that fell,
+      // at half its health. Only for a hero who knows Iron Muster and has fewer out than it calls; the Iron Muster cooldown
+      // is not touched. A no-op for anyone without the node (the flag-off game never has it)
+      if (ab.id === 'warden_taunt' && has(e, 'b2_sworn_company') && (e.known || []).includes('warden_iron_muster')) {
+        const calls = ((data.ability(e, 'warden_iron_muster') || {}).effects || []).filter((f) => f && f.type === 'summon' && f.object);
+        if (calls.length && myObjects(e, 'warden_ashsworn').length < calls.length) {
+          const o = K().summon(e, calls[0].object, { abId: 'warden_iron_muster' }, calls[0].key || null);
+          if (o) { o.hp = Math.max(1, Math.round(o.hpMax * 0.5)); emit({ type: 'b2_proc', id: e.id, what: 'sworn_recall' }); }
+        }
+      }
       // Breaker Iron: a heavier lone Strike still beats a packed Strike, then you need a short heave before the next swings
       if (ab.id === 'warden_strike' && has(e, 'b2_breaker_iron') && t && !t.dead) {
         let packed = false;

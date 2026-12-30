@@ -7,6 +7,7 @@ import { drawMarkers } from './minimap.js';
 import { drawDoorMarks } from './wdoor_marks.js';   // wdoorux: a shut word door on the minimap
 import { drawMarginMarks } from './margin_marks.js';   // cap 50: the Far Margin's drafted ground, blank on the minimap
 import { abilityInfo, abilityTooltip, autoTooltip, classInfo, resourceWord, liveStats } from './gamedata.js';
+import { awaySpot, sendAwayTip } from './send_away.js';   // wardencall2: the send-away button
 import { targetCast, threatTag, buffRow, partyExtras, rezButton } from './group_ui.js';
 import { debuffStrip, debuffList, STRIP_H } from './debuffs.js';   // partyfix: debuffs under the target and boss frame
 import { bossFrameRect, drawBossFrame } from './boss_hud.js';   // wave 10 dbosses: the boss frame
@@ -523,7 +524,7 @@ export function createHud(env) {
   const CLUSTER_WORD = { interact: 'Talk', next_target: 'Next', attack: 'Attack' };
   // Under the Water: by a dive spot the Talk button is the Dive button (the model's `swim` part, ?underwater=1 only)
   const word = (id, m) => (id === 'interact' && m.swim && m.swim.dive ? 'Dive' : CLUSTER_WORD[id]);
-  function touchControls(ctx, L, m, st, regions) {
+  function touchControls(ctx, L, m, st, regions, act = null) {
     const bySlot = new Map(m.bar.map((s) => [s.slot, s]));
     for (const b of L.cluster) {
       const d = Math.min(b.w - (b.w < 34 ? 2 : 6), 34);
@@ -561,6 +562,20 @@ export function createHud(env) {
       horseshoe(ctx, r.x + r.w / 2, r.y + r.h / 2, Math.max(3, Math.floor(d / 6)), m.player.mount ? '#ffe08a' : '#d8d4cc');
       regions.push({ rect: mb, kind: 'mount', tip: { title: m.player.mount ? 'Get off' : 'Ride', body: 'Summon your mount, or get off.' } });
     }
+    // wardencall2: the send-away button, in the free spot left of the horseshoe's (shown only while a summon that stays is out)
+    if (mb) awayButton(ctx, awaySpot({ beside: mb, gap: 0 }), m, st, regions, act, true);
+  }
+  /** wardencall2: the send-away button (src/ui/send_away.js): your summon's icon and an x; dimmed in a fight (it is refused there). */
+  function awayButton(ctx, r0, m, st, regions, act, touch) {
+    const pets = (m.player && m.player.stayPets) || [];
+    if (!r0 || !pets.length) return;
+    const busy = !!m.player.inCombat;
+    const d = touch ? Math.min(r0.w - (r0.w < 34 ? 2 : 6), 34) : r0.w;
+    const r = { x: Math.round(r0.x + (r0.w - d) / 2), y: Math.round(r0.y + (r0.h - d) / 2), w: d, h: d };
+    g.window(ctx, r.x, r.y, r.w, r.h, 'thin', st.pressed === 'send_away' ? 'ember' : 'violet', busy ? 0.55 : 0.9);
+    if (touch && pets[0].icon) g.iconIn(ctx, pets[0].icon, r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+    g.text(ctx, 'x', touch ? r.x + r.w - 6 : r.x + Math.floor(r.w / 2) + 1, touch ? r.y + 1 : r.y + Math.floor(r.h / 2) - 5, busy ? 'gray' : 'cream', { align: 'center' });
+    regions.push({ rect: touch ? r0 : r, kind: 'send_away', label: 'send_away', tip: sendAwayTip(pets, busy), ...(act && act.send ? { on: () => { st.pressed = 'send_away'; act.send({ t: 'send_away' }); } } : {}) });
   }
   function joystick(ctx, st) {
     const j = st.joystick;
@@ -646,12 +661,13 @@ export function createHud(env) {
         at('bar', (ctx) => {
           L.bar.forEach((r, i) => slot(ctx, r, m.bar[i], opts.keyLabels ? opts.keyLabels[i] : String(i + 1), regions, { drop: !!(st.barPick || st.itemDrag) }));
           if (st.barPick || st.itemDrag) for (const r of L.bar) g.outline(ctx, r.x - 1, r.y - 1, r.x + r.w, r.y + r.h, '#ffd34d');
+          awayButton(ctx, awaySpot({ slots: L.bar, abilities: L.bar.map((r, i) => (m.bar[i] && m.bar[i].ability) || null), ability: ((m.player.stayPets || [])[0] || {}).ability, size: 12 }), m, st, regions, act, false);
         });
         at('chat', (ctx) => sized(() => chat(ctx, L, opts.log || [], st, regions, fadeAt('chat'))));
       }
       if (m.castBar) at('cast', (ctx) => castBar(ctx, L, m.castBar));
       at('xp', (ctx) => { xpBar(ctx, L, m.player); regions.push({ rect: { x: 0, y: L.xp.y - 3, w: L.W || W, h: 13 }, kind: 'xp' }); });
-      if (L.touch) { at('bar', (ctx) => touchControls(ctx, L, m, st, regions)); joystick(ctx, st); }
+      if (L.touch) { at('bar', (ctx) => touchControls(ctx, L, m, st, regions, act)); joystick(ctx, st); }
       return regions;
     },
     /** Touch: the top menu bar, drawn last so it stays reachable over open windows. */
