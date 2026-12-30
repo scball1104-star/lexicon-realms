@@ -79,7 +79,7 @@ export function createPhotoFlora(THREE, { scene, pack, slice }) {
       list.push(jx, jz, h, hash(jx, jz, 7) * 6.283);
     }
     const n = list.length / 4;
-    const geo = clumpGeometry(THREE, 26, 4, 7);
+    const geo = clumpGeometry(THREE, 20, 4, 7);
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
     mat.name = 'photo_grass'; mat.userData.hdSkip = true;
     mat.onBeforeCompile = (sh) => {
