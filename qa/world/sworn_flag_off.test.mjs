@@ -1,5 +1,5 @@
 // wardencall2 (?sworn=1, the Sworn Company talent): with the flag off the game is exactly today's. The golden
-// (sworn_flag_off.golden.json) was taken from live main 0b1754c, before any wardencall2 code, with qa/world/sworn_digest.mjs.
+// (sworn_flag_off.golden.json) was taken from live main d71ed90 (first 0b1754c; refreshed when duelistkit shipped), without any wardencall2 code, with qa/world/sworn_digest.mjs.
 //   1. buildContent() hashes key by key to the golden (the Warden's Builds 2 data on its own key).
 //   2. A flag-off Iron Marshal (level 25) calls his Ashsworn, taunts and fights: tick for tick today's (state hash every
 //      50 ticks, his HUD block, his save).
@@ -22,7 +22,7 @@ let fresh = null;
 const digests = () => (fresh || (fresh = JSON.parse(execFileSync(process.execPath, [path.join(here, 'sworn_digest.mjs'), '--print'], { cwd: ROOT, timeout: 170000, maxBuffer: 1 << 24 }).toString())));
 
 export const tests = [
-  { name: 'sworn flag off: buildContent() is key for key main 0b1754c\'s content', fn() {
+  { name: 'sworn flag off: buildContent() is key for key main d71ed90\'s content', fn() {
     const d = diff(golden.content, digests().content);
     eq(d.length, 0, `content keys changed with the flag off: ${d.join(', ')}`);
     assert(Object.keys(golden.content).length > 60 && golden.content['builds2.classes.warden'], 'the golden covers the whole content, the Warden on its own key');

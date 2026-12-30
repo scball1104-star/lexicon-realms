@@ -1,5 +1,5 @@
 {
- "from": "main 0b1754c (git archive), node qa/world/sworn_digest.mjs --print --root <it>",
+ "from": "main d71ed90 (git archive), node qa/world/sworn_digest.mjs --print --root <it>; was 0b1754c, refreshed 12/29 when duelistkit (Scribe Ink Ward) shipped",
  "content": {
   "zones": "d7ae58fdb9b29bc6",
   "worldId": "4c738c27aecfd627",
@@ -10,7 +10,7 @@
   "talents": "2467e48f52906e3d",
   "progression": "e2d69f93ff23ec77",
   "builds2.classes.warden": "60c23a9867d946dd",
-  "builds2.classes.scribe": "9fffef0202b5d2d1",
+  "builds2.classes.scribe": "0263f0676cef1826",
   "builds2.classes.wayfinder": "fbd3769e09299fb6",
   "builds2.classes.inkblade": "642a6e2fbddd746d",
   "builds2.classes.mender": "f364a282673da1f5",
