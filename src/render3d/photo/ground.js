@@ -165,7 +165,7 @@ export function createPhotoGround(THREE, { scene, pack, slice, off }) {
             normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
           }`)
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-          reflectedLight.indirectDiffuse *= pAo; reflectedLight.indirectSpecular *= pAo; reflectedLight.directDiffuse *= mix(1.0, pAo, 0.35);`);
+          { float pA = mix(1.0, pAo, 0.6); reflectedLight.indirectDiffuse *= pA; reflectedLight.indirectSpecular *= pA; reflectedLight.directDiffuse *= mix(1.0, pAo, 0.35); }   // the set's cavity AO at 0.6: at 1 the joints in shade went black (sky light reaches into a 1 cm joint)`);
     };
     mat.customProgramCacheKey = () => 'photo_ground_v4';
     mesh = new THREE.Mesh(geo, mat);
