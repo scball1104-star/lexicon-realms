@@ -12,7 +12,7 @@ import { buildContent } from '../../src/data/maps/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(here, '..', '..');
-// node qa/world/taming_digest.mjs --print on the clean 0b1754c worktree, 2026-12-28
+// node qa/world/taming_digest.mjs --print on the clean 0b1754c worktree, 2026-12-28; the same three on main c7863c7 (git archive), 2026-12-30
 const GOLDEN_0B1754C = { warden: 'ac57ab9d86bd0bf4', wf: '1d3ba39b8840a923', save: '955e05945f0085c2' };
 let fresh = null;
 const digests = () => (fresh || (fresh = JSON.parse(execFileSync(process.execPath, [path.join(here, 'taming_digest.mjs'), '--print'], { cwd: ROOT, timeout: 120000 }).toString())));

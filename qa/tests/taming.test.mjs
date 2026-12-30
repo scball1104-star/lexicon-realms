@@ -196,6 +196,25 @@ export const tests = [
     eq(mine(w, pid, BEAST_ID).length, 0, 'out of combat, no foe: it leaves');
     assert(p.companion, 'it is still your friend');
   } },
+  { name: 'taming with main\'s wardencall2: the send-away button (send_away) sends the beast home out of combat; the beast rides in build.pets and comes back from a save', fn() {
+    const w = real(); const { pid, p } = hero(w);
+    tame(w, pid, wolf(w));
+    w.enqueue(pid, { t: 'target', id: null }); stepN(w, 140);
+    eq(mine(w, pid, BEAST_ID).length, 1, 'the beast is out');
+    assert(!p.inCombat, 'out of combat');
+    const save = w.saveFields(pid);
+    assert(((save.build || {}).pets || []).some((x) => String(x).startsWith(TAME_ID)), 'its skill is in build.pets');
+    const ev = (w.enqueue(pid, { t: 'send_away' }), stepN(w, 2));
+    eq(mine(w, pid, BEAST_ID).length, 0, 'the button sends it home');
+    assert(ofType(ev, 'pets_away').length === 1, 'pets_away');
+    assert(p.companion, 'it is still your friend (call it back with the skill)');
+    const w2 = real();
+    const pid2 = w2.addPlayer({ name: 'Tess', cls: 'wayfinder', level: 12, gearMode: 'design', known: p.known, ...ROAD, ...save });
+    stepN(w2, 5);
+    const b = mine(w2, pid2, BEAST_ID);
+    eq(b.length, 1, 'it comes back from the save');
+    eq(b[0].name, p.companion.name, 'with its name');
+  } },
   { name: 'taming hook: keepPet builds the bonded beast from the owner\'s companion every tick (its kind, name and look); an unknown mob looks like a Briar Wolf', fn() {
     const w = real(); const { pid, p } = hero(w);
     tame(w, pid, wolf(w));
