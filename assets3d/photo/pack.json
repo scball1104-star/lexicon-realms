@@ -261,33 +261,33 @@
   },
   "nettle_plant": {
    "file": "nettle_plant.glb",
-   "bytes": 379984,
-   "si": 0.12
+   "bytes": 363680,
+   "si": 0.05
   },
   "weed_plant_02": {
    "file": "weed_plant_02.glb",
-   "bytes": 407464,
-   "si": 0.15
+   "bytes": 401860,
+   "si": 0.07
   },
   "dandelion_01": {
    "file": "dandelion_01.glb",
-   "bytes": 348828,
-   "si": 0.1
+   "bytes": 326924,
+   "si": 0.04
   },
   "fern_02": {
    "file": "fern_02.glb",
-   "bytes": 224772,
-   "si": 0.35
+   "bytes": 218380,
+   "si": 0.2
   },
   "shrub_02": {
    "file": "shrub_02.glb",
-   "bytes": 294332,
-   "si": 0.25
+   "bytes": 275416,
+   "si": 0.15
   },
   "shrub_04": {
    "file": "shrub_04.glb",
-   "bytes": 278652,
-   "si": 0.25
+   "bytes": 260036,
+   "si": 0.15
   },
   "moss_01": {
    "file": "moss_01.glb",

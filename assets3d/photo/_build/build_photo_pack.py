@@ -31,8 +31,8 @@ MODELS = [  # id, resolution, gltfpack simplify ratio
     ('wooden_barrels_01', '1k', 0.5), ('wooden_crate_01', '1k', 1), ('wooden_crate_02', '1k', 1), ('wooden_bucket_01', '1k', 1),
     ('wicker_basket_01', '1k', 0.5), ('wooden_lantern_01', '1k', 0.5), ('wooden_stool_01', '1k', 1),
     ('rock_moss_set_01', '2k', 0.5), ('rock_moss_set_02', '2k', 0.5), ('stone_01', '1k', 0.3), ('tree_stump_01', '1k', 0.4),
-    ('dead_tree_trunk', '2k', 0.15), ('dry_branches_medium_01', '1k', 0.5), ('nettle_plant', '1k', 0.12), ('weed_plant_02', '1k', 0.15),
-    ('dandelion_01', '1k', 0.1), ('fern_02', '1k', 0.35), ('shrub_02', '1k', 0.25), ('shrub_04', '1k', 0.25), ('moss_01', '1k', 0.3),
+    ('dead_tree_trunk', '2k', 0.15), ('dry_branches_medium_01', '1k', 0.5), ('nettle_plant', '1k', 0.05), ('weed_plant_02', '1k', 0.07),
+    ('dandelion_01', '1k', 0.04), ('fern_02', '1k', 0.2), ('shrub_02', '1k', 0.15), ('shrub_04', '1k', 0.15), ('moss_01', '1k', 0.3),
     ('tree_small_02', '2k', 0.012),
 ]
 
