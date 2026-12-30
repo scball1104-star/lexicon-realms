@@ -19,9 +19,7 @@ import { BUILDS2, SKILL_PICKS, RULES, B2_ABILITIES } from '../data/builds2.js';
 import { drawTooltip } from './hud.js';
 import { inRect } from './layout.js';
 import { abilityInfo, abilityTooltip, abilityName, classInfo, liveStats } from './gamedata.js';
-import { LINK_WORDS, linkLine } from '../data/link_slots.js';   // skill link slots (?links=1: the HUD model carries builds2.links)
-import { CALLING_WORDS, callingOfNode } from '../data/callings.js';   // Epithets (?calling=1: the HUD model carries builds2.calling)
-import { epithetLayout, epNodeTip, drawEpithet } from './epithet_ui.js';
+import { PM } from './progression_lazy.js';   // skill links (?links=1) and Epithets (?calling=1): loaded only with a flag
 const COUNT = ['', 'one', 'two', 'three', 'four', 'five', 'six'];   // a signature pick with more than three options (the Warden's four, wardencall)
 
 // wardencall2: a content flag that adds a node (?sworn=1, src/data/sworn_content.js) hands the window its own class table;
@@ -137,9 +135,9 @@ export function b2FailText(reason, last = null) {
     taken: 'You already chose that skill.', unknown: 'You cannot learn that.', off: 'Your class uses the old talents.',
   };
   if (reason === 'empty') return last === 'undo' ? 'Nothing to undo.' : 'Nothing to reset.';
-  if (last === 'link' && LINK_WORDS.fail[reason]) return LINK_WORDS.fail[reason];   // skill link slots
-  if (last === 'calling' && CALLING_WORDS.fail[reason]) return CALLING_WORDS.fail[reason];   // Epithets: choosing at the trainer
-  if (reason === 'epithet' || reason === 'calling') return CALLING_WORDS.fail[reason];      // Epithets: a node's own refusals
+  if (last === 'link' && PM.links && PM.LINK_WORDS.fail[reason]) return PM.LINK_WORDS.fail[reason];   // skill link slots
+  if (last === 'calling' && PM.calling && PM.CALLING_WORDS.fail[reason]) return PM.CALLING_WORDS.fail[reason];   // Epithets: choosing at the trainer
+  if (PM.calling && (reason === 'epithet' || reason === 'calling')) return PM.CALLING_WORDS.fail[reason];      // Epithets: a node's own refusals
   return T[reason] || null;
 }
 const rankText = (text, r) => text.replace(/\{r\*([\d.]+)\}/g, (_, k) => String(Math.round(r * Number(k) * 100) / 100));
@@ -282,7 +280,7 @@ export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strengt
       buttons.epithet = pointsRight - 104 - x >= w ? { x, y: bY, w, h: bh } : { x: sideX, y: P.y + P.h + 4, w: sideW, h: hit };
     }
   } else {
-    const ids = [['strength', 'Strengths'], ['weakness', 'Weaknesses'], ['skills', 'Skills'], ...(calling ? [['epithet', CALLING_WORDS.tab]] : []), ['respec', null], ['auto', null]];
+    const ids = [['strength', 'Strengths'], ['weakness', 'Weaknesses'], ['skills', 'Skills'], ...(calling ? [['epithet', PM.CALLING_WORDS.tab]] : []), ['respec', null], ['auto', null]];
     const pitch = Math.max(hit + 4, Math.floor(colH / ids.length));   // talentsfit: never closer than a touch target
     tabRects = ids.map(([id, label], i) => ({ id, label, rect: { x: sideX, y: colTop + i * pitch, w: sideW, h: Math.max(hit, pitch - 6) } }));
     for (const t of tabRects) if (t.id === 'respec' || t.id === 'auto') buttons[t.id] = t.rect;
@@ -303,7 +301,7 @@ export function talents2Layout(R, cls, { touch = false, hit = 15, tab = 'strengt
   if (epView) {
     const area = !touch ? { x: R.x + pad + 2, y: colTop, w: R.w - 2 * pad - 4, h: colH }
       : { x: R.x + pad + 2, y: colTop, w: sideX - 6 - R.x - pad, h: colH };
-    ep = epithetLayout(area, cls, { touch, hit, sz, options: calling.options });
+    ep = PM.epithetLayout(area, cls, { touch, hit, sz, options: calling.options });
   }
   let body = null, scrollMax = 0, hintY = colTop + colH + 8;
   if (touch) {
@@ -436,16 +434,16 @@ export function linkTip(m, slot, id, { touch = false } = {}) {
   const L = m.builds2.links, a = B2_ABILITIES[id] || {}, i = slot.slot, lv = L.levels[i];
   const open = !!L.open[i], cur = L.slots[i] || null, other = L.slots.findIndex((x, k) => k !== i && x === id);
   const fill = (t, n) => t.replace('{n}', String(n));
-  const tip = { title: a.name || skillName(id), right: `${LINK_WORDS.slot} Lv ${lv}`,
+  const tip = { title: a.name || skillName(id), right: `${PM.LINK_WORDS.slot} Lv ${lv}`,
     sub: a.linkKind === 'conversion' ? 'Conversion: changes what named skills are' : 'Link: changes every skill of a kind',
-    body: linkLine(a.text), lines: [L.lines && L.lines[id], LINK_WORDS.swapRule].filter(Boolean) };
+    body: PM.linkLine(a.text), lines: [L.lines && L.lines[id], PM.LINK_WORDS.swapRule].filter(Boolean) };
   let foot, ok = false, can = '';
-  if (!open) foot = `${fill(LINK_WORDS.opensAt, lv)}.`;
-  else if (L.inCombat) foot = LINK_WORDS.fail.combat;
-  else if (!L.atLantern) foot = LINK_WORDS.fail.lantern;
-  else if (cur === id) { foot = `${fill(LINK_WORDS.inSlot, lv)} ${touch ? LINK_WORDS.tapRemove : LINK_WORDS.clickRemove}`; ok = true; can = 'remove'; }
-  else { foot = `${other >= 0 ? `${fill(LINK_WORDS.inSlot, L.levels[other])} ` : ''}${touch ? LINK_WORDS.tapSlot : LINK_WORDS.clickSlot}`; ok = true; can = 'slot'; }
-  if (open && cur === id && !can) foot = `${fill(LINK_WORDS.inSlot, lv)} ${foot}`;
+  if (!open) foot = `${fill(PM.LINK_WORDS.opensAt, lv)}.`;
+  else if (L.inCombat) foot = PM.LINK_WORDS.fail.combat;
+  else if (!L.atLantern) foot = PM.LINK_WORDS.fail.lantern;
+  else if (cur === id) { foot = `${fill(PM.LINK_WORDS.inSlot, lv)} ${touch ? PM.LINK_WORDS.tapRemove : PM.LINK_WORDS.clickRemove}`; ok = true; can = 'remove'; }
+  else { foot = `${other >= 0 ? `${fill(PM.LINK_WORDS.inSlot, L.levels[other])} ` : ''}${touch ? PM.LINK_WORDS.tapSlot : PM.LINK_WORDS.clickSlot}`; ok = true; can = 'slot'; }
+  if (open && cur === id && !can) foot = `${fill(PM.LINK_WORDS.inSlot, lv)} ${foot}`;
   return { ...tip, foot, footColor: ok ? 'green' : 'red', can };
 }
 
@@ -489,10 +487,10 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
   st.b2Seen = now;
   const pickWaits = (B.picks || []).length > 0;
   st.b2Tab = openTab(st.b2Tab, star, cls, { fresh, pick: pickWaits });
-  const links = B.links || null;   // skill link slots (?links=1 on the game that runs the sim; null: today's window)
+  const links = (PM.links && B.links) || null;   // skill link slots (?links=1 on the game that runs the sim, words loaded; null: today's window)
   if (!links) st.b2View = 'picks';
-  const calling = B.calling || null;   // Epithets (?calling=1 on the game that runs the sim; null: today's window)
-  const starEp = !!(calling && star && callingOfNode(star));
+  const calling = (PM.calling && B.calling) || null;   // Epithets (?calling=1 on the game that runs the sim, window loaded; null: today's window)
+  const starEp = !!(calling && star && PM.callingOfNode(star));
   if (!calling) { st.b2Main = 'tracks'; if (st.b2Tab === 'epithet') st.b2Tab = 'strength'; }
   else if (fresh && starEp) st.b2Tab = 'epithet';   // wave 9 rule: a narrow phone opens on the gold star's tab
   const lay = talents2Layout(R, cls, { touch, hit, tab: st.b2Tab, level: p.level, links, view: st.b2View || 'picks', calling, main: st.b2Main || 'tracks' });
@@ -583,14 +581,14 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
     g.text(ctx, g.clip(label, r.w - 8), r.x + r.w / 2, r.y + Math.floor((r.h - 9) / 2), on ? 'gold' : 'cream', { align: 'center' });
     if (!on && id === 'epithet' && starEp) g.icon(ctx, 'icon_star', r.x + r.w - 13, r.y + Math.floor((r.h - 12) / 2));
     regions.push({ rect: r, kind: 'button', label: `b2:view:${id}`, on: () => { st.b2Main = id; st.talentSel = null; },
-      tip: id === 'epithet' ? { title: CALLING_WORDS.title, body: CALLING_WORDS.shared, foot: calling.open ? (calling.chosen ? fill2(CALLING_WORDS.points, { spent: calling.spent, cap: calling.cap }) : CALLING_WORDS.choose) : fill2(CALLING_WORDS.offer, { n: calling.level }) } : null });
+      tip: id === 'epithet' ? { title: PM.CALLING_WORDS.title, body: PM.CALLING_WORDS.shared, foot: calling.open ? (calling.chosen ? fill2(PM.CALLING_WORDS.points, { spent: calling.spent, cap: calling.cap }) : PM.CALLING_WORDS.choose) : fill2(PM.CALLING_WORDS.offer, { n: calling.level }) } : null });
   };
-  if (calling && lay.buttons.viewTracks) { epTab(lay.buttons.viewTracks, 'tracks', CALLING_WORDS.tracksTab); epTab(lay.buttons.viewEpithet, 'epithet', CALLING_WORDS.tab); }
+  if (calling && lay.buttons.viewTracks) { epTab(lay.buttons.viewTracks, 'tracks', PM.CALLING_WORDS.tracksTab); epTab(lay.buttons.viewEpithet, 'epithet', PM.CALLING_WORDS.tab); }
   // Epithets, a wide phone: the Tracks / Epithet switch (in the header here, outside the body's clip; else under the picks)
   const epHead = !!(calling && lay.buttons.epithet && lay.buttons.auto && lay.buttons.epithet.y === lay.buttons.auto.y);
   const epSwitch = () => {
     const r = lay.buttons.epithet, toEp = (st.b2Main || 'tracks') !== 'epithet';
-    btn(r, toEp ? CALLING_WORDS.tab : CALLING_WORDS.tracksTab, toEp ? 'blue' : 'ember', toEp && starEp ? 'icon_star' : null, () => { st.b2Main = toEp ? 'epithet' : 'tracks'; st.talentSel = null; st.b2Scroll = 0; }, null);
+    btn(r, toEp ? PM.CALLING_WORDS.tab : PM.CALLING_WORDS.tracksTab, toEp ? 'blue' : 'ember', toEp && starEp ? 'icon_star' : null, () => { st.b2Main = toEp ? 'epithet' : 'tracks'; st.talentSel = null; st.b2Scroll = 0; }, null);
   };
   if (epHead) epSwitch();
   if (touch && act.range && lay.mode === 'six') {   // the training range, where the header has room for a full target (Help has it on every phone)
@@ -696,7 +694,7 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
 
   // ---- Epithets: the view in the columns' place
   if (lay.ep) {
-    const r = drawEpithet(ctx, g, lay.ep, calling, st, regions, act, { touch, hov, sel, star, inRect });
+    const r = PM.drawEpithet(ctx, g, lay.ep, calling, st, regions, act, { touch, hov, sel, star, inRect });
     if (r.hovered) hovered = r.hovered;
     Object.assign(nodeAt, r.nodeAt);
   }
@@ -712,15 +710,15 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
       for (const t of P.tabs) {
         const on = (st.b2View || 'picks') === t.id, r = t.rect;
         g.window(ctx, r.x, r.y, r.w, r.h, 'thin', on ? 'ember' : 'blue', 0.95);
-        const lab = t.id === 'links' ? LINK_WORDS.tab : LINK_WORDS.picksTab;
+        const lab = t.id === 'links' ? PM.LINK_WORDS.tab : PM.LINK_WORDS.picksTab;
         g.text(ctx, g.clip(lab, r.w - 8), r.x + r.w / 2, r.y + Math.floor((r.h - 9) / 2), on ? 'gold' : 'cream', { align: 'center' });
         if (t.id === 'links' && emptyOpen && !on) g.text(ctx, '!', r.x + r.w - 6, r.y + Math.floor((r.h - 9) / 2), 'gold', { align: 'center' });
         regions.push({ rect: r, kind: 'button', label: `b2:strip:${t.id}`, on: () => { st.b2View = t.id; st.talentSel = null; },
-          tip: t.id === 'links' ? { title: LINK_WORDS.title, body: LINK_WORDS.stripHint, foot: LINK_WORDS.swapRule } : { title: LINK_WORDS.picksTab, body: 'One of two at each level.' } });
+          tip: t.id === 'links' ? { title: PM.LINK_WORDS.title, body: PM.LINK_WORDS.stripHint, foot: PM.LINK_WORDS.swapRule } : { title: PM.LINK_WORDS.picksTab, body: 'One of two at each level.' } });
       }
     } else if (!P.vertical) { g.text(ctx, 'Skill picks', P.x + 8, P.y + 4, 'gold'); g.text(ctx, '(one of two)', P.x + 8, P.y + 15, 'gray'); }
     else g.text(ctx, 'Skill picks', P.x + P.w / 2, P.y + 3, 'gold', { large: true, align: 'center' });
-    if (P.vertical && P.linkTitleY != null) g.text(ctx, LINK_WORDS.title, P.x + P.w / 2, P.linkTitleY, 'gold', { large: true, align: 'center' });
+    if (P.vertical && P.linkTitleY != null) g.text(ctx, PM.LINK_WORDS.title, P.x + P.w / 2, P.linkTitleY, 'gold', { large: true, align: 'center' });
     const defs = pickSlots(cls);
     for (const s of P.slots) {
       if (s.link) {   // a link slot row: the class's links, the slotted one lit
@@ -745,7 +743,7 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
               else act.toast(tip.foot);
             } });
         }
-        const line = !open ? LINK_WORDS.opensAt.replace('{n}', String(s.level)) : cur ? skillName(cur) : LINK_WORDS.empty;
+        const line = !open ? PM.LINK_WORDS.opensAt.replace('{n}', String(s.level)) : cur ? skillName(cur) : PM.LINK_WORDS.empty;
         const lc = !open ? 'dim' : cur ? 'gold' : 'gray';
         if (s.compact) { /* compact phone rows: no name line (the card names the link) */ }
         else if (P.vertical) g.text(ctx, g.clip(line, s.nameW - 34), s.sx + 32, s.sy, lc);
@@ -803,8 +801,8 @@ export function drawTalents2(ctx, env, m, st, regions, act) {
       g.text(ctx, 'Training range', b.x + Math.floor(tw / 2), fy - 1, 'cream', { align: 'center' });
       regions.push({ rect: b, kind: 'button', label: 'b2:range', on: () => act.range(), tip: { title: 'Training range', body: 'Try any talent and skill on target dummies, and see before and after. Your hero is not changed.' } });
     }
-    const epNote = calling && build.freeRespec ? (build.freeRespecWhy === 'calling' ? CALLING_WORDS.freeNote : 'New talents: your points came back. One respec is free.') : null;
-    const hintD = epNote || (links && st.b2View === 'links' ? `${LINK_WORDS.clickSlot}  ${LINK_WORDS.swapRule}` : calling && (st.b2Main || 'tracks') === 'epithet' ? CALLING_WORDS.shared : 'Click a lit talent to learn it.  The gold star is your leaning\'s next step.');
+    const epNote = calling && build.freeRespec ? (build.freeRespecWhy === 'calling' ? PM.CALLING_WORDS.freeNote : 'New talents: your points came back. One respec is free.') : null;
+    const hintD = epNote || (links && st.b2View === 'links' ? `${PM.LINK_WORDS.clickSlot}  ${PM.LINK_WORDS.swapRule}` : calling && (st.b2Main || 'tracks') === 'epithet' ? PM.CALLING_WORDS.shared : 'Click a lit talent to learn it.  The gold star is your leaning\'s next step.');
     g.text(ctx, calling ? g.clip(hintD, R.w - 260) : hintD, R.x + R.w / 2 + (act.range ? 34 : -30), fy, epNote ? 'orange' : 'gray', { align: 'center' });
     const at = `Auto-spend: ${build.auto ? 'On' : 'Off'}`;
     const aw = g.textW(at);
@@ -875,7 +873,7 @@ function endBody(ctx, g, lay, st, regions, n0, sc) {
 function drawCards(ctx, env, m, st, regions, act, { touch, hovered, cd, build, p, free, R, lay, L, sel, nodeAt, picksAt, cls, B, sc = 0 }) {
   const { g } = env;
   if (!touch && hovered) {
-    const tip = hovered.kind === 'node' ? nodeTip(cd, hovered.o, build, p.level, free) : hovered.kind === 'epnode' ? epNodeTip(B.calling, hovered.id) : hovered.kind === 'link' ? linkTip(m, hovered.s, hovered.id) : pickTip(m, hovered.s, hovered.id);
+    const tip = hovered.kind === 'node' ? nodeTip(cd, hovered.o, build, p.level, free) : hovered.kind === 'epnode' ? PM.epNodeTip(B.calling, hovered.id) : hovered.kind === 'link' ? linkTip(m, hovered.s, hovered.id) : pickTip(m, hovered.s, hovered.id);
     const nr = hovered.kind === 'node' || hovered.kind === 'epnode' ? hovered.n : { x: hovered.o.x, y: hovered.o.y, w: hovered.o.isz, h: hovered.o.isz };
     const size = tipSize(g, tip, 230);
     const right = nr.x + nr.w + 20 + size.w < R.x + R.w;
@@ -885,14 +883,14 @@ function drawCards(ctx, env, m, st, regions, act, { touch, hovered, cd, build, p
   }
   if (touch && sel && (nodeAt[sel] || picksAt[sel])) {
     let tip, at, can, learn, label, icon = null;
-    if (nodeAt[sel] && sel.startsWith('ep:') && B.calling) {   // an Epithet node: Learn, like a track node
+    if (nodeAt[sel] && sel.startsWith('ep:') && PM.calling && B.calling) {   // an Epithet node: Learn, like a track node
       const { n, P } = nodeAt[sel], id = sel.slice(3);
-      tip = epNodeTip(B.calling, id, { touch: true });
+      tip = PM.epNodeTip(B.calling, id, { touch: true });
       at = { x: n.x, y: n.y - sc, w: n.w, h: n.h, colX: P.x, colW: P.w };
       can = !!tip.can;
       learn = () => act.b2({ t: 'b2_learn', node: id });
       label = `Learn ${tip.title}`;
-      const c = callingOfNode(id);
+      const c = PM.callingOfNode(id);
       icon = c ? (c.nodes.find((x) => x.id === id) || {}).icon : null;
     } else if (nodeAt[sel]) {
       const { n, col } = nodeAt[sel];
@@ -908,7 +906,7 @@ function drawCards(ctx, env, m, st, regions, act, { touch, hovered, cd, build, p
       at = { x: o.x, y: o.y - sc, w: o.isz, h: o.isz, colX: lay.picks.x, colW: lay.picks.w };
       can = !!tip.can;
       learn = () => { act.b2({ t: 'b2_link', slot: s.slot, link: tip.can === 'remove' ? null : o.id }); st.talentSel = null; };
-      label = tip.can === 'remove' ? LINK_WORDS.remove : LINK_WORDS.slotIt;
+      label = tip.can === 'remove' ? PM.LINK_WORDS.remove : PM.LINK_WORDS.slotIt;
     } else {
       const { s, o } = picksAt[sel];
       tip = pickTip(m, s, o.id, { touch: true });

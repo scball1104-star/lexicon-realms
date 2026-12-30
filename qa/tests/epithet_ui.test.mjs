@@ -17,6 +17,11 @@ import { CALLINGS, CALLING_WORDS, applyCalling } from '../../src/data/callings.j
 import { buildContent } from '../../src/data/maps/index.js';
 import * as RB from '../../src/ui/range_build.js';
 import { createRange } from '../../src/sim/range.js';
+import { loadLinksUI, loadCallingUI } from '../../src/ui/progression_lazy.js';
+
+// the flag on: main.js loads these words and the Epithet window before the UI draws (src/ui/progression_lazy.js)
+await loadLinksUI();
+await loadCallingUI();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const json = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'));

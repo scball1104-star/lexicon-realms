@@ -29,8 +29,7 @@ import { drawCharacter, drawBags, drawQuestLog, drawMap, drawOptions, itemCard, 
 import { drawHelp } from './help.js';
 import { drawTalents } from './talents.js';
 import { drawTalents2, isBuilds2, b2Class, b2FailText, keystoneSlots, talentsBadge } from './talents2.js';
-import { LINK_WORDS } from '../data/link_slots.js';   // skill link slots (?links=1): the toasts
-import { CALLING_WORDS, callingById, callingTitle } from '../data/callings.js';   // Epithets (?calling=1): the toasts
+import { PM, loadLinksUI, loadCallingUI } from './progression_lazy.js';   // skill links and Epithets: toasts (loaded with a flag)
 import { B2_ABILITIES } from '../data/builds2.js';
 import { drawTitle, drawSelect } from './title.js';
 import { createLookUI } from './create_screen.js';   // wave 6: the new creation screen and the mirror (customization kit)
@@ -859,6 +858,11 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         if (m.player && !st.mirror && !st.delveUp) onTome('descent', (c) => sizeScope(() => { st.descentUp = descentUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing), t, st.hudFrom); }));   // BACKLOG 219
         if (m.player && !st.mirror && !st.delveUp) onTome('rift', (c) => sizeScope(() => { st.riftUp = riftUi.draw(c, L, regions, snap.hud && snap.hud[playerId], !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // wave 10 drift
         if (m.player && snap.hud && snap.hud[playerId] && snap.hud[playerId].questMax) boardFor(snap.hud[playerId]);   // Quest Board (?questboard=1)
+        {   // skill links / Epithets: a host's snapshot carries them (a guest without the flag): load their words and window once
+          const b2h = snap.hud && snap.hud[playerId] && snap.hud[playerId].builds2;
+          if (b2h && b2h.links && !PM.links) loadLinksUI().catch((e) => console.warn('Lexicon Realms: the link slots did not load', e));
+          if (b2h && b2h.calling && !PM.calling) loadCallingUI().catch((e) => console.warn('Lexicon Realms: the Epithets did not load', e));
+        }
         if (m.player && !st.mirror && snap.hud && snap.hud[playerId] && snap.hud[playerId].swim) {   // Under the Water: breath, Rise
           const sw = snap.hud[playerId].swim;
           breathFor(snap.hud[playerId]);
@@ -990,14 +994,14 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   function builds2Prompts(ctx, L, m) {
     const B = m.builds2;
     // skill link slots: this game (?links=1) joined a host without them, and the hero has links slotted: say so once
-    if (hooks.links && !B.links && st.b2LinksTold !== st.charId && B.build && Array.isArray(B.build.links) && B.build.links.some(Boolean)) {
+    if (hooks.links && PM.links && !B.links && st.b2LinksTold !== st.charId && B.build && Array.isArray(B.build.links) && B.build.links.some(Boolean)) {
       st.b2LinksTold = st.charId;
-      toast(LINK_WORDS.hostOff, 5); say('system', LINK_WORDS.hostOff);
+      toast(PM.LINK_WORDS.hostOff, 5); say('system', PM.LINK_WORDS.hostOff);
     }
     // Epithets: the same, for a hero with an Epithet in a host's game without them
-    if (hooks.calling && !B.calling && st.b2CallingTold !== st.charId && B.build && typeof B.build.calling === 'string') {
+    if (hooks.calling && PM.calling && !B.calling && st.b2CallingTold !== st.charId && B.build && typeof B.build.calling === 'string') {
       st.b2CallingTold = st.charId;
-      toast(CALLING_WORDS.hostOff, 5); say('system', CALLING_WORDS.hostOff);
+      toast(PM.CALLING_WORDS.hostOff, 5); say('system', PM.CALLING_WORDS.hostOff);
     }
     if (st.b2Told !== st.charId && B.freeRespec && B.freeRespecWhy === 'builds2') {
       st.b2Told = st.charId;
@@ -1602,17 +1606,17 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         return;
       }
       case 'b2_link': {   // skill link slots
-        if (ev.id !== me) return;
+        if (ev.id !== me || !PM.links) return;
         const nm = ev.link ? (abilityInfo(ev.link) || B2_ABILITIES[ev.link] || { name: ev.link }).name : null;
         const lv = ((lastModel && lastModel.builds2 && lastModel.builds2.links) || { levels: [20, 40] }).levels[ev.slot];
-        const t = nm ? LINK_WORDS.slotted.replace('{name}', nm).replace('{n}', String(lv)) : LINK_WORDS.emptied;
+        const t = nm ? PM.LINK_WORDS.slotted.replace('{name}', nm).replace('{n}', String(lv)) : PM.LINK_WORDS.emptied;
         toast(t); say('system', t);
         return;
       }
       case 'b2_calling': {   // Epithets
-        if (ev.id !== me) return;
-        const c = callingById(ev.calling), title = callingTitle((lastModel && lastModel.player && lastModel.player.clsName) || 'Warden', c);
-        const t = (ev.was ? CALLING_WORDS.changed : CALLING_WORDS.chosen).replace('{title}', title);
+        if (ev.id !== me || !PM.calling) return;
+        const c = PM.callingById(ev.calling), title = PM.callingTitle((lastModel && lastModel.player && lastModel.player.clsName) || 'Warden', c);
+        const t = (ev.was ? PM.CALLING_WORDS.changed : PM.CALLING_WORDS.chosen).replace('{title}', title);
         toast(t, 4); say('system', t);
         return;
       }

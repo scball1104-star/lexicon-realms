@@ -100,10 +100,10 @@ async function boot() {
   // object with content.linkSlots (buildContent()'s own tables are never touched); flag off: today's game (a stored
   // build.links rides along, never read). In co-op the host's flag rules: the host runs the sim.
   let linksOn = false;
-  if (q.get('links') === '1') { try { content = (await import('./data/link_slots.js')).applyLinkSlots(content); linksOn = true; } catch (e) { console.warn('Lexicon Realms: the link slots did not load', e); } }
+  if (q.get('links') === '1') { try { content = (await import('./data/link_slots.js')).applyLinkSlots(content); await (await import('./ui/progression_lazy.js')).loadLinksUI(); linksOn = true; } catch (e) { console.warn('Lexicon Realms: the link slots did not load', e); } }
   // Epithets (BACKLOG 172, ?calling=1): the Warden's sub-class tree at 40 (src/data/callings.js); off: content unchanged
   let callingOn = false;
-  if (q.get('calling') === '1') { try { content = (await import('./data/callings.js')).applyCalling(content); callingOn = true; } catch (e) { console.warn('Lexicon Realms: the Epithets did not load', e); } }
+  if (q.get('calling') === '1') { try { content = (await import('./data/callings.js')).applyCalling(content); await (await import('./ui/progression_lazy.js')).loadCallingUI(); callingOn = true; } catch (e) { console.warn('Lexicon Realms: the Epithets did not load', e); } }
   // Quest Board (BACKLOG 236, ?questboard=1): a board in each town that posts all its quests, Take all, hand-ins there.
   // applyQuestboard returns a new content object with content.questBoard; flag off: today's game.
   const QUESTBOARD = q.get('questboard') === '1';
