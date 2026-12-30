@@ -64,7 +64,7 @@ export const L30_ABILITIES = {
     procs: [
       { on: 'hit', ability: 'warden_strike', when: { targetAlone: 48 }, effects: [
         { type: 'aura', to: 'target', aura: { id: 'warden_breaker_sunder', name: 'Sundered', icon: 'icon_sunder', kind: 'debuff', duration: 8, unique: 'per_caster',
-          mods: [{ stat: 'armorMul', add: -0.15 }] } },
+          mods: [{ stat: 'armorMul', mul: 0.85 }] } },
       ] },
     ],
   }, 'Passive. Strike deals 40% more to a foe with no other foe within 3 tiles, enough to beat a packed Strike, and Sunders that foe (15% less armor for 8 s). After a lone Strike you heave: you recover 0.3 s slower and your next swings come 0.8 s later. Anvil Drop hits a lone foe as if packed.'),

@@ -20,7 +20,20 @@ export const resourceWord = (kind) => RESOURCE_WORD[kind] || (kind ? kind[0].toU
 let CONTENT_AB = {}, MOB_AB = {};
 // Builds 2's new skills (the Blessings) join the UI's table too, so their names, icons and tooltips show (the sim gates who learns them)
 export function setAbilityContent(abilities, mobAbilities) { CONTENT_AB = { ...B2_ABILITIES, ...POWER_ABILITY_NAMES, ...(abilities || {}) }; MOB_AB = mobAbilities || {}; }
-export const rawAbilities = () => [CONTENT_AB, MOB_AB];   // partyfix: debuffs.js reads what each debuff does
+export const rawAbilities = () => [CONTENT_AB, MOB_AB];
+// wardencall2: the summons that stay (a summon object with `stays` and `pet`), by object id: the skill that calls it and
+// the pet's name (src/ui/send_away.js, the send-away button). Built once per ability table.
+let STAY = null, STAY_SRC = null;
+export function staySkillOf(objType) {
+  const src = Object.keys(CONTENT_AB).length ? CONTENT_AB : B2_ABILITIES;
+  if (STAY_SRC !== src) {
+    STAY_SRC = src; STAY = {};
+    for (const [id, a] of Object.entries(src)) for (const f of (a && a.effects) || []) {
+      if (f && f.type === 'summon' && f.object && f.object.stays && f.object.pet && !STAY[f.object.id]) STAY[f.object.id] = { ability: id, name: f.object.name || f.object.id, icon: a.icon || null, skill: a.name || id };
+    }
+  }
+  return Object.hasOwn(STAY, objType) ? STAY[objType] : null;
+}   // partyfix: debuffs.js reads what each debuff does
 /** Display name of any ability id, player or mob; null for auto-attack and unknown ids (never the raw id). */
 export function abilityName(id) {
   if (!id || id === 'auto') return null;
