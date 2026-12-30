@@ -11,6 +11,8 @@
 //   - wolves only (the Wolf kind); never inside a dungeon or cave, never named, rare, elite, boss or quest-bound foes.
 // The save keeps one optional field, `companion: { mob, kind, name }` (SAVE_VERSION stays 2).
 
+import { createTaming } from '../sim/taming.js';   // the sim rules travel on content.taming.create (loaded only with ?tame=1)
+
 export const TAME_ID = 'wayfinder_beast_bond';       // the signature skill
 export const BEAST_ID = 'wayfinder_bonded_beast';    // the summon it calls (one object, `bond: true`)
 export const CALM_AURA = 'wayfinder_calm';           // the 3 s calm on the wild beast
@@ -113,7 +115,7 @@ export function applyTaming(content) {
   };
 }
 function tamingTables() {
-  return { abilities: { [TAME_ID]: TAME_ABILITY }, kinds: KINDS, tameable: TAMEABLE, names: BEAST_NAMES, rules: RULES, calm: CALM_AURA_DEF,
+  return { create: createTaming, abilities: { [TAME_ID]: TAME_ABILITY }, kinds: KINDS, tameable: TAMEABLE, names: BEAST_NAMES, rules: RULES, calm: CALM_AURA_DEF,
     ids: { skill: TAME_ID, beast: BEAST_ID, calm: CALM_AURA, kestrel: 'wayfinder_sand_kestrel', bird: 'wayfinder_kestrel' }, defaultKind: DEFAULT_KIND, defaultLook: DEFAULT_LOOK };
 }
 

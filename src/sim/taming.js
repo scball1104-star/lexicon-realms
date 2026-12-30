@@ -1,5 +1,5 @@
-// Taming in the sim (slice 1, BACKLOG 171; data src/data/taming.js). The tables arrive as content.taming ONLY with
-// ?tame=1 (applyTaming); without them every hook here is a no-op and Beast Bond is in no ability table, so the flag off
+// Taming in the sim (slice 1, BACKLOG 171; data src/data/taming.js). This file loads ONLY with ?tame=1: data/taming.js
+// hands createTaming to world.js as content.taming.create. Without content.taming every hook here is a no-op and Beast Bond is in no ability table, so the flag off
 // is today's game. src/sim/scripts.js calls the hooks; src/sim/combat.js asks bondDef for the bonded beast's summon.
 //
 //   T.canTame(e, m)             null when the hero could calm this wild foe now, else a reason ('bond_hp', ...)
@@ -10,20 +10,9 @@
 //   T.playerTick(e)             a calm that broke (moved, hit, gone): the 20 s cooldown
 //   T.bondDef(owner, def)       the summon built from the hero's bonded beast (combat.js summon and keepPet, every tick)
 //   T.rename(e, name)           a name from the list (the `companion_name` command)
-//   cleanCompanion(raw)         a save's `companion` field, kept as stored when its shape is sane, else null
+//   (a save's `companion` field is checked by cleanCompanion in world.js, which runs with the flag off too)
 import { ticks as T } from './data.js';
 import { distPx } from './geom.js';
-
-const ID_RE = /^[a-z][a-z0-9_]{0,39}$/;
-/** A save's companion field: { mob, kind, name } of short plain strings, else null. An unknown mob or kind is kept (a newer
- *  build may know it) and plays as the default wolf. Works with the flag off too, so the field is never lost. */
-export function cleanCompanion(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const { mob, kind, name } = raw;
-  if (typeof mob !== 'string' || !ID_RE.test(mob) || typeof kind !== 'string' || !ID_RE.test(kind)) return null;
-  if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z '-]{0,15}$/.test(name)) return null;
-  return { mob, kind, name };
-}
 
 export function createTaming(C) {
   const TM = C.content.taming || null;
@@ -97,6 +86,9 @@ export function createTaming(C) {
     if (!casting) return failCalm(e, 'cast');      // moved, stunned, interrupted, logged out of the cast
     const m = get(e.bondCalm.target);
     if (!m || m.dead || m.zone !== e.zone || !calmOn(m)) { K().cancelCast(e, 'interrupt'); return failCalm(e, m && !m.dead ? 'hit' : 'gone'); }
+    // a hit on the tamer pushes the cast bar back; the calm lasts as long as the hold, so the pushback never lets it run out first
+    const a = calmOn(m);
+    if (a.until != null && e.cast.endTick != null && a.until <= e.cast.endTick) a.until = e.cast.endTick + 1;
   }
 
   /** The wild one leaves its camp like a kill: dead with its respawn timer (the camp refills), the tamer's and the party's

@@ -19,18 +19,26 @@ const digests = () => (fresh || (fresh = JSON.parse(execFileSync(process.execPat
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 export const tests = [
-  { name: 'taming flag off: buildContent() has no taming table or Beast Bond; main.js reads ?tame=1 and imports the data and the UI table lazily', fn() {
+  { name: 'taming flag off: buildContent() has no taming table or Beast Bond; main.js reads ?tame=1 and imports the data, the sim rules and the UI lazily; no file in src/ imports a taming module statically', fn() {
     const C = buildContent();
     assert(!('taming' in C), 'no content.taming');
     assert(!C.abilities.wayfinder_beast_bond && !(C.builds2.abilities || {}).wayfinder_beast_bond, 'no Beast Bond');
     eq(C.builds2.classes.wayfinder.signatures.length, 3, 'three Wayfinder signatures');
     const main = read('src/main.js');
     assert(/q\.get\('tame'\)\s*===\s*'1'/.test(main), 'main.js reads ?tame=1');
-    assert(/await import\('\.\/data\/taming\.js'\)/.test(main), 'main.js imports the taming data lazily');
-    for (const f of ['src/main.js', 'src/data/maps/index.js', 'src/sim/world.js', 'src/sim/data.js', 'src/ui/ui.js', 'src/ui/tame_ui.js', 'src/render3d/summons3d.js']) {
-      const statics = [...read(f).matchAll(/^\s*import\s[^;]*?from\s+['"]([^'"]+)['"]/gm)].map((x) => x[1]);
-      eq(statics.filter((s) => /data\/taming/.test(s)).length, 0, `${f} imports the taming data statically`);
+    assert(/import\('\.\/data\/taming\.js'\)/.test(main) && /\bawait Promise\.all\(\[import\('\.\/data\/taming/.test(main), 'main.js imports the taming data lazily');
+    assert(/import\('\.\/ui\/tame_ui\.js'\)/.test(main), 'main.js imports the taming UI lazily');
+    // strict (coordinator 12/30): with the flag off NO taming module loads. Over every file in src/, the only static import of
+    // a taming module is data/taming.js -> sim/taming.js (both behind the lazy import above).
+    const walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((x) => x.isDirectory() ? walk(`${d}/${x.name}`) : x.name.endsWith('.js') ? [`${d}/${x.name}`] : []);
+    const files = walk('src');
+    assert(files.length > 50, `walked src/ (${files.length} files)`);
+    const bad = [];
+    for (const f of files) {
+      const statics = [...read(f).matchAll(/^\s*(?:import|export)\s[^;]*?from\s+['"]([^'"]+)['"]/gm)].map((x) => x[1]);
+      for (const s of statics) if (/(^|\/)(taming|tame_ui)\.js$/.test(s) && !(f === 'src/data/taming.js' && s === '../sim/taming.js')) bad.push(`${f} -> ${s}`);
     }
+    eq(bad.join(', '), '', 'no static import of a taming module');
   } },
   { name: 'taming flag off: the Warden and Wayfinder worlds and her save hash to the 0b1754c goldens (fresh process), before and after applyTaming runs', fn() {
     const d = digests();

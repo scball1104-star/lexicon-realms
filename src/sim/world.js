@@ -27,7 +27,6 @@ import { createData } from './data.js';
 import { createStats } from './stats.js';
 import { createCombat } from './combat.js';
 import { createScripts } from './scripts.js';
-import { createTaming, cleanCompanion } from './taming.js';   // taming slice 1 (?tame=1 only; none: no-op)
 import { createProgression } from './progression.js';
 import { createRenown } from './renown.js';
 import { createBuilds2 } from './builds2.js';
@@ -88,6 +87,18 @@ function baseEntity(id, kind, zone, tx, ty) {
     hp: 1, hpMax: 1, res: null, stats: { str: 0, agi: 0, int: 0, spi: 0, sta: 0, armor: 0 },
     target: null, cast: null, auras: [], cd: {}, gcdUntil: 0, dead: false,
   };
+}
+
+const COMPANION_ID = /^[a-z][a-z0-9_]{0,39}$/;
+/** taming slice 1: a save's companion field, { mob, kind, name } of short plain strings, else null. An unknown mob or kind
+ *  is kept (a newer build may know it) and plays as the default wolf. Here, not in src/sim/taming.js, so the field is kept
+ *  with the flag off while no taming module loads. */
+export function cleanCompanion(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const { mob, kind, name } = raw;
+  if (typeof mob !== 'string' || !COMPANION_ID.test(mob) || typeof kind !== 'string' || !COMPANION_ID.test(kind)) return null;
+  if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z '-]{0,15}$/.test(name)) return null;
+  return { mob, kind, name };
 }
 
 export function createWorld({ seed = 1, content, systems = [], day = 0 }) {
@@ -191,7 +202,7 @@ function wrap(state, content0, rng, systems) {
     C.content = { ...content, weaponTypes: content.weaponTypes || {}, mobs: content.mobs || {}, npcs: content.npcs || {} };
     C.data = createData(content);
     C.stats = createStats(C);
-    C.taming = createTaming(C);          // taming slice 1 (src/sim/taming.js): no-op without content.taming (?tame=1)
+    C.taming = content.taming && typeof content.taming.create === 'function' ? content.taming.create(C) : null;   // taming slice 1 (src/sim/taming.js, loaded by ?tame=1 only)
     C.scripts = createScripts(C);
     C.combat = createCombat(C);
     C.ai = createAi(C);
@@ -886,7 +897,7 @@ function wrap(state, content0, rng, systems) {
       case 'mount': if (MT) MT.command(e, cmd); return;                  // mounts: Z / the horseshoe (summon, or get off)
       case 'renown_pick': if (C.renown) C.renown.command(e, cmd); return; // Renown reward on the character panel
       case 'helm_show': AP.setHelm(e, cmd); return;                     // peyfix: draw the helmet or not (looks only, stats stay)
-      case 'companion_name': if (!combatOn || !C.taming.rename(e, cmd.name)) return reject(id, cmd, 'companion'); return;   // taming slice 1: a name from the list
+      case 'companion_name': if (!combatOn || !C.taming || !C.taming.rename(e, cmd.name)) return reject(id, cmd, 'companion'); return;   // taming slice 1: a name from the list
       case 'set_app': AP.set(e, cmd); return;                           // wave 6: a new look, at the mirror the hero opened
       case 'set_species': {                                             // species slice 1: the one-time card (a hero with none picks once)
         const sp = cleanSpeciesId(cmd.species);

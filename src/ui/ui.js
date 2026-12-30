@@ -57,7 +57,6 @@ import { createEmoteUI } from './emote_ui.js';   // wave 7 anim: Space jumps, th
 import { createPhotoUI } from './photo_ui.js';   // wave 8 photo: photo mode and postcards (main.js lends it the camera)
 import { createRiftUI } from './rift_ui.js';   // wave 10 drift: the Rift Stone card and the chip in a rift
 import { createDescentUI } from './descent_ui.js';
-import { createTameUI } from './tame_ui.js';   // taming slice 1 (?tame=1 only: made when main.js passes hooks.taming)
 import { setFailText } from './eventlog.js';   // BACKLOG 219: the Long Descent's door, chest, landing and end cards
 import { createDelveUI } from './delve_ui.js';   // wave 10 dflow: the door card, Call the party, the run summary
 import { createDepthUI } from './depth_ui.js';   // wave 10 dtiers: the depth rows, the run strip, the friends' board, the coffer
@@ -168,7 +167,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   const descentUi = createDescentUI({ g, send, toast });   // BACKLOG 219 (hooks from main.js: ui.setDescent)
   // taming slice 1 (?tame=1): the ask, the name card, the friend line; null with the flag off (nothing drawn, no new words)
   const TMD = hooks.taming || null;
-  const tameUi = TMD ? createTameUI({ g, send, toast, say, words: TMD.TAME_STRINGS, names: TMD.BEAST_NAMES, skill: TMD.TAME_ID }) : null;
+  const tameUi = TMD ? TMD.createTameUI({ g, send, toast, say, words: TMD.TAME_STRINGS, names: TMD.BEAST_NAMES, skill: TMD.TAME_ID }) : null;
   if (TMD) setFailText(TMD.TAME_STRINGS.fail);
   // Under the Water (?underwater=1): the breath bar, ring and Rise button load the first time a snapshot has a `swim` HUD
   // block (src/ui/breath.js, a dynamic import: never on the first load, never without the flag)

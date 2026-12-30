@@ -99,7 +99,7 @@ async function boot() {
   // new content object with content.taming (buildContent()'s own tables are never touched); flag off: today's game (a stored
   // companion rides along in the save).
   let tamingData = null;
-  if (q.get('tame') === '1') { try { tamingData = await import('./data/taming.js'); content = tamingData.applyTaming(content); } catch (e) { tamingData = null; console.warn('Lexicon Realms: taming did not load', e); } }
+  if (q.get('tame') === '1') { try { const [d, u] = await Promise.all([import('./data/taming.js'), import('./ui/tame_ui.js')]); tamingData = { ...d, createTameUI: u.createTameUI }; content = tamingData.applyTaming(content); } catch (e) { tamingData = null; console.warn('Lexicon Realms: taming did not load', e); } }
   // Quest Board (BACKLOG 236, ?questboard=1): a board in each town that posts all its quests, Take all, hand-ins there.
   // applyQuestboard returns a new content object with content.questBoard; flag off: today's game.
   const QUESTBOARD = q.get('questboard') === '1';

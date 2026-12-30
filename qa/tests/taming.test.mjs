@@ -4,7 +4,7 @@
 import { createWorld } from '../../src/sim/world.js';
 import { buildContent } from '../../src/data/maps/index.js';
 import { applyTaming, TAME_ID, BEAST_ID, TAMEABLE, BEAST_NAMES, KINDS, TAME_STRINGS } from '../../src/data/taming.js';
-import { cleanCompanion } from '../../src/sim/taming.js';
+import { cleanCompanion } from '../../src/sim/world.js';
 import { BUILDS2 } from '../../src/data/builds2.js';
 import { assert, eq, stepN, castNow, ofType } from '../sim/_fixtures.mjs';
 
@@ -146,6 +146,22 @@ export const tests = [
     const ev2 = stepN(w2, 3);
     eq(ofType(ev2, 'tame_fail').length, 1, 'a hit breaks it');
     assert(!h.p.companion, 'no bond');
+  } },
+  { name: 'taming pushback: hits on the tamer push the 3 s cast back, and the calm lasts as long as the hold (it never runs out first)', fn() {
+    const w = real(); const { pid, p } = hero(w);
+    const m = wolf(w), pack = wolf(w, {}, -2);
+    w.enqueue(pid, { t: 'target', id: m.id }); w.step();
+    m.hp = Math.floor(m.hpMax * 0.25);
+    castNow(w, pid, TAME_ID);
+    const end0 = p.cast.endTick;
+    const ev = [];
+    for (let i = 0; i < 4; i++) { w.internals.combat.dealDamage(pack, p, 3, { school: 'physical' }); ev.push(...stepN(w, 6)); }
+    assert(p.cast && p.cast.endTick > end0, 'the hits pushed the cast back');
+    const calm = m.auras.find((a) => a.id === 'wayfinder_calm');
+    assert(calm && calm.until > p.cast.endTick, 'the calm outlasts the pushed-back cast');
+    ev.push(...stepN(w, 80));
+    eq(ofType(ev, 'tame_fail').length, 0, 'no fail');
+    assert(p.companion && m.dead, 'it bonds');
   } },
   { name: 'taming second beast: the press asks first (bond_ask), then bondOk sends the old friend home and bonds the new one', fn() {
     const w = real(); const { pid, p } = hero(w);
