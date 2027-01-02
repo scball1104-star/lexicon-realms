@@ -25,6 +25,8 @@ import { NAMED_ALL, BOTS2, MENDER_BOT, botView, botPrepare, B2_TAME, TAME_PET } 
 import { applyTaming, TAME_ID } from '../../src/data/taming.js';   // taming slice 1: TAME=1 is ?tame=1 (qa/sim/builds2.mjs reads it too)
 import { PROGRESSION } from '../../src/data/progression.js';
 import { applySpecies, SPECIES_IDS } from '../../src/data/species.js';   // species slice 1: clearRun({ species })
+import { applyLinkSlots } from '../../src/data/link_slots.js';            // skill link slots: clearRun({ links }) or LR_LINKS=1
+import { applyCalling } from '../../src/data/callings.js';                 // Epithets: clearRun({ calling }) or LR_CALLING=1
 
 const SUB = 16, TILE = 256, MIN = 1200;
 const RANGED = { scribe: true, wayfinder: true, mender: true };
@@ -193,6 +195,17 @@ const content = () => BASE || (BASE = B2_TAME ? applyTaming({ ...buildContent(),
 const SPC = new WeakMap();
 const spContent = (c) => SPC.get(c) || (SPC.set(c, applySpecies(c)), SPC.get(c));   // species slice 1: one species content per base    // the open world's foes are not needed
 
+// skill link slots (?links=1): LR_LINKS=1 in the environment turns them on for every run (the knock3 dgns.mjs bar passes
+// no options), clearRun({ links }) for one. The hero slots its build's suggested link from 20 (src/data/link_slots.js).
+const LINKS_ENV = process.env.LR_LINKS === '1';
+const LKC = new WeakMap();
+const lkContent = (c) => LKC.get(c) || (LKC.set(c, applyLinkSlots(c)), LKC.get(c));
+// Epithets (?calling=1): LR_CALLING=1 or clearRun({ calling }). A hero past 40 takes its build's suggested Epithet and
+// spends its points from 41 there (the tracks stop at 40), as qa/sim/builds2.mjs --calling does. Every dungeon cell today is
+// level 30 or under, so the flag changes no cell; the bar runs it to show that.
+const CALLING_ENV = process.env.LR_CALLING === '1';
+const CLC = new WeakMap();
+const clContent = (c) => CLC.get(c) || (CLC.set(c, applyCalling(c)), CLC.get(c));
 function makeHero(w, build, level, species = null) {
   const pid = w.addPlayer({ name: 'Bot', cls: build.cls, level, gearMode: 'design', ...(species ? { species } : {}) });
   const p = w.get(pid), C = w.internals;
@@ -202,7 +215,11 @@ function makeHero(w, build, level, species = null) {
   if (level >= 10 && build.signature) C.b2.pick(p, { level: 10, ability: build.signature });
   const sig2 = (build.signatures || []).find((id) => id !== build.signature);
   if (level >= 20 && sig2) C.b2.pick(p, { level: 20, ability: sig2 });
-  for (const id of build.path.slice(0, level)) C.b2.learn(p, { node: id });
+  const CL = C.content.callings, cid = CL && level > CL.level ? CL.suggested[build.id] : null;
+  for (const id of build.path.slice(0, cid ? CL.level : level)) C.b2.learn(p, { node: id });
+  if (cid) { p.build.calling = cid; p.build.callingTaken = true; p.build.callingRanks = {}; C.data.forget(p.id); for (const id of CL.byId[cid].path.slice(0, level - CL.level)) C.b2.learn(p, { node: id }); }
+  const LS = C.content.linkSlots;
+  if (LS && level >= LS.levels[0] && LS.suggested[build.id]) { p.build.links = [LS.suggested[build.id], null]; C.data.forget(p.id); }   // link slots: the suggested link
   if (p.known.includes(TAME_ID)) p.companion = { ...TAME_PET };   // taming slice 1: a Packfriend has bonded a wolf already
   C.stats.recalc(p); p.hp = p.hpMax; if (p.res.kind !== 'resolve') p.res.cur = p.res.max;
   p.bag.push({ item: 'honey_roll', qty: 20, uid: 900 });
@@ -210,10 +227,12 @@ function makeHero(w, build, level, species = null) {
 }
 
 /** One clear: { place, cls, build, level, cleared, minutes, deaths, xpKills, bosses: { id: s } }. */
-export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 75, trace = false, depth = 0, withContent = null, probe = null, prep = null, until = null, species = null } = {}) {   // wave 10 dtiers: depth; BACKLOG 219: prep, until
+export function clearRun(place, cls, level, { build = null, seed = 1, maxMin = 75, trace = false, depth = 0, withContent = null, probe = null, prep = null, until = null, species = null, links = LINKS_ENV, calling = CALLING_ENV } = {}) {   // wave 10 dtiers: depth; BACKLOG 219: prep, until
   // withContent: a test's own copy of the content (cap 40: qa/world/sealed_stacks.test.mjs plays the Stacks at 40 on a copy)
   if (species != null && !SPECIES_IDS.includes(species)) throw new Error(`no species ${species}`);
-  const C0 = species ? spContent(withContent || content()) : withContent || content();   // species slice 1: the flag on, one people
+  const C1 = species ? spContent(withContent || content()) : withContent || content();   // species slice 1: the flag on, one people
+  const C2 = links ? lkContent(C1) : C1;                                                 // skill link slots: the flag on
+  const C0 = calling ? clContent(C2) : C2;                                               // Epithets: the flag on
   const w = createWorld({ seed: 7000 + seed, content: C0, day: 1 });
   const b = build || NAMED_ALL[cls][0];
   const pid = makeHero(w, { ...b, cls }, level, species);

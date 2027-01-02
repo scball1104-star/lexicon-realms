@@ -100,7 +100,7 @@ export function createRealms2Fx3(scene) {
       for (const e of snap.entities) {
         if (e.kind !== 'mob' || e.dead || e.zone !== zoneId || !WATCH.has(e.template)) continue;
         const a = actors && actors.get(e.id);
-        const p = a && a.root ? a.root.position : new THREE.Vector3(e.x / 16, 0, e.y / 16);
+        const p = a && a.simX != null ? { x: a.simX, z: a.simZ } : a && a.root ? a.root.position : { x: e.x / 16, z: e.y / 16 };   // meleeoverlap: the cone shows what the sim sees, from the sim spot
         if (focus && Math.hypot(p.x - focus.x, p.z - focus.z) > 60) continue;
         if (!cones[n]) { const m = new THREE.Mesh(coneGeo, CONE_MAT); m.renderOrder = 2; group.add(m); cones[n] = m; }
         const m = cones[n++];

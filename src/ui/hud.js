@@ -15,6 +15,8 @@ import { xfRect } from './hud_move.js';   // hudmove: pieces the player moved
 import { cleanZoom, canStep, viewOrigin, pixelZoomBoxes, zoomRegion } from './minizoom.js';   // minizoom (row 230): zoom in and out
 import { createTomeHud } from './tome/hud_tome.js';   // hudgrand: the Grand tome HUD (smooth, device resolution)
 import { mistLines, shortName } from './mist_cue.js';   // mistcue: the mist veil on a boss waiting for its packs
+import { PM } from './progression_lazy.js';   // skill link slots: the "Changed by" line (words loaded with ?links=1)
+import { B2_ABILITIES } from '../data/builds2.js';
 
 const MENU_ICON = { character: 'icon_helm', bags: 'icon_bag', quests: 'icon_quest', talents: 'icon_star', map: 'icon_scroll', help: 'emote_question_0', menu: 'icon_gear' };
 /** Quest marks drawn in code (CRITIQUE_1 item 1): a gold ! (quest to take) or ? (ready to turn in), grey when trivial or
@@ -687,6 +689,8 @@ export function createHud(env) {
         else if (s && !s.usable && s.cdLeft > 0.05) tip.foot = `Ready in ${Math.ceil(s.cdLeft)} sec.`;
         else if (s && !s.usable) tip.foot = `Not enough ${resourceWord(m.player.res ? m.player.res.kind : (classInfo(m.player.cls) || {}).resource)}.`;
         if (tip.foot) tip.footColor = 'red';
+        const lk = PM.links && m.builds2 && m.builds2.links && m.builds2.links.changed && m.builds2.links.changed[region.ability];   // skill link slots
+        if (lk && lk.length) tip.lines = [...(tip.lines || []), `${PM.LINK_WORDS.changedBy} ${lk.map((id) => (B2_ABILITIES[id] || { name: id }).name).join(', ')}.`];
         return tip;
       }
       if (region.kind === 'attack') return autoTooltip(liveStats(m), m.player.cls);

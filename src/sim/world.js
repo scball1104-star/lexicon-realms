@@ -890,6 +890,8 @@ function wrap(state, content0, rng, systems) {
       case 'b2_leaning': if (combatOn) C.b2.setLeaning(e, cmd); return;
       case 'b2_auto': if (combatOn) C.b2.setAuto(e, cmd); return;
       case 'b2_suggest': if (combatOn) C.b2.spendSuggested(e); return;
+      case 'b2_link': if (combatOn) C.b2.setLink(e, cmd); return;            // skill link slots (?links=1); refused 'off' without the flag
+      case 'b2_calling': if (combatOn) C.b2.chooseCalling(e, cmd); return;   // Epithets (?calling=1), at the class trainer; refused 'off' without the flag
       case 'chest_store': case 'chest_take': case 'chest_move': case 'chest_row': case 'chest_sort': if (ST) ST.command(e, cmd); return;
       case 'glyph_socket': case 'glyph_remove': if (GL) GL.command(e, cmd); return;
       case 'prof_train': case 'prof_recipe': case 'prof_unlearn': case 'prof_pickup': case 'prof_craft': case 'prof_cancel': case 'prof_fish': if (PF) PF.command(e, cmd); return;
