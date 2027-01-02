@@ -483,6 +483,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     const h = st.hints || {};
     const recent = (t0, d) => t0 != null && now - t0 >= 0 && now - t0 < d;
     const kit = !!b.ch.anim;
+    const pk = b.ch.lib && b.ch.lib.pack;   // heroart2 (?heroart=pack): the pack's work loops and idles; undefined with it off
     if (e.dead && kit) { an.endOne(); an.play(CLASS_COMBAT[cls] || 'Idle_Loop', { now }); return; }   // the anim kit's death fall over it
     if (e.dead) { if (an.name !== 'Death01') an.play('Death01', { clamp: true, now, fade: 0.12 }); return; }
     if (an.name === 'Death01') an.endOne();
@@ -501,7 +502,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     const fresh = (k) => h[k] != null && h[k] !== a['seen_' + k] && recent(h[k], 0.25);
     if (kit) {
       // swings, casts, shots and hits are the anim kit's (overlay after the mixer); the clips keep idle, walk and run
-      { const wc = workClip(e); if (wc) { if (wc.loop) an.play(wc.name, { now }); else if (!an.busy(now)) an.play(wc.name, { once: true, ts: wc.ts, now, fade: 0.12 }); return; } }
+      { const wc = (pk && pk.work(e)) || workClip(e); if (wc) { if (wc.loop) an.play(wc.name, { now }); else if (!an.busy(now)) an.play(wc.name, { once: true, ts: wc.ts, now, fade: 0.12 }); return; } }
       if (e.sitting) { if (!an.play(LR_SIT, { now })) an.play('Sitting_Idle_Loop', { now }); return; }   // animforge: a sit on the ground
       const fight = (e.inCombat || e.autoOn || e.cast);
       // animforge combat idles (bow ready, sword and shield, two daggers); the library's when a clip is missing
@@ -519,12 +520,12 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     }
     if (fresh('releaseT0')) { a.seen_releaseT0 = h.releaseT0; an.play(cls === 'wayfinder' ? 'Pistol_Shoot' : 'Spell_Simple_Shoot', { once: true, ts: 1.3, now, fade: 0.1 }); return; }
     if (fresh('hurtT0') && !an.busy(now)) { a.seen_hurtT0 = h.hurtT0; an.play('Hit_Chest', { once: true, ts: 1.4, now, fade: 0.08 }); return; }
-    { const wc = workClip(e); if (wc) { if (wc.loop) an.play(wc.name, { now }); else if (!an.busy(now)) an.play(wc.name, { once: true, ts: wc.ts, now, fade: 0.12 }); return; } }   // professions
+    { const wc = (pk && pk.work(e)) || workClip(e); if (wc) { if (wc.loop) an.play(wc.name, { now }); else if (!an.busy(now)) an.play(wc.name, { once: true, ts: wc.ts, now, fade: 0.12 }); return; } }   // professions
     if (an.busy(now)) return;
     if (e.cast) { an.play(cls === 'wayfinder' ? 'Pistol_Aim_Neutral' : 'Spell_Simple_Idle_Loop', { now }); return; }
     if (e.sitting) { an.play('Sitting_Idle_Loop', { now }); return; }
     if (e.kind === 'player') { an.play(stealth ? 'Crouch_Idle_Loop' : (e.inCombat || e.autoOn) ? CLASS_COMBAT[cls] || 'Idle_Loop' : CLASS_IDLE[cls] || 'Idle_Loop', { now }); return; }
-    an.play(b.spec.main && b.spec.main.kind === 'rod' ? 'Idle_Torch_Loop' : b.spec.main && b.spec.main.kind === 'sword' ? 'Sword_Idle' : 'Idle_Loop', { now });
+    an.play(b.spec.main && b.spec.main.kind === 'rod' ? 'Idle_Torch_Loop' : b.spec.main && b.spec.main.kind === 'sword' ? 'Sword_Idle' : (pk && pk.idle(b.spec)) || 'Idle_Loop', { now });
   }
 
   // Under the Water: the hero the camera follows (renderer3d.js sets it); a dive spot shows only if they can swim

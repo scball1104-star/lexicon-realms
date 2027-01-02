@@ -2253,3 +2253,26 @@ main.js imports the data lazily and `applySpecies(content)` returns a new conten
   gives nothing: `applySpecies` drops it. 12/27: Edge-On, Lamp-Led, Flutter In and Slow Burn (each broke a balance bar
   after one shrink; done/species1.md).
 - **Bots.** `node qa/sim/builds2.mjs --species <id>`; `clearRun(place, cls, level, { species })`, dungeon_bot `--species`.
+
+## Staying summons: saves, the send-away button, Sworn Company (wardencall2, 2026-12-28; done/wardencall2.md)
+
+- **Saves.** `build.pets` (combat.stayingPets / restorePets) keeps one entry per staying pet out, as before:
+  `<abilityId>` or `<abilityId>@<key>`. NEW: a hurt pet that has a health share (`hpPct`, not `hits`) adds `~<fraction>`
+  (3 decimals, never under 0.001): `warden_iron_muster@~0.4`, `scribe_living_words@hound2~0.5`. A load brings it back
+  at that health (at least 1). An unhurt pet saves exactly as before; an old save loads at full health. A build without
+  this change reads `@~0.4` as an unknown key and falls back to the skill's first pet (rollback safe).
+- **Command.** `{ t: 'send_away' }`: every summon of mine that stays and is a pet (`def.stays && def.pet`: Ashsworn,
+  Sand Kestrel, Ink Hounds, Kindred Light; placed objects are left) is despawned (`object_despawn` reason `dismissed`)
+  and `pets_away { id, n, templates }` is emitted. Out of combat only: else `pets_away_fail { id, reason }`, reason
+  `combat`, `dead` or `none`. No cost, no cooldown. combat.sendAllAway(e).
+- **HUD view model.** `player.stayPets`: `[{ objType, n, ability, name, icon }]` from the snapshot's objects I own that
+  stay (src/ui/send_away.js stayPetsOf, gamedata.js staySkillOf). Both HUDs draw a send-away button (region kind
+  `send_away`) while it is not empty: desktop on the corner of that skill's bar slot, phone a 46 px round button
+  (Grand tome: `tome.d.away`, the first clear spot left of Dash, left of Attack, over the orbs; Classic: left of the
+  horseshoe spot). Dimmed in combat. Log lines: eventlog.js `pets_away`, `pets_away_fail`.
+- **?sworn=1** (default off): `src/data/sworn_content.js applySworn(content)` returns a new content object with a third
+  Tier 3 fork in the Warden's Oathkeeper track, `b2_warden_oathkeeper_sworn_company` (fork 'c'), and the Iron Marshal's
+  path taking it in place of Challenge. Rank 1: Iron Muster's two Ashsworn `hpPct` 0.25 (from 0.2), the Warden's
+  `damageDone` x0.9, script `b2_sworn_company` (scripts_b2.js afterFire: Taunt calls one fallen Ashsworn back at half
+  health, never a third). main.js lazy-imports it and calls talents2.js `setB2Classes`; invites keep `sworn`.
+  `content.sworn` is true with the flag on. Flag off: qa/world/sworn_flag_off.test.mjs (golden from main 0b1754c).
