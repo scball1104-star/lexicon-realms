@@ -8,6 +8,7 @@ import { offerGoal } from './quest_goal.js';   // questfix
 import { drawTooltip } from './hud.js';
 import { liveStats, itemInfo, abilityInfo, abilityTooltip, classInfo, questInfo, npcInfo, RARITY_COLOR } from './gamedata.js';
 import { flightOptions, drawFlightPage } from './travelui.js';   // big world: inns and flight masters
+import { PM } from './progression_lazy.js';   // Epithets (?calling=1): the trainer offers them at 40 (words loaded with the flag)
 
 export const DIALOG_RECT = { x: 60, y: 40, w: 330, h: 262 };
 export const DIALOG_RECT_TOUCH = { x: 4, y: 36, w: 300, h: 300 };
@@ -34,7 +35,7 @@ export function drawDialog(ctx, env, m, st, regions, act) {
   const rowH0 = Math.max(g.ls(14), env.L.minHit || 0);
   if (d.page === 'main' && !d.board) {
     // the greeting window is only as tall as its choices
-    const n = d.turnins.length + d.offers.length + d.progress.length + (d.trainer ? 1 : 0) + (d.vendor ? 1 : 0) + (d.inn ? 1 : 0) + (d.flight ? 1 : 0) + 2 + (act.profOptions ? act.profOptions(d).length : 0);
+    const n = d.turnins.length + d.offers.length + d.progress.length + (d.trainer ? 1 : 0) + (epithetHere(d, m) ? 1 : 0) + (d.vendor ? 1 : 0) + (d.inn ? 1 : 0) + (d.flight ? 1 : 0) + 2 + (act.profOptions ? act.profOptions(d).length : 0);
     r.h = Math.min(r.h, 26 + 40 + n * (rowH0 + 1) + 6);
   }
   // Quest Board (?questboard=1): a town's board (src/ui/questboard_ui.js, loaded with the flag) titles and lists itself
@@ -68,6 +69,10 @@ export function drawDialog(ctx, env, m, st, regions, act) {
     for (const id of d.progress) opts.push({ icon: 'emote_question_0', dim: true, label: (questInfo(id) || { name: id }).name, color: 'gray', on: () => { d.page = 'quest'; d.quest = id; d.textPage = 0; } });
     if (d.trainer && d.trainer.cls === m.player.cls) opts.push({ icon: 'icon_book', label: 'Train me.', color: 'white', on: () => { d.page = 'train'; d.scroll = 0; } });
     else if (d.trainer) opts.push({ icon: 'icon_book', label: `I only train ${(classInfo(d.trainer.cls) || { name: d.trainer.cls }).name}s.`, color: 'gray', on: () => {} });
+    if (epithetHere(d, m)) {   // Epithets (?calling=1): from level 40 the class trainer offers them (lit until one is chosen)
+      const V = m.builds2.calling;
+      opts.push({ icon: 'icon_star', label: V.chosen ? PM.CALLING_WORDS.changeOpt : PM.CALLING_WORDS.chooseOpt, color: V.chosen ? 'white' : 'gold', lit: !V.chosen, on: () => { d.page = 'epithet'; d.scroll = 0; } });
+    }
     if (d.vendor) opts.push({ icon: 'icon_gold', label: 'Let me browse your goods.', color: 'white', on: () => act.openVendor() });
     if (act.profOptions) opts.push(...act.profOptions(d));      // professions: a trainer (src/ui/prof_ui.js)
     opts.push(...flightOptions(d, act));
@@ -85,6 +90,8 @@ export function drawDialog(ctx, env, m, st, regions, act) {
     }
     return;
   }
+
+  if (d.page === 'epithet' && epithetHere(d, m)) { drawEpithetPage(ctx, env, m, st, d, regions, act, { r, x0, y, w0, bottom, button }); back(); return; }
 
   if (d.page === 'flight' && d.flight) { drawFlightPage(ctx, env, m, d, regions, act, r, button, bottom, () => back()); return; }
 
@@ -289,5 +296,61 @@ export function drawDialog(ctx, env, m, st, regions, act) {
         regions.push({ rect: { x: bx2, y: by2, w: bw, h: bh }, kind: 'button', label: `vcard:${text.toLowerCase()}`, on });
       });
     }
+  }
+}
+
+/** Epithets (?calling=1): does this trainer offer the hero an Epithet now (its class, the flag on the host, level 40)? */
+function epithetHere(d, m) {
+  const V = m.builds2 && m.builds2.calling;
+  return !!(PM.calling && V && V.open && V.options.length && d.trainer && d.trainer.cls === m.player.cls);
+}
+
+/** The trainer's Epithet page: the rules, then each Epithet with its line and a Choose button (or Yours). */
+function drawEpithetPage(ctx, env, m, st, d, regions, act, { r, x0, y, w0, bottom, button }) {
+  const { g } = env;
+  const V = m.builds2.calling;
+  const fill = (t, o) => Object.entries(o).reduce((x, [k, v]) => x.replace(`{${k}}`, String(v)), t);
+  const bh = Math.max(g.ls(16), env.L.minHit || 0), bw = g.big ? 76 : 68;
+  // a narrow dialog (an upright phone): each Epithet stacks (name, its line, then Choose the full width), and only the
+  // price line stays on top (the shared-points rule is on the talents window's Epithet view too)
+  const narrow = w0 - bw - 30 < 150;
+  const cost = !V.taken ? PM.CALLING_WORDS.firstFree : V.changeCost ? fill(PM.CALLING_WORDS.changeCost, { cost: V.changeCost }) : PM.CALLING_WORDS.changeFree;
+  const rules = narrow ? [cost] : [PM.CALLING_WORDS.trainerLine, PM.CALLING_WORDS.shared, cost];
+  for (const t of rules) for (const ln of g.wrap(t, w0)) { g.text(ctx, ln, x0, y, t === rules[0] && !narrow ? 'cream' : 'gray'); y += g.lh; }
+  y += 4;
+  if (narrow) {
+    for (const id of V.options) {
+      const c = PM.callingById(id);
+      if (!c) continue;
+      const mine = V.chosen === id;
+      // the name the full width ("The Lanternward" is one long word at an upright phone's size); the icon by Choose
+      const names = g.wrap(c.name.charAt(0).toUpperCase() + c.name.slice(1), w0 - 4), lines = g.wrap(c.line, w0 - 4);
+      const rh = g.lh * (names.length + lines.length) + 8 + bh + 4;
+      g.rect(ctx, x0, y, w0, rh - 1, mine ? 'rgba(150,110,30,0.38)' : 'rgba(20,16,30,0.35)');
+      names.forEach((ln, i) => g.text(ctx, g.clip(ln, w0 - 4), x0 + 2, y + 3 + i * g.lh, 'gold'));
+      lines.forEach((ln, i) => g.text(ctx, ln, x0 + 2, y + 3 + (names.length + i) * g.lh, 'cream'));
+      const by = y + 3 + g.lh * (names.length + lines.length) + 3;
+      g.iconIn(ctx, c.icon, x0 + 2, by + Math.floor((bh - 16) / 2), 16, 16, 1);
+      if (mine) g.text(ctx, PM.CALLING_WORDS.yours, x0 + 22 + (w0 - 24) / 2, by + Math.floor(bh / 2) - g.mid(6), 'green', { align: 'center' });
+      else { button(x0 + 22, by, w0 - 24, PM.CALLING_WORDS.chooseBtn, 'cream', () => act.b2({ t: 'b2_calling', calling: id, npc: d.ent }), 'forest'); regions[regions.length - 1].label = `epithet:${id}`; }
+      y += rh + 2;
+    }
+    return;
+  }
+  for (const id of V.options) {
+    const c = PM.callingById(id);
+    if (!c) continue;
+    const mine = V.chosen === id;
+    const lines = g.wrap(c.line, w0 - bw - 30).slice(0, 3);
+    const rh = Math.max(bh + 4, g.lh * (1 + lines.length) + 6);
+    if (y + rh > bottom - 4) break;
+    g.rect(ctx, x0, y, w0, rh - 1, mine ? 'rgba(150,110,30,0.38)' : 'rgba(20,16,30,0.35)');
+    g.iconIn(ctx, c.icon, x0 + 1, y + 2, 16, 16, 1);
+    g.text(ctx, g.clip(c.name.charAt(0).toUpperCase() + c.name.slice(1), w0 - bw - 30), x0 + 20, y + 3, 'gold');
+    lines.forEach((ln, i) => g.text(ctx, ln, x0 + 20, y + 3 + (i + 1) * g.lh, 'cream'));
+    const bx = x0 + w0 - bw - 2, by = y + Math.floor((rh - bh) / 2);
+    if (mine) { g.text(ctx, PM.CALLING_WORDS.yours, bx + bw / 2, by + Math.floor(bh / 2) - g.mid(6), 'green', { align: 'center' }); }
+    else { button(bx, by, bw, PM.CALLING_WORDS.chooseBtn, 'cream', () => act.b2({ t: 'b2_calling', calling: id, npc: d.ent }), 'forest'); regions[regions.length - 1].label = `epithet:${id}`; }
+    y += rh + 2;
   }
 }

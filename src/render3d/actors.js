@@ -31,6 +31,7 @@ import { bodyWalk } from './lod_kit.js';   // perf60: hidden bodies stay out of 
 import { tollingHammersLook, wearsLegend } from './legend_kit.js';   // the skill legendaries (2026-11-27): Tolling Hammers
 
 import { isSummon3d, summonBody, inkOver, groundSummon } from './summons3d.js';   // the heroes' summons (playtest 12/22)
+import { targetOffsets, easeOffset, moveOpen, ellipseRad, openGround, walkLevel, WALK_PX, ZERO } from '../render/body_space.js';   // meleeoverlap: bodies apart where drawn
 let spKit = null;   // species slice 1: species_kit.js, loaded on the first body with a people (spec.species: ?species=1 only)
 const speciesKit = () => spKit || (spKit = import('./species_kit.js').catch((err) => { spKit = null; throw err; }));
 
@@ -550,10 +551,91 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       a.swimRing.visible = true; a.swimRing.scale.setScalar(0.85 + p * 0.6); a.swimRing.material.opacity = 0.55 * (1 - p);
     } else if (a.swimRing) a.swimRing.visible = false;
   }
+  // meleeoverlap (BACKLOG 204): living heroes and foes keep apart by their drawn size (src/render/body_space.js). Drawing
+  // only: a.simX / a.simZ keep the sim spot (telegraphs are drawn there, at(id, 'sim')), a.off the drawn offset (px).
+  // ?bodyspace=0 (drivers) draws every body on its sim spot as before.
+  const spaceOff = typeof location !== 'undefined' && /[?&]bodyspace=0(&|$)/.test(location.search || '');
+  const FOOT = new Map();   // a foe kind -> its footprint (m) { side, fwd, back, reads, at, ver }: the middle of a few reads
+  const FOOT_READS = 7, FOOT_GAP = 0.7;   // read up to 7 times, 0.7 s apart, while near the fight: its usual stance, not its first
+  const midOf = (reads, k) => { const v = reads.map((r) => r[k]).sort((p, q) => p - q); return v[v.length >> 1]; };
+  let groundOf = { zone: null, free: null };   // the shown zone's open-ground test (set by the renderer: A.ground = zone data)
+  const fv = new THREE.Vector3(), fInv = new THREE.Matrix4();
+  /** A foe body's footprint in its own frame (it faces +z): half-width, ahead, behind (m). From its posed mesh
+   *  vertices above the ankles, 95th / 97th percentiles, so a held weapon or a tail tip does not count. (No upper
+   *  bound: a bear's or a wolf's head is its front, and it is high on the body.) */
+  function measureFoot(a, obj) {
+    a.root.updateWorldMatrix(true, true);
+    fInv.copy(a.root.matrixWorld).invert();
+    const xs = [], zs = [];
+    obj.traverse((m) => {
+      if (!m.isMesh || !m.visible) return;
+      const mt = Array.isArray(m.material) ? m.material[0] : m.material;
+      if (mt && mt.transparent && mt.depthWrite === false) return;   // glows, auras, ground rings
+      const pos = m.geometry && m.geometry.attributes.position; if (!pos) return;
+      const step = Math.max(1, Math.floor(pos.count / 300));
+      for (let i = 0; i < pos.count; i += step) {
+        if (m.isSkinnedMesh) m.getVertexPosition(i, fv); else fv.fromBufferAttribute(pos, i);
+        fv.applyMatrix4(m.matrixWorld).applyMatrix4(fInv);
+        if (Math.abs(fv.x) > 6 || Math.abs(fv.z) > 6 || fv.y < 0.08) continue;
+        xs.push(Math.abs(fv.x)); zs.push(fv.z);
+      }
+    });
+    const pct = (arr, q) => { const t = arr.sort((p, r) => p - r); return t[Math.min(t.length - 1, Math.floor(q * t.length))]; };
+    if (xs.length < 12) return { side: 0.3, fwd: 0.3, back: 0.3 };
+    const cl = (v, hi) => Math.max(0.15, Math.min(hi, v));
+    return { side: cl(pct(xs, 0.95), 1.2), fwd: cl(pct(zs, 0.97), 1.8), back: cl(-pct(zs, 0.03), 1.8) };
+  }
+  /** The footprint of actor a in px (with cap, its largest drawn offset), or null when it keeps no space. A foe kind's
+   *  footprint is read again a few times as it fights and the middle read kept: a bear's head comes forward in its
+   *  fighting stance (its first, idle read is short), and one lunge or big swing does not count. */
+  function footOf(a, now) {
+    const b = a.body;
+    if (!b) return null;
+    let f = null, ver = 0;
+    if (b.type === 'creature' && b.c.family !== 'crow') {   // a bird flies over the bodies
+      if (!a.posed) return null;   // read from the drawn pose, after its first update
+      const e = a.e, key = `${e.template}|${e.rank || ''}|${e.elite ? 1 : 0}|${e.rare ? 1 : 0}`;
+      f = FOOT.get(key);
+      if (!f) { const m = measureFoot(a, b.c.o); f = { ...m, reads: [m], at: now, ver: 1 }; FOOT.set(key, f); }
+      else if (f.reads.length < FOOT_READS && now - f.at >= FOOT_GAP) {
+        f.reads.push(measureFoot(a, b.c.o)); f.at = now;
+        const side = midOf(f.reads, 'side'), fwd = midOf(f.reads, 'fwd'), back = midOf(f.reads, 'back');
+        if (side !== f.side || fwd !== f.fwd || back !== f.back) { f.side = side; f.fwd = fwd; f.back = back; f.ver++; }
+      }
+      ver = f.ver;
+    } else if (a.footFor === b) return a.foot;
+    else if (b.type === 'hero') { const k = (b.spec && b.spec.scale) || 1; f = { side: 0.3 * k, fwd: 0.3 * k, back: 0.3 * k }; }
+    if (a.footFor === b && a.footVer === ver) return a.foot;
+    a.footFor = b; a.footVer = ver;
+    a.foot = f ? { side: f.side * PX, fwd: f.fwd * PX, back: f.back * PX, cap: Math.min(2.1, Math.max(f.side, f.fwd, f.back) + 0.3) * PX } : null;   // cap: room to step off a hero parked on it
+    return a.foot;
+  }
+  /** This frame's target offsets (px) of the living heroes and foes near the camera: Map(id -> [ox, oy]). */
+  function spaceTargets(snap, prevById, alpha, zoneId, focus, dt, now) {
+    if (spaceOff) return null;
+    const list = [];
+    for (const e of snap.entities) {
+      if (e.zone !== zoneId || e.dead || (e.kind !== 'mob' && e.kind !== 'player')) continue;
+      if (e.flight || (e.swim && (e.swim.under || e.swim.surf)) || e.mount || e.sitting) continue;   // a kite, a swimmer, a rider: no body on the ground to bump
+      const a = actors.get(e.id);
+      if (!a || !a.body || !a.root.visible) continue;
+      const f = footOf(a, now);
+      if (!f) continue;
+      const p = prevById.get(e.id), same = p && p.zone === e.zone && !boarded(p, e);
+      const x = same ? p.x + (e.x - p.x) * alpha : e.x, y = same ? p.y + (e.y - p.y) * alpha : e.y;
+      if (focus && Math.hypot(x / PX - focus.x, y / PX - focus.z) > 24) continue;
+      a.walkM = walkLevel(same ? a.walkM : null, !same || Math.hypot(e.x - p.x, e.y - p.y) > WALK_PX, dt);   // the taper while it walks
+      // who gives way: the viewer's own hero never; a friend half as readily as a foe; a boss half as readily as its adds
+      const w = e.id === viewer ? 0 : e.kind === 'player' ? 0.5 : e.rank === 'boss' ? 0.5 : 1;
+      list.push({ id: e.id, x, y, w, m: a.walkM, cap: f.cap, rad: ellipseRad(f, a.yaw || 0) });
+    }
+    return list.length > 1 ? targetOffsets(list, groundOf.free) : null;
+  }
   function sync(prevSnap, snap, alpha, zoneId, now, dt, fx, focus = null, reach = 40, inView = null) {
     fxNow = fx;   // animforge: which foe swung (the side a hit comes from)
     const prevById = new Map((prevSnap ? prevSnap.entities : []).map((e) => [e.id, e]));
     const seen = new Set();
+    const spaceT = spaceTargets(snap, prevById, alpha, zoneId, focus, dt, now);   // meleeoverlap
     for (const e0 of snap.entities) {
       const e = strandedLook(e0);
       if (e.kind === 'mob') {
@@ -575,11 +657,22 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       const p = prevById.get(e.id);
       const same = p && p.zone === e.zone && !boarded(p, e);
       const x = same ? p.x + (e.x - p.x) * alpha : e.x, y = same ? p.y + (e.y - p.y) * alpha : e.y;
-      const nx = x / PX, nz = y / PX;
-      const mvx = nx - a.root.position.x, mvz = nz - a.root.position.z;
+      const sx = x / PX, sz = y / PX;   // the sim spot
+      const mvx = sx - (same && a.simX != null ? a.simX : sx), mvz = sz - (same && a.simZ != null ? a.simZ : sz);   // its own walking, not the push
+      const psx = same && a.simX != null ? a.simX * PX : x, psy = same && a.simZ != null ? a.simZ * PX : y;   // last frame's sim spot (px)
+      a.simX = sx; a.simZ = sz;
+      // meleeoverlap: the drawn spot, eased toward this frame's push (a corpse lies where it fell; a jump to a new place resets it)
+      const o0 = same ? a.off || ZERO : ZERO;
+      const t = (spaceT && spaceT.get(e.id)) || ZERO;
+      const o = moveOpen(groundOf.free, psx, psy, x, y, o0, e.dead && e.kind === 'mob' ? o0 : easeOffset(o0, t, dt), t);   // moved on open ground: never into or through a wall
+      a.off = o;
+      const nx = sx + o[0] / PX, nz = sz + o[1] / PX;
+      const offV = Math.hypot(o[0] - o0[0], o[1] - o0[1]) / PX / Math.max(1e-3, dt);   // m/s the push moves it
+      if (!e.dead && offV > 0.8) a.pushedUntil = now + 0.3;   // given way faster than a shuffle: it takes steps (no glide)
       const tickV = same ? Math.hypot(e.x - p.x, e.y - p.y) * 20 / PX : 0;   // m/s over the last tick
       a.speed = a.speed == null ? tickV : a.speed + (tickV - a.speed) * Math.min(1, dt * 10);
-      const moving = !e.dead && (e.moving || tickV > 0.2);
+      const pushed = !e.dead && a.pushedUntil != null && now < a.pushedUntil;
+      const moving = !e.dead && (e.moving || tickV > 0.2 || pushed);
       // big world: a hero on a Lantern Kite flies FLY_H m up (eased at take-off and landing, snapshot flight.up)
       a.root.position.set(nx, e.flight && !e.flight.ride ? FLY_H * smooth01(e.flight.up) : e.flight && a.rideY != null ? a.rideY : groundY(nx, nz), nz);   // groundY: the ground kit's gentle hills (0 when off)
       // facing: the way it moves, else its target while fighting or casting, else the snapshot's direction
@@ -603,7 +696,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       // shadows only from bodies near the camera focus (the hero's fight); far townsfolk skip the shadow pass
       const near = !focus || !quality.shadows ? !!quality.shadows : Math.hypot(nx - focus.x, nz - focus.z) < SHADOW_R;
       if (a.body && a.castNear !== near) { a.castNear = near; a.root.traverse((m) => { if (m.isMesh) m.castShadow = near && m.userData.noCast !== true && !tinyCaster(m); }); }
-      const st = { t: now, moving, speed: a.speed, hints: fx.hints(e.id), cast: !!e.cast };
+      const st = { t: now, moving, speed: pushed ? Math.max(a.speed, 1) : a.speed, hints: fx.hints(e.id), cast: !!e.cast };
       const b = a.body;
       if (b && b.type === 'hero') {
         gatherPick(a, e, L);               // professions: the pickaxe while mining (gather3d.js)
@@ -649,6 +742,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         st.attackT = h.attackT0; st.hurtT = h.hurtT0; st.deadT = e.dead ? (corpses.get(e.id) >= 0 ? corpses.get(e.id) : now - 1) : null;
         if (a.kind === 'object') { const o = actors.get(e.owner), t = e.target != null ? actors.get(e.target) : null; st.root = a.root; st.target = t ? t.root.position : null; st.busy = !!(t || (o && o.e.inCombat)); }   // summons3d.js
         b.c.update(fdt, st);
+        a.posed = true;   // meleeoverlap: its footprint can be read from this pose
         if (phys3d) phys3d.corpse(a, e, st.deadT, now);   // phys lane: a fresh corpse falls as a body (never the sim)
         // mistcue: in the mist for its packs (snapshot `mist`): the shroud, and the body half seen through it
         const misted = !!(e.mist && !e.dead);
@@ -717,6 +811,8 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     /** Under the Water: the hero whose swimming decides if dive spots show (renderer3d.js, each frame). */
     set viewer(id) { viewer = id; },
     set phys(p) { phys3d = p; },   // phys lane (?phys=1)
+    /** meleeoverlap: the shown zone's data (its collision grid): a push never draws a body in a wall (renderer3d.js, each frame). */
+    set ground(zone) { if (groundOf.zone !== zone) groundOf = { zone, free: openGround(zone) }; },
     list: () => [...actors.values()],
     get heroArt() { return heroArt ? heroArt.dev : null; },   // heroart: drivers
     get: (id) => actors.get(id) || null,
@@ -727,6 +823,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       if (!a) return null;
       const p = a.root.position;
       if (which === 'feet') return p.clone();
+      if (which === 'sim') return a.simX != null ? new THREE.Vector3(a.simX, groundY(a.simX, a.simZ), a.simZ) : p.clone();   // meleeoverlap: where the sim has it (telegraphs)
       if (which === 'orb' && a.body && a.body.ch && a.body.ch.anim) return a.body.ch.anim.point('orb', new THREE.Vector3());
       if (which === 'orb') which = 'hand';
       if (which === 'hand') { const hb = handBone(a); if (hb) return hb.getWorldPosition(tmp).clone(); return new THREE.Vector3(p.x, p.y + a.height * 0.6, p.z); }

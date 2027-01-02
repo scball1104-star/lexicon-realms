@@ -29,6 +29,8 @@ import { drawCharacter, drawBags, drawQuestLog, drawMap, drawOptions, itemCard, 
 import { drawHelp } from './help.js';
 import { drawTalents } from './talents.js';
 import { drawTalents2, isBuilds2, b2Class, b2FailText, keystoneSlots, talentsBadge } from './talents2.js';
+import { PM, loadLinksUI, loadCallingUI } from './progression_lazy.js';   // skill links and Epithets: toasts (loaded with a flag)
+import { B2_ABILITIES } from '../data/builds2.js';
 import { drawTitle, drawSelect } from './title.js';
 import { createLookUI } from './create_screen.js';   // wave 6: the new creation screen and the mirror (customization kit)
 import { createCharStore, loadOptions, saveOptions, validateName, snapDaily, CHAR_KEY, askPersist } from './save.js';
@@ -56,7 +58,8 @@ import { createOnboard } from './onboard.js';   // wave 7 onboarding: by-doing h
 import { createEmoteUI } from './emote_ui.js';   // wave 7 anim: Space jumps, the G emote ring, the portrait long press
 import { createPhotoUI } from './photo_ui.js';   // wave 8 photo: photo mode and postcards (main.js lends it the camera)
 import { createRiftUI } from './rift_ui.js';   // wave 10 drift: the Rift Stone card and the chip in a rift
-import { createDescentUI } from './descent_ui.js';   // BACKLOG 219: the Long Descent's door, chest, landing and end cards
+import { createDescentUI } from './descent_ui.js';
+import { setFailText } from './eventlog.js';   // BACKLOG 219: the Long Descent's door, chest, landing and end cards
 import { createDelveUI } from './delve_ui.js';   // wave 10 dflow: the door card, Call the party, the run summary
 import { createDepthUI } from './depth_ui.js';   // wave 10 dtiers: the depth rows, the run strip, the friends' board, the coffer
 import { createChatUI } from './chat_ui.js';   // wave 8 talk: chat window, bubbles, Say sheet, a friend's card (co-op only)
@@ -164,6 +167,10 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
   const bossHud = createBossHud({ g });   // wave 10 dbosses
   const riftUi = createRiftUI({ g, send, toast });   // wave 10 drift
   const descentUi = createDescentUI({ g, send, toast });   // BACKLOG 219 (hooks from main.js: ui.setDescent)
+  // taming slice 1 (?tame=1): the ask, the name card, the friend line; null with the flag off (nothing drawn, no new words)
+  const TMD = hooks.taming || null;
+  const tameUi = TMD ? TMD.createTameUI({ g, send, toast, say, words: TMD.TAME_STRINGS, names: TMD.BEAST_NAMES, skill: TMD.TAME_ID }) : null;
+  if (TMD) setFailText(TMD.TAME_STRINGS.fail);
   // Under the Water (?underwater=1): the breath bar, ring and Rise button load the first time a snapshot has a `swim` HUD
   // block (src/ui/breath.js, a dynamic import: never on the first load, never without the flag)
   const breath = { ui: null, loading: false, held: [] };
@@ -259,6 +266,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       st.charId = id; st.playMark = Date.now(); st.friendsOpen = false; st.open.delete('menu');
       playerId = hooks.enterWorld ? hooks.enterWorld(c) : null;
       st.mode = 'game'; st.open.clear(); st.dialog = null; st.trained = new Set();
+      if (tameUi) tameUi.reset();   // taming slice 1: no card carried in from another hero
       // species slice 1 (?species=1): a hero with no species yet gets the one-time card (Hearthkin picked first)
       st.speciesCard = hooks.species && !c.species && !(c.state && c.state.species) && playerId != null ? { char: id, pick: hooks.species.DEFAULT_SPECIES } : null;
       st.navQuest = c.navQuest || null; st.questSel = null; st.mapZone = null;
@@ -477,6 +485,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
       if (hooks.heroLeft && st.charId != null) hooks.heroLeft(st.charId);   // cloud_live: the cloud save goes now, not in a minute
       if (hooks.logout) hooks.logout(playerId);
       playerId = null; st.charId = null; st.dialog = null; st.hint = null; st.mirror = null; st.open.clear(); lastModel = null; onb.stop();
+      if (tameUi) tameUi.reset();   // taming slice 1: a card never outlives the hero it was for
       act.go(store.list().length ? 'select' : 'title');
     },
   };
@@ -854,8 +863,14 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
           { summary: !!(dlootUi.S.card || (dlootUi.S.banner && t - dlootUi.S.banner.t0 < 5)), chip: !(m.target || dlootUi.S.card) }); }));
 
         if (m.player && !st.mirror && !st.delveUp) onTome('descent', (c) => sizeScope(() => { st.descentUp = descentUi.draw(c, L, regions, snap.hud && snap.hud[playerId], snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing), t, st.hudFrom); }));   // BACKLOG 219
+        if (tameUi && m.player && !st.mirror && !st.delveUp) onTome('prompt', (c) => sizeScope(() => { st.tameUp = tameUi.draw(c, L, regions, snap.entities.find((e) => e.id === playerId), !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // taming slice 1
         if (m.player && !st.mirror && !st.delveUp) onTome('rift', (c) => sizeScope(() => { st.riftUp = riftUi.draw(c, L, regions, snap.hud && snap.hud[playerId], !!(st.open.size || st.dialog || st.chest || st.wdoor || st.barPick || st.slotCard || st.emoteRing)); }));   // wave 10 drift
         if (m.player && snap.hud && snap.hud[playerId] && snap.hud[playerId].questMax) boardFor(snap.hud[playerId]);   // Quest Board (?questboard=1)
+        {   // skill links / Epithets: a host's snapshot carries them (a guest without the flag): load their words and window once
+          const b2h = snap.hud && snap.hud[playerId] && snap.hud[playerId].builds2;
+          if (b2h && b2h.links && !PM.links) loadLinksUI().catch((e) => console.warn('Lexicon Realms: the link slots did not load', e));
+          if (b2h && b2h.calling && !PM.calling) loadCallingUI().catch((e) => console.warn('Lexicon Realms: the Epithets did not load', e));
+        }
         if (m.player && !st.mirror && snap.hud && snap.hud[playerId] && snap.hud[playerId].swim) {   // Under the Water: breath, Rise
           const sw = snap.hud[playerId].swim;
           breathFor(snap.hud[playerId]);
@@ -986,6 +1001,16 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
    *  the free-respec line for a hero whose old talents were retired. */
   function builds2Prompts(ctx, L, m) {
     const B = m.builds2;
+    // skill link slots: this game (?links=1) joined a host without them, and the hero has links slotted: say so once
+    if (hooks.links && PM.links && !B.links && st.b2LinksTold !== st.charId && B.build && Array.isArray(B.build.links) && B.build.links.some(Boolean)) {
+      st.b2LinksTold = st.charId;
+      toast(PM.LINK_WORDS.hostOff, 5); say('system', PM.LINK_WORDS.hostOff);
+    }
+    // Epithets: the same, for a hero with an Epithet in a host's game without them
+    if (hooks.calling && PM.calling && !B.calling && st.b2CallingTold !== st.charId && B.build && typeof B.build.calling === 'string') {
+      st.b2CallingTold = st.charId;
+      toast(PM.CALLING_WORDS.hostOff, 5); say('system', PM.CALLING_WORDS.hostOff);
+    }
     if (st.b2Told !== st.charId && B.freeRespec && B.freeRespecWhy === 'builds2') {
       st.b2Told = st.charId;
       say('system', `New talents: your points came back and one respec is free. Open Talents (${L.touch ? TOUCH_TALENTS : 'N'}).`);
@@ -1588,6 +1613,21 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         say('system', ev.passive ? `You learn ${nm}. It works on its own and takes no bar slot.` : `You learn ${nm}. It is on your bar.`);
         return;
       }
+      case 'b2_link': {   // skill link slots
+        if (ev.id !== me || !PM.links) return;
+        const nm = ev.link ? (abilityInfo(ev.link) || B2_ABILITIES[ev.link] || { name: ev.link }).name : null;
+        const lv = ((lastModel && lastModel.builds2 && lastModel.builds2.links) || { levels: [20, 40] }).levels[ev.slot];
+        const t = nm ? PM.LINK_WORDS.slotted.replace('{name}', nm).replace('{n}', String(lv)) : PM.LINK_WORDS.emptied;
+        toast(t); say('system', t);
+        return;
+      }
+      case 'b2_calling': {   // Epithets
+        if (ev.id !== me || !PM.calling) return;
+        const c = PM.callingById(ev.calling), title = PM.callingTitle((lastModel && lastModel.player && lastModel.player.clsName) || 'Warden', c);
+        const t = (ev.was ? PM.CALLING_WORDS.changed : PM.CALLING_WORDS.chosen).replace('{title}', title);
+        toast(t, 4); say('system', t);
+        return;
+      }
       case 'b2_pick_ready': {
         if (ev.id !== me) return;
         const key = st.metrics.touch ? TOUCH_TALENTS : 'N';
@@ -1733,6 +1773,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     talkView: (snap) => (st.mode === 'game' ? talkUi.view(st, snap, playerId, st.metrics.touch) : null),
     talk: talkUi,
     delve: delveUi,   // wave 10 dflow (src/ui/delve_ui.js)
+    tame: tameUi,   // taming slice 1 (src/ui/tame_ui.js; null with the flag off): drivers
     rift: riftUi,   // wave 10 drift (src/ui/rift_ui.js): main.js passes #rift= links
     descent: descentUi,   // BACKLOG 219 (src/ui/descent_ui.js): drivers
     /** BACKLOG 219: the Long Descent's hooks (main.js; src/descent/flow.js). */
@@ -1759,6 +1800,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
         if (mc) { const line = mistLines.first(mc); toast(line, 3); say('system', line); }   // 3 s, not 6: it sat over the boss name and mist mark (verify_mistcue Low); the chat keeps the line
         if (playerId != null) { onb.onEvent(ev, playerId); onOwnEvent(ev); dlootUi.onEvent(ev, playerId, lastSnap, zoneNames); }   // wave 7 onboarding sees what the hero did; wave 10 dloot: drops
         if (playerId != null) riftUi.onEvent(ev, playerId);   // wave 10 drift: rift toasts
+        if (tameUi && playerId != null) tameUi.onEvent(ev, playerId, lastSnap && lastSnap.entities ? lastSnap.entities.find((x) => x.id === playerId) : null);   // taming slice 1
         if (playerId != null) descentUi.onEvent(ev, playerId);   // BACKLOG 219: a new floor, the landing
         if (playerId != null && (/^swim_/.test(ev.type || '') || (ev.type === 'dismount' && (ev.reason === 'water' || ev.reason === 'land')))) {   // Under the Water (land: a water mount off at the shore, slice 2)
           if (breath.ui) breath.ui.onEvent(ev, playerId); else { if (breath.held.length < 20) breath.held.push([ev, playerId]); breathFor({ swim: true }); }
@@ -1781,7 +1823,7 @@ export async function createUI({ canvas, font, zones, zoneNames = {}, storage = 
     get playerId() { return playerId; },
     /** Dev start / drivers: play an already-added entity (no saved character). */
     riddles: riddleUI,   // wave 9 riddles: main.js passes links and the co-op hooks
-    attach(id) { playerId = id; st.mode = 'game'; st.open.clear(); nameInput.blur(); },
+    attach(id) { playerId = id; st.mode = 'game'; st.open.clear(); nameInput.blur(); if (tameUi) tameUi.reset(); },
     validateName: (n) => validateName(n, store.list()),
     talentInfo(cls = 'warden') { return talentTree(cls); },
     _talentState: talentState, _canUnlearn: canUnlearn, _xpToNext: xpToNext,

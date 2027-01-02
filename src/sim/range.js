@@ -28,7 +28,7 @@ const EPS = 1e-9;
 const CLUSTER = [[0, 0], [-4, -15], [-4, 15], [7, -8], [7, 8], [16, -18], [16, 18], [20, 0], [28, -10], [28, 10]];
 // What a fight needs from the game's content. Zones, spawns, quests, towns, dungeons and the rest stay out.
 const COMBAT_KEYS = ['classes', 'abilities', 'mobAbilities', 'talents', 'builds2', 'progression', 'weaponTypes', 'armorTypes', 'classGear',
-  'items', 'rarity', 'affixes', 'sets', 'glyphs', 'hitTable', 'resist', 'bossRules', 'mobs'];
+  'items', 'rarity', 'affixes', 'sets', 'glyphs', 'hitTable', 'resist', 'bossRules', 'mobs', 'callings'];   // callings: Epithets (?calling=1), absent without the flag
 
 export const LINE_KINDS = Object.freeze(['base', 'flat', 'increased', 'multiplied', 'crit', 'target', 'rounding', 'unattributed']);
 
@@ -72,7 +72,7 @@ function sourceNames(C) {
     if (id === 'auto') return of('skill', id, 'Auto attack');
     if (id === 'class') return of('class', id, 'Class trait');
     if (id === 'b2_baseline') return of('class', id, 'Class baseline');
-    const n = D.b2Index[id] || D.talentIndex[id];
+    const n = D.b2Index[id] || D.talentIndex[id] || ((C.content.callings || {}).nodes || {})[id];   // an Epithet node too (?calling=1)
     if (n) return of('talent', id, n.name);
     const ab = D.abilities[id];
     if (ab) return of(ab.passive && typeof ab.passive === 'object' ? 'talent' : 'skill', id, ab.name);
@@ -121,6 +121,7 @@ function createLedger(C, names, onHit, onFire) {
     };
     const ranked = Object.entries(e.talents || {}).map(([id, r]) => [D.talentIndex[id], r]);
     if (e.b2) for (const [id, r] of Object.entries(e.build.ranks)) ranked.push([D.b2Index[id], r]);
+    if (e.b2 && C.content.callings) for (const x of D.callingRanked(e)) ranked.push(x);   // Epithet nodes (?calling=1)
     for (const [n, r] of ranked) { const b = n && r ? n.byRank[Math.min(r, n.byRank.length) - 1] : null; if (b) add(b, names.byId(n.id)); }
     for (const id of e.known || []) { const p = D.abilities[id] && D.abilities[id].passive; if (p && typeof p === 'object') add(p, names.byId(id)); }
     for (const sid of Object.keys(e.sets || {})) for (const [need, b] of Object.entries(((C.content.sets || {})[sid] || {}).bonus || {})) add(b, names.byId(`${sid}_${need}`));
@@ -781,6 +782,27 @@ export function createRange(spec) {
     if (T) reset();
     return { ok: true, reason: null };
   }
+  /**
+   * Epithets (?calling=1): the hero's Epithet and its ranks, free, by the real rules (its class, at most level - 40
+   * points, tiers, and the tracks and the Epithet together within the level). null or no id: none. { ok, reason }.
+   */
+  function setCalling(sp, { force = false } = {}) {
+    if (!content.callings || !hero.b2) return { ok: false, reason: 'off' };
+    const b = hero.build, was = { calling: b.calling, callingRanks: b.callingRanks, callingTaken: b.callingTaken };
+    const back = (reason) => { Object.assign(b, was); for (const k of Object.keys(was)) if (was[k] === undefined) delete b[k]; D.forget(heroId); return { ok: false, reason }; };
+    if (!sp || sp.id == null) { delete b.calling; delete b.callingRanks; delete b.callingTaken; D.forget(heroId); if (T) reset(); return { ok: true, reason: null }; }
+    if (!(content.callings.byClass[cls] || []).includes(sp.id)) return { ok: false, reason: 'unknown' };
+    const ranks = Object.fromEntries(Object.entries(sp.ranks || {}).filter(([, n]) => n > 0));
+    b.calling = sp.id; b.callingTaken = true; b.callingRanks = {};
+    D.forget(heroId);
+    if (!force && !C.b2.callingLegal(hero, ranks)) return back('rules');
+    b.callingRanks = ranks;
+    D.forget(heroId);
+    if (!force && !C.b2.legal(hero, b.ranks)) return back('rules');
+    C.b2.syncGrants(hero);
+    if (T) reset();
+    return { ok: true, reason: null };
+  }
   /** The passive skill picks in use (levels 25 to 45): at most one side of each pick, as in play. */
   function setPassives(ids) {
     const all = mine.filter(isPassive).map((a) => a.id);
@@ -805,9 +827,10 @@ export function createRange(spec) {
   const okP = setPassives(passives), okR = setRanks(ranks, { force: !!spec.force });
   if (!okP.ok) throw new Error(`createRange: passives refused (${okP.reason})`);
   if (!okR.ok && Object.keys(ranks).length) throw new Error(`createRange: talents refused (${okR.reason})`);
+  if (spec.calling) { const okC = setCalling(spec.calling, { force: !!spec.force }); if (!okC.ok) throw new Error(`createRange: epithet refused (${okC.reason})`); }
   setTargets(spec.targets || {});
   return {
-    world, hero, level, cast, step, run, auto, fight, reset, setTargets, setRanks, setPassives, meter, canUse, layout, areaOf,
+    world, hero, level, cast, step, run, auto, fight, reset, setTargets, setRanks, setPassives, setCalling, meter, canUse, layout, areaOf,
     /** One use of a skill: { n, skill, target, cast, total, main, foes: [{ id, damage }], ring }; null once it is old. */
     use: (n) => { const u = M.uses.get(n); return u ? { n: u.n, skill: u.skill, target: u.target, cast: u.cast, tick: u.tick, total: u.total, main: u.main, foes: [...u.foes].map(([id, damage]) => ({ id, damage })), ring: u.ring } : null; },
     get targets() { return targets.slice(); },

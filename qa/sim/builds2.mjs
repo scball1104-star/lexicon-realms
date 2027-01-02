@@ -15,13 +15,23 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { duelWorld, addMob, fixtureMobs } from './_fixtures.mjs';
-import { BUILDS2, PICK_LEVELS } from '../../src/data/builds2.js';
+import { BUILDS2, PICK_LEVELS, RULES as B2_RULES, SKILL_PICKS, B2_ABILITIES } from '../../src/data/builds2.js';
 import { applySpecies, SPECIES_IDS } from '../../src/data/species.js';   // species slice 1: --species <id> (none: flag off, today's numbers)
+import { applyTaming, TAME_ID, BEAST_ID } from '../../src/data/taming.js';   // taming slice 1: TAME=1 (none: flag off, today's numbers)
+import { applyLinkSlots } from '../../src/data/link_slots.js';            // skill link slots: --links (or LR_LINKS=1): each build's suggested link from 20
+import { applyCalling } from '../../src/data/callings.js';                 // Epithets: --calling (or LR_CALLING=1): each Warden build's suggested Epithet from 41
 
 const SUB = 16, TILE = 256;
 const MAX_TICKS = 20 * 120;
 export const B2_CLASSES = ['mender', 'warden', 'scribe', 'wayfinder', 'inkblade'];
-export const NAMED_ALL = Object.fromEntries(B2_CLASSES.map((c) => [c, BUILDS2[c].builds.map((b) => ({ ...b, cls: c }))]));
+// taming slice 1 (BACKLOG 171): TAME=1 in the environment is ?tame=1. The Wayfinder's fourth signature (Beast Bond) and the
+// Packfriend join the data; every other build is untouched. A hero that takes Beast Bond has a bonded wolf (TAME_PET).
+export const B2_TAME = process.env.TAME === '1';
+const TAMED = B2_TAME ? applyTaming({ builds2: { rules: B2_RULES, classes: BUILDS2, skillPicks: SKILL_PICKS, abilities: B2_ABILITIES } }) : null;
+export const TAME_EXTRA = TAMED ? { builds2: TAMED.builds2, taming: TAMED.taming } : null;
+export const TAME_PET = { mob: 'briar_wolf', kind: 'wolf', name: 'Fern' };
+const B2_CLASS_DATA = TAMED ? TAMED.builds2.classes : BUILDS2;
+export const NAMED_ALL = Object.fromEntries(B2_CLASSES.map((c) => [c, B2_CLASS_DATA[c].builds.map((b) => ({ ...b, cls: c }))]));
 export const NAMED = NAMED_ALL.mender;
 export const B2_LEVELS = Array.from({ length: 50 }, (_, i) => i + 1);   // to the cap 50 (stage 4; 45 in stage 3, 40 in stage 2, 35 in stage 1, 30 in phase 10, 20 in phase 5)
 // Cap 50 (stage 4): the shared fixture foes (qa/sim/_fixtures.mjs) stop at 45. Past them the gate fights the same synthetic
@@ -50,8 +60,10 @@ const auraOn = (t, id, src) => t.auras.some((a) => a.id === id && (src == null |
 /** A Builds 2 Mender at `level` with `build` spent through the real rules. Returns the duel world. */
 export function makeHero(build, level, seed = 1, { x = 40, y = 15 } = {}) {
   const cls = build.cls || 'mender';
-  const ex = heroExtra(HERO_EXTRA);
-  const d = duelWorld({ seed, cls, level, x, y, learnAll: false, builds2: true, hitTable: process.env.NO_HIT_TABLE !== '1', extra: B2_SPECIES ? { ...(ex || {}), species: applySpecies({}).species } : ex });   // the live game's hit table (src/data/hittable.js)
+  const ex0 = heroExtra(HERO_EXTRA), ex = TAME_EXTRA ? { ...(ex0 || {}), ...TAME_EXTRA } : ex0;
+  const ex2 = B2_SPECIES ? { ...(ex || {}), species: applySpecies({}).species } : ex;
+  const ex3 = B2_LINKS ? { ...(ex2 || {}), linkSlots: applyLinkSlots({}).linkSlots } : ex2;
+  const d = duelWorld({ seed, cls, level, x, y, learnAll: false, builds2: true, hitTable: process.env.NO_HIT_TABLE !== '1', extra: B2_CALLING ? { ...(ex3 || {}), callings: applyCalling({}).callings } : ex3 });   // the live game's hit table (src/data/hittable.js)
   const { world, p, C } = d;
   if (B2_SPECIES) p.species = B2_SPECIES;   // species slice 1: the people's traits (data.js talentInfo reads content.species)
   p.build.firstKill = true;
@@ -65,13 +77,28 @@ export function makeHero(build, level, seed = 1, { x = 40, y = 15 } = {}) {
   // cap 35: the third signature at 35, the one the build has not taken (the last in its order)
   const sig3 = (build.signatures || []).find((id) => id !== build.signature && id !== sig2);
   if (level >= 35 && sig3) { if (!C.b2.pick(p, { level: 35, ability: sig3 })) throw new Error(`${build.id} L${level}: signature ${sig3} refused`); }
-  for (const id of build.path.slice(0, level)) if (!C.b2.learn(p, { node: id })) throw new Error(`${build.id} L${level}: cannot learn ${id} (${C.b2.whyNot(p, id)})`);
+  // Epithets (--calling): past 40 a Warden build takes its suggested Epithet; its points from 41 go there, the tracks stop at 40
+  const CL = C.content.callings, cid = CL && B2_CALLING && level > CL.level ? CL.suggested[build.id] : null;
+  for (const id of build.path.slice(0, cid ? CL.level : level)) if (!C.b2.learn(p, { node: id })) throw new Error(`${build.id} L${level}: cannot learn ${id} (${C.b2.whyNot(p, id)})`);
+  if (cid) {
+    Object.assign(p.build, { calling: cid, callingTaken: true, callingRanks: {} }); C.data.forget(p.id);
+    for (const id of CL.byId[cid].path.slice(0, level - CL.level)) if (!C.b2.learn(p, { node: id })) throw new Error(`${build.id} L${level}: cannot learn ${id} (${C.b2.whyNot(p, id)})`);
+  }
+  const LS = C.content.linkSlots;   // skill link slots (--links): the build's suggested link in the first slot from 20
+  if (LS && B2_LINKS && level >= LS.levels[0] && LS.suggested[build.id]) { p.build.links = [LS.suggested[build.id], null]; C.data.forget(p.id); }
+  if (p.known.includes(TAME_ID)) p.companion = { ...TAME_PET };   // taming slice 1: a Packfriend has bonded a wolf already
   C.stats.recalc(p); p.hp = p.hpMax; p.res.cur = p.res.kind === 'resolve' ? 0 : p.res.max;   // Resolve starts empty (the Warden)
   if (HERO_HOOK) HERO_HOOK(d, build, level);   // a test's extra (qa/tests/sets_five.test.mjs: a class set's bonus worn over the design gear)
   return d;
 }
 let HERO_HOOK = null, HERO_EXTRA = null;
 let B2_SPECIES = null;
+let B2_LINKS = process.env.LR_LINKS === '1';
+let B2_CALLING = process.env.LR_CALLING === '1';
+/** Epithets: every Warden hero makeHero builds past 40 takes its build's suggested Epithet (false: the flag off). */
+export function setB2Calling(on) { B2_CALLING = !!on; }
+/** skill link slots: every hero makeHero builds slots its build's suggested link from 20 (false: the flag off). */
+export function setB2Links(on) { B2_LINKS = !!on; }
 /** species slice 1: every hero makeHero builds is this people (null: the flag off). The dungeon bot passes its own. */
 export function setB2Species(id) { if (id != null && !SPECIES_IDS.includes(id)) throw new Error(`no species ${id}`); B2_SPECIES = id || null; }
 /** Run fn(duelWorld, build, level) on every hero makeHero builds, in a world with `extra` content merged in (null to
@@ -329,6 +356,7 @@ export const BOTS2 = {
     // no trap: Light Foot away from a foe that reaches you (out of the close-range cut); the trap builds use it on held foes
     if (!v.knows('wayfinder_briar_trap') && !world.internals.data.hasScript(p, 'b2_point_blank') && v.near(32).some((m) => !held2(m)) && v.can('wayfinder_light_foot') && p.x > 14 * TILE) return { ab: 'wayfinder_light_foot' };
     if (v.can('wayfinder_sand_kestrel') && (!objs(world, p, 'wayfinder_kestrel').length || (p.cd.b2_dive || 0) <= world.tick)) return { ab: 'wayfinder_sand_kestrel' };
+    if (p.companion && v.can(TAME_ID) && !objs(world, p, BEAST_ID).length) return { ab: TAME_ID };   // taming: the bonded beast, called back
     // Storm Quiver: on while two or more foes stand together (the arrows jump), off for one foe (it only costs Focus)
     const storm = auraOn(p, 'wayfinder_storm_quiver', p.id), pair = v.alive.filter((m) => dpx(m, t) <= 48).length >= 2;
     if (v.knows('wayfinder_storm_quiver') && storm !== pair && v.ready('wayfinder_storm_quiver')) return { ab: 'wayfinder_storm_quiver' };
@@ -384,6 +412,7 @@ export const BOTS2 = {
 function prepare(world, pid, p, cls) {
   const cast = (ab) => { world.enqueue(pid, { t: 'cast', ability: ab }); for (let i = 0; i < 70 && (world.tick < p.gcdUntil || p.cast); i++) world.step(); world.step(); };
   if (cls === 'wayfinder' && p.known.includes('wayfinder_sand_kestrel') && !objs(world, p, 'wayfinder_kestrel').length) cast('wayfinder_sand_kestrel');   // it stays now: a second press would send it away
+  if (cls === 'wayfinder' && p.companion && p.known.includes(TAME_ID) && !objs(world, p, BEAST_ID).length) cast(TAME_ID);   // taming: the bonded beast (a second press out of combat sends it away)
   if (cls === 'warden' && p.known.includes('warden_iron_muster') && !objs(world, p, 'warden_ashsworn').length) cast('warden_iron_muster');   // they stay: a second press out of combat would send them away
   // the hounds stay (2026-12-17 night): write only the missing ones. A call with both out and no foe targeted sends them away
   if (cls === 'scribe' && p.known.includes('scribe_living_words')) for (let i = 0; i < 2 && objs(world, p, 'scribe_ink_hound').length < 2; i++) cast('scribe_living_words');
@@ -499,6 +528,8 @@ if (isMain) {
   const withPack = args.includes('--pack');
   const withStruggle = args.includes('--struggle');
   if (args.includes('--species')) setB2Species(args[args.indexOf('--species') + 1]);
+  if (args.includes('--links')) setB2Links(true);
+  if (args.includes('--calling')) setB2Calling(true);
   const t0 = Date.now();
   const rows = [];
   for (const cls of only) for (const L of levels) for (const b of NAMED_ALL[cls]) rows.push({ cls, ...runBuild(b, L, runs) });
@@ -541,6 +572,9 @@ if (isMain) {
   const pass = full && ok === rows.length && tgt === rows.length && deaths === 0 && spreadOk === spreadN && strugOk === strugN;
   for (const r of rows) if (!bandOk(r) || !targetOk(r)) console.log(`MISS: ${r.cls} ${r.build} L${r.level} ttk ${f1(r.ttk)} s, deaths ${r.deaths}, wins ${r.wins}/${r.runs}`);
   if (B2_SPECIES) console.log(`species: ${B2_SPECIES}`);
+  if (B2_TAME) console.log('tame: on (TAME=1)');
+  if (B2_LINKS) console.log('links: each build\'s suggested link from 20');
+  if (B2_CALLING) console.log('epithets: each Warden build\'s suggested Epithet from 41 (tracks stop at 40)');
   console.log(`BUILDS2_DONE: classes=${only.length} cells=${rows.length} runs=${runs} solo_ok=${ok} deaths=${deaths} target_ok=${tgt} spread_ok=${spreadOk}/${spreadN}${withStruggle ? ` struggle_ok=${strugOk}/${strugN}` : ''} gate=${pass ? 'pass' : full ? 'FAIL' : 'partial'}`);
   process.exitCode = pass ? 0 : 1;
 }

@@ -17,6 +17,7 @@
 import { TILE, SUB } from './constants.js';
 import { distPx, distPxXY } from './geom.js';
 import { fitHands, mustStow } from './hands.js';   // greatbag: Greatblade holds the sword in both hands
+import { linkTooltip } from './links.js';           // skill link slots: the "Works with" line
 
 const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
 
@@ -31,6 +32,9 @@ export function createBuilds2(C) {
   const flag = (C.P && C.P.builds2) || {};
   const R = (B2 && B2.rules) || {};
   const now = () => state.tick;
+  const LS = C.content.linkSlots || null;   // skill link slots (?links=1); null: build.links is kept as stored and never read
+  const CL = C.content.callings || null;    // Epithets (?calling=1); null: build.calling and build.callingRanks ride along unread
+  const epNode = (id) => (CL && CL.nodes[id]) || null;
 
   const classData = (cls) => (B2 && B2.classes && B2.classes[cls]) || null;
   const enabledFor = (cls) => !!(flag.enabled && classData(cls) && (!flag.classes || flag.classes.includes(cls)));
@@ -66,8 +70,10 @@ export function createBuilds2(C) {
     }
     // drop ranks the data no longer has (a renamed node), and anything the rules no longer allow
     for (const id of Object.keys(b.ranks)) if (!nodeOf(e, id) || !(b.ranks[id] > 0)) delete b.ranks[id];
+    if (CL) cleanCalling(e);   // Epithets (flag on): an over-spent build (points spent in a flag-off game) gets its Epithet points back
     if (!legal(e, b.ranks)) { b.ranks = {}; b.undo = []; b.freeRespec = true; b.freeRespecWhy = b.freeRespecWhy || 'rules'; }
     for (const id of b.sigs) if (C.data.abilities[id] && !e.known.includes(id)) C.prog.learn(e, id);
+    if (LS && b.links != null) b.links = cleanLinks(e, b.links);   // link slots (flag on): an unknown or other class's id is dropped
     C.data.forget(e.id);
     syncGrants(e);
   }
@@ -110,7 +116,15 @@ export function createBuilds2(C) {
       spent += r;
       if (n.keystone) keystones++;
     }
-    return { total, spent, free: total - spent, byTrack, keystones, keystoneSlots: keystoneSlots(e.level) };
+    let calling = null;
+    if (CL) {
+      const cs = callingSpent(e);
+      spent += cs;
+      const c = C.data.callingOf(e);
+      if (c) byTrack[`ep_${c.id}`] = cs;
+      calling = { id: c ? c.id : null, spent: cs, cap: callingCap(e) };
+    }
+    return { total, spent, free: total - spent, byTrack, keystones, keystoneSlots: keystoneSlots(e.level), ...(CL ? { calling } : {}) };
   }
 
   /** Is this set of ranks a legal build for `e` (tiers, forks, keystones, max ranks, points)? */
@@ -129,12 +143,13 @@ export function createBuilds2(C) {
       if (n.keystone) keys++;
     }
     if (keys > keystoneSlots(e.level)) return false;
-    return spent <= e.level * (R.pointsPerLevel || 1);
+    return spent + (CL ? callingSpent(e) : 0) <= e.level * (R.pointsPerLevel || 1);
   }
 
   /** Why `e` cannot take one more rank of `id` now ('' when it can). */
   function whyNot(e, id) {
     if (!e.b2) return 'off';
+    if (epNode(id)) return epWhyNot(e, id);
     const n = nodeOf(e, id);
     if (!n) return 'unknown';
     const r = e.build.ranks[id] || 0;
@@ -165,11 +180,12 @@ export function createBuilds2(C) {
     if (why) return fail(e, id, why);
     if (mustStow(C.content, e, nodeOf(e, id))) return fail(e, id, 'shield_bag');   // the shield needs a bag slot: never lost
     const b = e.build;
-    b.ranks[id] = (b.ranks[id] || 0) + 1;
+    if (epNode(id)) b.callingRanks = { ...(b.callingRanks || {}), [id]: ((b.callingRanks || {})[id] || 0) + 1 };   // an Epithet node
+    else b.ranks[id] = (b.ranks[id] || 0) + 1;
     b.undo.push(id);
     while (b.undo.length > (R.undo || 3)) b.undo.shift();
     changed(e);
-    emit({ type: 'b2_talent', id: e.id, node: id, ranks: b.ranks[id], kind, free: points(e).free });
+    emit({ type: 'b2_talent', id: e.id, node: id, ranks: epNode(id) ? b.callingRanks[id] : b.ranks[id], kind, free: points(e).free });
     return true;
   }
 
@@ -179,6 +195,7 @@ export function createBuilds2(C) {
     if (e.inCombat) return fail(e, null, 'combat');
     const b = e.build;
     const id = b.undo[b.undo.length - 1];
+    if (id && epNode(id) && CL) return epUndo(e, id);   // an Epithet point
     if (!id || !(b.ranks[id] > 0)) return fail(e, null, 'empty');
     const next = { ...b.ranks, [id]: b.ranks[id] - 1 };
     if (!next[id]) delete next[id];
@@ -219,7 +236,7 @@ export function createBuilds2(C) {
     if (!e.b2) return fail(e, null, 'off');
     if (e.inCombat) return fail(e, null, 'combat');
     const b = e.build;
-    if (!Object.keys(b.ranks).length && !b.freeRespec) return fail(e, null, 'empty');
+    if (!Object.keys(b.ranks).length && !b.freeRespec && !(CL && callingSpent(e) > 0)) return fail(e, null, 'empty');
     const rc = respecCost(e);
     if (rc.where === 'lantern' && !atLantern(e)) return fail(e, null, 'lantern');
     if (rc.where === 'trainer') {
@@ -232,6 +249,7 @@ export function createBuilds2(C) {
     b.freeRespec = false;
     b.ranks = {};
     b.undo = [];
+    if (CL && b.callingRanks) b.callingRanks = {};   // Epithets: a respec refunds its points too (the Epithet itself is kept)
     changed(e);
     emit({ type: 'b2_respec', id: e.id, cost: rc.cost, where: rc.where, free: points(e).free, freeRespecUsed: wasFree, gold: e.gold || 0 });
     return true;
@@ -311,6 +329,8 @@ export function createBuilds2(C) {
   /** The next node on the leaning's path that the hero has not reached and can take now (the gold star). */
   function suggested(e) {
     if (!e.b2) return null;
+    const ep = CL ? epSuggested(e) : null;   // Epithets: with one chosen, its path first while it has points
+    if (ep) return ep;
     const lb = leaningOf(e);
     if (!lb) return null;
     const want = {};
@@ -356,9 +376,195 @@ export function createBuilds2(C) {
     for (const p of picksOpen(e)) emit({ type: 'b2_pick_ready', id: e.id, level: p.level, options: p.options });
   }
 
+  // ------------------------------------------------------------------------------------------------ skill link slots
+  // ?links=1 (src/data/link_slots.js): content.linkSlots. Two slots (levels 20 and 40); each holds one of the class's links.
+  // Slotting, swapping and emptying are free, out of combat, at a lantern (the report's recommended rules). The sim reads
+  // build.links in src/sim/data.js (linksSlotted); with the flag off a stored list rides along untouched.
+  function cleanLinks(e, list) {
+    const mine = LS.byClass[e.cls] || [], out = [];
+    for (let i = 0; i < LS.levels.length; i++) {
+      const id = Array.isArray(list) ? list[i] : null;
+      out.push(typeof id === 'string' && mine.includes(id) && C.data.abilities[id] && !out.includes(id) ? id : null);
+    }
+    return out;
+  }
+  /** b2_link { slot: 0 | 1, link: id | null }: slot a link (from the other slot too: it moves), or empty the slot. */
+  function setLink(e, cmd = {}) {
+    if (!LS || !e.b2) return fail(e, cmd.link || null, 'off');
+    const i = cmd.slot | 0, lv = LS.levels[i];
+    if (lv == null || i !== cmd.slot) return fail(e, cmd.link || null, 'unknown');
+    if (e.level < lv) return fail(e, cmd.link || null, 'level');
+    const id = cmd.link == null || cmd.link === '' ? null : cmd.link;
+    if (id != null && !((LS.byClass[e.cls] || []).includes(id) && C.data.abilities[id])) return fail(e, id, 'unknown');
+    if (e.inCombat) return fail(e, id, 'combat');
+    if (!atLantern(e)) return fail(e, id, 'lantern');
+    const b = e.build;
+    const cur = cleanLinks(e, b.links);
+    if (cur[i] === id) return fail(e, id, 'same');
+    const was = cur[i];
+    if (id != null) for (let k = 0; k < cur.length; k++) if (cur[k] === id) cur[k] = null;   // from the other slot: it moves
+    cur[i] = id;
+    b.links = cur;
+    changed(e);
+    emit({ type: 'b2_link', id: e.id, slot: i, link: id, was: was || null });
+    return true;
+  }
+  /** The HUD's view of the slots (null with the flag off): what is slotted, the class's links, the "Works with" lines. */
+  const linkLines = new Map();      // hero id -> { key, lines }: the lines cost a probe per skill, so only when the build changes
+  function linkView(e) {
+    if (!LS || !e.b2) return null;
+    const ids = LS.byClass[e.cls] || [];
+    const info = C.data.talentInfo(e);
+    const key = `${info.key}|${e.level}|${(e.known || []).join(',')}`;
+    let c = linkLines.get(e.id);
+    if (!c || c.key !== key) {
+      const lines = {}, works = {};
+      for (const id of ids) { lines[id] = linkTooltip(C.data, e, id); works[id] = C.data.abilities[id] && C.data.abilities[id].linkKind === 'link' ? C.data.linkTargets(e, id) : []; }
+      c = { key, lines, works, changed: { ...info.linked } };
+      for (const id of e.known || []) if (C.data.abilities[id] && !C.data.abilities[id].passive) C.data.ability(e, id);   // fills info.linked
+      c.changed = Object.fromEntries(Object.entries(info.linked).map(([k, v]) => [k, v.filter((x) => ids.includes(x))]).filter(([, v]) => v.length));
+      linkLines.set(e.id, c);
+    }
+    const slots = cleanLinks(e, e.build.links);
+    return { levels: [...LS.levels], slots, open: LS.levels.map((lv) => e.level >= lv), options: [...ids], lines: c.lines, works: c.works, changed: c.changed,
+      atLantern: atLantern(e), inCombat: !!e.inCombat };
+  }
+
+  // ------------------------------------------------------------------------------------------------ Epithets
+  // ?calling=1 (src/data/callings.js): content.callings. At 40 the class trainer offers the class's Epithets; the hero's
+  // points from 41 go into the Epithet or the tracks (shared, no new points), at most level - 40 into the Epithet.
+  // build.calling (an id) and build.callingRanks ({ node: ranks }) are optional fields: with the flag off they ride along
+  // in the save untouched, and an unknown id plays as none (data.js callingOf).
+  const callingCap = (e) => (CL ? Math.max(0, e.level - (CL.pointsFrom - 1)) : 0);
+  const epTierNeed = (tier) => (tier - 1) * (CL.tierStep || 2);
+  /** Points in the hero's Epithet (only the chosen one's nodes, and only when it applies: its class, from 40). */
+  function callingSpent(e) { let n = 0; for (const [, r] of C.data.callingRanked(e)) n += r; return n; }
+  /** Is this set of Epithet ranks legal for `e` (the chosen Epithet's nodes, max ranks, tiers, the level - 40 cap)? */
+  function epLegal(e, ranks) {
+    const c = C.data.callingOf(e);
+    let spent = 0;
+    for (const [id, r] of Object.entries(ranks || {})) {
+      if (!r) continue;
+      const n = epNode(id);
+      if (!c || !n || n.calling !== c.id || r > n.maxRanks || r !== (r | 0) || r < 0) return false;
+      spent += r;
+    }
+    for (const [id, r] of Object.entries(ranks || {})) {
+      if (!r) continue;
+      const n = epNode(id);
+      let below = 0;
+      for (const [id2, r2] of Object.entries(ranks)) { const m = epNode(id2); if (m && m.tier < n.tier) below += r2; }
+      if (below < epTierNeed(n.tier)) return false;
+    }
+    return spent <= callingCap(e);
+  }
+  function cleanCalling(e) {
+    const b = e.build;
+    if (b.callingRanks == null && b.calling == null) return;
+    if (b.callingRanks != null && (typeof b.callingRanks !== 'object' || Array.isArray(b.callingRanks))) b.callingRanks = {};
+    if (!b.callingRanks) return;
+    const c = C.data.callingOf(e);
+    // an unknown or other class's Epithet (or under 40): its ranks are kept as stored and count for nothing
+    if (!c) return;
+    let trackSpent = 0;
+    for (const [id, r] of Object.entries(b.ranks)) if (nodeOf(e, id)) trackSpent += r;
+    const over = trackSpent + callingSpent(e) > e.level * (R.pointsPerLevel || 1);
+    if (over || !epLegal(e, b.callingRanks)) {
+      // the report's guard: points spent on the tracks in a flag-off game, or rules that changed: the Epithet's points come
+      // back and the hero gets a free respec to sort the rest
+      b.callingRanks = {};
+      b.undo = b.undo.filter((id) => !epNode(id));
+      b.freeRespec = true; b.freeRespecWhy = b.freeRespecWhy || 'calling';
+    }
+  }
+  function epWhyNot(e, id) {
+    if (!CL) return 'off';
+    const n = epNode(id), c = C.data.callingOf(e);
+    if (!n || n.cls !== e.cls) return 'unknown';
+    if (!c || n.calling !== c.id) return 'calling';
+    const r = (e.build.callingRanks || {})[id] || 0;
+    if (r >= n.maxRanks) return 'max';
+    const pts = points(e);
+    if (pts.free <= 0) return 'points';
+    if (pts.calling.spent >= pts.calling.cap) return 'epithet';
+    if (pts.calling.spent < epTierNeed(n.tier)) return 'tier';
+    return '';
+  }
+  function epUndo(e, id) {
+    if (e.inCombat) return fail(e, null, 'combat');
+    const b = e.build;
+    if (!((b.callingRanks || {})[id] > 0)) return fail(e, null, 'empty');
+    const next = { ...b.callingRanks, [id]: b.callingRanks[id] - 1 };
+    if (!next[id]) delete next[id];
+    if (!epLegal(e, next)) return fail(e, id, 'dependency');
+    b.undo.pop();
+    b.callingRanks = next;
+    changed(e);
+    emit({ type: 'b2_talent', id: e.id, node: id, ranks: next[id] || 0, kind: 'undo', free: points(e).free });
+    return true;
+  }
+  /** The next node on the chosen Epithet's path, while it has points (null otherwise). */
+  function epSuggested(e) {
+    const c = C.data.callingOf(e);
+    if (!c) return null;
+    const pts = points(e);
+    if (pts.free <= 0 || pts.calling.spent >= pts.calling.cap) return null;
+    const want = {}, have = e.build.callingRanks || {};
+    for (const id of c.path) {
+      want[id] = (want[id] || 0) + 1;
+      if ((have[id] || 0) >= want[id]) continue;
+      return epWhyNot(e, id) ? null : id;
+    }
+    return null;
+  }
+  /**
+   * b2_calling { calling, npc }: choose (or change) the Epithet at the class trainer, from level 40, out of combat. The
+   * first choice is free and gives one free respec; a change costs today's respec price (free while a free respec is
+   * owed, which it uses) and refunds the Epithet's points. The tracks are kept either way.
+   */
+  function chooseCalling(e, cmd = {}) {
+    if (!CL || !e.b2) return fail(e, cmd.calling || null, 'off');
+    const id = cmd.calling;
+    if (typeof id !== 'string' || !(CL.byClass[e.cls] || []).includes(id)) return fail(e, id || null, 'unknown');
+    if (e.level < CL.level) return fail(e, id, 'level');
+    if (e.inCombat) return fail(e, id, 'combat');
+    if (!trainerNear(e, cmd.npc)) return fail(e, id, 'range');
+    const b = e.build;
+    const was = C.data.callingOf(e) ? b.calling : null;
+    if (was === id) return fail(e, id, 'same');
+    const first = !b.callingTaken;
+    let cost = 0, usedFree = false;
+    if (!first) {
+      const rc = respecCost(e);
+      if (rc.where === 'free') usedFree = true;
+      else if (rc.where === 'trainer') cost = rc.cost;
+      if ((e.gold || 0) < cost) return fail(e, id, 'gold');
+      if (cost) { e.gold = (e.gold || 0) - cost; b.respecs = (b.respecs || 0) + 1; }
+      if (usedFree) b.freeRespec = false;
+    }
+    b.calling = id;
+    b.callingRanks = {};
+    b.undo = b.undo.filter((x) => !epNode(x));
+    if (first) { b.callingTaken = true; b.freeRespec = true; b.freeRespecWhy = 'calling'; }
+    changed(e);
+    emit({ type: 'b2_calling', id: e.id, calling: id, was, cost, first, gold: e.gold || 0, free: points(e).free });
+    return true;
+  }
+  /** The HUD's view (null with the flag off): the class's Epithets, the chosen one, its ranks and points, and the rules. */
+  function callingView(e) {
+    if (!CL || !e.b2) return null;
+    const c = C.data.callingOf(e), pts = points(e), b = e.build;
+    const ranks = {}, why = {};
+    for (const cid of CL.byClass[e.cls] || []) for (const id of CL.byId[cid].nodes) { ranks[id] = c && c.id === cid ? ((b.callingRanks || {})[id] || 0) : 0; why[id] = epWhyNot(e, id); }
+    const rc = respecCost(e);
+    return { level: CL.level, pointsFrom: CL.pointsFrom, options: [...(CL.byClass[e.cls] || [])], chosen: c ? c.id : null, taken: !!b.callingTaken,
+      open: e.level >= CL.level, spent: pts.calling.spent, cap: pts.calling.cap, free: pts.free, ranks, why, suggested: epSuggested(e),
+      trainerNear: !!trainerNear(e), changeCost: b.callingTaken ? (rc.where === 'trainer' ? rc.cost : 0) : 0, inCombat: !!e.inCombat };
+  }
+
   /** The save view (world.saveFields). */
   const saveOf = (e) => clone(e.build || emptyBuild());
 
   return { enabledFor, attach, points, legal, whyNot, learn, undo, respec, respecCost, atLantern, picksOpen, pick, trainOffer, buyBack,
-    suggested, spendSuggested, setLeaning, setAuto, autoSpend, onLevel, onKill, keystoneSlots, saveOf, leaningOf, syncGrants, sigOpen };
+    suggested, spendSuggested, setLeaning, setAuto, autoSpend, onLevel, onKill, keystoneSlots, saveOf, leaningOf, syncGrants, sigOpen, setLink, linkView, chooseCalling, callingView, callingLegal: epLegal };
 }

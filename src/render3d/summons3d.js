@@ -8,6 +8,8 @@
 //   groundSummon(e)    the bell or the well that stands in a healer's ring (Great Bell, Well of Names), or null
 import * as THREE from '../vendor/three/three.module.min.js';
 import { beastBody } from './creatures.js';
+import { buildCreature } from './creature_kit.js';
+import { RECIPES } from './creature_recipes.js';
 import { radial } from './textures.js';
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
@@ -149,9 +151,21 @@ async function inkHound(L) {
   return c;
 }
 
-export const isSummon3d = (e) => e.kind === 'object' && /^summon_(kestrel|light|hound)$/.test(e.sprite || '');
+// ---------------------------------------------------------------- a bonded beast (taming slice 1, ?tame=1 only)
+// The wild foe's own kit body (e.beast: its mob template; an unknown one is the Briar Wolf), a size smaller, with the kit's
+// collar part in leaf green: the bond mark. Its own recipe id, so the kit caches it apart from the wild one.
+const BOND_GREEN = '#58b848';
+function bondedBeast(e) {
+  const base = RECIPES[e.beast] || RECIPES.briar_wolf;
+  const recipe = { ...base, id: `${base.id}__bonded`, size: (base.size || 1) * 0.88, parts: [...(base.parts || []), 'collar'], palette: { ...(base.palette || {}), metal: BOND_GREEN } };
+  const c = buildCreature(THREE, recipe);
+  c.family = 'kit';
+  return c;
+}
+
+export const isSummon3d = (e) => e.kind === 'object' && /^summon_(kestrel|light|hound|beast)$/.test(e.sprite || '');
 export async function summonBody(L, e) {
-  const c = e.sprite === 'summon_kestrel' ? kestrel() : e.sprite === 'summon_light' ? kindredLight() : await inkHound(L);
+  const c = e.sprite === 'summon_kestrel' ? kestrel() : e.sprite === 'summon_light' ? kindredLight() : e.sprite === 'summon_beast' ? bondedBeast(e) : await inkHound(L);
   return { type: 'creature', c, lights: c.lights, height: c.height, sig: 'obj' };
 }
 

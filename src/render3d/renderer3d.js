@@ -755,9 +755,9 @@ export function createRenderer3D(canvas, assets, opts = {}) {
       if (!e.cast || e.dead || e.zone !== state.zoneId) continue;
       const ab = abl[e.cast.ability];
       if (!ab || !ab.telegraph || !ab.area) continue;
-      const self = actors.at(e.id, 'feet');
+      const self = actors.at(e.id, 'sim');   // meleeoverlap: the sim's spot (a body may be drawn a little aside), where the blow is tested
       if (!self) continue;
-      const tgt = e.cast.target != null ? actors.at(e.cast.target, 'feet') : null;
+      const tgt = e.cast.target != null ? actors.at(e.cast.target, 'sim') : null;
       let p = self;
       if (ab.area.at === 'target' && tgt) p = tgt;
       else if (ab.area.at === 'ground') p = e.cast.at ? new THREE.Vector3(e.cast.at.x / PX, 0, e.cast.at.y / PX) : (tgt || self);
@@ -1000,6 +1000,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
     fx3.lite = hLite;   // combat feel: Low quality and phones play the small spark size only
     // hit stop slows the drawn bodies only, never the sim (Options: "Screen shake and hit stop" Off turns it off)
     actors.viewer = view.followId != null ? view.followId : state.playerId;   // Under the Water: dive spots show to a swimmer
+    actors.ground = zones[view.zone] || null;   // meleeoverlap: bodies pushed apart stay out of walls
     actors.sync(prevSnap, snap, alpha, view.zone, now, fx3.screen.hitstop > 0 && view.shake !== false ? dt * fx3.stopRate : dt, fx3, focus, hpose ? dev.actorR || hpose.actorR : (14 + 18 / (view.zoom || 1)) * distK, inView);
     if (phys) phys.step(fx3.screen.hitstop > 0 && view.shake !== false ? dt * fx3.stopRate : dt, now, { zoneKey: keyOf(view.zone), zone, group: shown && shown.group, actors: actors.list });   // phys lane
     const me = view.followId != null ? actors.get(view.followId) : null;

@@ -89,6 +89,18 @@ function baseEntity(id, kind, zone, tx, ty) {
   };
 }
 
+const COMPANION_ID = /^[a-z][a-z0-9_]{0,39}$/;
+/** taming slice 1: a save's companion field, { mob, kind, name } of short plain strings, else null. An unknown mob or kind
+ *  is kept (a newer build may know it) and plays as the default wolf. Here, not in src/sim/taming.js, so the field is kept
+ *  with the flag off while no taming module loads. */
+export function cleanCompanion(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const { mob, kind, name } = raw;
+  if (typeof mob !== 'string' || !COMPANION_ID.test(mob) || typeof kind !== 'string' || !COMPANION_ID.test(kind)) return null;
+  if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z '-]{0,15}$/.test(name)) return null;
+  return { mob, kind, name };
+}
+
 export function createWorld({ seed = 1, content, systems = [], day = 0 }) {
   if (!content || !content.zones) throw new Error('createWorld needs content.zones');
   // day: the bounty boards' day index (src/sim/quests.js), a whole number from the client; never read from a clock here
@@ -190,6 +202,7 @@ function wrap(state, content0, rng, systems) {
     C.content = { ...content, weaponTypes: content.weaponTypes || {}, mobs: content.mobs || {}, npcs: content.npcs || {} };
     C.data = createData(content);
     C.stats = createStats(C);
+    C.taming = content.taming && typeof content.taming.create === 'function' ? content.taming.create(C) : null;   // taming slice 1 (src/sim/taming.js, loaded by ?tame=1 only)
     C.scripts = createScripts(C);
     C.combat = createCombat(C);
     C.ai = createAi(C);
@@ -318,6 +331,7 @@ function wrap(state, content0, rng, systems) {
   }
   function killCreditFor(mob, p) {
     if (!content.items) return;
+    if (mob.tamedBy != null) return;              // taming slice 1: a bonded beast left its camp; quests and XP count it, no loot
     // BACKLOG 219: a foe in the Long Descent drops nothing from the world's stream (a run's finds come from its seed); the
     // place's boss bookkeeping (slain counts, the boss death line, its adds) still runs
     if (DS && DS.isRunZone(mob.zone)) { if (DG) DG.onKill(mob, p, { items: [], gold: 0 }); DS.onKill(mob, p); return; }
@@ -490,6 +504,7 @@ function wrap(state, content0, rng, systems) {
       });
       if (spec.party != null) e.party = spec.party;          // online co-op: the room's party (docs/NET.md); solo has none
       AP.restore(e, spec);                                   // wave 6: the hero's own look (spec.app, clamped); none = today's
+      { const comp = cleanCompanion(spec.companion); if (comp) e.companion = comp; }   // taming slice 1: the bonded beast (optional; kept with the flag off too)
       { const sp = cleanSpeciesId(spec.species); if (sp) e.species = sp; }   // species slice 1: kept as stored, even unknown (it plays as Hearthkin)
       if (combatOn) {
         const cls = C.data.classes[e.cls];
@@ -563,6 +578,7 @@ function wrap(state, content0, rng, systems) {
       if (e.app) out.app = { ...e.app };          // wave 6: the hero's own look (missing = today's look)
       if (e.species) out.species = e.species;     // species slice 1 (optional; old builds ignore it, so state carries it to the cloud)
       if (e.noHelm) out.noHelm = true;            // peyfix: the helmet is worn but not drawn (missing = drawn; SAVE_VERSION unchanged)
+      if (e.companion) out.companion = { ...e.companion };   // taming slice 1: { mob, kind, name } of the bonded beast (optional; SAVE_VERSION stays 2)
       { const gs = seenMask(content, e); if (gs) out.glyphSeen = gs; }   // wave 9 music: letters ever found (missing = what the hero holds)
       if (!combatOn) return out;
       out.hp = e.dead ? e.hpMax : e.hp;
@@ -874,6 +890,8 @@ function wrap(state, content0, rng, systems) {
       case 'b2_leaning': if (combatOn) C.b2.setLeaning(e, cmd); return;
       case 'b2_auto': if (combatOn) C.b2.setAuto(e, cmd); return;
       case 'b2_suggest': if (combatOn) C.b2.spendSuggested(e); return;
+      case 'b2_link': if (combatOn) C.b2.setLink(e, cmd); return;            // skill link slots (?links=1); refused 'off' without the flag
+      case 'b2_calling': if (combatOn) C.b2.chooseCalling(e, cmd); return;   // Epithets (?calling=1), at the class trainer; refused 'off' without the flag
       case 'chest_store': case 'chest_take': case 'chest_move': case 'chest_row': case 'chest_sort': if (ST) ST.command(e, cmd); return;
       case 'glyph_socket': case 'glyph_remove': if (GL) GL.command(e, cmd); return;
       case 'prof_train': case 'prof_recipe': case 'prof_unlearn': case 'prof_pickup': case 'prof_craft': case 'prof_cancel': case 'prof_fish': if (PF) PF.command(e, cmd); return;
@@ -882,6 +900,7 @@ function wrap(state, content0, rng, systems) {
       case 'send_away': if (combatOn) C.combat.sendAllAway(e); return;   // wardencall2: the send-away button (every summon that stays)
       case 'renown_pick': if (C.renown) C.renown.command(e, cmd); return; // Renown reward on the character panel
       case 'helm_show': AP.setHelm(e, cmd); return;                     // peyfix: draw the helmet or not (looks only, stats stay)
+      case 'companion_name': if (!combatOn || !C.taming || !C.taming.rename(e, cmd.name)) return reject(id, cmd, 'companion'); return;   // taming slice 1: a name from the list
       case 'set_app': AP.set(e, cmd); return;                           // wave 6: a new look, at the mirror the hero opened
       case 'set_species': {                                             // species slice 1: the one-time card (a hero with none picks once)
         const sp = cleanSpeciesId(cmd.species);
@@ -1485,6 +1504,7 @@ function wrap(state, content0, rng, systems) {
       if (e.app) o.app = { ...e.app };          // wave 6: the hero's own look; every co-op friend draws it from this
       if (e.species && content.species) o.species = e.species;   // species slice 1: friends draw the people (flag on only)
       if (e.noHelm) o.noHelm = true;            // peyfix: the helmet is hidden (the head entry below is marked, gear.js reads it)
+      if (e.companion && content.taming) o.companion = { ...e.companion };   // taming slice 1: the bonded beast (flag on only)
       Object.assign(o, EM.publicOf(e));          // wave 7 anim: emote ({ id, tick } | null), friends see the hop and the wave
       if (e.leaving) o.leaving = { start: e.leaving.start, end: e.leaving.end };   // peydoor: the leave_zone channel (the bar)
       if (combatOn) {
@@ -1522,6 +1542,7 @@ function wrap(state, content0, rng, systems) {
       o.windup = e.windup && !e.dead && state.tick <= e.windup.at ? { kind: e.windup.kind, start: e.windup.start, at: e.windup.at, target: e.windup.target ?? null } : null;
     }
     if (WD && e.kind === 'object' && (e.wdoor || e.wstone)) Object.assign(o, WD.publicOf(e) || {});   // word doors
+    if (e.kind === 'object' && e.beast) o.beast = e.beast;              // taming slice 1: the bonded beast's look (the wild foe's own body)
     if (e.kind === 'object' && e.dive) o.dive = { ...e.dive };          // Under the Water: a dive spot (drawn only for a swimmer)
     if (e.kind === 'object' && e.kelp) o.kelp = { ready: state.tick >= e.kelp.readyAt };   // Under the Water: kelp (slice 2)
     if (RD && (e.kind === 'player' || e.rstone)) Object.assign(o, RD.publicOf(e) || {});   // wave 9 riddles: a stone, a hero's solved count
