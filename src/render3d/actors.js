@@ -30,7 +30,7 @@ import { bodyWalk } from './lod_kit.js';   // perf60: hidden bodies stay out of 
 import { tollingHammersLook, wearsLegend } from './legend_kit.js';   // the skill legendaries (2026-11-27): Tolling Hammers
 
 import { isSummon3d, summonBody, inkOver, groundSummon } from './summons3d.js';   // the heroes' summons (playtest 12/22)
-import { targetOffsets, easeOffset, ellipseRad, openGround, walkLevel, WALK_PX, ZERO } from '../render/body_space.js';   // meleeoverlap: bodies apart where drawn
+import { targetOffsets, easeOffset, moveOpen, ellipseRad, openGround, walkLevel, WALK_PX, ZERO } from '../render/body_space.js';   // meleeoverlap: bodies apart where drawn
 let spKit = null;   // species slice 1: species_kit.js, loaded on the first body with a people (spec.species: ?species=1 only)
 const speciesKit = () => spKit || (spKit = import('./species_kit.js').catch((err) => { spKit = null; throw err; }));
 
@@ -650,10 +650,12 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       const x = same ? p.x + (e.x - p.x) * alpha : e.x, y = same ? p.y + (e.y - p.y) * alpha : e.y;
       const sx = x / PX, sz = y / PX;   // the sim spot
       const mvx = sx - (same && a.simX != null ? a.simX : sx), mvz = sz - (same && a.simZ != null ? a.simZ : sz);   // its own walking, not the push
+      const psx = same && a.simX != null ? a.simX * PX : x, psy = same && a.simZ != null ? a.simZ * PX : y;   // last frame's sim spot (px)
       a.simX = sx; a.simZ = sz;
       // meleeoverlap: the drawn spot, eased toward this frame's push (a corpse lies where it fell; a jump to a new place resets it)
       const o0 = same ? a.off || ZERO : ZERO;
-      const o = e.dead && e.kind === 'mob' ? o0 : easeOffset(o0, (spaceT && spaceT.get(e.id)) || ZERO, dt);
+      const t = (spaceT && spaceT.get(e.id)) || ZERO;
+      const o = moveOpen(groundOf.free, psx, psy, x, y, o0, e.dead && e.kind === 'mob' ? o0 : easeOffset(o0, t, dt), t);   // moved on open ground: never into or through a wall
       a.off = o;
       const nx = sx + o[0] / PX, nz = sz + o[1] / PX;
       const offV = Math.hypot(o[0] - o0[0], o[1] - o0[1]) / PX / Math.max(1e-3, dt);   // m/s the push moves it

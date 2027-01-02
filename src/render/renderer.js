@@ -35,7 +35,7 @@ import { isPlaceZone, doorMouths } from './dungeon_plan.js';
 import { placeLive, drawBrazier, drawFlames, drawDoorMouth, drawTelegraphs2d, drawDoorLabels2d } from './dungeon2d.js';
 import { drawBossMarks2d } from './boss_marks2d.js';   // wave 10 dbosses: the boss fight ground marks
 import { drawRealms2Ground, drawRealms2Over } from './realms2_2d.js';
-import { targetOffsets, easeOffset, openGround, walkLevel, WALK_PX, ZERO } from './body_space.js';   // meleeoverlap: bodies apart where drawn
+import { targetOffsets, easeOffset, moveOpen, openGround, walkLevel, WALK_PX, ZERO } from './body_space.js';   // meleeoverlap: bodies apart where drawn
 import { SPECIES } from '../data/species.js';   // species slice 1: the 2D view only tints a people's hero (?species=1 sends e.species)   // wave 3 realms2: lantern cones, fog banks, the sandstorm
 
 function canvas2d(w, h) {
@@ -167,6 +167,7 @@ export function createRenderer(canvas, assets, { zones, abilities = null }) {
   const spaceOff = typeof location !== 'undefined' && /[?&]bodyspace=0(&|$)/.test(location.search || '');
   let spaceCur = new Map();      // id -> drawn offset [ox, oy] px
   let spaceWalk = new Map();     // id -> walking level (body_space.js walkLevel)
+  let spaceSim = new Map();      // id -> last frame's sim spot [x, y] px (the drawn spot moves from there, body_space.js moveOpen)
   const footR = new Map();       // id -> footprint radius (px): half the width of its drop shadow (as drawn below), last frame
   let groundOf = { zone: null, free: null };   // the zone's open-ground test, made once per zone
   function spaceOffsets(ents, simPos, prevById, view, dt, zone) {
@@ -183,14 +184,17 @@ export function createRenderer(canvas, assets, { zones, abilities = null }) {
     spaceWalk = walk;
     if (groundOf.zone !== zone) groundOf = { zone, free: openGround(zone) };
     const tgt = list.length > 1 ? targetOffsets(list, groundOf.free) : null;
-    const next = new Map();
+    const next = new Map(), sims = new Map();
     for (const e of ents) {
-      const p = prevById.get(e.id);
-      const o0 = (p && p.zone === e.zone && spaceCur.get(e.id)) || ZERO;
-      const o = e.dead && e.kind === 'mob' ? o0 : easeOffset(o0, (tgt && tgt.get(e.id)) || ZERO, dt);   // a corpse lies where it fell
+      const p = prevById.get(e.id), same = p && p.zone === e.zone;
+      const o0 = (same && spaceCur.get(e.id)) || ZERO;
+      const t = (tgt && tgt.get(e.id)) || ZERO;
+      let o = e.dead && e.kind === 'mob' ? o0 : easeOffset(o0, t, dt);   // a corpse lies where it fell
+      const sp = simPos.get(e.id);
+      if (sp) { const ps = (same && spaceSim.get(e.id)) || sp; o = moveOpen(groundOf.free, ps[0], ps[1], sp[0], sp[1], o0, o, t); sims.set(e.id, sp); }   // moved on open ground: never into or through a wall
       if (o !== ZERO) next.set(e.id, o);
     }
-    spaceCur = next;
+    spaceCur = next; spaceSim = sims;
     if (footR.size > ents.length + 32) { const here = new Set(ents.map((e) => e.id)); for (const id of footR.keys()) if (!here.has(id)) footR.delete(id); }
     return next;
   }
@@ -314,7 +318,7 @@ export function createRenderer(canvas, assets, { zones, abilities = null }) {
     // red ground warnings for telegraphed casts (bosses), under every actor
     dev.telegraphs = drawTelegraphs2d(g, snap, abilities, (id) => { const p = simPos.get(id); return p || null; }, cam, zoneId);   // meleeoverlap: where the blow is tested
     dev.bossMarks = drawBossMarks2d(g, snap.bossMarks, cam, zoneId, (snap.tick || 0) / 20);   // wave 10 dbosses
-    dev.cones = drawRealms2Ground(g, snap, (id) => pos.get(id) || null, cam, zoneId);
+    dev.cones = drawRealms2Ground(g, snap, (id) => simPos.get(id) || null, cam, zoneId);   // meleeoverlap: the lantern cone shows what the sim sees, from the sim spot
 
     // shadows (lean with the sun, fainter at night) and the target ring go under every sprite
     const lean = sky.sun.lean;

@@ -11,7 +11,10 @@
 //   walkLevel(m, walking, dt) -> m                     a body's walking level, eased (fast up, slow down)
 //   easeOffset(cur, tgt, dt) -> [ox, oy]                one frame of a body's drawn offset toward its target
 //   ellipseRad(foot, yaw) -> rad(ux, uy)                an ellipse footprint turned with the body (3D); 2D uses a circle
-//   openGround(zone) -> free(x, y) | null                 a push never draws a body inside a wall
+//   openGround(zone) -> free(x, y) | null                 a push never draws a body inside or through a wall
+//   keepOpen(free, x, y, o) -> [ox, oy]                   an offset from the sim spot (x, y) cut short before the first
+//                                   blocked ground on its way out (the push targets)
+//   moveOpen(free, px, py, x, y, o0, o) -> [ox, oy]      the eased offset, the drawn spot moved (not placed) on open ground
 //
 // Rules (why each one):
 //   - The push is a pure function of this frame's sim positions (recomputed from zero, a fixed pair order, a few
@@ -23,7 +26,11 @@
 //   - The drawn offset follows that target with an ease and a speed cap, so a body that appears, dies or is let go
 //     slides into place instead of popping.
 //   - The viewer's own hero is never moved (w 0): the camera, the click, the ground rings and the dodge read stay true.
-//   - A push never draws a body in a wall: it is shortened to the open ground (a foe backed onto a wall stays touching).
+//   - A push never draws a body in a wall or through one (verify M1: testing only the end point drew a bear 1.35 m past
+//     a post). The push target is walked out from the sim spot in half-px steps and stops before the first blocked
+//     step (keepOpen). The drawn spot then moves to it in half-px steps that never enter blocked ground (moveOpen), so a body
+//     whose sim spot walks up to a wall stops at the wall, and one pushed along past a post's corner slides by the post
+//     instead of jumping back to the sim's side (a straight cut from the sim spot each frame popped 1.4 m there).
 export const TAPER = 0.4;          // below this share of the summed sizes the sim distance wins back, linearly to 0
 export const PASSES = 3;
 export const EASE = 16;            // 1/s: the drawn offset closes most of the way to its target in about 0.15 s
@@ -74,14 +81,75 @@ export function targetOffsets(bodies, free = null) {
     let x = ox[i], y = oy[i]; const L = Math.hypot(x, y), cap = bodies[i].cap;
     if (cap != null && L > cap) { x *= cap / L; y *= cap / L; }
     const B = bodies[i];
-    if (free && (x || y) && !free(B.x + x, B.y + y) && free(B.x, B.y)) {
-      let k = 1;
-      while (k > 0 && !free(B.x + x * k, B.y + y * k)) k = Math.max(0, k - 0.125);
-      x *= k; y *= k;
-    }
-    out.set(B.id, [x, y]);
+    out.set(B.id, free && (x || y) ? keepOpen(free, B.x, B.y, [x, y]) : [x, y]);
   }
   return out;
+}
+
+export const PATH_STEP = 0.5; // px: the step of the walks on the ground (a tile is 16; a step cuts a corner by at most a quarter px)
+
+/** An offset `o` ([ox, oy] px) from the sim spot (x, y), kept on open ground: walked out from the sim spot in steps of
+ *  at most PATH_STEP and stopped at the last open step before the first blocked one, so it never ends in a wall or on
+ *  its far side. A sim spot that is itself not open ground (a cell the grid does not call open) counts from the first
+ *  open step on. free null, a zero offset, or a way that never meets open ground: `o` as it is. */
+export function keepOpen(free, x, y, o) {
+  if (!free || !o || (o[0] === 0 && o[1] === 0)) return o;
+  const n = Math.max(1, Math.ceil(Math.hypot(o[0], o[1]) / PATH_STEP));
+  let seen = false, last = -1;
+  for (let s = 0; s <= n; s++) {
+    const k = s / n;
+    if (free(x + o[0] * k, y + o[1] * k)) { seen = true; last = k; } else if (seen) break;
+  }
+  if (!seen || last === 1) return o;
+  return last <= 0 ? ZERO : [o[0] * last, o[1] * last];
+}
+
+export const STRAY = 48;      // px (3 m): a drawn spot this far from its sim spot is put back on the sim's side (a fail-safe)
+
+/** The drawn spot moves, it is never placed: this frame's offset `o` (eased, px) from the sim spot (x, y), given last
+ *  frame's offset `o0` from last frame's sim spot (px, py) and this frame's push target `t` (keepOpen'd). The drawn spot
+ *  goes from where it was drawn toward where it is wanted in steps of at most PATH_STEP, never onto blocked ground, so
+ *  it never crosses a wall or a post and never pops. Blocked on the straight way, it goes the same distance toward the
+ *  target instead, the best of straight, along x then y, or along y then x: a foe pushed along past a post's corner
+ *  slides round the post, it does not jump back to the sim's side. Where the drawn spot was not on open ground, where
+ *  the sim's own move did not keep to open ground (a door, water), or past STRAY: keepOpen from the sim spot. */
+export function moveOpen(free, px, py, x, y, o0, o, t = null) {
+  if (!free) return o;
+  const a0 = o0 || ZERO, b = o || ZERO;
+  if (a0[0] === 0 && a0[1] === 0 && b[0] === 0 && b[1] === 0) return b;
+  const ax = px + a0[0], ay = py + a0[1], bx = x + b[0], by = y + b[1];
+  if (!free(ax, ay) || !openLine(free, px, py, x, y)) return keepOpen(free, x, y, b);
+  if (openLine(free, ax, ay, bx, by)) return b;
+  const tg = t || b, tx = x + tg[0], ty = y + tg[1], budget = Math.hypot(bx - ax, by - ay);
+  let best = null, bestD = Infinity;
+  for (const way of [0, 1, 2]) {
+    const c = walkToward(free, ax, ay, tx, ty, budget, way), dd = Math.hypot(c[0] - tx, c[1] - ty);
+    if (dd < bestD - 1e-9) { best = c; bestD = dd; }
+  }
+  const ox = best[0] - x, oy = best[1] - y;
+  if (Math.hypot(ox, oy) > STRAY) return keepOpen(free, x, y, b);
+  return [ox, oy];
+}
+function openLine(free, ax, ay, bx, by) {
+  const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / PATH_STEP));
+  for (let s = 1; s <= n; s++) { const k = s / n; if (!free(ax + (bx - ax) * k, ay + (by - ay) * k)) return false; }
+  return true;
+}
+/** From (ax, ay) toward (tx, ty), at most `budget` px of path, in steps of at most PATH_STEP, never onto blocked ground.
+ *  way 0: straight; 1: along x, then y; 2: along y, then x. Stops at the last open step. */
+function walkToward(free, ax, ay, tx, ty, budget, way) {
+  let cx = ax, cy = ay, left = budget;
+  const legs = way === 0 ? [[tx - ax, ty - ay]] : way === 1 ? [[tx - ax, 0], [0, ty - ay]] : [[0, ty - ay], [tx - ax, 0]];
+  for (const [lx, ly] of legs) {
+    const len = Math.min(Math.hypot(lx, ly), left);
+    if (len <= 0) continue;
+    const ux = lx / Math.hypot(lx, ly), uy = ly / Math.hypot(lx, ly), n = Math.max(1, Math.ceil(len / PATH_STEP));
+    let got = 0;
+    for (let s = 1; s <= n; s++) { const d = len * s / n; if (!free(cx + ux * d, cy + uy * d)) break; got = d; }
+    cx += ux * got; cy += uy * got; left -= got;
+    if (got < len) break;   // blocked on this leg: no second leg from a wall
+  }
+  return [cx, cy];
 }
 
 /** One frame of the drawn offset: from `cur` toward `tgt` ([ox, oy] px) by the ease, at most MAX_SPEED. */
@@ -96,16 +164,17 @@ export function easeOffset(cur, tgt, dt, ease = EASE, maxSpeed = MAX_SPEED) {
 }
 export const ZERO = Object.freeze([0, 0]);
 
-/** free(x, y) for targetOffsets: open ground ('.' or a ledge) on a zone's collision grid (sim px, 16 a tile). Off the
- *  grid, or a zone without one, counts as open. */
+/** free(x, y) for targetOffsets and keepOpen: open ground ('.' or a ledge) on a zone's collision grid (sim px, 16 a
+ *  tile). The point is a body's feet spot: its row is the one just above y, as the sim's feet box (y - 1 sub-pixel), so a
+ *  body standing flush on the north face of a wall reads open. Off the grid, or a zone without one, counts as open. */
 export function openGround(zone) {
   const rows = zone && zone.collision;
   if (!rows || !rows.length) return null;
   return (x, y) => {
-    const tx = Math.floor(x / 16), ty = Math.floor(y / 16), row = rows[ty];
+    const tx = Math.floor(x / 16), ty = Math.floor((y - 1 / 16) / 16), row = rows[ty];
     if (!row || tx < 0 || tx >= row.length) return true;
     const c = row[tx];
-    return c === '.' || c === 'v';
+    return c === '.' || c === 'v' || c === '>' || c === '<';
   };
 }
 
