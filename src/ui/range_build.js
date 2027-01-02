@@ -34,7 +34,7 @@ export function targetSpec(o) {
 }
 export const firstSpot = (cls) => (RANGED.includes(cls) ? 'far' : 'close');
 /** What the engine needs of a build. */
-export const engineSpec = (b) => ({ cls: b.cls, level: b.level, gear: b.gear, ranks: b.ranks, passives: b.passives });
+export const engineSpec = (b) => ({ cls: b.cls, level: b.level, gear: b.gear, ranks: b.ranks, passives: b.passives, ...(b.calling ? { calling: b.calling } : {}) });   // calling: Epithets (?calling=1)
 
 function fillBar(content, cls, want) {
   const all = classSkills(content, cls).filter((a) => !isPassive(a)), by = new Map(all.map((a) => [a.id, a]));
@@ -69,10 +69,54 @@ export function ownBuild(content, save, hero) {
   for (const p of (content.builds2.skillPicks || {})[hero.cls] || []) { const id = p.options.find((x) => known.includes(x) && isPassive(skillTable(content)[x])); if (id) passives.push(id); }
   const mine = (save.bar || []).filter((id) => skillTable(content)[id] && skillTable(content)[id].cls === hero.cls && !isPassive(skillTable(content)[id]));
   const bar = [...new Set(mine)].slice(0, BAR_MAX);
-  return { who: 'me', name: hero.name, look: hero.look, cls: hero.cls, level: hero.level, gear: hero.gear, ranks, passives, bar: bar.length ? bar : fillBar(content, hero.cls, []), named: null };
+  // Epithets (?calling=1): the hero's own, when the flag is on and it is one of the class's
+  const sb = save.build || {}, own = content.callings && typeof sb.calling === 'string' && (content.callings.byClass[hero.cls] || []).includes(sb.calling) && hero.level >= content.callings.level
+    ? { calling: { id: sb.calling, ranks: Object.fromEntries(Object.entries(sb.callingRanks || {}).filter(([id, n]) => content.callings.nodes[id] && content.callings.nodes[id].calling === sb.calling && n > 0)) } } : {};
+  return { who: 'me', name: hero.name, look: hero.look, cls: hero.cls, level: hero.level, gear: hero.gear, ranks, passives, bar: bar.length ? bar : fillBar(content, hero.cls, []), named: null, ...own };
 }
 
-export const points = (b) => { const s = trackSpend(b2Class(b.cls), b.ranks); return { ...s, total: b.level, free: b.level - s.spent }; };
+export const points = (b) => {
+  const s = trackSpend(b2Class(b.cls), b.ranks);
+  if (b.calling) { const ep = epSpent(b); return { ...s, spent: s.spent + ep, ep, total: b.level, free: b.level - s.spent - ep }; }   // Epithets share the points
+  return { ...s, total: b.level, free: b.level - s.spent };
+};
+
+// ------------------------------------------------------------------------------------------------ Epithets (?calling=1)
+// b.calling: { id, ranks: { node: n } } or absent. The range lets a player try either of the class's Epithets at the
+// range's level, by the real rules: at most level - 40 points in it, its tiers, and the tracks and it within the level.
+const epSpent = (b) => Object.values((b.calling && b.calling.ranks) || {}).reduce((k, n) => k + n, 0);
+/** The class's Epithets in the range ([] with the flag off or for a class without any). */
+export const epithetsOf = (content, cls) => ((content.callings && content.callings.byClass[cls]) || []).map((id) => content.callings.byId[id]);
+/** What stops one more rank of Epithet node `id` ('' when it can; words). */
+export function epithetWhy(content, b, id) {
+  const CL = content.callings, n = CL && CL.nodes[id];
+  if (!n || !b.calling || n.calling !== b.calling.id) return 'Choose that Epithet first.';
+  const r = (b.calling.ranks || {})[id] || 0, spent = epSpent(b), cap = Math.max(0, b.level - (CL.pointsFrom - 1));
+  if (r >= n.maxRanks) return 'Already at full rank.';
+  if (spent >= cap) return b.level < CL.pointsFrom ? `Epithet points come from level ${CL.pointsFrom}.` : `At most ${cap} points in an Epithet at level ${b.level}.`;
+  if (points(b).free <= 0) return 'No points left: take one off a track first.';
+  let below = 0;
+  for (const [x, k] of Object.entries(b.calling.ranks || {})) if (CL.nodes[x] && CL.nodes[x].tier < n.tier) below += k;
+  if (below < (n.tier - 1) * (CL.tierStep || 2)) return `Needs ${(n.tier - 1) * (CL.tierStep || 2)} points in this Epithet.`;
+  return '';
+}
+/** Choose an Epithet for the range build (null: none); its points start empty. */
+export function pickEpithet(content, b, id) {
+  const c = id ? content.callings.byId[id] : null;
+  return { next: { ...b, named: null, calling: c ? { id: c.id, ranks: {} } : null }, label: c ? `Epithet: ${c.name}` : 'No Epithet' };
+}
+/** One tap on an Epithet node: { next, label, why }. Taking a rank off never breaks a deeper one (it refuses). */
+export function stepEpithet(content, b, id, to) {
+  const n = content.callings.nodes[id], ranks = { ...((b.calling && b.calling.ranks) || {}) }, was = ranks[id] || 0;
+  const r = Math.max(0, Math.min(n.maxRanks, to));
+  if (r > was) { const why = epithetWhy(content, b, id); if (why) return { why, name: n.name }; }
+  if (r) ranks[id] = r; else delete ranks[id];
+  if (r < was) {   // a deeper tier still needs these points
+    const tierOk = Object.entries(ranks).every(([x, k]) => { const m = content.callings.nodes[x]; let below = 0; for (const [y, j] of Object.entries(ranks)) if (content.callings.nodes[y].tier < m.tier) below += j; return !k || below >= (m.tier - 1) * (content.callings.tierStep || 2); });
+    if (!tierOk) return { why: 'A deeper talent needs that point.', name: n.name };
+  }
+  return { next: { ...b, named: null, calling: { id: b.calling.id, ranks } }, label: `${n.name} ${was} to ${r}`, name: n.name, why: '' };
+}
 const forkOther = (cd, n) => (n.fork ? Object.values(cd.nodes).find((m) => m.id !== n.id && m.track === n.track && m.tier === n.tier && m.fork) || null : null);
 /**
  * One tap on a talent: { next (the build after), change (for the engine's compare), name, label, why }. `why` is the
@@ -111,3 +155,4 @@ export function skillText(a) {
     .replace(/ for \{(heal|hot)\}/g, '').replace(/\{(dmg|dot|absorb)\} (light |fire |ink |shadow |nature )?damage/g, '$2damage').replace(/bleeds \{dot\} per mark/g, 'bleeds for each mark')
     .replace(/\{(dmg|dot)\}/g, 'damage').replace(/\{(heal|hot)\}/g, 'health').replace(/\{absorb\}/g, 'damage');
 }
+
