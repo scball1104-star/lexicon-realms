@@ -26,6 +26,7 @@ three.js r170 (MIT) is vendored separately in `src/vendor/three/` with its licen
 | `monsters/` | Quaternius Ultimate Monsters Bundle via poly.pizza | CC0 1.0 | `D:\LQOnline\mockups3d_b\vendor\quaternius_polypizza` |
 | `dungeon/` | Fantasy Props MegaKit (Quaternius, free tier): dungeon props | CC0 1.0 | `D:\LQOnline\vendor_itch\x\Fantasy Props MegaKit` |
 | `cave/` | Stylized Nature MegaKit (Quaternius, free tier): cave props | CC0 1.0 | `D:\LQOnline\vendor_itch\x\Stylized Nature MegaKit` |
+| `heroart_pack/` | Universal Base Characters [Source] and Universal Animation Library 2 [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 | `D:\LQOnline\vendor_itch\x\Universal Base Characters Source` and `D:\LQOnline\vendor_itch\x\Universal Animation Library 2 Source` (made by `tools/heroart_pack/build_pack.py`; loaded only with `?gfx=hd&heroart=pack` on a desktop) |
 | `tex/` | textures of the packs above (each row below names its pack) | CC0 1.0 | as its pack |
 | `tex_hd/` | texforge: Lexicon Realms' own procedural PBR texture sets for the HD tier (`?gfx=hd`), made in code by `tools/texforge` (lane gfxmat, 2026-12-24), plus scanned Poly Haven CC0 sets under `tex_hd/cc0/` (Scott OK, 12/24; credits in `tex_hd/cc0/CREDITS.md`) | original work, CC0 1.0 | `tools/texforge/recipes.py` |
 
@@ -35,7 +36,7 @@ The four animals are Quaternius models published on poly.pizza as CC0 1.0: Wolf 
 
 The Ghost Skull (the barrow shade) is a Quaternius model published on poly.pizza as CC0 1.0: https://poly.pizza/m/TX8r9WBXpe. The other foes are built in code (src/render3d/creatures.js).
 
-Total size: 25.5 MB in 302 files.
+Total size: 82.5 MB in 551 files (every file under assets3d/ tracked in git, counted 2026-12-30 on the heroart2 merge with main a0c8729).
 
 ## Files
 
@@ -83,6 +84,22 @@ Total size: 25.5 MB in 302 files.
 | `hair/Hair_Long.gltf` | Universal Base Characters (Quaternius, free tier): hair | CC0 1.0 |
 | `hair/Hair_SimpleParted.bin` | Universal Base Characters (Quaternius, free tier): hair | CC0 1.0 |
 | `hair/Hair_SimpleParted.gltf` | Universal Base Characters (Quaternius, free tier): hair | CC0 1.0 |
+| `heroart_pack/Regular_Female.glb` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/Regular_Male.glb` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/T_Regular_Female_BaseColor.webp` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/T_Regular_Female_Normal.webp` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/T_Regular_Female_Roughness.webp` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/T_Regular_Male_BaseColor.webp` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/T_Regular_Male_Normal.webp` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/T_Regular_Male_Roughness.webp` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/UAL2_clips.glb` | Universal Animation Library 2 [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/hair/Hair_Balding.glb` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/hair/Hair_Bob.glb` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/hair/Hair_Moustache.glb` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/hair/Hair_MuttonChops.glb` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/hair/Hair_Ponytail.glb` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/hair/Hair_Ponytail_2.glb` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
+| `heroart_pack/hair/Hair_SlickBack.glb` | Universal Base Characters [Source] (Quaternius), bought by the owner 12/27/2026 | CC0 1.0 |
 | `mco/Female_Peasant_Arms.bin` | Modular Character Outfits - Fantasy (Quaternius, free tier) | CC0 1.0 |
 | `mco/Female_Peasant_Arms.gltf` | Modular Character Outfits - Fantasy (Quaternius, free tier) | CC0 1.0 |
 | `mco/Female_Peasant_Body.bin` | Modular Character Outfits - Fantasy (Quaternius, free tier) | CC0 1.0 |
