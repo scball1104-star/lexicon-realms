@@ -48,21 +48,21 @@ export function createPhoto(THREE, { renderer, scene, camera, sun, hemi, q }) {
   // tiles become the clay tile set
   // and the kit's rock trim (the gate piers, the low walls: a soft painted rock) takes the rubble stone set through the
   // HD layer's own triplanar uniforms (materials_hd.js: the set, its scale and tint; the kit's painted map made white)
-  let swapped = false, rockDone = false;
+  let swapped = false;
   const WHITE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); WHITE.needsUpdate = true;
   function rockSwap() {
-    if (rockDone || !pack.man || !pack.ready()) return;
+    if (!pack.man || !pack.ready()) return;
     // kit set -> [pack set, target albedo (linear)]
     const SWAP = { 'stone:tri': ['old_stone_wall', [0.24, 0.2, 0.15]], 'MI_RockTrim': ['old_stone_wall', [0.24, 0.2, 0.15]], 'wood:tri': ['weathered_brown_planks', [0.11, 0.075, 0.05]],
       // the kit's furniture and trim (benches, stalls, carts: a candy orange trim sheet) as weathered oak
       'MI_Trim_Furniture': ['weathered_brown_planks', [0.13, 0.1, 0.075]], 'MI_WoodTrim': ['weathered_brown_planks', [0.12, 0.09, 0.065]] };
-    let n = 0;
+    let n = 0, pend = 0;
     scene.traverse((o) => {
       const m = o.isMesh && o.material;
       const sw = m && !Array.isArray(m) && !m.userData.pkSwapped && (SWAP[m.name] || SWAP[m.userData.hd]);
       if (!sw) return;
       const u = renderer.properties.get(m).uniforms;
-      if (!u || !u.hdC) return;
+      if (!u || !u.hdC) { pend++; return; }   // not compiled yet (a cell first drawn later): the next look takes it
       const set = pack.set(sw[0]), t = pack.man.tex[sw[0]], a = sw[1];
       u.hdC.value = set.c; u.hdN.value = set.n; u.hdO.value = set.m; u.hdH.value = set.m;
       u.hdScale.value = 1 / t.size; u.hdTint.value.setRGB(a[0] / t.mean[0], a[1] / t.mean[1], a[2] / t.mean[2]);
@@ -80,6 +80,7 @@ export function createPhoto(THREE, { renderer, scene, camera, sun, hemi, q }) {
       u.hdK.value.set(0.8, 1, 1, 1); u.hdRm.value = 1; u.hdNs.value = 1;
       if (m.map) m.map = WHITE; m.normalMap = null; m.flatShading = false; m.color.set('#ffffff'); m.userData.pkSwapped = true; m.needsUpdate = true; n++;
     });
+    dev.rock = { swapped: (dev.rock ? dev.rock.swapped : 0) + n, pending: pend };
   }
   // the town gate's piers wear wooden pyramid caps in the kit; an English gate pier has a stone cap, so the caps take
   // the stone
@@ -166,7 +167,9 @@ export function createPhoto(THREE, { renderer, scene, camera, sun, hemi, q }) {
   }
   function kitSwap() {
     if (!overlayDone && rockTries % 20 === 0) overlayCut();
-    if (!rockDone && pack.ready() && rockTries++ % 20 === 0) { rockSwap(); if (!gateDone) gateStone(); if (rockTries > 600) rockDone = true; }   // pieces stream in for a while; then stop looking
+    // pieces stream in and compile as they are first drawn: every 20 frames at first, then every 240 for good (a cell
+    // first seen late, the field after a long wait, still takes the stone; a missed swap showed the kit rock, 12/30)
+    if (pack.ready() && rockTries++ % (rockTries > 600 ? 240 : 20) === 0) { rockSwap(); if (!gateDone) gateStone(); }
     if (!propsDone && rockTries % 20 === 1) propSwap();
     if (swapped || !pack.man || !pack.ready()) return;
     const set = pack.set('clay_roof_tiles'), S = pack.man.tex.clay_roof_tiles.size;

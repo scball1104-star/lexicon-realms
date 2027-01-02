@@ -12,7 +12,7 @@ filled from its ring, as a log-coded 8-bit WebP (decode: L = s * (exp2(v * k) - 
 colour and strength, measured from the cut-out pixels) and the sky's light on a level surface go to pack.json, so the
 game lights with a sun and a sky that sum to the photographed sky. Models: gltfpack (tools/vendor/gltfpack, vendored).
 """
-import argparse, json, math, os, shutil, subprocess, sys
+import argparse, json, math, os, shutil, struct, subprocess, sys
 
 import cv2
 import numpy as np
@@ -162,10 +162,14 @@ def build_sky(out, man):
 def build_mdl(out, man):
     """gltfpack (the vendored node build) cannot write WebP, so the textures are made WebP here first (our own tool:
     PIL, at most 1024 px, colour q86, data q90), the glTF copied into a staging folder pointing at them (with
-    EXT_texture_webp), and gltfpack then packs geometry (meshopt, quantized, optionally simplified) and embeds them."""
+    EXT_texture_webp), and gltfpack then packs geometry (meshopt, quantized, optionally simplified). Its .gltf output is
+    put into one .glb here (JSON and geometry), with the images as files in mdl/tex/ (the site build re-packs every
+    .glb and refuses embedded images, tools/build/build_site.mjs finishPacked)."""
     os.makedirs(out, exist_ok=True)
     gp = os.path.join(ROOT, 'tools', 'vendor', 'gltfpack', 'cli.js')
-    stage_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '_stage')
+    # the staging folder sits outside the repo: the site build ships everything under assets3d/ but assets3d/_build
+    import tempfile
+    stage_root = tempfile.mkdtemp(prefix='lr_photo_stage_')
     for mid, res, si in MODELS:
         sdir = os.path.join(SRC, 'polyhaven', mid)
         src = os.path.join(sdir, f'{mid}_{res}.gltf')
@@ -195,15 +199,78 @@ def build_mdl(out, man):
         sg = os.path.join(stage, f'{mid}.gltf')
         json.dump(g, open(sg, 'w', encoding='utf-8'))
         dst = os.path.join(out, f'{mid}.glb')
-        cmd = ['node', gp, '-i', sg, '-o', dst, '-cc']
+        pdir = os.path.join(stage, '_packed')
+        os.makedirs(pdir, exist_ok=True)
+        pg = os.path.join(pdir, f'{mid}.gltf')
+        # the site build's geometry flags (tools/build/build_site.mjs MESHOPT_FLAGS): float positions, UVs and normals at
+        # the same bits, so its re-pack reads back the same model. Not its -kn/-km: here gltfpack still merges each model
+        # into one mesh per material (one draw per cell, and a rock set stays one cluster)
+        cmd = ['node', gp, '-i', sg, '-o', pg, '-cc', '-vpf', '-vtf', '-vnf', '-vp', '14', '-vt', '14', '-vn', '10', '-vc', '16']
         if si < 1:
             cmd += ['-si', str(si), '-sa']
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
-        if r.returncode != 0 or not os.path.exists(dst):
+        if r.returncode != 0 or not os.path.exists(pg):
             print(f'mdl {mid}: gltfpack failed {r.stderr[-400:]}', flush=True)
             continue
-        man['mdl'][mid] = {'file': f'{mid}.glb', 'bytes': os.path.getsize(dst), 'si': si}
-        print(f'mdl {mid}: {os.path.getsize(dst) / 1e6:.2f} MB', flush=True)
+        tex = glb_from_packed(pg, dst, os.path.join(out, 'tex'))
+        nb = os.path.getsize(dst) + sum(os.path.getsize(os.path.join(out, 'tex', t)) for t in tex)
+        repack(dst)
+        nb = os.path.getsize(dst) + sum(os.path.getsize(os.path.join(out, 'tex', t)) for t in tex)
+        man['mdl'][mid] = {'file': f'{mid}.glb', 'tex': tex, 'bytes': nb, 'si': si}
+        print(f'mdl {mid}: {nb / 1e6:.2f} MB ({len(tex)} images)', flush=True)
+
+
+REPACK_JS = r'''
+import fs from 'node:fs'; import { pathToFileURL } from 'node:url';
+const [root, f] = process.argv.slice(2);
+const { meshoptBatch } = await import(pathToFileURL(root + '/tools/build/build_site.mjs').href);
+const [r] = meshoptBatch([{ rel: f, glb: fs.readFileSync(f) }]);
+if (!r.buf) { console.log('REPACK_FAIL ' + r.why); process.exit(1); }
+fs.writeFileSync(f, r.buf); console.log('REPACK_OK');
+'''
+
+
+def repack(dst):
+    """The site build's own meshopt pass (tools/build/build_site.mjs meshoptBatch, the vendored gltfpack) run once here,
+    so the file ships as the site would make it (gltfpack drops a few degenerate triangles on its first pass)."""
+    import tempfile
+    js = os.path.join(tempfile.gettempdir(), 'lr_photo_repack.mjs')   # outside the shipped tree
+    with open(js, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(REPACK_JS)
+    r = subprocess.run(['node', js, ROOT.replace('\\', '/'), dst], capture_output=True, text=True, timeout=900)
+    if 'REPACK_OK' not in r.stdout:
+        raise SystemExit(f'repack {dst}: {r.stdout[-300:]} {r.stderr[-300:]}')
+
+
+def glb_from_packed(pg, dst, tdir):
+    """One .glb from gltfpack's .gltf + .bin: the JSON and the geometry buffer in it, each image copied to tdir and named
+    by a relative URI (tex/<file>). Returns the image file names."""
+    g = json.load(open(pg, encoding='utf-8'))
+    pdir = os.path.dirname(pg)
+    os.makedirs(tdir, exist_ok=True)
+    names = []
+    for im in g.get('images', []):
+        f = os.path.basename(im['uri'])
+        shutil.copyfile(os.path.join(pdir, im['uri']), os.path.join(tdir, f))
+        im['uri'] = 'tex/' + f
+        im['mimeType'] = 'image/webp'
+        names.append(f)
+    for t in g.get('textures', []):   # a plain source as well (the WebP image itself: three reads either)
+        ext = (t.get('extensions') or {}).get('EXT_texture_webp')
+        if ext and 'source' not in t:
+            t['source'] = ext['source']
+    b0 = g['buffers'][0]
+    binb = open(os.path.join(pdir, b0.pop('uri')), 'rb').read()
+    assert len(binb) == b0['byteLength'] and all('uri' not in b for b in g['buffers'][1:])
+    js = json.dumps(g, separators=(',', ':')).encode('utf-8')
+    js += b' ' * (-len(js) % 4)
+    binb += b'\0' * (-len(binb) % 4)
+    total = 12 + 8 + len(js) + 8 + len(binb)
+    with open(dst, 'wb') as f:
+        f.write(struct.pack('<III', 0x46546C67, 2, total))
+        f.write(struct.pack('<II', len(js), 0x4E4F534A) + js)
+        f.write(struct.pack('<II', len(binb), 0x004E4942) + binb)
+    return names
 
 
 def main():

@@ -233,7 +233,7 @@ export function createRenderer3D(canvas, assets, opts = {}) {
   const pool = [];
   for (let i = 0; i < quality.maxLights; i++) { const l = new THREE.PointLight('#ffb35c', 0, 10, 1.6); scene.add(l); pool.push(l); }
   const hdLight = gfxHD() ? createGfxLight(THREE, { renderer, scene, camera, sun, hemi, pool, quality }) : null;   // gfxlight (HD flag only)
-  let photo = null; if (hdLight && !low && !GPU && q.get('photo') === '1') globalThis.__lrPhotoP = import('./photo/photo.js').then((m) => (photo = m.createPhoto(THREE, { renderer, scene, camera, sun, hemi, q })), (e) => { console.warn('photo', e); return null; });   // photoreal: the photo slice (?gfx=hd&photo=1 only)
+  let photo = null; if (gfxHD() && !low && !GPU && q.get('photo') === '1') globalThis.__lrPhotoP = import('./photo/photo.js').then((m) => (photo = m.createPhoto(THREE, { renderer, scene, camera, sun, hemi, q })), (e) => { console.warn('photo', e); return null; });   // photoreal: the photo slice (?gfx=hd&photo=1 only)
   // scanned (BACKLOG 248): the HD far views past each outdoor zone's edge (backdrop/backdrop.js), HD flag on desktop only
   let backdrop = null;
   if (gfxHD() && !low && skyKit && skyKit.tier === 'full') import('./backdrop/backdrop.js').then((m) => { backdrop = m.createBackdrop(THREE, scene, { q }); }, (e) => console.warn('backdrop', e));

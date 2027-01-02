@@ -41,7 +41,7 @@ export const tests = [
     const r = read('src/render3d/renderer3d.js');
     const lines = r.split('\n').filter((l) => l.includes("./photo/photo.js"));
     eq(lines.length, 1);
-    assert(/if \(hdLight && !low && !GPU && q\.get\('photo'\) === '1'\)/.test(lines[0]), 'the import sits behind hdLight and photo=1: ' + lines[0].slice(0, 160));
+    assert(/if \(gfxHD\(\) && !low && !GPU && q\.get\('photo'\) === '1'\)/.test(lines[0]), 'the import sits behind gfxHD() (the HD light test) and photo=1: ' + lines[0].slice(0, 160));
     assert(/import\(/.test(lines[0]) && !/^import /.test(lines[0].trim()), 'a dynamic import, never a static one');
   } },
   { name: 'photoreal: the hook lines read globals only photo/ sets (flag off: no await, no call)', fn: () => {
@@ -58,18 +58,30 @@ export const tests = [
     let n = 0; for (const f of srcFiles(path.join(ROOT, 'src'))) if (!f.includes(`${path.sep}photo${path.sep}`) && /__lrPhoto\s*=/.test(fs.readFileSync(f, 'utf8').replace(/__lrPhotoP = import/, ''))) n++;
     eq(n, 0);
   } },
-  { name: 'photoreal: the pack is within 60 MB, every file listed, every source credited CC0', fn: () => {
+  { name: 'photoreal: the pack is within 60 MB, every file listed, every source credited CC0, models with their images as files, the rock swap never stops looking', fn: () => {
     const man = JSON.parse(fs.readFileSync(path.join(PACK, 'pack.json'), 'utf8'));
     let bytes = 0;
-    for (const d of ['tex', 'sky', 'mdl']) for (const f of fs.readdirSync(path.join(PACK, d))) bytes += fs.statSync(path.join(PACK, d, f)).size;
+    for (const d of ['tex', 'sky', 'mdl']) for (const f of fs.readdirSync(path.join(PACK, d), { recursive: true })) { const st = fs.statSync(path.join(PACK, d, f)); if (st.isFile()) bytes += st.size; }
     assert(bytes <= 60e6, `pack ${(bytes / 1e6).toFixed(1)} MB`);
     const credits = fs.readFileSync(path.join(PACK, 'CREDITS.md'), 'utf8');
     for (const id of [...Object.keys(man.tex), ...Object.keys(man.mdl)]) {
       const key = { grass004: 'Grass004', leaking001: 'Leaking001' }[id] || id;
       assert(new RegExp(`\\| ${key} \\|[^\\n]*CC0`).test(credits), `${id} credited CC0`);
-      if (man.mdl[id]) assert(fs.existsSync(path.join(PACK, 'mdl', man.mdl[id].file)), `${id} packed`);
+      if (man.mdl[id]) {
+        const buf = fs.readFileSync(path.join(PACK, 'mdl', man.mdl[id].file));
+        const j = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+        // the site build re-packs every .glb and ships it unpacked if it embeds its images (build_site.mjs finishPacked)
+        for (const im of j.images || []) assert(im.uri && im.bufferView == null && fs.existsSync(path.join(PACK, 'mdl', im.uri)), `${id}: image ${im.name} is a file beside it`);
+        assert((j.extensionsRequired || []).includes('EXT_meshopt_compression'), `${id} packed`);
+      }
     }
     for (const slot of Object.keys(man.sky)) assert(fs.existsSync(path.join(PACK, 'sky', `sky_${slot}.webp`)), `sky ${slot}`);
+    // nothing but the pack is a model under assets3d/photo (the site ships all of assets3d/ but _build at its top)
+    const stray = fs.readdirSync(PACK, { recursive: true }).map((f) => f.replace(/\\/g, '/')).filter((f) => /\.(gltf|glb)$/.test(f) && !f.startsWith('mdl/') && !f.startsWith('_src/'));
+    eq(stray.join(), '', 'no staged models inside the shipped tree');
+    // the kit stone and wood take the pack sets whenever they first compile (no cut-off: a late cell kept the kit rock)
+    const ph = read('src/render3d/photo/photo.js');
+    assert(/rockTries > 600 \? 240 : 20/.test(ph) && !/rockDone = true/.test(ph), 'the rock swap keeps looking');
     assert(!fs.readdirSync(PACK).includes('_src') || fs.readFileSync(path.join(PACK, '.gitignore'), 'utf8').includes('_src/'), 'raw downloads stay ignored');
   } },
   { name: 'photoreal: a rebuilt house stands on its footprint, carries its cutaway slot and faces its roof out', fn: async () => {
