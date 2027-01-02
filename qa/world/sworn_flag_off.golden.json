@@ -1,5 +1,5 @@
 {
- "from": "main d71ed90 (git archive), node qa/world/sworn_digest.mjs --print --root <it>; was 0b1754c, refreshed 12/29 when duelistkit (Scribe Ink Ward) shipped",
+ "from": "main d71ed90 (git archive) via sworn_digest.mjs; refreshed for duelistkit; builds2.rest re-pinned 2026-12-30 at breakersunder merge (Sunder mul 0.85, Tollhall 4-piece stats)",
  "content": {
   "zones": "d7ae58fdb9b29bc6",
   "worldId": "4c738c27aecfd627",
@@ -14,7 +14,7 @@
   "builds2.classes.wayfinder": "fbd3769e09299fb6",
   "builds2.classes.inkblade": "642a6e2fbddd746d",
   "builds2.classes.mender": "f364a282673da1f5",
-  "builds2.rest": "8f1bf2528f92e209",
+  "builds2.rest": "5e8cc5127d8f6920",
   "mobAbilities": "67cedc2c3345f71d",
   "mobs": "090850c8c77016a8",
   "mobSprites": "bff1c0cac71f3528",
