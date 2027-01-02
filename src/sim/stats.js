@@ -237,8 +237,11 @@ export function createStats(C) {
       if (fx.minors.length) e.minors = fx.minors; else if (e.minors) delete e.minors;
     }
     // flat points from auras (elixirs, flasks, Well Fed: `{ stat: 'main' | 'str' | 'agi' | 'int' | 'spi' | 'sta', add }`)
-    for (const k of ['str', 'agi', 'int', 'spi', 'sta']) { const a = mod(e, k).add; if (a) st[k] += Math.round(a); }
+    // and percent ones (`{ stat: 'sta', mul: 1.04 }`: the Tollhall set 4-piece lines), applied after every flat point
+    const statMul = {};
+    for (const k of ['str', 'agi', 'int', 'spi', 'sta']) { const m = mod(e, k); if (m.add) st[k] += Math.round(m.add); if (m.mul !== 1) statMul[k] = m.mul; }
     { const a = mod(e, 'main').add; if (a && st[cls.mainStat] != null) st[cls.mainStat] += Math.round(a); }
+    for (const [k, m] of Object.entries(statMul)) st[k] = Math.round(st[k] * m);
     // Renown after the cap: +1% per pick on a main stat, cap +10% total (src/sim/renown.js)
     const rn = e.renown && e.renown.stats;
     if (rn) for (const k of ['str', 'agi', 'int', 'spi', 'sta']) { const p = rn[k] || 0; if (p) st[k] = Math.floor(st[k] * (1 + p / 100)); }

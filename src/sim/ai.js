@@ -251,7 +251,7 @@ export function createAi(C) {
     // both clocks run only on ticks the foe chases (this is called): a tick spent in its own cast, a blow's wind-up, a stun
     // or an ability is not "stuck" (wallowleash: Mother Mudge stood out of reach in her 3 s Wallow and evaded the tick it
     // ended; the Long Watch Sentinel did the same after a cast and Odo's 2 s chime stun). A foe truly stuck still evades
-    // after STUCK s of chasing, and the 10 s leash clock (combat) does not pause.
+    // after STUCK s of chasing, and the 10 s leash clock (combat) pauses only while the foe cannot act (leashhold).
     const gap = ai.chaseSeen != null ? now() - ai.chaseSeen - 1 : 0;
     ai.chaseSeen = now();
     if (gap > 0) {
@@ -348,7 +348,10 @@ export function createAi(C) {
     scriptTick(m);
     if (C.dungeons) C.dungeons.bossTick(m);        // boss phases (adds by health) and the frenzy timer (mobs.js `fight`)
     if (m.windup && windupTick(m)) { stop(m); return; }   // a heavy blow winding up: it plants its feet until the glint ends
-    if (K().cannotAct(m)) { stop(m); return; }
+    // leashhold: a held foe (Bracket, a stun, any incap) cannot reach anyone, so its 10 s leash clock pauses while it is held
+    // (one tick per tick: every mob thinks every step), as the stall clock in cannotReach does. It does not refill: a foe
+    // kited before the hold has what was left, and the distance leash below still applies the tick the hold ends
+    if (K().cannotAct(m)) { stop(m); m.ai.reachTick = Math.min(now(), m.ai.reachTick + 1); return; }
     const t = pickTarget(m);
     if (t === 'lost') { stop(m); m.ai.reachTick = now(); return; }      // the foe looks for a hero it cannot see
     if (!t) { reset(m); return; }

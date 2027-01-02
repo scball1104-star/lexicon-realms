@@ -19,6 +19,7 @@ import { createRider, createYard } from './mount3d.js';
 import { gaitFor, reportFeet, GAITS } from '../core/footfall.js';   // partyfix: the step sounds follow the drawn feet
 import { createLean, leanStep, leanPose } from './anim_lean.js';   // animpolish: a lean into turns, starts and stops
 import { createAnimKit } from './anim_kit.js';   // heroes' combat moments over the clips (approved 2026-11-23)
+import { gfxHD } from './gfx_flag.js';   // heroart: the HD bodies' look (heroart/index.js) loads only behind the HD flag
 // animforge (2026-11-28): our own clips (tools/animforge) over the library: bow, shield, daggers, casts, hits, emotes
 import { createClipLayer, LR_COMBAT_IDLE, LR_SIT, LR_RIDE, attackClipFor, castClipFor, releaseClipFor, hitClipFor } from './anim_clips.js';
 import { groundY } from './ground_plan.js';   // wave 5 ground kit: the visible ground height
@@ -288,9 +289,16 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
   const fxLayer = new THREE.Group(); fxLayer.name = 'actor_fx'; scene.add(fxLayer);   // capes, ember trails (world space)
   const actors = new Map();
   const corpses = new Map();   // mob id -> death time (fx clock)
+  let phys3d = null;           // phys lane (?phys=1): render-only physics (src/render3d/phys/phys3d.js), set by renderer3d.js
   const tmp = new THREE.Vector3();
   const rider = createRider(L, quality), yard = createYard(L, layer);   // mounts (mount3d.js): the animal under a hero, Wynn's yard
   const emotes = createEmoteKit(THREE, L, quality, { off: typeof location !== 'undefined' && new URLSearchParams(location.search).get('anim') === '0' });   // ?anim=0: today's look
+  // heroart (BACKLOG 245): skin, eyes, hair, rim and contact shadows on the bodies, HD flag only (null with it off)
+  // desktop only (phones keep HD without it); a new body is hooked before its pre-compile, so it never relinks on first sight
+  let heroArt = null;
+  const haWait = gfxHD() && !(typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches)
+    ? import('./heroart/index.js').then((m) => { heroArt = m.createHeroArt({ scene, layer, actors, compile }); }, (e) => console.warn('heroart', e)) : null;
+  const haHook = (b) => haWait.then(() => (b && heroArt ? heroArt.hookNew(b) : b));
 
   async function buildBody(a, e) {
     if (e.kind === 'player' || e.kind === 'npc') {
@@ -369,7 +377,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     a.building = sig;
     // a new body's shaders are compiled (in parallel where the browser can) before it is attached, so the frame that
     // first draws a new foe family does not also link its programs (walking out of town in the one world meets several)
-    buildBody(a, e).then((b) => (b && compile ? compile(b.type === 'hero' ? b.ch.o : b.type === 'creature' ? b.c.o : b.o).catch(() => null).then(() => b) : b)).then((b) => {
+    (haWait ? buildBody(a, e).then(haHook) : buildBody(a, e)).then((b) => (b && compile ? compile(b.type === 'hero' ? b.ch.o : b.type === 'creature' ? b.c.o : b.o).catch(() => null).then(() => b) : b)).then((b) => {
       inflight--;
       if (!actors.has(a.id) || a.building !== sig) { if (b) detach(b); return; }
       a.building = null; a.sig = sig;
@@ -476,6 +484,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     const h = st.hints || {};
     const recent = (t0, d) => t0 != null && now - t0 >= 0 && now - t0 < d;
     const kit = !!b.ch.anim;
+    const pk = b.ch.lib && b.ch.lib.pack;   // heroart2 (?heroart=pack): the pack's work loops and idles; undefined with it off
     if (e.dead && kit) { an.endOne(); an.play(CLASS_COMBAT[cls] || 'Idle_Loop', { now }); return; }   // the anim kit's death fall over it
     if (e.dead) { if (an.name !== 'Death01') an.play('Death01', { clamp: true, now, fade: 0.12 }); return; }
     if (an.name === 'Death01') an.endOne();
@@ -494,7 +503,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     const fresh = (k) => h[k] != null && h[k] !== a['seen_' + k] && recent(h[k], 0.25);
     if (kit) {
       // swings, casts, shots and hits are the anim kit's (overlay after the mixer); the clips keep idle, walk and run
-      { const wc = workClip(e); if (wc) { if (wc.loop) an.play(wc.name, { now }); else if (!an.busy(now)) an.play(wc.name, { once: true, ts: wc.ts, now, fade: 0.12 }); return; } }
+      { const wc = (pk && pk.work(e)) || workClip(e); if (wc) { if (wc.loop) an.play(wc.name, { now }); else if (!an.busy(now)) an.play(wc.name, { once: true, ts: wc.ts, now, fade: 0.12 }); return; } }
       if (e.sitting) { if (!an.play(LR_SIT, { now })) an.play('Sitting_Idle_Loop', { now }); return; }   // animforge: a sit on the ground
       const fight = (e.inCombat || e.autoOn || e.cast);
       // animforge combat idles (bow ready, sword and shield, two daggers); the library's when a clip is missing
@@ -512,12 +521,12 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     }
     if (fresh('releaseT0')) { a.seen_releaseT0 = h.releaseT0; an.play(cls === 'wayfinder' ? 'Pistol_Shoot' : 'Spell_Simple_Shoot', { once: true, ts: 1.3, now, fade: 0.1 }); return; }
     if (fresh('hurtT0') && !an.busy(now)) { a.seen_hurtT0 = h.hurtT0; an.play('Hit_Chest', { once: true, ts: 1.4, now, fade: 0.08 }); return; }
-    { const wc = workClip(e); if (wc) { if (wc.loop) an.play(wc.name, { now }); else if (!an.busy(now)) an.play(wc.name, { once: true, ts: wc.ts, now, fade: 0.12 }); return; } }   // professions
+    { const wc = (pk && pk.work(e)) || workClip(e); if (wc) { if (wc.loop) an.play(wc.name, { now }); else if (!an.busy(now)) an.play(wc.name, { once: true, ts: wc.ts, now, fade: 0.12 }); return; } }   // professions
     if (an.busy(now)) return;
     if (e.cast) { an.play(cls === 'wayfinder' ? 'Pistol_Aim_Neutral' : 'Spell_Simple_Idle_Loop', { now }); return; }
     if (e.sitting) { an.play('Sitting_Idle_Loop', { now }); return; }
     if (e.kind === 'player') { an.play(stealth ? 'Crouch_Idle_Loop' : (e.inCombat || e.autoOn) ? CLASS_COMBAT[cls] || 'Idle_Loop' : CLASS_IDLE[cls] || 'Idle_Loop', { now }); return; }
-    an.play(b.spec.main && b.spec.main.kind === 'rod' ? 'Idle_Torch_Loop' : b.spec.main && b.spec.main.kind === 'sword' ? 'Sword_Idle' : 'Idle_Loop', { now });
+    an.play(b.spec.main && b.spec.main.kind === 'rod' ? 'Idle_Torch_Loop' : b.spec.main && b.spec.main.kind === 'sword' ? 'Sword_Idle' : (pk && pk.idle(b.spec)) || 'Idle_Loop', { now });
   }
 
   // Under the Water: the hero the camera follows (renderer3d.js sets it); a dive spot shows only if they can swim
@@ -734,6 +743,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
         if (a.kind === 'object') { const o = actors.get(e.owner), t = e.target != null ? actors.get(e.target) : null; st.root = a.root; st.target = t ? t.root.position : null; st.busy = !!(t || (o && o.e.inCombat)); }   // summons3d.js
         b.c.update(fdt, st);
         a.posed = true;   // meleeoverlap: its footprint can be read from this pose
+        if (phys3d) phys3d.corpse(a, e, st.deadT, now);   // phys lane: a fresh corpse falls as a body (never the sim)
         // mistcue: in the mist for its packs (snapshot `mist`): the shroud, and the body half seen through it
         const misted = !!(e.mist && !e.dead);
         if (misted || a.mistFx) mistShroud(a, misted, now);
@@ -787,6 +797,7 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
       const list = [...waiting].sort((p, q) => (focus ? p.root.position.distanceToSquared(focus) - q.root.position.distanceToSquared(focus) : 0));
       for (const a of list.slice(0, 2 - inflight)) rebuild(a, a.e);
     }
+    if (heroArt) heroArt.frame(now);   // heroart: HD flag only
   }
 
   const handBone = (a) => {
@@ -799,9 +810,11 @@ export function createActors(scene, L, { items = null, quality = {}, compile = n
     sync,
     /** Under the Water: the hero whose swimming decides if dive spots show (renderer3d.js, each frame). */
     set viewer(id) { viewer = id; },
+    set phys(p) { phys3d = p; },   // phys lane (?phys=1)
     /** meleeoverlap: the shown zone's data (its collision grid): a push never draws a body in a wall (renderer3d.js, each frame). */
     set ground(zone) { if (groundOf.zone !== zone) groundOf = { zone, free: openGround(zone) }; },
     list: () => [...actors.values()],
+    get heroArt() { return heroArt ? heroArt.dev : null; },   // heroart: drivers
     get: (id) => actors.get(id) || null,
     /** Remove every body except keepId's (the hero walks through a zone edge with its body). */
     clear(keepId = null) { for (const id of [...actors.keys()]) if (id !== keepId) remove(id); },

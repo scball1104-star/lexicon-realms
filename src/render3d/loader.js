@@ -89,7 +89,7 @@ export function createLoader(base = 'assets3d/') {
   const fetchOne = (loader, url) => slot().then(() => loader.loadAsync(url)).finally(free);
   const limited = (loader, url) => fetchOne(loader, url).catch(() => new Promise((res) => setTimeout(res, 400)).then(() => fetchOne(loader, url)));
 
-  function gltf(rel, { shareMaterials = !/^(ubc|hair|mco|animals|monsters)\//.test(rel) } = {}) {
+  function gltf(rel, { shareMaterials = !/^(ubc|hair|mco|animals|monsters|heroart_pack)\//.test(rel) } = {}) {
     if (!cache.has(rel)) {
       cache.set(rel, limited(gl, base + (GLB.has(rel) ? rel.slice(0, -5) + '.glb' : rel)).then((g) => { if (shareMaterials) share(g.scene); return g; }));
     }
