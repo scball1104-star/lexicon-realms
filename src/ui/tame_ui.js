@@ -29,11 +29,13 @@ export function createTameUI({ g, send, toast, say, words, names, skill }) {
   }
   function askCard(ctx, L, regions) {
     const h = bh(L), Wd = L.touch ? Math.min(L.W - 16, 340) : g.big ? 320 : 260, inner = Wd - 16;
-    const lines = g.wrap(W.ask(S.ask.old), inner);
-    const H = 8 + lines.length * (g.lh + 1) + 10 + h + 8;
+    // the words are drawn large on a desktop, so they are wrapped large too (seen 1/1: a narrow wrap ran past the card)
+    const large = !L.touch, lh = large ? Math.max(16, g.lh) : g.lh;
+    const lines = g.wrap(W.ask(S.ask.old), inner, large);
+    const H = 8 + lines.length * (lh + 1) + 10 + h + 8;
     const { x, y } = shell(ctx, L, regions, Wd, H, 'forest');
     let cy = y + 8;
-    for (const s of lines) { g.text(ctx, s, x + 8, cy, 'cream', { large: !L.touch }); cy += g.lh + 1; }
+    for (const s of lines) { g.text(ctx, s, x + 8, cy, 'cream', { large }); cy += lh + 1; }
     cy += 10;
     const bw = Math.floor((Wd - 24) / 2);
     btn(ctx, regions, x + 8, cy, bw, h, W.yes, 'ember', () => { S.ask = null; send({ t: 'cast', ability: skill, bondOk: true }); });

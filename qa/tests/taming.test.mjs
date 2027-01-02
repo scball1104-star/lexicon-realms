@@ -266,6 +266,21 @@ export const tests = [
     const ui = fs.readFileSync(new URL('../../src/ui/ui.js', import.meta.url), 'utf8');
     eq((ui.match(/tameUi\.reset\(\)/g) || []).length, 3, 'ui.js resets on enter, logout and attach');
   } },
+  { name: 'taming UI: the ask card wraps its words at the size it draws them (desktop large), so the longest name stays inside the card', fn() {
+    const cw = (large) => (large ? 9 : 6);
+    const wrap = (t, w, large) => { const out = []; let cur = ''; for (const word of t.split(' ')) { const nx = cur ? `${cur} ${word}` : word; if (nx.length * cw(large) > w && cur) { out.push(cur); cur = word; } else cur = nx; } if (cur) out.push(cur); return out; };
+    const drawn = [], wins = [];
+    const g = { lh: 10, big: false, ls: (n) => n, clip: (t) => t, wrap, textW: (t, large) => t.length * cw(large), scrim() {},
+      window: (c, x, y, w, h) => wins.push({ x, w }), text: (c, t, x, y, col, o) => drawn.push({ t, x, large: !!(o && o.large) }) };
+    const TU = createTameUI({ g, send() {}, toast() {}, say() {}, words: TAME_STRINGS, names: BEAST_NAMES, skill: TAME_ID });
+    const longest = [...BEAST_NAMES].sort((a, b) => b.length - a.length)[0];
+    TU.onEvent({ type: 'cast_fail', src: 7, ability: TAME_ID, reason: 'bond_ask' }, 7, { companion: { name: longest } });
+    assert(TU.draw(null, { W: 1280, H: 720, touch: false }, [], { id: 7, companion: { name: longest, kind: 'wolf' } }, false), 'the ask card is up');
+    const card = wins[0];
+    const lines = drawn.filter((d) => d.large);
+    assert(lines.length >= 2, `the ask wraps (${lines.map((l) => l.t).join(' | ')})`);
+    for (const l of lines) assert(l.x + l.t.length * cw(true) <= card.x + card.w - 8, `"${l.t}" fits in the card`);
+  } },
   { name: 'taming co-op: a guest\'s bonded beast comes from the guest\'s own save, the host runs it, and it goes back in the guest\'s save only', fn() {
     const w = real();
     const host = w.addPlayer({ name: 'Ash', cls: 'wayfinder', level: 12, gearMode: 'design', known: [TAME_ID], ...ROAD, party: 1 });
