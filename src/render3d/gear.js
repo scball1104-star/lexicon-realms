@@ -192,6 +192,8 @@ const NPC_LOOKS = {
   warden_ashsworn: { base: 'male', hair: null, beard: 'Hair_Beard', hairColor: '#3a2416', out: 'Ranger', shoulders: true, helm: 'nasal', dye: { hue: 0, sat: 0.2, val: 0.7 }, main: 'sword', off: 'shield', cape: '#6a1c1c' },
   lf_brannoch: { base: 'male', hair: 'Hair_Long', beard: 'Hair_Beard', hairColor: '#8a8478', out: 'Peasant', map: 'peasant2', dye: { hue: 0.07, sat: 0.45, val: 0.8 } },
 };
+/** heroart2: a townsperson with a hand-made look (NPC_LOOKS) rather than one from the template's hash. */
+export const npcNamed = (template) => Object.prototype.hasOwnProperty.call(NPC_LOOKS, template);
 export function npcSpec(template, sprite = '') {
   let lk = NPC_LOOKS[template];
   if (!lk) {
